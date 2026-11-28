@@ -99,7 +99,11 @@ const OPENAI = 'https://api.openai.com/v1/chat/completions';
 const ALLOWED_MODELS = {
   gemini: [
     'gemini-3.6-flash',
-    'gemini-2.5-flash-lite',
+    /* gemini-2.5-flash-lite was here and is gone: probed 2026-11-28, Google
+       answers 404 "no longer available to new users". Leaving it in cost a
+       whole round trip on every fallback — the primary model is answering 503
+       under load at the moment, so the retry went to a dead name before it
+       reached one that works. */
     'gemini-3.1-flash-lite',
     'gemini-2.5-flash-image'
   ],
@@ -725,7 +729,20 @@ function hasVideoPart(payload) {
    that: <audio> wants a container. So the bytes are given a 44-byte WAV header
    here and served as audio/wav, which every browser does play, and the format
    is no longer a sentence in a comment that disagrees with the code. */
-const TTS_MODEL = 'gemini-2.5-flash-tts';
+/* NOT ONE NAME. Deployed and probed against Google on 2026-11-28:
+   gemini-2.5-flash-tts answers 404 NOT_FOUND. It is the name this file was
+   written with and it is gone, which is the same failure the text models
+   already have a list for — a speech model should not be the one place a
+   rename takes the feature off the air.
+
+   Tried in order, moving on only when Google says the model is missing. A
+   429 or a 503 is the model being busy, not absent, and stops here so a
+   quota problem is not reported as a dead name. */
+const TTS_MODELS = [
+  'gemini-3.8-flash-tts',
+  'gemini-3.1-flash-tts-preview',
+  'gemini-2.5-flash-preview-tts'
+];
 const TTS_VOICE = 'Orus';               // calm, measured male — the default Jarvis
 const TTS_VOICES = ['Orus', 'Charon', 'Zephyr', 'Puck', 'Kore', 'Fenrir', 'Aoede', 'Leda'];
 const TTS_MAX_TEXT = 2000;              // characters
@@ -1701,20 +1718,32 @@ export default {
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), UPSTREAM_TIMEOUT_MS);
 
-      let ttsRes;
+      const ttsBody = JSON.stringify({
+        contents: [{ parts: [{ text: text }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+        }
+      });
+
+      let ttsRes = null, ttsRaw = '', ttsTried = [];
       try {
-        ttsRes = await fetch(GOOGLE + TTS_MODEL + ':generateContent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: text }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
-            }
-          }),
-          signal: abort.signal
-        });
+        for (let i = 0; i < TTS_MODELS.length; i++) {
+          ttsTried.push(TTS_MODELS[i]);
+          ttsRes = await fetch(GOOGLE + TTS_MODELS[i] + ':generateContent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+            body: ttsBody,
+            signal: abort.signal
+          });
+          ttsRaw = await ttsRes.text();
+          if (ttsRes.ok) break;
+          /* Only a missing name moves on. Busy, out of quota or refused is
+             this model answering, and the next name would answer the same. */
+          let why = '';
+          try { why = (JSON.parse(ttsRaw).error || {}).message || ''; } catch (e) {}
+          if (!modelIsGone(ttsRes.status, why)) break;
+        }
       } catch (e) {
         clearTimeout(timer);
         return fail(504, e.name === 'AbortError'
@@ -1722,8 +1751,6 @@ export default {
           : 'Could not reach the speech service.');
       }
       clearTimeout(timer);
-
-      const ttsRaw = await ttsRes.text();
       if (!ttsRes.ok) {
         let reason = '';
         try { reason = (JSON.parse(ttsRaw).error || {}).message || ''; } catch (e) {}
@@ -1731,6 +1758,12 @@ export default {
           reason = 'NovaClip\'s shared speech is out of free quota for now. Try again in a while.';
         } else if (ttsRes.status === 401 || (ttsRes.status === 400 && /key not valid|invalid api key/i.test(reason))) {
           reason = 'The GEMINI_API_KEY on this worker was rejected by Google. Whoever deployed it needs to replace it.';
+        } else if (modelIsGone(ttsRes.status, reason)) {
+          /* Naming them is the diagnosis: it is the difference between "speech
+             is broken" and "these names are dead and TTS_MODELS needs one that
+             is not". */
+          reason = 'No speech model this worker knows is being served any more. Tried: ' +
+            ttsTried.join(', ') + '. The names need updating in ai-worker.js (TTS_MODELS).';
         }
         return fail(ttsRes.status, reason || ('The speech service answered ' + ttsRes.status + '.'));
       }
