@@ -7089,7 +7089,14 @@ function ncActiveProvider() {
    /health?probe=1 reports which of these names are alive right now.
    --------------------------------------------------------------------------- */
 const NC_MODELS = {
-  gemini: ['gemini-3.6-flash', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite'],
+  /* gemini-2.5-flash-lite was the middle entry and is gone. Probed through
+     /health?probe=1 on 2026-11-28: Google answers 404, "no longer available
+     to new users". It cost one wasted call per tab, as the comment above
+     promises — but it cost it at the worst moment, because the model above it
+     is answering 503 under load, so the retry that was meant to rescue a slow
+     answer went to a dead name first. ai-worker.js dropped it in the same
+     commit; these two lists have to agree. */
+  gemini: ['gemini-3.6-flash', 'gemini-3.1-flash-lite'],
   openrouter: ['openai/gpt-4o-mini', 'deepseek/deepseek-chat'],
   openai: ['gpt-4o-mini', 'gpt-4o']
 };
