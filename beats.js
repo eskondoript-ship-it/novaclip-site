@@ -19,6 +19,15 @@
    chorus have completely different absolute levels and one fixed threshold
    would find every beat in the chorus and none in the intro.
 
+   WHERE THE BEATS ARE PUT
+
+   The beats are found by decoding the whole asset, so they come out as
+   positions in the FILE. The clip on the timeline is usually a window onto
+   that file — trimmed at the front, maybe sped up — so a beat has to be mapped
+   before it is placed: clip.start + (t - clip.sourceStart) / rate. Adding only
+   clip.start, which is what this did until 2026-11-30, put every marker out by
+   the length of whatever had been trimmed off the front. See place().
+
    WHAT IT WILL GET WRONG
 
    Music with no percussion — a piano ballad, strings, somebody talking over a
@@ -138,11 +147,55 @@
                            .sort(function (a, b) { return a.start - b.start; })[0] || null;
   }
 
-  function mark(times, offset) {
+  /* ------------------------------------------------ asset time is not timeline time
+     THIS IS WHAT MADE THE BEATS LOOK RANDOM, and it was one line: the beats
+     were found by decoding the whole asset, so they are positions in the FILE,
+     and they were placed with the clip's start added and nothing else.
+
+         was:  timeline = clip.start + t
+         is:   timeline = clip.start + (t - clip.sourceStart) / rate
+
+     Trimming the intro off a song is the normal thing to do, and the moment
+     anybody did it every beat moved by the length of what they trimmed — a
+     twelve second intro put every marker twelve seconds late, which is not a
+     wrong beat, it is a different part of the song. Speed was missing too, so
+     a sped-up clip drifted further out the longer it ran.
+
+     Beats outside the clip's own window are dropped rather than placed. They
+     are real beats in the file, but they belong to audio that is not on the
+     timeline, and a marker in a stretch with no music is indistinguishable
+     from a bug. */
+  function rateOf(clip) {
+    /* speed is a number in some places and {rate} in others, so both. */
+    var s = clip && clip.speed;
+    if (typeof s === 'number' && s > 0) return s;
+    if (s && typeof s.rate === 'number' && s.rate > 0) return s.rate;
+    return 1;
+  }
+
+  function toTimeline(clip, t) {
+    return clip.start + (t - (clip.sourceStart || 0)) / rateOf(clip);
+  }
+
+  /* Asset-time beats -> timeline-time beats, keeping only the ones the clip
+     actually shows. A frame of slack at each end so a beat sitting exactly on
+     the boundary is not lost to floating point. */
+  function place(clip, times) {
+    var lo = clip.start - 0.001;
+    var hi = clip.start + clip.duration + 0.001;
+    var out = [];
+    times.forEach(function (t) {
+      var at = toTimeline(clip, t);
+      if (at >= lo && at <= hi) out.push(+at.toFixed(3));
+    });
+    return out;
+  }
+
+  function mark(times) {
     var s = store();
     var made = 0;
     times.forEach(function (t) {
-      s.getState().addMarker(+(offset + t).toFixed(3), 'Beat');
+      s.getState().addMarker(+t.toFixed(3), 'Beat');
       made++;
     });
     return made;
@@ -151,11 +204,10 @@
   /* Cutting walks the beats forwards and re-finds the clip each time, because
      a split replaces one clip with two and the second half is the thing the
      next cut belongs in. */
-  function cut(times, offset, clip) {
+  function cut(times, clip) {
     var s = store();
     var id = clip.id, made = 0;
-    times.forEach(function (t) {
-      var at = offset + t;
+    times.forEach(function (at) {
       var st = s.getState();
       var target = st.clips.filter(function (c) {
         return (c.id === id || c.assetId === clip.assetId) &&
@@ -260,15 +312,22 @@
         var every = parseInt(panel.querySelector('.every').value, 10) || 1;
         /* Every onset is a cut every quarter of a second, which is not an edit,
            it is a strobe. Cutting on the bar is what people actually do. */
-        var times = all.filter(function (_, i) { return i % every === 0; });
-        found = { times: times, offset: src.clip.start || 0, all: all };
+        var picked = all.filter(function (_, i) { return i % every === 0; });
+        /* Mapped onto the timeline HERE, once, so everything downstream is
+           already in timeline seconds and nobody has to remember to add an
+           offset — which is the mistake this is fixing. */
+        var times = place(src.clip, picked);
+        found = { times: times, all: all, clip: src.clip };
         panel.querySelector('.mark').disabled = !times.length;
         panel.querySelector('.cut').disabled = !times.length;
         if (!all.length) return say('No beats found. If the music has no drums in it, there is '
                                   + 'nothing sharp to find — try the slider further right.', 'warn');
         say(all.length + ' beats found' + (t ? ' · about ' + t.bpm + ' bpm, ' +
             Math.round(t.steady * 100) + '% evenly spaced' : ' · spacing is irregular') +
-            ' · using ' + times.length + '.', 'ok');
+            ' · using ' + times.length +
+            (times.length < picked.length
+              ? ' (' + (picked.length - times.length) + ' fall outside this clip)' : '') +
+            '.', 'ok');
       }).catch(function () {
         found = null;
         say('That file\'s audio could not be read in this browser.', 'warn');
@@ -277,7 +336,7 @@
 
     panel.querySelector('.mark').onclick = function () {
       if (!found) return;
-      say(mark(found.times, found.offset) + ' markers on the ruler.', 'ok');
+      say(mark(found.times) + ' markers on the ruler.', 'ok');
     };
 
     panel.querySelector('.cut').onclick = function () {
@@ -286,7 +345,7 @@
       if (!target) return say('No video clip to cut.', 'warn');
       if (found.times.length > 80 &&
           !confirm('That is ' + found.times.length + ' cuts. Undo puts it back — carry on?')) return;
-      say(cut(found.times, found.offset, target) + ' cuts made.', 'ok');
+      say(cut(found.times, target) + ' cuts made.', 'ok');
     };
   }
 
