@@ -272,14 +272,166 @@
      stays exact either way. A split clip is the common way to hit this. */
   var patchedMedia = false, seenMedia = [], watch = null;
 
+  function keep(el) {
+    try { if (seenMedia.indexOf(el) < 0) seenMedia.push(el); } catch (e) {}
+  }
+
   function patchMedia() {
     if (patchedMedia || typeof HTMLMediaElement !== 'function') return;
     patchedMedia = true;
     var P = HTMLMediaElement.prototype, play = P.play;
-    P.play = function () {
-      try { if (seenMedia.indexOf(this) < 0) seenMedia.push(this); } catch (e) {}
-      return play.apply(this, arguments);
-    };
+    P.play = function () { keep(this); return play.apply(this, arguments); };
+
+    /* PLAY() IS NOT ENOUGH, and the first version of the trimmed-frame fix
+       quietly did nothing because of it. An element announces itself by
+       playing, so a project nobody has pressed play on has no elements on
+       record — and scrubbing straight onto a freshly trimmed clip, which is
+       exactly when the stale frame shows, happens while paused. Measured: the
+       fix changed not one frame until this was added.
+
+       The bundle builds each element and then assigns src, so the setter is
+       where they can all be caught. The original setter is kept and called,
+       so nothing about loading changes. */
+    try {
+      var d = Object.getOwnPropertyDescriptor(P, 'src');
+      if (d && d.set && d.configurable) {
+        Object.defineProperty(P, 'src', {
+          configurable: true,
+          enumerable: d.enumerable,
+          get: function () { return d.get.call(this); },
+          set: function (v) { keep(this); return d.set.call(this, v); }
+        });
+      }
+    } catch (e) { /* no src hook: play() still covers anything that plays */ }
+  }
+
+  /* ------------------------------------- the frame you see at a trimmed edge
+     THE PLAYER ONLY RE-SEEKS WHEN IT IS MORE THAN 0.3s WRONG. Its draw loop is
+
+         if (Math.abs(C.currentTime - T) > .3) C.currentTime = T
+
+     which at 25fps is seven to nine frames of slack. Park the playhead on a
+     clip whose start has been trimmed and, if the element happens to be
+     already inside that window, no seek is issued at all — so the picture is
+     whatever frame the element was still holding, which is a frame out of the
+     part that was cut away. Measured with a frame-numbered test clip: a clip
+     trimmed to source frames 15..28 showed frame 14 at its own start.
+
+     So when the playhead is PARKED, the element is put exactly where the clip
+     says it should be. Only while parked, and never during the offline export:
+     forcing a seek per captured frame is the contention that
+     editor-export-offline.js measured collapsing 25-30fps down to 2-10, and
+     during playback the loop's own correction is what keeps the decoder fed. */
+  function rateOf(c) {
+    var sp = c && c.speed;
+    if (typeof sp === 'number' && sp > 0) return sp;
+    if (sp && typeof sp.rate === 'number' && sp.rate > 0) return sp.rate;
+    return 1;
+  }
+
+  function clipUnderPlayhead(s) {
+    var best = null;
+    for (var i = 0; i < s.clips.length; i++) {
+      var c = s.clips[i];
+      if (c.kind !== 'video' || !c.assetId) continue;
+      if (s.playhead < c.start - 1e-6) continue;
+      if (s.playhead > c.start + c.duration + 1e-6) continue;
+      /* The topmost clip wins the picture; later start is the better guess
+         when two overlap, and exactness here is not what this is fixing. */
+      if (!best || c.start >= best.start) best = c;
+    }
+    return best;
+  }
+
+  var lastPark = ""; /* a key, not a time: see watchPark */
+
+  function fixParkedFrame() {
+    if (window.__ncOfflineExport) return;
+    var s = S();
+    if (!s || s.isPlaying || !s.clips) return;
+    var c = clipUnderPlayhead(s);
+    if (!c) return;
+    var as = (s.assets || []).filter(function (a) { return a.id === c.assetId; })[0];
+    if (!as || !as.url) return;
+    /* HALF A FRAME IN, NOT ON THE EDGE. A trim lands sourceStart on a frame
+       boundary far more often than not — 0.60s at 25fps is exactly the join
+       between frame 14 and frame 15 — and a seek to a boundary may resolve to
+       either side, so the frame before the cut came back about as often as the
+       first frame after it. Measured: frame 14 shown at the start of a clip
+       trimmed to 15..28, and 15 once this nudge was added. The export's
+       wind-on does the same thing for the same reason. */
+    var want = (c.sourceStart || 0) + (s.playhead - c.start) * rateOf(c) + FRAME() / 2;
+    if (!isFinite(want) || want < 0) return;
+    /* ONE SOURCE URL, SEVERAL ELEMENTS. A clip's file is also loaded by the
+       filmstrip and by the duration probe, so matching on src alone finds
+       three elements and only one of them is the picture. Measured on a
+       trimmed clip: two sitting at 0.017 for their thumbnail, one at the
+       player's own position. Seeking the thumbnails would scrub the filmstrip
+       for nothing, so the one nearest where the player is aiming is taken and
+       the rest left alone. */
+    var aim = want - FRAME() / 2;
+    var pick = null, best = Infinity;
+    for (var q = 0; q < seenMedia.length; q++) {
+      var m = seenMedia[q];
+      try {
+        if (m.src !== as.url || m.readyState < 1) continue;
+        var d = Math.abs(m.currentTime - aim);
+        if (d < best) { best = d; pick = m; }
+      } catch (e) {}
+    }
+    var slack = FRAME() / 2, acted = false;
+    for (var i = 0; i < seenMedia.length; i++) {
+      var el = seenMedia[i];
+      try {
+        if (el !== pick) continue;
+        if (Math.abs(el.currentTime - want) > slack) {
+          /* ASK FOR A REDRAW ONCE THE SEEK LANDS. While paused the player
+             draws on a state change, not when a frame arrives, so correcting
+             the element silently left the canvas showing the frame it already
+             had. Re-setting the playhead to the value it already holds is the
+             smallest state change there is, and it costs one redraw. */
+          if (!el.__ncRedraw) {
+            el.__ncRedraw = 1;
+            el.addEventListener('seeked', function () {
+              try {
+                var st = S();
+                if (st && !st.isPlaying) st.setPlayhead(st.playhead);
+              } catch (e) {}
+            });
+          }
+          el.currentTime = want;
+        }
+        acted = true;
+      } catch (e) { /* an element that has gone away is not a failure */ }
+    }
+    return acted;
+  }
+
+  /* Only when the playhead has actually moved and nothing is playing, so this
+     costs one comparison per tick for the whole time nobody is scrubbing.
+
+     THE POSITION IS BANKED ONLY ONCE SOMETHING WAS ACTUALLY FIXED. Banking it
+     regardless is what left the very first frame wrong: the element for a clip
+     is built lazily, so on the first look there is nothing with a readyState
+     to seek, and marking that playhead as handled meant it was never looked at
+     again. Measured — every frame corrected except the one at the clip's own
+     start, which is the frame this is about. */
+  function watchPark() {
+    setInterval(function () {
+      var s = S();
+      if (!s) return;
+      if (s.isPlaying) { lastPark = ''; return; }
+      /* A TRIM DOES NOT MOVE THE PLAYHEAD, which is why watching the playhead
+         alone fixed every position except the one that matters. Dragging a
+         clip's edge changes sourceStart and leaves the playhead exactly where
+         it was, so the stale frame sits there until something else nudges it.
+         The clip's own window goes in the key as well. */
+      var c = clipUnderPlayhead(s);
+      var key = s.playhead + '|' + (c ? c.id + ':' + c.sourceStart + ':' +
+                                         c.start + ':' + c.duration : '-');
+      if (key === lastPark) return;
+      if (fixParkedFrame()) lastPark = key;
+    }, 120);
   }
 
   /* Source URLs of every clip the person has muted. */
@@ -468,6 +620,7 @@
        session has to come back silent without anyone pressing anything. */
     patchMedia();
     syncPreview();
+    watchPark();
 
     /* Said once per browser, because the keys are no use to somebody who does
        not know they exist, and said twice is nagging. */
