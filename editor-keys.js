@@ -211,7 +211,8 @@
   }
 
   /* --------------------------------------------------------------- the sound
-     MUTE ONE CLIP, AND MEAN IT THROUGH THE EXPORT.
+     MUTE ONE CLIP, AND MEAN IT THROUGH THE EXPORT. Bound to Shift+M, because
+     the app's own bare M drops a marker — see the binding for why.
 
      Muting is a volume of zero rather than a flag of its own. The preview is
      inside the bundled app and reads clip.volume; a flag invented out here
@@ -277,8 +278,9 @@
       ['F', 'Fit the project on screen']
     ]],
     ['Sound', [
-      ['M', 'Mute this clip — silent in the export too'],
-      ['M again', 'Puts the volume back where it was']
+      ['Shift M', 'Mute this clip — silent in the export too'],
+      ['Shift M again', 'Puts the volume back where it was'],
+      ['M', 'Still the editor’s own marker, untouched']
     ]]
   ];
 
@@ -336,6 +338,13 @@
 
     if (e.shiftKey && RATES[k]) { e.preventDefault(); speed(RATES[k]); return; }
 
+    /* SHIFT+M, NOT M. The app already owns a bare M — it drops a marker at the
+       playhead — and this file does not stop propagation, by design, so a mute
+       bound to M gave you a marker AND a muted clip on one press. Reported from
+       the editor, not guessed. Shift+M keeps the mnemonic and leaves the
+       marker alone, so plain M falls through untouched. */
+    if (e.shiftKey && (k === 'M' || k === 'm')) { e.preventDefault(); mute(); return; }
+
     var s = S();
     if (!s) return;
 
@@ -358,7 +367,6 @@
       case 'r': case 'R': e.preventDefault(); reverse(); break;
       case 'p': case 'P': e.preventDefault(); punch(); break;
       case 'f': case 'F': e.preventDefault(); fit(); break;
-      case 'm': case 'M': e.preventDefault(); mute(); break;
       default: return;
     }
   }

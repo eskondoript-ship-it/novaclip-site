@@ -64,8 +64,9 @@
  * So the audio is rebuilt from the project rather than recorded from it.
  * Every clip with sound is decoded and scheduled into an OfflineAudioContext
  * at its own start, with its trim, speed, volume and fades, skipping muted
- * and hidden tracks, and skipping any clip the person muted on its own (M in
- * the editor) — and that mix is encoded to AAC and muxed beside the video. An OfflineAudioContext renders as fast as it can and is sample
+ * and hidden tracks, and skipping any clip the person muted on its own
+ * (Shift+M in the editor) — and that mix is encoded to AAC and muxed beside
+ * the video. An OfflineAudioContext renders as fast as it can and is sample
  * exact, so the result does not drift against a picture that took any amount
  * of time to draw.
  *
