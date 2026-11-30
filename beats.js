@@ -82,19 +82,43 @@
     for (var i = 1; i < env.length; i++) flux[i] = Math.max(0, env[i] - env[i - 1]);
 
     var win = Math.round(0.5 / HOP);
-    var beats = [], last = -99;
     var lift = 1.6 - (sensitivity || 0.5) * 0.9;     /* 0 = picky, 1 = greedy */
+
+    /* Every peak that clears the local threshold, kept with its height. */
+    var cand = [];
     for (var x = 1; x < flux.length - 1; x++) {
       if (flux[x] <= flux[x - 1] || flux[x] < flux[x + 1]) continue;   /* local peak only */
       var a = Math.max(0, x - win), b = Math.min(flux.length - 1, x + win), sum = 0;
       for (var y = a; y <= b; y++) sum += flux[y];
       var avg = sum / (b - a + 1);
       if (flux[x] < avg * (1 + lift) + 1e-4) continue;
-      var t = x * HOP;
-      if (t - last < MIN_GAP) continue;
-      beats.push(+t.toFixed(3));
-      last = t;
+      cand.push({ t: x * HOP, v: flux[x] });
     }
+
+    /* STRONGEST IN THE CLUSTER, NOT FIRST IN IT.
+       This used to walk forwards and keep whichever peak it met first, then
+       skip MIN_GAP past it. On a click track that is the same answer. On music
+       it is not: a hi-hat or a guitar scratch a few hundredths before the kick
+       is met first, so the beat is logged early and the next one is measured
+       from the wrong place. The spacing wobbles, the tempo reads high, and the
+       cuts land just ahead of the music — which is the thing this whole file
+       exists to avoid, and it is also what "it feels late/early" means.
+
+       Taking the tallest peak first and excluding MIN_GAP around it is what
+       onset pickers do, and it is stable because the order no longer depends
+       on where the scan happened to start. */
+    cand.sort(function (p, q) { return q.v - p.v; });
+    var kept = [];
+    cand.forEach(function (c) {
+      for (var i = 0; i < kept.length; i++) {
+        if (Math.abs(kept[i] - c.t) < MIN_GAP) return;
+      }
+      kept.push(c.t);
+    });
+    kept.sort(function (p, q) { return p - q; });
+
+    var beats = [];
+    for (var z = 0; z < kept.length; z++) beats.push(+kept[z].toFixed(3));
     return beats;
   }
 
