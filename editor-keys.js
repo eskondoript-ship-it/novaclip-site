@@ -232,12 +232,88 @@
     var vol = (typeof c.volume === 'number') ? c.volume : 1;
     if (vol > 0) {
       S().updateClip(c.id, { volume: 0, mutedVol: vol });
-      say('Muted — silent in the export too');
+      say('Muted — silent here and in the export');
     } else {
       var back = (typeof c.mutedVol === 'number' && c.mutedVol > 0) ? c.mutedVol : 1;
       S().updateClip(c.id, { volume: back, mutedVol: null });
       say('Sound back on');
     }
+    syncPreview();
+  }
+
+  /* ------------------------------------------------------- the preview, too
+     THE STORE ALONE DOES NOT SILENCE WHAT YOU HEAR, and the first version of
+     this shipped believing it did. Measured in the running editor afterwards:
+     the clip's volume went to 0, the exported file was silent, and the editor
+     played the clip at full volume. "It doesn't mute" is exactly right.
+
+     The reason is in the bundle's draw loop. It applies a clip's volume only
+     when the clip's kind is "audio" and the element is an HTMLAudioElement:
+
+         t.kind === "audio" && a instanceof HTMLAudioElement
+           -> a.volume = o ? 0 : Math.max(0, Math.min(1, d))
+
+     A video clip never reaches that line, so its element keeps whatever
+     volume it was born with. Per frame the loop writes C.muted = o.current —
+     the global preview toggle — so setting .muted from out here is overwritten
+     within 40ms. It never writes .volume on a video element, so that is the
+     one handle the loop will not take back.
+
+     The elements are detached from the document and kept in a React ref keyed
+     by clip id, so they cannot be found by querySelector. They announce
+     themselves by calling play(), which is how editor-export-offline.js finds
+     the same elements, and this does the same thing rather than inventing a
+     second mechanism.
+
+     WHAT IS APPROXIMATE HERE, SAID PLAINLY: the match is by source URL, which
+     is the only identity an element exposes from outside. Two clips cut from
+     the SAME imported file have two elements with the same src, so muting one
+     of them drops the sound on both in the preview. The export is per-clip and
+     stays exact either way. A split clip is the common way to hit this. */
+  var patchedMedia = false, seenMedia = [], watch = null;
+
+  function patchMedia() {
+    if (patchedMedia || typeof HTMLMediaElement !== 'function') return;
+    patchedMedia = true;
+    var P = HTMLMediaElement.prototype, play = P.play;
+    P.play = function () {
+      try { if (seenMedia.indexOf(this) < 0) seenMedia.push(this); } catch (e) {}
+      return play.apply(this, arguments);
+    };
+  }
+
+  /* Source URLs of every clip the person has muted. */
+  function mutedSrc() {
+    var s = S(), out = {}, i, j, c, as;
+    if (!s || !s.clips) return out;
+    as = s.assets || [];
+    for (i = 0; i < s.clips.length; i++) {
+      c = s.clips[i];
+      if (typeof c.volume !== 'number' || c.volume > 0) continue;
+      for (j = 0; j < as.length; j++) if (as[j].id === c.assetId && as[j].url) out[as[j].url] = 1;
+    }
+    return out;
+  }
+
+  function syncPreview() {
+    patchMedia();
+    var want = mutedSrc(), any = false, i, el, on;
+    for (i = 0; i < seenMedia.length; i++) {
+      el = seenMedia[i];
+      try {
+        if (!el.src) continue;
+        on = !!want[el.src];
+        if (on) { if (el.volume !== 0) el.volume = 0; any = true; }
+        else if (el.__ncMuted) el.volume = 1;   /* only undo what we did */
+        el.__ncMuted = on;
+      } catch (e) { /* an element that has gone away is not a failure */ }
+    }
+    /* The loop writes nothing to .volume, but elements are created lazily as
+       the playhead reaches each clip, so a muted clip played for the first
+       time needs catching. Cheap, and only while something is muted. */
+    for (var k in want) { if (want.hasOwnProperty(k)) { any = true; break; } }
+    if (any && !watch) watch = setInterval(syncPreview, 250);
+    else if (!any && watch) { clearInterval(watch); watch = null; }
   }
 
   /* --------------------------------------------------------------- the zooms */
@@ -385,6 +461,14 @@
        the keys it owns and returns for everything else, so the app's own S,
        Space and Delete still reach it untouched. */
     window.addEventListener('keydown', onKey, true);
+
+    /* Patch play() now rather than on the first mute. An element only ever
+       announces itself once, so one that had already started playing would
+       never be seen — and a project reopened with clips muted in an earlier
+       session has to come back silent without anyone pressing anything. */
+    patchMedia();
+    syncPreview();
+
     /* Said once per browser, because the keys are no use to somebody who does
        not know they exist, and said twice is nagging. */
     try {
