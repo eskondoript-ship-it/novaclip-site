@@ -210,6 +210,35 @@
     say(on ? 'Zoom punch on' : 'Zoom punch off');
   }
 
+  /* --------------------------------------------------------------- the sound
+     MUTE ONE CLIP, AND MEAN IT THROUGH THE EXPORT.
+
+     Muting is a volume of zero rather than a flag of its own. The preview is
+     inside the bundled app and reads clip.volume; a flag invented out here
+     would be a clip that is silent in the exported file and still loud on
+     screen, which is the kind of split that reads as a broken export.
+
+     It is reversible on purpose. The level you were at is kept in mutedVol,
+     so unmuting puts that back instead of guessing 1 and quietly undoing a
+     volume somebody had set. Nothing is muted unless it is asked for. */
+  function mute() {
+    var c = needClip();
+    if (!c) return;
+    if (c.kind !== 'video' && c.kind !== 'audio') {
+      say('That clip has no sound');
+      return;
+    }
+    var vol = (typeof c.volume === 'number') ? c.volume : 1;
+    if (vol > 0) {
+      S().updateClip(c.id, { volume: 0, mutedVol: vol });
+      say('Muted — silent in the export too');
+    } else {
+      var back = (typeof c.mutedVol === 'number' && c.mutedVol > 0) ? c.mutedVol : 1;
+      S().updateClip(c.id, { volume: back, mutedVol: null });
+      say('Sound back on');
+    }
+  }
+
   /* --------------------------------------------------------------- the zooms */
   function fit() {
     var s = S();
@@ -246,6 +275,10 @@
       ['R', 'Reverse'],
       ['P', 'Zoom punch'],
       ['F', 'Fit the project on screen']
+    ]],
+    ['Sound', [
+      ['M', 'Mute this clip — silent in the export too'],
+      ['M again', 'Puts the volume back where it was']
     ]]
   ];
 
@@ -325,6 +358,7 @@
       case 'r': case 'R': e.preventDefault(); reverse(); break;
       case 'p': case 'P': e.preventDefault(); punch(); break;
       case 'f': case 'F': e.preventDefault(); fit(); break;
+      case 'm': case 'M': e.preventDefault(); mute(); break;
       default: return;
     }
   }

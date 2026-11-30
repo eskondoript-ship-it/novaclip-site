@@ -64,8 +64,8 @@
  * So the audio is rebuilt from the project rather than recorded from it.
  * Every clip with sound is decoded and scheduled into an OfflineAudioContext
  * at its own start, with its trim, speed, volume and fades, skipping muted
- * and hidden tracks — and that mix is encoded to AAC and muxed beside the
- * video. An OfflineAudioContext renders as fast as it can and is sample
+ * and hidden tracks, and skipping any clip the person muted on its own (M in
+ * the editor) — and that mix is encoded to AAC and muxed beside the video. An OfflineAudioContext renders as fast as it can and is sample
  * exact, so the result does not drift against a picture that took any amount
  * of time to draw.
  *
@@ -188,6 +188,18 @@
       if (c.kind !== 'video' && c.kind !== 'audio') continue;
       var tr = trackById(c.trackId);
       if (tr && tr.muted) continue;
+      /* A CLIP THE PERSON MUTED IS LEFT OUT, not mixed at a gain of zero.
+         Both come out silent, but only this one lets a project whose clips
+         are all muted finish with no audio track at all — which is what
+         "mute it, then export" is asking for. Mixing at zero would hand the
+         muxer a silent AAC track instead, and a file that claims to have
+         sound and has none is worse than one that says it has none.
+
+         The test is the volume rather than a muted flag of its own, because
+         the preview inside the bundle reads clip.volume and has never heard
+         of a flag this file invented: a separate flag would come out silent
+         on export and still loud on screen. */
+      if (typeof c.volume === 'number' && c.volume <= 0) continue;
       var a = assetById(c.assetId);
       if (!a || !a.url) continue;
       if (a.kind !== 'video' && a.kind !== 'audio') continue;
