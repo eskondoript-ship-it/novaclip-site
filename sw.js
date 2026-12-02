@@ -3161,7 +3161,7 @@
    longer string. Every page load handed it back: the end date reset to day one
    and the "your trial has started" banner returned for ever. nc_trial and
    nc_pro now merge on what their fields mean, and 'announce' is never pushed. */
-const CACHE = 'novaclip-v228';
+const CACHE = 'novaclip-v229';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3279,6 +3279,11 @@ const SHELL = [
   '/audio-editor.js',
   '/posted.js',
   '/parent-skin.css',
+  /* The behaviour behind parent.html's filter. The page and its skin were
+     cached and this was not, so a parent opening the page offline got the
+     controls without the thing that enforces them — the worst way round for
+     a page whose whole subject is a restriction. */
+  '/family-filter.js',
   /* Puts the name on a free export. Cached beside export-fix.js because the two
      are the export path between them — that one chooses the recorder, this one
      decides what the recorder is handed — and because an offline export that
@@ -3426,6 +3431,14 @@ const SHELL = [
   /* Sends the Trend Spotter's rail to the real pages. Without it that rail
      offers four features this site already has as though they were unbuilt. */
   '/trends-nav.js',
+  /* Text to speech, which trends.html loads beside trends-nav.js. It was
+     missed when the feature was added: the page was cached and the script
+     behind its Voice panel was not, so offline the panel mounted and then
+     did nothing. The reading itself needs the Worker and cannot work without
+     a connection — but a panel that explains that is not the same as a
+     button that is simply dead. Found by diffing what the pages load against
+     what this list holds; family-filter.js below came out of the same pass. */
+  '/tts.js',
   /* Hype Lab. The page and its engine go together: hype.html is markup with
      no behaviour of its own, so shipping it without hype.js offline would give
      somebody a drop zone that measures nothing and four dead checkboxes.
