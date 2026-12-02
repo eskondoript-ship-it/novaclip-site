@@ -129,6 +129,51 @@
       });
   }
 
+  /* ---------------------------------------- the clip's audio, not the file's
+     THE WHOLE FILE WAS BEING READ AS IF IT WERE THE CLIP. decode() hands back
+     the entire asset, and this used to time the words against
+
+         runs(envelope(audio), Math.min(clip.duration, audio.duration))
+
+     which is the first clip.duration seconds of the FILE. Trim the first ten
+     seconds off a recording and the captions were timed against ten seconds
+     of audio that is no longer on the timeline, and then placed with only
+     clip.start added, so they were out by the trim on top of that. Beats had
+     the same fault and was fixed the same way.
+
+     Here the envelope is cut down to the clip's own window before the speech
+     is found, and the result is handed back in TIMELINE seconds relative to
+     the clip, so everything downstream — plan(), write() — keeps working in
+     the units it already assumed. */
+  function rateOfClip(c) {
+    var sp = c && c.speed;
+    if (typeof sp === 'number' && sp > 0) return sp;
+    if (sp && typeof sp.rate === 'number' && sp.rate > 0) return sp.rate;
+    return 1;
+  }
+
+  function speechInClip(clip, audio) {
+    var rate = rateOfClip(clip);
+    var from = Math.max(0, clip.sourceStart || 0);
+    var span = Math.max(0, (clip.duration || 0) * rate);
+    var end = Math.min(audio.duration, from + span);
+    span = Math.max(0, end - from);
+    if (!span) return [];
+
+    var env = envelope(audio);
+    var i0 = Math.max(0, Math.floor(from / HOP));
+    var i1 = Math.min(env.length, Math.ceil((from + span) / HOP));
+    if (i1 <= i0) return [];
+
+    /* subarray, so the window is a view rather than a second copy of a
+       possibly very long recording. */
+    return runs(env.subarray(i0, i1), span).map(function (r) {
+      /* window seconds -> seconds on the timeline: a clip played at 2x gets
+         through two seconds of its source in one second of video. */
+      return [r[0] / rate, r[1] / rate];
+    });
+  }
+
   /* ------------------------------------------------------------- the words */
   function words(script) {
     return String(script || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
@@ -385,7 +430,7 @@
       var url = asset && asset.url;
       var go = url ? decode(url) : Promise.reject(new Error('no file'));
       go.then(function (audio) {
-        var speech = runs(envelope(audio), Math.min(dur, audio.duration));
+        var speech = speechInClip(clip, audio);
         var rows = plan(ta.value, speech, dur, perLine);
         var made = write(rows, styleKey, place, clip.start || 0);
         say(made + ' captions, timed to ' + speech.length + ' bits of speech.', 'ok');
