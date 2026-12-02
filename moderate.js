@@ -280,17 +280,46 @@
     var fps = Math.round((samples.length - 1) /
       Math.max(0.001, samples[samples.length - 1].t - samples[0].t));
 
+    /* A FLASH IS A PAIR, AND THIS USED TO COUNT EACH HALF OF ONE.
+       WCAG's general flash threshold defines a flash as "a pair of opposing
+       changes in relative luminance of 10% or more", and 2.3.1 allows up to
+       three of them in any one second. This counted every qualifying change,
+       up and down alike, so a single flash scored two and the count was put
+       against a limit of three — a limit written for flashes.
+
+       Measured against black-and-white test footage before the change:
+
+           2 Hz, which is 2 flashes a second and COMPLIES  -> "swings hard 5
+                 times in a single second", flagged as a seizure risk
+           5 Hz, which does not comply                     -> 11, flagged
+
+       Flagging compliant footage is not the safe side of this. The warning is
+       shown to a teenager as a fact derived from the standard, and a check
+       that fires on material the standard permits is one they learn to click
+       past — including the time it is right.
+
+       Counting the rising edges alone gives the flash rate directly: a square
+       wave at f Hz has f dark-to-bright changes a second and is f flashes a
+       second. The 10% delta and the darker-side-below-0.80 test are unchanged,
+       and so is the limit of three. */
     var events = [];
     for (var i = 1; i < samples.length; i++) {
       var a = samples[i - 1].lum, b = samples[i].lum;
-      if (Math.abs(a - b) > FLASH_DELTA && Math.min(a, b) < 0.80) {
+      if (b - a > FLASH_DELTA && Math.min(a, b) < 0.80) {
         events.push(samples[i].t);
       }
     }
-    /* Sliding one-second window over the transition times. */
+    /* Sliding one-second window over the flash times. */
+    /* The window is half open, [t, t+1). Closed at both ends it counted one
+       flash too many for any steady rate: a 3 Hz flash has rising edges at
+       0.000, 0.333, 0.667 and 1.000, and a window that keeps both endpoints
+       sees four of them in "one second". Measured exactly that — 3 Hz read as
+       4, 4 Hz as 5, 8 Hz as 9 — so every rate was reported one high and the
+       compliant 3 Hz case tripped a limit it is meant to sit on. Half open
+       makes an N Hz flash count N. */
     var worst = 0, worstAt = samples[0].t, j = 0;
     for (var k = 0; k < events.length; k++) {
-      while (events[k] - events[j] > 1) j++;
+      while (events[k] - events[j] >= 1) j++;
       if (k - j + 1 > worst) { worst = k - j + 1; worstAt = events[j]; }
     }
     return { perSecond: worst, at: worstAt, fps: fps, total: events.length };
@@ -316,12 +345,19 @@
        which is the same trick as a dashboard built on Math.random(). So the
        coarse pass only nominates a moment to go and look at properly, and
        scanFlashes() below does the measuring at real frame rate. */
-    if (flash && flash.perSecond >= FLASH_LIMIT) {
+    /* MORE THAN three, not three. 2.3.1 is worded "flashes more than three
+       times in any one second period", so three is the most that complies and
+       four is the first that does not. With >= this fired on exactly three —
+       and with the one-second window being inclusive at both ends, a steady
+       2 Hz flash puts rising edges at 0.0, 0.5 and 1.0 and scores exactly
+       three. That is how compliant footage came to be reported as a risk even
+       after the pair-counting was fixed. */
+    if (flash && flash.perSecond > FLASH_LIMIT) {
       findings.push({
         id: 'flash',
         level: 'high',
         title: 'This flashes fast enough to be a problem',
-        body: 'Around ' + fmtTime(flash.at) + ' the brightness swings hard ' +
+        body: 'Around ' + fmtTime(flash.at) + ' the picture flashes ' +
               flash.perSecond + ' times in a single second. Fast flashing can trigger seizures ' +
               'in people with photosensitive epilepsy, and the accessibility guideline draws ' +
               'the line at three. Soften those cuts, or put a warning on the front of the video.',
