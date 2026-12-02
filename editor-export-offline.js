@@ -929,6 +929,32 @@
               get forcedFrames() { return capped; }
             };
             if (!build()) { if (onFail) onFail(); return; }
+
+            /* PLACE THE SOURCES BEFORE THE FIRST FRAME IS TAKEN.
+               Capture happens above the advanceSources call below, so frame
+               zero is whatever the bundle last drew — and for a clip whose
+               start has been trimmed that is sourceStart exactly. Every seek
+               this file issues is deliberately nudged half a step off a frame
+               boundary, because a seek landing on one may resolve either side;
+               frame zero was the one frame that never got that nudge, so it
+               resolved low and the file opened on the frame BEFORE the cut.
+               Measured end to end: a clip trimmed to source frames 15..27
+               exported 14,16,16,17,...,26 — one bad frame, the first.
+
+               The nudge is delivered by advanceSources itself rather than by
+               writing currentTime here. An earlier attempt did write it
+               directly and the export stopped finishing at all: raw writes
+               skip this file's seek bookkeeping, so sourcesReady() waited for
+               a frame that nothing had registered as pending. Seeding __ncWant
+               one step back makes the normal path compute exactly one step
+               forward, nudge included, and register the seek as it always
+               does. The accumulator is left where a first capture expects it,
+               so nothing double-advances. */
+            try {
+              var pre = sources();
+              for (var pi = 0; pi < pre.length; pi++) pre[pi].__ncWant = pre[pi].currentTime - 1 / fps;
+              advanceSources(1 / fps);
+            } catch (e) { /* a source that will not seek is the loop's problem */ }
           }
           pump();
           return;
