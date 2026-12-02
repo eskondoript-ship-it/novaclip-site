@@ -247,6 +247,14 @@
     return realAudio;
   }
 
+  /* The clip's playback rate, whichever shape the field is in. */
+  function rateOfClip(c) {
+    var sp = c && c.speed;
+    if (typeof sp === 'number' && sp > 0) return sp;
+    if (sp && typeof sp.rate === 'number' && sp.rate > 0) return sp.rate;
+    return 1;
+  }
+
   function renderAudio(totalSeconds) {
     var list = audible();
     if (!list.length || typeof OfflineAudioContext !== 'function') return Promise.resolve(null);
@@ -265,7 +273,19 @@
         try {
           var src = ctx.createBufferSource();
           src.buffer = buf;
-          var speed = c.speed > 0 ? c.speed : 1;
+          /* SPEED IS AN OBJECT AND ALWAYS HAS BEEN. The store keeps
+             {rate, reverse, freezeFrame, freezeAt}, never a bare number, so
+             `c.speed > 0` compared an object with 0, got false every time,
+             and this read 1 for every clip on every export. Measured in the
+             running editor: after updateClipSpeed(id, {rate: 2}) the field is
+             {"rate":2,...} and the old expression still yielded 1.
+
+             It is not only the pitch. dur * speed below is how much SOURCE a
+             clip consumes, so a 2x clip took half the audio it should and
+             everything after it in that clip drifted against a picture the
+             bundle had sped up correctly. A number is still accepted in case
+             an older project carries one. */
+          var speed = rateOfClip(c);
           if (speed !== 1) src.playbackRate.value = speed;
 
           var g = ctx.createGain();
@@ -292,7 +312,32 @@
              played for the clip's own length, scaled by speed because the
              clip's seconds are not the source's seconds when it is sped up. */
           var off = Math.max(0, c.sourceStart || 0);
-          src.start(at, off, dur * speed);
+          var take = dur * speed;
+
+          /* A REVERSED CLIP HAD ITS SOUND RUNNING FORWARDS. Reverse was read
+             nowhere in this file, so the picture played backwards over audio
+             that did not — which is more obviously wrong than silence would
+             have been. playbackRate cannot go negative in Web Audio, so the
+             window the clip uses is copied out backwards and played as its
+             own buffer. Only the window, not the whole file: reversing a
+             four minute song to play two seconds of it is work nobody asked
+             for, and the copy is what bounds the cost. */
+          if (c.speed && c.speed.reverse) {
+            var sr = buf.sampleRate;
+            var from = Math.max(0, Math.floor(off * sr));
+            var len = Math.min(Math.floor(take * sr), buf.length - from);
+            if (len > 0) {
+              var rb = ctx.createBuffer(buf.numberOfChannels, len, sr);
+              for (var ch = 0; ch < buf.numberOfChannels; ch++) {
+                var sd = buf.getChannelData(ch), dd = rb.getChannelData(ch);
+                for (var nn = 0; nn < len; nn++) dd[nn] = sd[from + len - 1 - nn];
+              }
+              src.buffer = rb;
+              off = 0;
+            }
+          }
+
+          src.start(at, off, take);
           any = true;
         } catch (e) { /* one clip failing is a silent clip, not a failed export */ }
       }
