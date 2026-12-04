@@ -3180,7 +3180,21 @@
    Driving the real function with a stalled element: at a 700ms stall the
    source reached 24% of the timeline before and 95% after; at 1200ms, 12%
    before and 91% after. editor-export-offline.js. */
-const CACHE = 'novaclip-v235';
+/* v236: the real cause of the "1 fps" exports, found by building the reported
+   project in a browser and counting how many frames survive. Two timeouts in
+   editor-export-offline.js disagree: a frame stops waiting for a clip after
+   WAIT_CAP_MS (2500), but advanceSources protects that same pending seek from
+   being replaced until STUCK_MS (15000). For those 12.5 seconds the clip is in
+   the worst of both states — nothing waits for it and nothing re-issues it —
+   so the export captures at full speed onto a picture that cannot change.
+   Lowering STUCK_MS is not the fix; the note on it records what that cost. A
+   seek nobody is waiting for any more is simply not worth protecting, so
+   sourcesReady marks it and advanceSources replaces it on the next frame.
+   Measured on the reported shape (two stacked clips of one source, scaled to a
+   split screen, effect on both, slowed to 0.25x), counting distinct pictures
+   against a source where every frame differs: 5 distinct of ~60 before, 42
+   after, longest freeze 66 frames -> 6. editor-export-offline.js. */
+const CACHE = 'novaclip-v236';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

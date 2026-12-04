@@ -623,7 +623,10 @@
            So a seek gets a generous window and then is written off and
            reissued from where the export has got to by now. */
         if (v.__ncSeekAt && !v.__ncFrameReady) {
-          if (now - v.__ncSeekAt < STUCK_MS) continue;
+          /* __ncGaveUp: sourcesReady has already stopped waiting for this
+             seek, so protecting it buys nothing and costs every frame until
+             STUCK_MS. Replace it now, aimed at where the export has got to. */
+          if (now - v.__ncSeekAt < STUCK_MS && !v.__ncGaveUp) continue;
           /* Abandon it and seek afresh — but remember that this clip has
              already failed to deliver once. Re-arming the full wait on the
              retry is what made the six-cut export stop finishing at all:
@@ -702,6 +705,7 @@
                all. A sticky flag asks the question that was meant: has this
                element ever worked? */
             v.__ncSeekAt = v.__ncEverReady ? now : 0;
+            v.__ncGaveUp = 0;      /* fresh seek: worth waiting for again */
           } catch (e) {}
         }
       }
@@ -898,6 +902,22 @@
                tick reported 7562 "forced frames" on a 360-frame export,
                which is a number that tells nobody anything. */
             if (!v.__ncCounted) { v.__ncCounted = 1; capped++; }
+            /* AND NOBODY IS WAITING FOR IT ANY MORE, SO STOP HOLDING IT.
+               This frame has just given up on this seek, and so will every
+               later frame, because __ncSeekAt is deliberately left where it
+               is. But advanceSources goes on protecting that same seek from
+               being replaced until STUCK_MS — fifteen seconds against the
+               two and a half this cap allows. In between, the clip is in the
+               worst of both states: nothing waits for it, and nothing
+               re-issues it either, so the export captures at full speed onto
+               a picture that cannot change. Long enough to hold a frame for
+               hundreds of captures.
+               Lowering STUCK_MS is not the fix — the note on it records what
+               that cost. The asymmetry is: a seek that no one is waiting for
+               any more is not worth protecting. Saying so here lets
+               advanceSources replace it on the next frame with one aimed at
+               where the export has actually got to. */
+            v.__ncGaveUp = 1;
             continue;
           }
           waiting = true;
