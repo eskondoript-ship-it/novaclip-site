@@ -636,7 +636,20 @@
              moment it hands over a frame. */
           v.__ncSeekAt = 0;
         }
-        var next = want + step * 0.5;
+        /* HALF OF THE STEP THE SOURCE ACTUALLY TAKES, NOT HALF OF THE
+           OUTPUT STEP. The nudge exists to land the seek INSIDE the frame
+           meant for this capture rather than on its edge, because a seek to
+           a boundary can resolve to either side. The frame meant for this
+           capture spans `step * rate` of source time — the same quantity
+           `want` is advanced by just above — so half of it is step*rate*0.5.
+           Without the rate it is only right at normal speed:
+             rate 1     error 0      frames   (identical, this is a no-op)
+             rate 0.5   error +0.25  frames
+             rate 0.25  error +0.38  frames
+             rate 2     error -0.50  frames  <- exactly on the boundary
+           so a clip sped up to 2x aims at precisely the edge the nudge was
+           written to avoid, and a slowed one drifts a third of a frame late. */
+        var next = want + step * rate * 0.5;
         if (isFinite(next) && next >= 0) {
           try {
             /* ASK FOR THE FRAME, NOT FOR THE SEEK.

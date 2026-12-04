@@ -3194,7 +3194,13 @@
    split screen, effect on both, slowed to 0.25x), counting distinct pictures
    against a source where every frame differs: 5 distinct of ~60 before, 42
    after, longest freeze 66 frames -> 6. editor-export-offline.js. */
-const CACHE = 'novaclip-v236';
+/* v237: the half-step seek nudge in editor-export-offline.js ignored the
+   clip's speed. The nudge lands a seek inside the frame meant for a capture
+   instead of on its edge, and that frame spans step*rate of source time, not
+   step. Error by rate: 1x none, 0.5x +0.25 frames, 0.25x +0.38, 2x -0.50 —
+   so a clip sped up to 2x aimed exactly at the boundary the nudge exists to
+   avoid. A no-op at normal speed, which is why it survived. */
+const CACHE = 'novaclip-v237';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
