@@ -157,8 +157,69 @@
      The grid inside is what adapts instead: auto-fill with a smaller minimum
      puts three tiles across the same 345px that used to hold two. Same
      number of effects on screen, none of it over the preview. */
+  /* ----------------------------------------------- the library can widen
+     THE COLUMN IS NOT THE WINDOW. Docking the library into the left column
+     fixed it covering the preview, and left it 302px wide on a 1600px screen
+     — measured, with the preview sitting at 816px beside it and the right
+     column at 351. A hundred and thirty-seven tiles in 302px is three across
+     and a very long scroll, which is the complaint: "you aren't using the
+     full window for effects and transitions".
+
+     So the dock now has two widths and a button to swap them. Narrow is the
+     column, unchanged, and is still the default — it is the one that lets you
+     watch the preview while you pick. Wide runs from the rail to the right
+     column, which is the dead space the picture was using, and is for
+     browsing rather than for comparing. The choice is remembered because
+     whichever one somebody wants, they want it every time.
+
+     Not a third floating size: this is still the measured geometry of the
+     columns, so it cannot drift onto the timeline the way the old floating
+     panel did. */
+  var WIDE_KEY = 'nc_fx_wide';
+  var wide = false;
+  try { wide = localStorage.getItem(WIDE_KEY) === '1'; } catch (e) {}
+
   function libWidth(colRect) {
-    return colRect.width;
+    if (!wide) return colRect.width;
+    /* Stop at the right column if there is one, at the window edge if not. */
+    var right = window.innerWidth - GAP;
+    if (rightCol && rightCol.isConnected) {
+      var rr = rightCol.getBoundingClientRect();
+      if (rr.left > colRect.left + MIN_COLUMN) right = rr.left - GAP;
+    }
+    return Math.max(colRect.width, right - colRect.left);
+  }
+
+  /* The toggle lives in the panel's own header, which editor-trans.js builds
+     and this file is allowed to add to — the panel is a child of <body>, not
+     of React's tree, so this is not the reparenting that broke the preview
+     in 93b07ad. */
+  function widenButton() {
+    if (!panel || !panel.isConnected) return;
+    var hd = panel.querySelector('.hd');
+    if (!hd) return;
+    var b = hd.querySelector('.nc-wide');
+    if (!b) {
+      b = document.createElement('button');
+      b.className = 'nc-wide';
+      b.type = 'button';
+      b.onclick = function () {
+        wide = !wide;
+        try { localStorage.setItem(WIDE_KEY, wide ? '1' : '0'); } catch (e) {}
+        label(b);
+        apply();
+      };
+      hd.appendChild(b);
+    }
+    label(b);
+  }
+
+  function label(b) {
+    b.textContent = wide ? 'Narrow' : 'Wide';
+    b.title = wide
+      ? 'Put the library back beside the preview'
+      : 'Use the space the preview is in — more tiles, fewer rows';
+    b.setAttribute('aria-pressed', wide ? 'true' : 'false');
   }
 
   function findRightColumn() {
@@ -177,6 +238,23 @@
       /* The library sits in the LEFT column: square against the icon rail,
          rounded away from it. */
       '.nctr.nc-docked{border-radius:0 14px 14px 0;box-shadow:14px 18px 40px rgba(0,0,0,.4)}',
+      /* The width toggle, top-right of the panel's own header. Absolute
+         against the header rather than floated, so it cannot push the
+         heading or the paragraph under it around as the label changes
+         length between "Wide" and "Narrow". */
+      '.nctr .hd{position:relative}',
+      '.nctr .hd .nc-wide{position:absolute;top:0;right:0;cursor:pointer;',
+        'border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);',
+        'color:#E6E9F2;border-radius:8px;padding:4px 9px;',
+        'font:600 11px/1 system-ui,-apple-system,sans-serif}',
+      '.nctr .hd .nc-wide:hover{background:rgba(255,255,255,.14)}',
+      '.nctr .hd .nc-wide[aria-pressed="true"]{background:rgba(124,92,255,.22);',
+        'border-color:rgba(124,92,255,.5);color:#C4B5FD}',
+      /* Wide covers the picture on purpose, so it is square on both sides
+         and casts a wider shadow — it should read as a sheet over the
+         editor, not as a column that has quietly grown. */
+      '.nctr.nc-docked.nc-wide-on{border-radius:0 14px 14px 0;',
+        'box-shadow:24px 24px 70px rgba(0,0,0,.55)}',
       /* CAPCUT PACKS MORE THAN TWO ACROSS. The floating panel was 430px wide
          and two fixed columns suited it; the dock is about 300px, where two
          194px columns do not fit at all. auto-fill lets the same grid be two
@@ -370,6 +448,8 @@
         place(panel, { left: lr.left, top: lr.top,
                        width: libWidth(lr), height: roomIn(lr) }, 'nc-docked');
         dockedPanel = true;
+        panel.classList.toggle('nc-wide-on', wide);
+        widenButton();
       } else if (dockedPanel) { clear(panel, 'nc-docked'); dockedPanel = false; }
     }
 
