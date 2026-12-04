@@ -2043,6 +2043,14 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
      store the bundle creates. -->
 <script src='ai-edit.js' defer></script>
 <script src='ai-edit-panel.js' defer></script>
+<!-- ai-director.js is the other half: ai-edit.js can carry out a plan but had
+     no way to be asked for one from in here, because its plans came from the
+     Publish page's analysis of a finished video. This takes a request in the
+     person's own words, reads the timeline they actually have, and asks for a
+     plan in ai-edit.js's own tool names. It loads after ai-edit.js because it
+     reads NC_AI_EDIT.tools to build the prompt — the model is never told about
+     a tool this editor does not have. -->
+<script src='ai-director.js' defer></script>
 <!-- THESE TWO GO TOGETHER. meme-boxes.js finds the blank patch of a meme
      template and does the drawing; meme-fix.js is the caption editor in the
      meme dialog, and it calls nothing but meme-boxes.js. Pasting one without

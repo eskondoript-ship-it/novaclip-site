@@ -3161,7 +3161,7 @@
    longer string. Every page load handed it back: the end date reset to day one
    and the "your trial has started" banner returned for ever. nc_trial and
    nc_pro now merge on what their fields mean, and 'announce' is never pushed. */
-const CACHE = 'novaclip-v230';
+const CACHE = 'novaclip-v231';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3342,6 +3342,11 @@ const SHELL = [
   '/verify.html',
   '/ai-edit.js',
   '/ai-edit-panel.js',
+  /* The Director, which asks for the plan those two carry out. Cached with
+     them because the panel is useful offline even though the planning is not:
+     it opens, reads the timeline and says the AI cannot be reached, which is
+     a different thing from a button that does nothing. */
+  '/ai-director.js',
   /* THESE TWO GO TOGETHER, here and in editor.html. meme-boxes.js finds the
      blank patch of a template and does the drawing; meme-fix.js is the caption
      editor that calls it. One without the other is a dialog that cannot
