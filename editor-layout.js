@@ -56,7 +56,7 @@
      up here with the other selectors because css() reads it: it used to be
      assigned halfway down, which happened to be before the first apply() and
      so happened to work — a load-order coincidence, not a guarantee. */
-  var PILLS = '.nccap-btn,.ncbeat-btn,.ncrf-btn,.nclk-btn,.nctr-btn';
+  var PILLS = '.nccap-btn,.ncbeat-btn,.ncrf-btn,.nclk-btn,.nctr-btn,.ncdir-btn';
 
   var ORDER = ['studio', 'wide', 'classic'];
   var NAMES = { studio: 'Studio', wide: 'Wide', classic: 'Classic' };
@@ -281,10 +281,12 @@
       'html[data-nclay="wide"] #nccf-launch{bottom:calc(min(42vh,340px) + 104px) !important}',
       'html[data-nclay="wide"] .nccap-btn,html[data-nclay="wide"] .ncbeat-btn,',
       'html[data-nclay="wide"] .ncrf-btn,html[data-nclay="wide"] .nclk-btn,',
-      'html[data-nclay="wide"] .nctr-btn{bottom:calc(min(42vh,340px) + 104px)}',
+      'html[data-nclay="wide"] .nctr-btn,html[data-nclay="wide"] .ncdir-btn',
+      '{bottom:calc(min(42vh,340px) + 104px)}',
       /* and the panels they open sit on top of the shelf, not under it */
       'html[data-nclay="wide"] .nclk,html[data-nclay="wide"] .nctr,',
       'html[data-nclay="wide"] .nccap,html[data-nclay="wide"] .ncbeat,',
+      'html[data-nclay="wide"] .ncdir,',
       'html[data-nclay="wide"] .ncrf{bottom:calc(min(42vh,340px) + 56px);',
         /* AND A CEILING, OR THEY GO THROUGH IT.
            These panels carry their own max-height — 660px for the browsers —

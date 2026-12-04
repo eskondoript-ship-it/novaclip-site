@@ -61,7 +61,16 @@
        something you want to rebuild from memory. nc-float.js leaves its pill
        off screen for exactly this, the same as Edits above. */
     { sel: '.ncfloat-btn', label: 'Floating window', key: 'nav_window',
-      icon: 'M3 5h18v14H3zM13 10h7v7h-7zM7 8h3' }
+      icon: 'M3 5h18v14H3zM13 10h7v7h-7zM7 8h3' },
+    /* The Director — describe the edit, it writes the plan. It belongs here
+       for the reason this whole file exists: ai-director.js creates its pill
+       anchored to the bottom-left, the editor-layout comment above the shelf
+       says where that ends up ("On the timeline they covered the tracks"),
+       and that is exactly where it landed when it shipped without an entry —
+       sitting on the V2 lane. A rail entry is the home, not a seventh pill
+       chased around the window. */
+    { sel: '.ncdir-btn', label: 'Director', key: 'ui_rail_director',
+      icon: 'M4 5h16v14H4zM4 9h16M9 5v4M15 5v4' }
   ];
   /* Not rail items: one rides the Transitions entry, one rides the timeline. */
   var FX_SEL = '.nctr-btn';
