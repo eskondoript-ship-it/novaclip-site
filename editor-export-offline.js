@@ -81,8 +81,31 @@
 
   var FPS_FALLBACK = 30;
   var WARMUP_MS = 700;          /* how long to watch the renderer before choosing */
-  var FPS_STEPS = [30, 25, 24, 20, 15, 12];   /* what it is allowed to settle on */
-  var FPS_FLOOR = 12;           /* below this, choppiness is worse than waiting */
+  /* ...but a slow project produces almost no cycles in 700ms, and a rate
+     measured from one sample is not a rate. The warm-up now runs until it has
+     seen WARM_MIN_CYCLES real captures or WARM_MAX_MS has passed, whichever
+     comes first, so the measurement means something at both ends. */
+  var WARM_MIN_CYCLES = 6;
+  var WARM_MAX_MS = 5000;
+  /* THE FIRST SECOND IS A COLD DECODER, NOT THE RATE.
+     Counting from the first tick measured a clean one-clip project at 9.8
+     cycles a second and dropped it from 30fps to 12 — while the same project
+     then sustained 30fps and 100% distinct frames all the way through. The
+     opening seeks pay for a decoder that has not started yet, so they are
+     watched and thrown away, and the rate is taken from what follows. */
+  var WARM_SETTLE_MS = 900;
+  var FPS_STEPS = [30, 25, 24, 20, 15, 12, 10, 8, 6, 5];
+  /* "Below this, choppiness is worse than waiting" was the rule, and it holds
+     right up until the waiting stops being minutes and starts being an hour.
+     Measured on a heavy project (two 1080x1080 clips of one source, scaled to
+     a split screen, effect on both): the machine sustained 0.4 captured
+     frames a second, the floor held the file at 12fps, and FOUR SECONDS of
+     video took 254 — sixty-four times the clip. Nobody chooses that over a
+     lower frame rate; they close the tab.
+     The steps below 12 exist for exactly that case. They are never reached by
+     a machine that can sustain 12, because chooseFps takes the highest step
+     the measurement allows and only falls past them when none fits. */
+  var FPS_FLOOR = 5;
   /* HOW LONG A SEEK IS ALLOWED TO TAKE.
      600ms was chosen when the only thing being waited for was a 1/30s step
      within a clip that was already decoding, which is quick. It is the wrong
@@ -622,19 +645,39 @@
 
            So a seek gets a generous window and then is written off and
            reissued from where the export has got to by now. */
-        if (v.__ncSeekAt && !v.__ncFrameReady) {
-          /* __ncGaveUp: sourcesReady has already stopped waiting for this
-             seek, so protecting it buys nothing and costs every frame until
-             STUCK_MS. Replace it now, aimed at where the export has got to. */
-          if (now - v.__ncSeekAt < STUCK_MS && !v.__ncGaveUp) continue;
+        /* TWO QUESTIONS, AND THEY ARE NOT THE SAME QUESTION.
+           ----------------------------------------------------
+             "may this seek be replaced yet?"   -> __ncIssuedAt, below
+             "must a frame WAIT for it?"        -> __ncSeekAt, set at the end
+
+           They used to be one variable, and that is why giving up on a seek
+           could not be expressed: clearing __ncSeekAt to stop frames waiting
+           also told this guard the seek was replaceable, and keeping it set
+           to protect the seek also made every frame wait another full cap.
+           Separating them is what lets a clip be re-seeked promptly WITHOUT
+           holding the export up — which is the whole of the fix below. */
+        if (v.__ncIssuedAt && !v.__ncFrameReady) {
+          /* A clip already known to be slow is not protected for the full
+             fifteen seconds: nothing is waiting for it, so the only thing
+             that window buys is a frozen picture. It still gets a fair
+             chance to land — re-seeking every frame cancels each seek before
+             it completes, which is the thrashing this guard exists for. */
+          if (now - v.__ncIssuedAt < (v.__ncSlow ? WAIT_CAP_MS : STUCK_MS)) continue;
           /* Abandon it and seek afresh — but remember that this clip has
              already failed to deliver once. Re-arming the full wait on the
              retry is what made the six-cut export stop finishing at all:
              every retry bought another WAIT_CAP_MS, every six seconds, for
              the rest of the run. A clip that has proven unreliable stops
              holding frames up until it proves otherwise, which it does the
-             moment it hands over a frame. */
+             moment it hands over a frame.
+
+             That was written and then not done: the arming line below reset
+             __ncSeekAt unconditionally on the very next seek, re-arming the
+             full wait every time. __ncSlow is the "has proven unreliable"
+             the comment asks for, and sourcesReady clears it the moment the
+             clip hands over a frame. */
           v.__ncSeekAt = 0;
+          v.__ncSlow = 1;
         }
         /* HALF OF THE STEP THE SOURCE ACTUALLY TAKES, NOT HALF OF THE
            OUTPUT STEP. The nudge exists to land the seek INSIDE the frame
@@ -717,8 +760,11 @@
                picture — and forcedFrames 0, because nothing ever waited at
                all. A sticky flag asks the question that was meant: has this
                element ever worked? */
-            v.__ncSeekAt = v.__ncEverReady ? now : 0;
-            v.__ncGaveUp = 0;      /* fresh seek: worth waiting for again */
+            v.__ncIssuedAt = now;   /* always: governs replacement, not waiting */
+            /* ...but only a clip that has not already proven slow is allowed
+               to hold frames up. A slow one is still seeked and still
+               advances; the export simply stops blocking on it. */
+            v.__ncSeekAt = (v.__ncEverReady && !v.__ncSlow) ? now : 0;
           } catch (e) {}
         }
       }
@@ -899,7 +945,10 @@
              not armed — an element whose seek has just been abandoned — is
              skipped by the test below, so readiness has to be noticed before
              that skip rather than after it. */
-          if (v.__ncFrameReady) { v.__ncSeekAt = 0; v.__ncCounted = 0; continue; }
+          if (v.__ncFrameReady) {
+            /* It proved otherwise: it is worth waiting for again. */
+            v.__ncSeekAt = 0; v.__ncCounted = 0; v.__ncSlow = 0; continue;
+          }
           if (!v.__ncSeekAt) continue;              /* not waiting on this one */
           /* GIVING UP ON A FRAME IS NOT GIVING UP ON THE SEEK.
              __ncSeekAt is deliberately left where it is. It is already older
@@ -930,7 +979,7 @@
                any more is not worth protecting. Saying so here lets
                advanceSources replace it on the next frame with one aimed at
                where the export has actually got to. */
-            v.__ncGaveUp = 1;
+            v.__ncSlow = 1;
             continue;
           }
           waiting = true;
@@ -993,10 +1042,31 @@
         if (stopped) return;
 
         if (!warm.done) {
-          warm.draws++;
-          if (realNow.call(performance) >= warm.until) {
+          /* MEASURE THE WORK THE EXPORT ACTUALLY DOES, NOT A FRACTION OF IT.
+             ---------------------------------------------------------------
+             This counted one rAF tick as one "draw" while the timeline stood
+             still — so it measured the compositor redrawing ONE position over
+             and over, with no seek between frames. The note above called that
+             flattering "slightly". Measured against what the same project
+             then sustained: 18.6 draws a second here, 0.4 captured frames a
+             second in the export. Not slightly — forty-five times.
+             Seeking IS the cost, so the warm-up now runs the real cycle:
+             a tick only counts when sourcesReady() says a frame could have
+             been kept, and the sources are wound on after it, exactly as the
+             capture loop below does. The bundle's own drift correction pulls
+             them back whenever they get more than 0.25s from the (frozen)
+             playhead, so they stay near the start instead of running away. */
+          var warmFor = realNow.call(performance) - started;
+          if (sourcesReady()) {
+            /* Only once the decoder has settled does a cycle count. */
+            if (warmFor >= WARM_SETTLE_MS) warm.draws++;
+            try { advanceSources(1 / fps); } catch (e) {}
+          }
+          var measuredFor = warmFor - WARM_SETTLE_MS;
+          if (warmFor >= WARM_MAX_MS ||
+              (measuredFor >= WARMUP_MS && warm.draws >= WARM_MIN_CYCLES)) {
             warm.done = true;
-            var rate = warm.draws * 1000 / WARMUP_MS;
+            var rate = warm.draws * 1000 / Math.max(1, measuredFor);
             var picked = chooseFps(rate);
             if (picked !== fps) {
               fps = picked;

@@ -3200,7 +3200,19 @@
    step. Error by rate: 1x none, 0.5x +0.25 frames, 0.25x +0.38, 2x -0.50 —
    so a clip sped up to 2x aimed exactly at the boundary the nudge exists to
    avoid. A no-op at normal speed, which is why it survived. */
-const CACHE = 'novaclip-v237';
+/* v238: the previous fix made exports unusably slow and this undoes that at
+   the root. Measured on one 4-second project, same machine, three versions:
+   before it 23.3s wall / 27 distinct frames of 100; with it 254.4s / 82; now
+   8.1s / 17 of 20. The reason the middle one cost four minutes for four
+   seconds is that the warm-up measured the compositor redrawing ONE frozen
+   position, with no seek between frames — 18.6 "draws a second" for a project
+   that then sustained 0.4 captured frames a second. Off by forty-five times,
+   and the file picked its frame rate from it. The warm-up now runs the real
+   cycle (sourcesReady + advanceSources), throws away the first 900ms as a
+   cold decoder, and the frame-rate ladder goes below 12 so a machine that
+   cannot sustain 12fps gets a shorter file instead of an hour-long export.
+   editor-export-offline.js. */
+const CACHE = 'novaclip-v238';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
