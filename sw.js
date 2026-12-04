@@ -3161,7 +3161,26 @@
    longer string. Every page load handed it back: the end date reset to day one
    and the "your trial has started" banner returned for ever. nc_trial and
    nc_pro now merge on what their fields mean, and 'announce' is never pushed. */
-const CACHE = 'novaclip-v234';
+/* v235: exports froze for seconds at a time. editor-export-offline.js drives
+   each source clip by seeking it one step per captured frame, and it decided
+   whether its own position was stale by comparing it to the element's
+   currentTime. That cannot tell "the bundle moved this element to another
+   clip" from "our own seek has not landed yet" — and the second is the
+   common one. A stalled seek leaves currentTime where it was asked to go
+   while the wanted position keeps advancing a step a frame; at 20fps that is
+   0.5s after ten frames, which tripped the guard, threw the wanted position
+   away and replaced it with the stalled one. The catch-up the file documents
+   was being cancelled by the line above it.
+   Measured on the reported export (1080x1080, 65s, two clips of one source,
+   effect on the lower one): 202 distinct pictures in 1306 frames — 15.5%,
+   about 3 new pictures a second out of 20 — with five freezes over a second
+   and one of 113 frames, 5.7 seconds of a single still picture. Hold lengths
+   ran 1,2,3...14,17,24,25,65,113, and that raggedness is what rules out slow
+   motion, which holds every picture for the same count.
+   Driving the real function with a stalled element: at a 700ms stall the
+   source reached 24% of the timeline before and 95% after; at 1200ms, 12%
+   before and 91% after. editor-export-offline.js. */
+const CACHE = 'novaclip-v235';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

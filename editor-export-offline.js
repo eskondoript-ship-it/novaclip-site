@@ -548,10 +548,53 @@
 
            Resynced if the element is moved somewhere far away by the bundle
            — a cut, or a different clip taking over the element — because
-           then its position is deliberate and ours is stale. */
+           then its position is deliberate and ours is stale.
+
+           WHOSE POSITION IS THAT, THOUGH — THE BUNDLE'S OR OUR OWN?
+           --------------------------------------------------------
+           The test used to be `|want - currentTime| > 0.5`, and it cannot
+           tell those two apart. want is where the export has got to;
+           currentTime is where the element has got to. They separate for two
+           completely different reasons, and only one of them is the bundle:
+
+             the bundle moved it      -> resync is right, our value is stale
+             our own seek is pending  -> resync is WRONG, the element is just
+                                         slow and our value is the good one
+
+           The second is the common case and it was being treated as the
+           first. A pending seek leaves currentTime where it was asked to go
+           while want keeps advancing one step a frame; at 20fps a step is
+           0.05s, so ten captured frames of waiting is 0.5s and the guard
+           fires. want is then thrown away and replaced with the position the
+           stalled element is still sitting at — so when the seek finally
+           lands, the next seek crawls forward from where it stalled instead
+           of jumping to where the export has got to.
+
+           Which is exactly the behaviour the note below promises and the
+           opposite of what happened: the catch-up was written, and then
+           cancelled by this line ten lines above it.
+
+           Measured on the export that prompted this — a 1080x1080, 65s,
+           two clips of one source with an effect on the lower one: 202
+           distinct pictures in 1306 frames (15.5%), an effective 3.1 new
+           pictures a second out of 20, and five freezes over a second
+           including one of 113 frames — 5.7 seconds of one still picture.
+           The hold lengths were ragged (1,2,3...14,17,24,25,65,113), which
+           is what separates this from slow motion: a slowed clip holds every
+           picture for the SAME number of frames.
+
+           So the question asked is now the one that was meant. __ncSought is
+           the last position WE asked for. If the element is sitting near it,
+           it is ours and still working on it, however far behind want has
+           got. If it is somewhere else, somebody else put it there and our
+           value really is stale. */
         var want = v.__ncWant;
+        var sought = v.__ncSought;
+        var movedByBundle = typeof sought === 'number' && isFinite(sought) &&
+                            Math.abs(v.currentTime - sought) > 0.5;
         if (typeof want !== 'number' || !isFinite(want) ||
-            Math.abs(want - v.currentTime) > 0.5) want = v.currentTime;
+            typeof sought !== 'number' || !isFinite(sought) ||
+            movedByBundle) want = v.currentTime;
         want += step * rate;
         v.__ncWant = want;
         /* A SEEK IN FLIGHT IS LEFT ALONE.
@@ -619,6 +662,12 @@
               try { v.addEventListener('seeked', onSeeked, { once: true }); } catch (e) { v.__ncFrameReady = true; }
             }
             v.currentTime = next;
+            /* What we asked for, kept so the next frame can tell our own
+               outstanding seek from the bundle moving this element to a
+               different clip. Written after the assignment, so that if the
+               seek throws, the old value stays and the element still reads
+               as ours. */
+            v.__ncSought = next;
             /* ONLY WAIT FOR A CLIP THAT WAS ALREADY WORKING, and only while
                it keeps working. Both halves close the same door the old
                global test left open.
