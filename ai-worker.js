@@ -796,7 +796,7 @@ const CORS = {
      so without this the page can see the answer but not who wrote it. It is
      two strings and it is what lets nova.js say "Gemini is out, OpenAI
      answered" instead of leaving somebody to wonder why the voice changed. */
-  'Access-Control-Expose-Headers': 'X-NovaClip-Provider, X-NovaClip-Switched, X-NovaClip-Model, X-NovaClip-Cache, X-NovaClip-Grounding, X-NC-Budget-Left, X-NC-Budget-Max, X-NC-Budget-Kind, X-NC-Budget-Grounded-Left',
+  'Access-Control-Expose-Headers': 'X-NovaClip-Provider, X-NovaClip-Switched, X-NovaClip-Model, X-NovaClip-Cache, X-NovaClip-Grounding, X-NC-Budget-Left, X-NC-Budget-Max, X-NC-Budget-Kind, X-NC-Budget-Grounded-Left, X-NovaClip-Crash',
   'Access-Control-Max-Age': '86400'
 };
 
@@ -1152,17 +1152,10 @@ async function refund(env, request, ip, path, body) {
            groundedLeft: Math.max(0, BUDGET_GROUNDED - rec.g) };
 }
 
-async function rateLimited(env, ip) {
-  const key = 'rl:' + ip;
-  if (env.RL) {
-    const n = parseInt((await env.RL.get(key)) || '0', 10);
-    if (n >= RATE_MAX) return true;
-    /* expirationTtl resets the whole window on each write rather than sliding
-       it, which is the cheap approximation: worst case a caller gets 2x the
-       allowance across a window boundary. That is fine for a courtesy limit. */
-    await env.RL.put(key, String(n + 1), { expirationTtl: RATE_WINDOW });
-    return false;
-  }
+/* The limiter with no KV behind it: a counter in this isolate's memory. Worst
+   case the allowance is per-isolate rather than global, which is the
+   approximation this path has always made. */
+function rateLimitedInMemory(key) {
   const now = Date.now(), rec = memory.get(key);
   if (!rec || now > rec.until) { memory.set(key, { n: 1, until: now + RATE_WINDOW * 1000 }); return false; }
   if (rec.n >= RATE_MAX) return true;
@@ -1170,8 +1163,97 @@ async function rateLimited(env, ip) {
   return false;
 }
 
+async function rateLimited(env, ip) {
+  const key = 'rl:' + ip;
+  if (env.RL) {
+    /* ------------------------------------------------------------------
+       A COURTESY LIMIT IS NOT WORTH THE WHOLE WORKER
+       ------------------------------------------------------------------
+       These two calls were the only unguarded KV in this file, and they are
+       the first thing every POST does — before the body is read, before it is
+       parsed, before any route is chosen.
+
+       So when the namespace stopped accepting writes, the put threw, nothing
+       caught it, and Cloudflare answered EVERY POST with its own error 1101
+       page. Reproduced exactly: GET /health answered 200 because a GET writes
+       nothing, while `{}`, a non-JSON body and /tts all died in under a
+       millisecond.
+
+       What made it cost an evening is the second-order effect. The 1101 page
+       carries no Access-Control-Allow-Origin, so the browser discarded the
+       response before nova.js could read its status; fetch threw, the status
+       was 0, and every AI feature on the site said "Could not reach the AI.
+       Check your connection." The connection was fine. The key was fine. The
+       worker was up and answering /health. Someone following that sentence
+       goes to look at their router.
+
+       Reads and writes are guarded separately on purpose, because a namespace
+       that can be read but not written is precisely the state that caused the
+       outage: the daily write allowance runs out long before anything stops
+       the gets. Either failure now falls through to the in-memory counter, so
+       a metering problem costs accurate metering and nothing else. */
+    let n = null;
+    try { n = parseInt((await env.RL.get(key)) || '0', 10); }
+    catch (e) { n = null; }
+    if (n !== null) {
+      if (n >= RATE_MAX) return true;
+      /* expirationTtl resets the whole window on each write rather than sliding
+         it, which is the cheap approximation: worst case a caller gets 2x the
+         allowance across a window boundary. That is fine for a courtesy limit. */
+      try {
+        await env.RL.put(key, String(n + 1), { expirationTtl: RATE_WINDOW });
+        return false;
+      } catch (e) { /* counted in memory instead, just below */ }
+    }
+  }
+  return rateLimitedInMemory(key);
+}
+
+/* ---------------------------------------------------------------------------
+   NO EXCEPTION MAY EVER LEAVE THIS WORKER UNDRESSED
+   ---------------------------------------------------------------------------
+   An uncaught throw anywhere below gets answered by Cloudflare, not by this
+   file: error 1101, content-type text/plain, seventeen bytes, and — the part
+   that matters — no Access-Control-Allow-Origin. A browser cannot read such a
+   response at all. It does not matter that the status was 500 and said so;
+   fetch rejects, nova.js sees status 0, and the site tells a fourteen-year-old
+   to check their connection.
+
+   That is the worst possible failure mode for this worker, because it turns
+   any bug in here into a lie about the user's network, and it hides the one
+   piece of information that would have identified it in seconds.
+
+   So the handler is wrapped. A crash now answers in the same shape as every
+   other failure — JSON, with CORS — and names itself, so the page can print
+   something true and whoever is debugging gets the exception instead of a
+   four-digit Cloudflare code. The worker still failed; it just stops lying
+   about whose fault it was. --------------------------------------------------- */
 export default {
   async fetch(request, env) {
+    try {
+      return await handle(request, env);
+    } catch (e) {
+      /* The message can help a lot and is written by this file or by a
+         binding, not by a vendor — but it is going to a public endpoint, so
+         anything long enough to be a credential is removed rather than
+         trusted. The key travels in a header and never appears in an error
+         here; this is in case that stops being true. */
+      let what = '';
+      try {
+        what = String((e && (e.message || e.name)) || 'unknown')
+          .replace(/[A-Za-z0-9_-]{24,}/g, '[removed]')
+          .slice(0, 160);
+      } catch (e2) { what = 'unknown'; }
+      const r = fail(500, 'This NovaClip AI worker threw an error before it could answer: ' +
+        what + '. The site and your connection are fine — this is the worker. ' +
+        'Open /health on this worker to see how it is configured.');
+      try { r.headers.set('X-NovaClip-Crash', '1'); } catch (e2) {}
+      return r;
+    }
+  }
+};
+
+async function handle(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
     const url = new URL(request.url);
@@ -2153,5 +2235,4 @@ export default {
       headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...who,
                  ...(cacheK ? { 'X-NovaClip-Cache': 'miss' } : {}) }
     });
-  }
-};
+}
