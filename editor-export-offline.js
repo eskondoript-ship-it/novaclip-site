@@ -120,7 +120,7 @@
      length of a slow seek rather than the length of a fast one, and the cost
      of being generous is export time, which the frame-rate measurement
      already trades against deliberately. */
-  var WAIT_CAP_MS = 2500;       /* longest one frame may wait on its sources */
+  var WAIT_CAP_MS = 15000;       /* longest one frame may wait on its sources */
   /* A pending seek is presumed dead only after a long time. This is a
      RECOVERY, not a policy: at 6s with the retry disarmed it fired often
      enough to cost the six-cut export half its distinct frames (208 of 360
@@ -530,7 +530,7 @@
            This runs on every advance and every readiness check, so a healthy
            element is caught while it is healthy. */
         if (v.readyState >= 2) v.__ncEverReady = true;
-        if (!v.isConnected && v.__ncActive) out.push(v);
+        if (!v.isConnected && v.__ncActive && v.tagName === 'VIDEO') out.push(v);
       } catch (e) {}
     }
     known = keep;
@@ -693,6 +693,7 @@
            so a clip sped up to 2x aims at precisely the edge the nudge was
            written to avoid, and a slowed one drifts a third of a frame late. */
         var next = want + step * rate * 0.5;
+        if (Number.isFinite(v.duration) && v.duration > 0) next = Math.min(next, Math.max(0, v.duration - 0.001));
         if (isFinite(next) && next >= 0) {
           try {
             /* ASK FOR THE FRAME, NOT FOR THE SEEK.
@@ -712,12 +713,19 @@
             v.__ncFrameReady = false;
             if (typeof v.requestVideoFrameCallback === 'function') {
               try {
-                v.requestVideoFrameCallback(function () { v.__ncFrameReady = true; });
+                (function (video, target) {
+                  video.requestVideoFrameCallback(function (_, metadata) {
+                    if (video.__ncSought === target && !video.seeking &&
+                        Math.abs(metadata.mediaTime - target) <= Math.max(0.1, step * rate)) video.__ncFrameReady = true;
+                  });
+                })(v, next);
               } catch (e) { v.__ncFrameReady = true; }
             } else {
               /* No rVFC: `seeked` at least fires after the seek rather than
                  during it, which is still closer than polling a flag. */
-              var onSeeked = function () { v.__ncFrameReady = true; };
+              var onSeeked = (function (video, target) { return function () {
+                if (video.__ncSought === target && !video.seeking) video.__ncFrameReady = true;
+              }; })(v, next);
               try { v.addEventListener('seeked', onSeeked, { once: true }); } catch (e) { v.__ncFrameReady = true; }
             }
             v.currentTime = next;
@@ -764,7 +772,7 @@
             /* ...but only a clip that has not already proven slow is allowed
                to hold frames up. A slow one is still seeked and still
                advances; the export simply stops blocking on it. */
-            v.__ncSeekAt = (v.__ncEverReady && !v.__ncSlow) ? now : 0;
+            v.__ncSeekAt = now;
           } catch (e) {}
         }
       }
@@ -945,7 +953,7 @@
              not armed — an element whose seek has just been abandoned — is
              skipped by the test below, so readiness has to be noticed before
              that skip rather than after it. */
-          if (v.__ncFrameReady) {
+          if (v.__ncFrameReady && !v.seeking && v.readyState >= 2) {
             /* It proved otherwise: it is worth waiting for again. */
             v.__ncSeekAt = 0; v.__ncCounted = 0; v.__ncSlow = 0; continue;
           }
@@ -979,8 +987,9 @@
                any more is not worth protecting. Saying so here lets
                advanceSources replace it on the next frame with one aimed at
                where the export has actually got to. */
-            v.__ncSlow = 1;
-            continue;
+            ok = false;
+            api.stop();
+            return false;
           }
           waiting = true;
         }
@@ -1067,7 +1076,7 @@
               (measuredFor >= WARMUP_MS && warm.draws >= WARM_MIN_CYCLES)) {
             warm.done = true;
             var rate = warm.draws * 1000 / Math.max(1, measuredFor);
-            var picked = chooseFps(rate);
+            var picked = asked; // Rendering speed must never lower output FPS.
             if (picked !== fps) {
               fps = picked;
               if (api.__onFpsChange) { try { api.__onFpsChange(picked, rate); } catch (e) {} }
@@ -1080,7 +1089,7 @@
               /* Filled in as the export runs — read it afterwards. */
               get forcedFrames() { return capped; }
             };
-            if (!build()) { if (onFail) onFail(); return; }
+            if (!build()) { if (api.onerror) api.onerror({ error: new Error('Offline video export failed') }); if (onFail) onFail(); return; }
 
             /* PLACE THE SOURCES BEFORE THE FIRST FRAME IS TAKEN.
                Capture happens above the advanceSources call below, so frame
@@ -1112,7 +1121,7 @@
           return;
         }
 
-        if (!paused && sourcesReady()) {
+        if (!paused && encoder.encodeQueueSize < 8 && sourcesReady()) {
           try {
             var frame = new VideoFrame(canvas, {
               timestamp: Math.round(frames * 1e6 / fps),
@@ -1150,7 +1159,9 @@
       onstop: null,
       onerror: null,
       start: function () {
+        known = []; // Never inherit detached sources from earlier exports.
         started = realNow.call(performance);
+        baseReal = started;
         warm.until = started + WARMUP_MS;
         markActive();
         window.__ncOfflineExport = true;
