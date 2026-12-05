@@ -131,34 +131,37 @@
   /* Does this mime actually emit bytes on this stream, on this machine? */
   function trial(stream, mime, bps) {
     return new Promise(function (resolve) {
-      var rec, got = 0, done = false;
+      var rec, got = 0, done = false, timer, watchdog;
       function finish(ok) {
         if (done) return;
         done = true;
-        try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) {}
+        clearTimeout(timer);
+        clearTimeout(watchdog);
         resolve(ok);
+      }
+      function stopTrial() {
+        try {
+          if (rec.state !== 'inactive') rec.stop();
+        } catch (e) { finish(false); }
       }
       try {
         rec = new MediaRecorder(stream, mime
           ? { mimeType: mime, videoBitsPerSecond: bps }
           : { videoBitsPerSecond: bps });
-      } catch (e) { return resolve(false); }
-      /* Resolve the moment anything arrives, and only wait out the ceiling
-         when nothing has. VP8 and VP9 answer in about a tenth of a second, so
-         the common case costs almost nothing.
-
-         The ceiling is 1.2s and not the 340ms this first had, because that
-         number was wrong in a way that mattered: fragmented MP4 buffers its
-         first chunk noticeably longer than WebM does, and measured on this
-         machine `video/mp4` produced nothing at all inside 340ms while
-         producing a perfectly good file over a full export. A trial that
-         rejects the format the browser is best at is worse than no trial. */
-      rec.ondataavailable = function (e) {
-        if (e.data && e.data.size) { got += e.data.size; finish(true); }
-      };
-      rec.onerror = function () { finish(false); };
-      try { rec.start(100); } catch (e) { return resolve(false); }
-      setTimeout(function () { finish(got > 0); }, 1200);
+        rec.ondataavailable = function (e) {
+          if (e.data && e.data.size) {
+            got += e.data.size;
+            stopTrial();
+          }
+        };
+        // Final dataavailable precedes stop, including for buffered MP4.
+        // Do not start a second recorder until the trial has stopped.
+        rec.onstop = function () { finish(got > 0); };
+        rec.onerror = function () { stopTrial(); finish(false); };
+        rec.start(100);
+        timer = setTimeout(stopTrial, 1200);
+        watchdog = setTimeout(function () { stopTrial(); finish(false); }, 4000);
+      } catch (e) { stopTrial(); finish(false); }
     });
   }
 
@@ -215,8 +218,8 @@
         return trial(stream, '', rate).then(function (ok) {
           if (!ok) return null;
           try {
-            return { recorder: new MediaRecorder(stream, { videoBitsPerSecond: rate }),
-                     mime: '', ext: 'webm' };
+            var recorder = new MediaRecorder(stream, { videoBitsPerSecond: rate });
+            return { recorder: recorder, mime: recorder.mimeType, ext: extFor(recorder.mimeType) };
           } catch (e) { return null; }
         });
       }
@@ -318,7 +321,7 @@
     /* Offline rendering owns the clock, so there is nothing to freeze and
        nothing to pause: a frame is simply not captured until its sources are
        ready, which is the same idea without the wall clock in it. */
-    if (window.__ncOfflineExport) return function () {};
+    if (window.__ncOfflineExport) return { release: function () {}, held: function () { return 0; } };
     /* The function itself, not a bound copy. Restoring a bound copy leaves
        performance.now subtly different from how it was found, and the next
        export then binds that, so every export adds a layer. */
