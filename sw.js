@@ -3212,7 +3212,7 @@
    cold decoder, and the frame-rate ladder goes below 12 so a machine that
    cannot sustain 12fps gets a shorter file instead of an hour-long export.
    editor-export-offline.js. */
-const CACHE = 'novaclip-v239';
+const CACHE = 'novaclip-v240';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
