@@ -961,7 +961,11 @@
             /* It proved otherwise: it is worth waiting for again. */
             v.__ncSeekAt = 0; v.__ncCounted = 0; v.__ncSlow = 0; continue;
           }
-          if (!v.__ncSeekAt) continue;              /* not waiting on this one */
+          if (!v.__ncSeekAt) continue;
+          // Paused detached video can complete a seek without a compositor callback.
+          if (!v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - v.__ncSought) < 0.002) {
+            v.__ncFrameReady = true; v.__ncSeekAt = 0; continue;
+          }              /* not waiting on this one */
           /* GIVING UP ON A FRAME IS NOT GIVING UP ON THE SEEK.
              __ncSeekAt is deliberately left where it is. It is already older
              than the cap, so every later frame passes this test instantly
@@ -1136,7 +1140,7 @@
             /* Wind the sources on by exactly the amount the clock just
                moved, so the next draw finds them where it expects. */
             advanceSources(1 / fps);
-          } catch (e) { ok = false; }
+          } catch (e) { failExport(e); return; }
         }
         pump();
       });
@@ -1148,7 +1152,8 @@
       try { performance.now = realNow; } catch (e) {}
       window.__ncOfflineExport = false;
       try { if (encoder && encoder.state !== 'closed') encoder.close(); } catch (e) {}
-      window.NC_EXPORT_OFFLINE.last = { error: String(error.message || error) };
+      api.__exportError = String(error.message || error);
+      window.NC_EXPORT_OFFLINE.last = { error: api.__exportError };
       try { if (api.onerror) api.onerror({ error: error }); } catch (e) {}
       // The bundle also awaits stop; release it even when no file can be made.
       try { if (api.onstop) api.onstop({}); } catch (e) { console.error(e); }
@@ -1204,7 +1209,7 @@
         var finalizing = true;
         finish().then(function (blob) {
           clearTimeout(finalTimer);
-          if (!finalizing || encoder.state === 'closed') return;
+          if (!finalizing) return;
           finalizing = false;
           if (!ok || !blob || !blob.size) {
             try { window.NC_EXPORT_OFFLINE.last = { error: 'encoder produced nothing' }; } catch (e) {}
