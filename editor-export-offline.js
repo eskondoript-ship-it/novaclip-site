@@ -728,7 +728,11 @@
               }; })(v, next);
               try { v.addEventListener('seeked', onSeeked, { once: true }); } catch (e) { v.__ncFrameReady = true; }
             }
-            v.currentTime = next;
+            if (!v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - next) < 0.002) {
+              v.__ncFrameReady = true;
+            } else {
+              v.currentTime = next;
+            }
             /* What we asked for, kept so the next frame can tell our own
                outstanding seek from the bundle moving this element to a
                different clip. Written after the assignment, so that if the
@@ -987,8 +991,7 @@
                any more is not worth protecting. Saying so here lets
                advanceSources replace it on the next frame with one aimed at
                where the export has actually got to. */
-            ok = false;
-            api.stop();
+            failExport(new Error('Video source did not deliver a frame in time'));
             return false;
           }
           waiting = true;
@@ -1089,7 +1092,7 @@
               /* Filled in as the export runs — read it afterwards. */
               get forcedFrames() { return capped; }
             };
-            if (!build()) { if (api.onerror) api.onerror({ error: new Error('Offline video export failed') }); if (onFail) onFail(); return; }
+            if (!build()) { failExport(new Error('Could not initialize video encoder')); return; }
 
             /* PLACE THE SOURCES BEFORE THE FIRST FRAME IS TAKEN.
                Capture happens above the advanceSources call below, so frame
@@ -1139,6 +1142,18 @@
       });
     }
 
+    function failExport(error) {
+      stopped = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      try { performance.now = realNow; } catch (e) {}
+      window.__ncOfflineExport = false;
+      try { if (encoder && encoder.state !== 'closed') encoder.close(); } catch (e) {}
+      window.NC_EXPORT_OFFLINE.last = { error: String(error.message || error) };
+      try { if (api.onerror) api.onerror({ error: error }); } catch (e) {}
+      // The bundle also awaits stop; release it even when no file can be made.
+      try { if (api.onstop) api.onstop({}); } catch (e) { console.error(e); }
+    }
+
     function finish() {
       var seconds = frames / fps;
       return encoder.flush().then(function () {
@@ -1182,19 +1197,26 @@
         window.__ncOfflineExport = false;
         if (!encoder) {                    /* stopped inside the warm-up */
           try { window.NC_EXPORT_OFFLINE.last = { error: 'stopped during warm-up' }; } catch (e) {}
-          if (onFail) onFail();
+          failExport(new Error('Export stopped before encoding began'));
           return;
         }
+        var finalTimer = setTimeout(function () { finalizing = false; failExport(new Error('Video finalization timed out')); }, 180000);
+        var finalizing = true;
         finish().then(function (blob) {
+          clearTimeout(finalTimer);
+          if (!finalizing || encoder.state === 'closed') return;
+          finalizing = false;
           if (!ok || !blob || !blob.size) {
             try { window.NC_EXPORT_OFFLINE.last = { error: 'encoder produced nothing' }; } catch (e) {}
-            if (onFail) onFail(); return;
+            failExport(new Error('Encoder produced no valid video')); return;
           }
-          try { if (api.ondataavailable) api.ondataavailable({ data: blob }); } catch (e) {}
-          try { if (api.onstop) api.onstop({}); } catch (e) {}
+          try { encoder.close(); } catch (e) {}
+          try { if (api.ondataavailable) api.ondataavailable({ data: blob }); } catch (e) { console.error(e); }
+          try { if (api.onstop) api.onstop({}); } catch (e) { console.error(e); }
         }, function (e) {
           try { window.NC_EXPORT_OFFLINE.last = { error: String((e && e.message) || e) }; } catch (x) {}
-          if (onFail) onFail();
+          clearTimeout(finalTimer);
+          if (finalizing) { finalizing = false; failExport(e instanceof Error ? e : new Error(String(e))); }
         });
       },
       addEventListener: function (type, fn) {
