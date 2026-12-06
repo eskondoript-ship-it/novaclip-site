@@ -327,7 +327,13 @@
   function KK() { var k = window.__ncK; return typeof k === 'number' && k > 0 ? k : 1; }
   function applyStep(ctx, step, w, h) {
     var parts = [];
-    if (step.clip) { shapePath(ctx, step.clip, w, h); ctx.clip(); }
+    if (step.clip) {
+      shapePath(ctx, step.clip, w, h);
+      /* Reversed: everything EXCEPT the shape, so an iris closes in from the
+         edges instead of opening from the middle. */
+      if (step.clip.inv) { ctx.rect(-w / 2, -h / 2, w, h); ctx.clip('evenodd'); }
+      else ctx.clip();
+    }
     ctx.translate(step.tx * w, step.ty * h);
     if (step.rot) ctx.rotate(step.rot * Math.PI / 180);
     if (step.skx) ctx.transform(1, 0, step.skx, 1, 0, 0);
@@ -934,11 +940,179 @@
     return out;
   }
 
-  function runPaint(g, w, h, fx, t) {
+  /* ==========================================================================
+     THE REVERSE OF ANY EFFECT OR TRANSITION
+     ==========================================================================
+     Asked for: "make it possible to have the reverse of every effect and
+     transition". One switch per effect and per transition, per clip, kept on
+     the clip itself (clip.ncFlip = { 'e:rain': true, 't:slide': true }) so it
+     survives a cut, a duplicate, a save and Undo. With no clip selected the
+     switch sets the default for that effect instead (nc_fx_flip).
+
+     AN EFFECT IN REVERSE is the same effect with its clock running backwards
+     through the clip: rain falls upwards, a slow push-in becomes a pull-out,
+     a countdown counts up. An effect with nothing moving in it looks the same
+     both ways, because it is.
+
+     THE CLOCK, AND A BUG FOUND ON THE WAY. Painters get their time three
+     different ways: as an argument (this file, the thousand), from nowSec()
+     (the pack) and from performance.now() (the GPU ones). The last two were
+     the WALL clock — so in a frame-by-frame export, which runs faster or
+     slower than real time, a pack shake or a GPU effect moved at the wrong
+     speed and did not match the preview. All three now read window.__ncFxT
+     while a real frame is being painted: the frame's own time, or its mirror
+     image when the effect is reversed. Tiles in the library are not a frame
+     and keep the wall clock, so they still move while the video is paused.
+
+     A TRANSITION IN REVERSE has two meanings and each transition gets the one
+     that fits it:
+       - one that REVEALS the picture through a shape (a circle opening, a
+         wipe, blinds) reveals it through the opposite shape: where the
+         forwards one would have shown the clip last, the reversed one shows
+         it first. The circle closes in from the edges instead of opening.
+         Worked out as "everything, minus what the forwards transition would
+         still be showing at the mirrored moment", so it needs nothing from
+         the transition itself and is right for all of them.
+       - one that MOVES or bends the whole picture (slide, zoom, spin, whip)
+         runs the other way: it arrives from where it would have left.
+     Which kind a transition is, is measured once — paint it half way on a
+     grey card and see whether any of the card has gone.
+     ========================================================================== */
+  var FLIP_KEY = 'nc_fx_flip', flipDefaults = null;
+  function flipDefs() {
+    if (flipDefaults) return flipDefaults;
+    try { flipDefaults = JSON.parse(localStorage.getItem(FLIP_KEY) || '{}') || {}; } catch (e) { flipDefaults = {}; }
+    return flipDefaults;
+  }
+  function flipped(kind, id, clip) {
+    var k = kind + ':' + id, f = clip && clip.ncFlip;
+    if (f && typeof f[k] === 'boolean') return f[k];
+    return flipDefs()[k] === true;
+  }
+  /* Turn it on or off for the selected clip, or as the default when there is
+     no clip selected. Returns 'clip' or 'default'. */
+  function setFlip(kind, id, on) {
+    var k = kind + ':' + id, store = window.__ncStore, st = store && store.getState();
+    var clip = st && (st.clips || []).filter(function (c) { return c.id === st.selectedClipId; })[0];
+    if (clip) {
+      try { st.pushHistory(); } catch (e) {}
+      store.setState({ clips: st.clips.map(function (c) {
+        if (c.id !== clip.id) return c;
+        var n = Object.assign({}, c); n.ncFlip = Object.assign({}, c.ncFlip); n.ncFlip[k] = !!on; return n;
+      }) });
+      return 'clip';
+    }
+    var d = flipDefs(); if (on) d[k] = true; else delete d[k];
+    try { localStorage.setItem(FLIP_KEY, JSON.stringify(d)); } catch (e) {}
+    return 'default';
+  }
+  var maskKind = Object.create(null);
+  function isMask(id) {
+    if (id in maskKind) return maskKind[id];
+    var r = false;
+    try {
+      var c = document.createElement('canvas'); c.width = 64; c.height = 36;
+      var g = c.getContext('2d'); g.fillStyle = '#888'; g.fillRect(0, 0, 64, 36);
+      TPAINT[id](g, 64, 36, .5, 'in');
+      var d = g.getImageData(0, 0, 64, 36).data, a = 0;
+      for (var i = 3; i < d.length; i += 4) a += d[i];
+      r = a / (64 * 36 * 255) < .97;
+    } catch (e) {}
+    return (maskKind[id] = r);
+  }
+  /* WHICH WAY ROUND EACH TRANSITION RUNS — MEASURED, BECAUSE THEY DISAGREED.
+     The renderer hands every transition p = how much of the clip is here: 0
+     gone, 1 fully on screen, at either end of the clip. The transitions were
+     written in three batches against three readings of that. Measured in the
+     running editor with a white clip, the share of it on screen through a
+     one second transition:
+
+        at the START of a clip   venetian, iris star (the pack)   0.97 -> 0.10
+        at the END of a clip     circle (this file)               0.00 -> 0.96
+
+     The first hides the clip while it is arriving and then snaps it on; the
+     second makes it vanish and re-appear as it leaves. 37 painters were the
+     wrong way round at the start of a clip and a different set at the end.
+
+     Rather than edit each one, each is asked once, per direction: paint a
+     card at "mostly gone" and at "mostly here" and see which is further from
+     the untouched card. If "mostly here" is the more disturbed picture the
+     painter is reading p backwards for that direction, and it is handed
+     1 - p from then on. The same question is asked of the movement half
+     (stepFor). Painters that were already right are measured and left alone. */
+  var _probeCard = null, invPaint = Object.create(null), invStep = Object.create(null);
+  function probeCard() {
+    if (_probeCard) return _probeCard;
+    var c = document.createElement('canvas'); c.width = 64; c.height = 36;
+    var g = c.getContext('2d');
+    var gr = g.createLinearGradient(0, 0, 64, 36); gr.addColorStop(0, '#1b2a6b'); gr.addColorStop(1, '#f0c040');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 36);
+    g.fillStyle = '#fff'; g.fillRect(12, 6, 12, 22); g.fillStyle = '#e02040'; g.beginPath(); g.arc(44, 20, 9, 0, 7); g.fill();
+    return (_probeCard = c);
+  }
+  function probeDist(id, p, dir) {
+    var card = probeCard(), c = document.createElement('canvas'); c.width = 64; c.height = 36;
+    var g = c.getContext('2d'); g.drawImage(card, 0, 0);
+    TPAINT[id](g, 64, 36, p, dir);
+    var a = g.getImageData(0, 0, 64, 36).data, b = card.getContext('2d').getImageData(0, 0, 64, 36).data, d = 0;
+    for (var i = 0; i < a.length; i += 4) {
+      var al = a[i + 3] / 255;                       /* premultiplied: a hidden pixel is as far from the card as it can be */
+      d += Math.abs(a[i] * al - b[i]) + Math.abs(a[i + 1] * al - b[i + 1]) + Math.abs(a[i + 2] * al - b[i + 2]);
+    }
+    return d / (a.length / 4);
+  }
+  function paintInverted(id, dir) {
+    var k = id + '|' + dir;
+    if (k in invPaint) return invPaint[k];
+    var r = false;
+    try { var gone = probeDist(id, .12, dir), here = probeDist(id, .88, dir); r = here > gone * 1.25 + 1.5; } catch (e) {}
+    return (invPaint[k] = r);
+  }
+  function stepSize(s) {
+    return Math.abs(s.tx) + Math.abs(s.ty) + Math.abs(s.sx - 1) + Math.abs(s.sy - 1) + Math.abs(s.rot) / 90 +
+           Math.abs(s.skx) + s.blur / 12 + Math.abs(1 - s.a) + Math.abs(s.bright - 1) + Math.abs(s.sat - 1) + Math.abs(s.hue) / 180 +
+           (s.clip ? Math.abs(1 - Math.max(0, Math.min(1, s.clip.p))) : 0);
+  }
+  function stepInverted(id, dir) {
+    var k = id + '|' + dir;
+    if (k in invStep) return invStep[k];
+    var r = false;
+    try { var gone = stepSize(stepFor(id, .12, dir)), here = stepSize(stepFor(id, .88, dir)); r = here > gone * 1.25 + .004; } catch (e) {}
+    return (invStep[k] = r);
+  }
+  /* The transition's painter and its movement, with p the right way round. */
+  function tpaint(g, W, H, id, p, dir) { return TPAINT[id](g, W, H, paintInverted(id, dir) ? 1 - p : p, dir); }
+  function tstep(id, p, dir) { return stepFor(id, stepInverted(id, dir) ? 1 - p : p, dir); }
+
+  var _flipCv = null;
+  function paintTransition(og, W, H, id, p, dir, rev) {
+    if (!rev) return tpaint(og, W, H, id, p, dir);
+    if (!isMask(id)) return tpaint(og, W, H, id, p, dir === 'out' ? 'in' : 'out');
+    var m = _flipCv || (_flipCv = document.createElement('canvas'));
+    if (m.width !== W) m.width = W;
+    if (m.height !== H) m.height = H;
+    var mg = m.getContext('2d');
+    mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalAlpha = 1; mg.filter = 'none'; mg.globalCompositeOperation = 'source-over';
+    mg.clearRect(0, 0, W, H);
+    mg.drawImage(og.canvas, 0, 0, W, H);
+    tpaint(mg, W, H, id, 1 - p, dir);
+    og.save();
+    og.setTransform(1, 0, 0, 1, 0, 0); og.globalAlpha = 1; og.filter = 'none';
+    og.globalCompositeOperation = 'destination-out';
+    og.drawImage(m, 0, 0, W, H);
+    og.restore();
+  }
+  /* The effect clock for one painter: see THE CLOCK above. */
+  function mirrored(clip, t) { return 2 * (clip.start || 0) + (clip.duration || 0) - (t || 0); }
+
+  function runPaint(g, w, h, fx, t, clip) {
     var list = activePainters(fx);
     for (var i = 0; i < list.length; i++) {
-      try { PAINT[list[i]](g, w, h, fx[list[i]], t || 0); } catch (e) {}
+      var tt = t || 0;
+      if (clip) { if (flipped('e', list[i], clip)) tt = mirrored(clip, tt); window.__ncFxT = tt; }
+      try { PAINT[list[i]](g, w, h, fx[list[i]], tt); } catch (e) {}
     }
+    if (clip) window.__ncFxT = undefined;
     return list.length;
   }
 
@@ -1442,11 +1616,11 @@
         og.filter = ctx.filter || 'none';
         og.drawImage(img, 0, 0, W2, H2);
         og.filter = 'none';
-        runPaint(og, W2, H2, fx, t);
+        runPaint(og, W2, H2, fx, t, clip);
         /* After the effects, never before: a transition hands over the frame
            as it will actually look, grade and all. Wrapped on its own so a
            transition that throws cannot take the effects down with it. */
-        if (tp) { try { TPAINT[tp.id](og, W2, H2, tp.p, tp.dir); } catch (e) {} }
+        if (tp) { try { paintTransition(og, W2, H2, tp.id, tp.p, tp.dir, tp.rev); } catch (e) {} }
         var keep = ctx.filter;
         ctx.filter = 'none';
         orig.call(ctx, off, a, b, c, d);
@@ -1479,10 +1653,10 @@
     var u = playhead - (clip.start || 0);
     var ti = clip.transitionIn, to = clip.transitionOut, dur = clip.duration || 0;
     if (ti && ti.duration > 0 && u >= 0 && u < ti.duration) {
-      return { id: ti.type, p: u / ti.duration, dir: 'in' };
+      return { id: ti.type, p: u / ti.duration, dir: 'in', rev: flipped('t', ti.type, clip) };
     }
     if (to && to.duration > 0 && u > dur - to.duration && u <= dur) {
-      return { id: to.type, p: (dur - u) / to.duration, dir: 'out' };
+      return { id: to.type, p: (dur - u) / to.duration, dir: 'out', rev: flipped('t', to.type, clip) };
     }
     return null;
   }
@@ -1528,7 +1702,7 @@
       var mtx = 0, mty = 0, msx = 1, msy = 1;
       for (var k in MOTION) {
         if (!(fx[k] > 0)) continue;
-        var m = MOTION[k](fx[k], t);
+        var m = MOTION[k](fx[k], flipped('e', k, clip) ? mirrored(clip, t) : t);
         mtx += m.tx || 0; mty += m.ty || 0;
         msx *= m.sx == null ? 1 : m.sx; msy *= m.sy == null ? 1 : m.sy;
       }
@@ -1556,7 +1730,11 @@
       }
       if (!act || !act.id) return;
 
-      var step = stepFor(act.id, act.p, act.dir);
+      /* Reversed, the movement runs the other way: see THE REVERSE above. */
+      var step = tstep(act.id, act.p, act.rev ? (act.dir === 'out' ? 'in' : 'out') : act.dir);
+      if (act.rev && step.clip && step.clip.kind !== 'wipe') {
+        step.clip = { kind: step.clip.kind, dir: step.clip.dir, p: 1 - Math.max(0, Math.min(1, step.clip.p)), inv: true };
+      }
       var pp = Math.max(act.p, 0.0005);
       var base = ctx.globalAlpha / pp;
       ctx.globalAlpha = Math.max(0, Math.min(1, base * step.a));
@@ -1959,5 +2137,7 @@
   setTimeout(boot, 1500);
 
   window.NC_FX = { FX: FX, TRANS: TRANS, MOTION: MOTION, PAINT: PAINT, TPAINT: TPAINT, stepFor: stepFor,
-                   filterFor: filterFor, applyStep: applyStep, runPaint: runPaint, scan: scan };
+                   filterFor: filterFor, applyStep: applyStep, runPaint: runPaint, scan: scan,
+                   flipped: flipped, setFlip: setFlip, paintTransition: paintTransition, isMask: isMask,
+                   _inverted: function (id, dir) { return [paintInverted(id, dir), stepInverted(id, dir)]; } };
 })();

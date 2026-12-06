@@ -614,7 +614,9 @@
           var c = window.NC_FX_EDIT && window.NC_FX_EDIT.cfg(id);
           if (c && c.params) ps = c.params;
         } catch (e) {}
-        if (!R.drawISF(name, def, src, w, h, ps, performance.now() / 1000)) return;
+        /* The frame's own time while a frame is painted (editor-fx.js, THE CLOCK). */
+        var isfT = (typeof window.__ncFxT === 'number' && isFinite(window.__ncFxT)) ? window.__ncFxT : performance.now() / 1000;
+        if (!R.drawISF(name, def, src, w, h, ps, isfT)) return;
         g.save();
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.globalAlpha = Math.min(1, v);

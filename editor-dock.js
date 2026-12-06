@@ -372,29 +372,50 @@
      timeline block, and its top is the line no panel may cross. Tailwind class
      strings are not a stable handle; "the box that holds both the lanes and
      the Snap button" is. */
-  function timelineTop() {
+  /* ...BUT ONLY WHERE THE TIMELINE IS ACTUALLY UNDERNEATH.
+     Reported with a screenshot, the empty lower half of the left column
+     circled: "make the effects page use this space too". In Classic the left
+     column runs the whole height of the window and the timeline starts to the
+     RIGHT of it, so a panel that stays inside the column covers nothing —
+     and it was being stopped at the timeline's top all the same, leaving
+     about 400px of the column empty under a library showing two rows.
+
+     So the rule is asked of the rectangle, not of the layout: the limit
+     applies when the panel and the timeline overlap sideways (the Studio
+     layout, the right-hand editor, or the library switched to Wide), and not
+     when the timeline begins where the panel ends. */
+  function timelineBox() {
     var labels = document.querySelector('.w-44.shrink-0.overflow-y-auto');
-    if (!labels) return 0;
+    if (!labels) return null;
     var e = labels.parentElement, hops = 0;
     while (e && hops++ < 6) {
       var bs = e.querySelectorAll('button');
       for (var i = 0; i < bs.length; i++) {
         if ((bs[i].textContent || '').trim() === 'Snap') {
-          return e.getBoundingClientRect().top;
+          return e.getBoundingClientRect();
         }
       }
       e = e.parentElement;
     }
     /* No Snap button found — an older build, or it was renamed. The labels'
-       own top is a worse answer but still better than covering them. */
-    return labels.getBoundingClientRect().top;
+       own box is a worse answer but still better than covering them. */
+    return labels.getBoundingClientRect();
   }
 
-  /* The column height a panel may actually use. */
-  function roomIn(rect) {
-    var limit = timelineTop();
-    if (!(limit > 0)) return rect.height;
-    var room = limit - GAP - rect.top;
+  /* The column height a panel may actually use. `width` is how wide the
+     panel will be drawn, which is not always the column's width (Wide). */
+  function roomIn(rect, width) {
+    var tl = timelineBox();
+    if (!tl || !(tl.top > 0)) return rect.height;
+    var right = rect.left + (width || rect.width);
+    if (tl.left >= right - 4 || tl.right <= rect.left + 4) {
+      /* Beside it, not over it: the whole column — but never past the bottom
+         of the window. The column measured 939px in a 997px window starting
+         at 109, so "the whole column" on its own put the last 51px, and the
+         panel's own footer, off the screen. */
+      return Math.max(MIN_PANEL, Math.min(rect.height, window.innerHeight - GAP - rect.top));
+    }
+    var room = tl.top - GAP - rect.top;
     /* Never crush it to nothing: below this the panel is unusable and the
        honest thing is to leave it full height and overlap, which at least
        still works as a panel. */
@@ -446,7 +467,7 @@
         /* A plain object rather than the live rect, so widening the panel
            cannot feed back into the next measurement. */
         place(panel, { left: lr.left, top: lr.top,
-                       width: libWidth(lr), height: roomIn(lr) }, 'nc-docked');
+                       width: libWidth(lr), height: roomIn(lr, libWidth(lr)) }, 'nc-docked');
         dockedPanel = true;
         panel.classList.toggle('nc-wide-on', wide);
         widenButton();

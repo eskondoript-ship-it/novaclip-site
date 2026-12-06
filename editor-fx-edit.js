@@ -507,6 +507,13 @@
               '<input type="range" data-t="strength" min="0.05" max="1" step="0.05" value="' +
               (c.strength || 0.7) + '"><output>' +
               Math.round((c.strength || 0.7) * 100) + '%</output></div></div>') +
+        /* THE REVERSE OF IT. Asked for: "make it possible to have the reverse
+           of every effect and transition". The switch is here for all of
+           them; what it does is in editor-fx.js under THE REVERSE. */
+        '<div class="ncfe-sec"><h5>Direction</h5>' +
+          '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px">' +
+            '<input type="checkbox" data-rev style="width:16px;height:16px;accent-color:#7C5CFF"> Play it in reverse</label>' +
+          '<div class="ncfe-revnote" style="margin-top:5px;font-size:11px;opacity:.75"></div></div>' +
       '</div>' +
       '<div class="ncfe-ft"><button class="back">Back</button>' +
         '<button class="go">Apply to selected clip</button></div>';
@@ -535,6 +542,23 @@
       });
     }());
 
+    /* reverse switch */
+    var revBox = box.querySelector('input[data-rev]'), revNote = box.querySelector('.ncfe-revnote');
+    var revKind = kind === 'tr' ? 't' : 'e';
+    function selClipNow() {
+      try { var st = window.__ncStore.getState(); return st.clips.filter(function (x) { return x.id === st.selectedClipId; })[0] || null; } catch (e) { return null; }
+    }
+    function revOn() { return !!(revBox && revBox.checked); }
+    function revText() {
+      if (!revNote) return;
+      revNote.textContent = selClipNow() ? 'For the clip you have selected.' : 'No clip selected: this sets it for every clip that has not chosen its own.';
+    }
+    if (revBox) {
+      try { revBox.checked = !!(window.NC_FX && window.NC_FX.flipped && window.NC_FX.flipped(revKind, id, selClipNow())); } catch (e) {}
+      revText();
+      revBox.onchange = function () { try { window.NC_FX.setFlip(revKind, id, revBox.checked); } catch (e) {} revText(); };
+    }
+
     var raf = 0, t0 = performance.now();
     function frame(now) {
       if (!open) { raf = 0; return; }
@@ -547,12 +571,17 @@
         var tmp = document.createElement('canvas'); tmp.width = 300; tmp.height = 169;
         var tg = tmp.getContext('2d');
         tg.drawImage(A, 0, 0);
-        try { if (fx && fx.TPAINT[id]) fx.TPAINT[id](tg, 300, 169, p, 'out'); } catch (e) {}
+        try { if (fx && fx.TPAINT[id]) { if (fx.paintTransition) fx.paintTransition(tg, 300, 169, id, p, 'out', revOn()); else fx.TPAINT[id](tg, 300, 169, p, 'out'); } } catch (e) {}
         pg.drawImage(tmp, 0, 0);
       } else {
         pg.drawImage(A, 0, 0);
         var sv = (c.strength || 0.7);
-        try { if (fx && fx.PAINT[id]) fx.PAINT[id](pg, 300, 169, sv); } catch (e) {}
+        /* With a clock, so a moving effect moves here — and backwards when
+           reversed. Cleared straight after: this is a tile, not a frame. */
+        var et = (revOn() ? -1 : 1) * (now - t0) / 1000 + (revOn() ? 1000 : 0);
+        window.__ncFxT = et;
+        try { if (fx && fx.PAINT[id]) fx.PAINT[id](pg, 300, 169, sv, et); } catch (e) {}
+        window.__ncFxT = undefined;
       }
       raf = requestAnimationFrame(frame);
     }

@@ -2226,6 +2226,11 @@
      editor-fx.js already used performance.now for its own animated painters.
      This was the odd one out. */
   function nowSec() {
+    /* While a real frame is being painted, the frame's own time (or its
+       mirror, for a reversed effect) — see THE CLOCK in editor-fx.js. The
+       wall clock below made a pack effect move at the wrong speed in a
+       frame-by-frame export. */
+    if (typeof window.__ncFxT === 'number' && isFinite(window.__ncFxT)) return window.__ncFxT;
     var t;
     try { t = performance.now(); } catch (e) { t = Date.now(); }
     return (t % 100000) / 1000;

@@ -49,6 +49,34 @@
    moving one picture. It is pushed once, on the way down, capturing where the
    clip was before the drag started.
    ============================================================================ */
+/* ============================================================================
+   ADDED LATER: A BOX YOU CAN SEE, CORNERS YOU CAN PULL, AND THE RIGHT CLIP
+   ============================================================================
+   Asked for: "when i change the place of something on the video like put it
+   up down the preview changes fix that bug and make it possible to make a
+   video or image smaller or bigger".
+
+   THE BUG was not in this file. The bundle's preview had a click handler that
+   read the click's x as a TIME — click half way across the picture and the
+   playhead jumps to half way through the project. A drag ends in a click, so
+   moving a sticker up a little threw the video to a different moment
+   (measured: playhead 1.5s -> 9.99s on letting go). That handler is taken out
+   of editor.html; the timeline is where time is chosen.
+
+   SMALLER AND BIGGER. The selected clip gets an outline on the preview with a
+   handle on each corner. Pull a corner away from the middle and it grows,
+   towards the middle and it shrinks. The outline is worked out from the same
+   numbers the compositor draws with (see boxOf), and sits in an overlay over
+   the canvas, never in it.
+
+   THE RIGHT CLIP. A press used to move whichever clip was selected, wherever
+   the press landed. It now takes the top-most clip actually under the
+   pointer, and falls back to the old rule only when the press is on nothing.
+
+   AND CLIPS WITH MOVES ON THEM. A clip animated by keyframes ignored a drag
+   entirely, because the keyframes say where it is. Dragging or resizing one
+   now shifts or scales the whole animation with it.
+   ============================================================================ */
 (function () {
   'use strict';
 
@@ -111,6 +139,122 @@
 
   function clamp(v) { return Math.max(-LIMIT, Math.min(LIMIT, v)); }
 
+  /* ---- where a clip is on the screen -------------------------------------
+     The compositor's own arithmetic, in the canvas's own pixels, then scaled
+     to the size the canvas is shown at:
+        centre  = (W/2 + positionX * W/2,  H/2 + positionY * H/2)
+        size    = the picture fitted inside the frame, times scale
+                  (text: its measured lines, times the frame's own scale)
+     Keyframed values are read at the playhead, so the outline follows a clip
+     that is moving. */
+  var _mc = null;
+  function at(clip, st, prop, dflt) {
+    var k = clip.keyframes && clip.keyframes[prop];
+    if (!k || !k.length) return dflt;
+    var va = window.NC_MOVES && window.NC_MOVES._valueAt;
+    return va ? va(k, st.playhead - clip.start, dflt) : k[0].value;
+  }
+  function boxOf(st, clip, cv) {
+    var r = cv.getBoundingClientRect(), cw = cv.width || 1, ch = cv.height || 1, k = r.width / cw;
+    var t = clip.transform || {};
+    var bw, bh;
+    if (clip.kind === 'text') {
+      var x = clip.text || {}, set = st.settings || {};
+      var K = Math.min(cw / (set.width || 1920), ch / (set.height || 1080)) || 1;
+      _mc = _mc || document.createElement('canvas').getContext('2d');
+      _mc.font = (x.fontWeight || 700) + ' ' + (x.fontSize || 96) + 'px ' + (x.fontFamily || 'Inter') + ', sans-serif';
+      var lines = String(x.content || '').split('\n'), mw = 0;
+      for (var i = 0; i < lines.length; i++) mw = Math.max(mw, _mc.measureText(x.uppercase ? lines[i].toUpperCase() : lines[i]).width);
+      bw = (mw + (x.fontSize || 96) * .4) * K;
+      bh = (x.fontSize || 96) * (x.lineHeight || 1.2) * lines.length * K;
+    } else {
+      var a = null, as = st.assets || [];
+      for (var j = 0; j < as.length; j++) if (as[j].id === clip.assetId) { a = as[j]; break; }
+      var aw = (a && a.width) || cw, ah = (a && a.height) || ch, f = Math.min(cw / aw, ch / ah);
+      bw = aw * f; bh = ah * f;
+    }
+    var sc = at(clip, st, 'scale', t.scale == null ? 1 : t.scale);
+    return {
+      cx: r.left + (cw / 2 + at(clip, st, 'positionX', t.positionX || 0) * cw / 2) * k,
+      cy: r.top + (ch / 2 + at(clip, st, 'positionY', t.positionY || 0) * ch / 2) * k,
+      w: Math.abs(bw * sc * (t.stretchX == null ? 1 : t.stretchX)) * k, h: Math.abs(bh * sc) * k,
+      rot: at(clip, st, 'rotation', t.rotation || 0)
+    };
+  }
+  function inside(b, x, y) {
+    var a = -b.rot * Math.PI / 180, dx = x - b.cx, dy = y - b.cy;
+    var lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+    return Math.abs(lx) <= b.w / 2 && Math.abs(ly) <= b.h / 2;
+  }
+  function liveClips(st) {
+    var t = st.playhead, tracks = st.tracks || [], idx = {}, hid = {};
+    tracks.forEach(function (tr, i) { idx[tr.id] = i; if (tr.hidden) hid[tr.id] = 1; });
+    return (st.clips || []).filter(function (c) {
+      return c && !c.hidden && !hid[c.trackId] && c.kind !== 'audio' && t >= c.start && t < c.start + c.duration;
+    }).sort(function (a, b) {
+      return ((DRAW_ORDER[a.kind] || 0) - (DRAW_ORDER[b.kind] || 0)) || ((idx[a.trackId] || 0) - (idx[b.trackId] || 0));
+    });
+  }
+  /* The top-most clip under the pointer. */
+  function hit(st, cv, x, y) {
+    var live = liveClips(st);
+    for (var i = live.length - 1; i >= 0; i--) { try { if (inside(boxOf(st, live[i], cv), x, y)) return live[i]; } catch (e) {} }
+    return null;
+  }
+
+  /* ---- the outline and its four handles ----------------------------------- */
+  var stage = null, frame = null, syncQueued = false;
+  function buildStage() {
+    if (stage) return;
+    var css = document.createElement('style');
+    css.textContent =
+      '#ncmove-stage{position:fixed;z-index:45;pointer-events:none;overflow:hidden;display:none}' +
+      '#ncmove-frame{position:absolute;box-sizing:border-box;border:1.5px solid #00E5FF;box-shadow:0 0 0 1px rgba(0,0,0,.45);pointer-events:none}' +
+      '#ncmove-frame .ncmove-h{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;background:#fff;border:2px solid #00B8D4;' +
+        'box-shadow:0 1px 4px rgba(0,0,0,.5);pointer-events:auto;touch-action:none}' +
+      '#ncmove-frame .ncmove-h::after{content:"";position:absolute;inset:-9px}' +      /* a fingertip, not a pixel */
+      '#ncmove-frame .ncmove-h[data-c=nw]{left:0;top:0;cursor:nwse-resize}#ncmove-frame .ncmove-h[data-c=se]{left:100%;top:100%;cursor:nwse-resize}' +
+      '#ncmove-frame .ncmove-h[data-c=ne]{left:100%;top:0;cursor:nesw-resize}#ncmove-frame .ncmove-h[data-c=sw]{left:0;top:100%;cursor:nesw-resize}' +
+      '#ncmove-size{position:absolute;left:50%;top:100%;transform:translate(-50%,8px);padding:2px 7px;border-radius:6px;background:rgba(8,10,18,.85);' +
+        'color:#fff;font:700 11px/1.4 system-ui,sans-serif;white-space:nowrap;display:none}';
+    document.head.appendChild(css);
+    stage = document.createElement('div'); stage.id = 'ncmove-stage';
+    frame = document.createElement('div'); frame.id = 'ncmove-frame';
+    frame.innerHTML = '<i class="ncmove-h" data-c="nw" title="Drag to resize"></i><i class="ncmove-h" data-c="ne" title="Drag to resize"></i>' +
+                      '<i class="ncmove-h" data-c="sw" title="Drag to resize"></i><i class="ncmove-h" data-c="se" title="Drag to resize"></i><span id="ncmove-size"></span>';
+    stage.appendChild(frame); document.body.appendChild(stage);
+  }
+  function sync() {
+    syncQueued = false;
+    var s = S(), cv = previewCanvas();
+    if (!s || !cv || !document.body) return;
+    buildStage();
+    var st = s.getState();
+    var clip = (st.clips || []).filter(function (c) { return c.id === st.selectedClipId; })[0];
+    var live = clip && clip.kind !== 'audio' && st.playhead >= clip.start && st.playhead < clip.start + clip.duration;
+    if (!live || (st.isPlaying && !drag) || window.__ncOfflineExport) { stage.style.display = 'none'; return; }
+    /* The stage is the preview's own area, so an outline bigger than the
+       frame is cut off there instead of drawing across the panels. */
+    var host = cv.parentElement || cv, hr = host.getBoundingClientRect();
+    stage.style.display = 'block';
+    stage.style.left = hr.left + 'px'; stage.style.top = hr.top + 'px';
+    stage.style.width = hr.width + 'px'; stage.style.height = hr.height + 'px';
+    var b = boxOf(st, clip, cv);
+    frame.style.width = Math.max(8, b.w) + 'px'; frame.style.height = Math.max(8, b.h) + 'px';
+    frame.style.left = (b.cx - hr.left - Math.max(8, b.w) / 2) + 'px'; frame.style.top = (b.cy - hr.top - Math.max(8, b.h) / 2) + 'px';
+    frame.style.transform = b.rot ? 'rotate(' + b.rot + 'deg)' : '';
+  }
+  function queueSync() {
+    if (syncQueued) return;
+    syncQueued = true;
+    (window.requestAnimationFrame || setTimeout)(sync);
+  }
+  function setKeys(id, keys) {
+    var s = S(), st = s.getState();
+    s.setState({ clips: st.clips.map(function (c) { if (c.id !== id) return c; var n = Object.assign({}, c); n.keyframes = keys; return n; }) });
+  }
+  function copyKeys(k) { var o = {}; Object.keys(k || {}).forEach(function (p) { o[p] = (k[p] || []).map(function (f) { return Object.assign({}, f); }); }); return o; }
+
   /* Centre and the four edges, because those are the placements anyone
      actually wants to be exact — a title on the middle line, a logo flush to
      a corner. Alt turns it off for the times when close is the point. */
@@ -158,10 +302,28 @@
   function onDown(e) {
     var s = S(); if (!s || e.button > 0) return;
     var cv = previewCanvas();
-    if (!cv || e.target !== cv) return;
-
+    if (!cv) return;
     var st = s.getState();
-    var clip = target(st);
+
+    /* A corner handle: resize, measured from the clip's own middle. */
+    var hd = e.target && e.target.closest && e.target.closest('.ncmove-h');
+    if (hd) {
+      var rc = (st.clips || []).filter(function (c) { return c.id === st.selectedClipId; })[0];
+      if (!rc) return;
+      var rb = boxOf(st, rc, cv);
+      if (typeof st.pushHistory === 'function') st.pushHistory();
+      drag = { id: rc.id, resize: true, cx: rb.cx, cy: rb.cy,
+               d0: Math.max(6, Math.hypot(e.clientX - rb.cx, e.clientY - rb.cy)),
+               fromS: (rc.transform && rc.transform.scale != null) ? rc.transform.scale : 1,
+               keys: copyKeys(rc.keyframes), moved: false };
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      try { hd.setPointerCapture(e.pointerId); } catch (err) {}
+      return;
+    }
+    if (e.target !== cv) return;
+
+    var clip = hit(st, cv, e.clientX, e.clientY) || target(st);
     if (!clip) return;
 
     /* Once, before anything moves, so the whole gesture is a single step back
@@ -174,6 +336,7 @@
       startX: e.clientX, startY: e.clientY,
       fromX: (clip.transform && clip.transform.positionX) || 0,
       fromY: (clip.transform && clip.transform.positionY) || 0,
+      keys: copyKeys(clip.keyframes),
       axis: null, moved: false
     };
     cv.style.cursor = 'grabbing';
@@ -199,6 +362,24 @@
     var r = cv.getBoundingClientRect();
     if (!r.width || !r.height) return;
 
+    if (drag.resize) {
+      var f = Math.max(.02, Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) / drag.d0);
+      var ns = Math.max(.02, Math.min(20, drag.fromS * f));
+      f = ns / (drag.fromS || 1);
+      drag.moved = true;
+      s.getState().updateClipTransform(drag.id, { scale: +ns.toFixed(4) });
+      if (drag.keys.scale && drag.keys.scale.length) {
+        var rk = copyKeys(drag.keys);
+        rk.scale.forEach(function (q) { q.value = +(q.value * f).toFixed(4); });
+        setKeys(drag.id, rk);
+      }
+      var lab = document.getElementById('ncmove-size');
+      if (lab) { lab.style.display = 'block'; lab.textContent = Math.round(ns * 100) + '%'; }
+      queueSync();
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+
     var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
     if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
 
@@ -214,6 +395,14 @@
     var sx = snap(nx, e.altKey), sy = snap(ny, e.altKey);
 
     s.getState().updateClipTransform(drag.id, { positionX: sx, positionY: sy });
+    /* A clip with a move on it is wherever its keyframes say: carry them. */
+    if ((drag.keys.positionX && drag.keys.positionX.length) || (drag.keys.positionY && drag.keys.positionY.length)) {
+      var mk = copyKeys(drag.keys), ox = sx - drag.fromX, oy = sy - drag.fromY;
+      (mk.positionX || []).forEach(function (q) { q.value = +(q.value + ox).toFixed(4); });
+      (mk.positionY || []).forEach(function (q) { q.value = +(q.value + oy).toFixed(4); });
+      setKeys(drag.id, mk);
+    }
+    queueSync();
     showGuide(cv, sx !== nx ? sx : null, sy !== ny ? sy : null);
     if (e.cancelable) e.preventDefault();
   }
@@ -222,8 +411,10 @@
     if (!drag) return;
     drag = null;
     hideGuide();
+    var lab = document.getElementById('ncmove-size'); if (lab) lab.style.display = 'none';
     var cv = previewCanvas();
     if (cv) cv.style.cursor = 'grab';
+    queueSync();
   }
 
   /* Arrows for the last few pixels, which is the one thing a mouse is bad at.
@@ -259,7 +450,21 @@
   addEventListener('blur', onUp);
   addEventListener('keydown', onKey);
 
+  /* Keep the outline where the clip is: on every change to the project, and
+     when the window or the layout moves the canvas. */
+  (function follow() {
+    var s = S();
+    if (!s || !s.subscribe) { setTimeout(follow, 300); return; }
+    s.subscribe(queueSync);
+    addEventListener('resize', queueSync);
+    addEventListener('scroll', queueSync, true);
+    setInterval(queueSync, 600);
+    queueSync();
+  })();
+
   window.NCMove = {
+    box: function () { var s = S(), cv = previewCanvas(); if (!s || !cv) return null; var st = s.getState();
+      var c = (st.clips || []).filter(function (x) { return x.id === st.selectedClipId; })[0]; return c ? boxOf(st, c, cv) : null; },
     canvas: previewCanvas,
     target: function () { var s = S(); return s ? target(s.getState()) : null; },
     dragging: function () { return !!drag; }

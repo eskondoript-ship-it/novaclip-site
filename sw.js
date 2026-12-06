@@ -3382,7 +3382,27 @@
    The "A free video editor in your browser..." line under the headline is
    deleted for everyone, with its styles and its translations (index.html,
    nova.js). */
-const CACHE = 'novaclip-v251';
+/* v252: four things asked for one after another, all in the editor.
+   - THE REVERSE OF EVERY EFFECT AND TRANSITION. A "Play it in reverse" switch
+     in the effect/transition editor, kept on the clip (clip.ncFlip). A
+     reversed effect runs its clock backwards through the clip; a reversed
+     transition reveals through the opposite shape, or moves the other way
+     (editor-fx.js, editor-fx-edit.js).
+   - Found on the way and fixed: 37 transitions hid the clip while it was
+     ARRIVING and others showed it while it was LEAVING. Every transition is
+     now measured once per direction and handed its progress the right way
+     round. And the pack's and the GPU effects animated to the wall clock, so
+     in a frame-by-frame export they moved at the wrong speed; they now use
+     the frame's own time (editor-fx.js, editor-fx-pack.js, editor-webgl.js).
+   - MOVING SOMETHING ON THE PREVIEW CHANGED THE VIDEO. The bundle read a
+     click on the preview as a time and threw the playhead there, and a drag
+     ends in a click. Removed from editor.html.
+   - SMALLER AND BIGGER ON THE PREVIEW: the selected clip has an outline with
+     a handle on each corner. A press takes the clip under the pointer, and a
+     clip with keyframes on it follows a drag (editor-move.js).
+   - Classic layout: the effects library uses the whole left column instead
+     of stopping level with the timeline it is not over (editor-dock.js). */
+const CACHE = 'novaclip-v252';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
