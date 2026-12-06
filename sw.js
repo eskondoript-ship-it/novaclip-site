@@ -3413,7 +3413,27 @@
    - editor-3d.js: models can Tumble as well as Spin.
    Two ways of drawing it were measured and thrown away because they stalled
    exports; what shipped adds nothing measurable to an export. */
-const CACHE = 'novaclip-v253';
+/* v254: five things, all in the editor.
+   - "The moves arent really working very well." Measured: in the preview a
+     clip with a changed SPEED played at normal speed and was yanked back
+     every third of a second (42-57% of frames wrong on a speed ramp). The
+     player was never told the clip's speed. Fixed in editor.html, with two
+     things found beside it: a clip on a muted track was paused instead of
+     silenced, and the next clip is now put on its first frame a second early
+     so a cut does not wait for a seek.
+   - The reversed copy a Reverse makes now has three encoders to fall back
+     through (the machine's H.264, software H.264, VP9), each with a time
+     limit, because one laptop's H.264 encoder is known not to finish
+     (editor-moves.js).
+   - CLICK IT ON THE TIMELINE, EDIT IT ON THE RIGHT (editor-inspect.js, NEW,
+     in SHELL): selecting a text clip or a 3D model shows its settings in the
+     right-hand column. Text gets outline, glow, shadow, two-colour fill and
+     a box behind it, none of which had a control before.
+   - 47 more Looks, 71 in all, including an Edits group that also puts moves
+     on the clip (editor-looks.js).
+   - 61 more 3D models, 117 in all, in four new groups, all built by code:
+     no file fetched, no licence, nobody to credit (editor-3d.js). */
+const CACHE = 'novaclip-v254';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3634,6 +3654,7 @@ const SHELL = [
   '/editor-3d.js',
   '/editor-moves.js',
   '/editor-plane.js',
+  '/editor-inspect.js',
   '/editor-tools.js',
   /* The parameter and timing editor. Goes with editor-fx-pack.js: it wraps
      that file's painters to apply easing and parameters, and that file reads

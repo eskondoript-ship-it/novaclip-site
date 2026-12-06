@@ -557,6 +557,7 @@
   var revCache = {};                      /* key -> reversed asset id */
   var revBusy = {};                       /* clip id -> true */
   var revJobs = {};                       /* key -> promise of asset id */
+  var lastEncoder = '';                   /* which encoder made the last reversed copy */
 
   function canReverse() {
     return typeof VideoEncoder === 'function' && typeof VideoFrame === 'function' &&
@@ -584,15 +585,42 @@
       try { v.currentTime = t; } catch (e) { fin(); }
     });
   }
-  function pickCodec(w, h, bitrate, fps) {
-    var list = ['avc1.640033', 'avc1.640028', 'avc1.4D4028', 'avc1.42E028', 'avc1.42001F'], i = 0;
+  /* THREE ENCODERS, IN ORDER, BECAUSE THE FIRST ONE IS NOT ALWAYS THERE.
+     The reversed copy is a small video file made in the browser. The first
+     choice is the machine's own H.264 encoder — and the exports from the
+     laptop this was built for show that encoder cannot be relied on there
+     (the frame-by-frame export fell back twice on it). So a reverse that only
+     knew that one encoder would fail on exactly that machine, and a "zoom
+     reverse" would quietly play forwards. If the first gives an error, hangs
+     on its last frames or writes fewer frames than it was given, the same
+     clip is made again with the browser's software H.264, and then with VP9,
+     which every Chromium carries in software. */
+  var ENCODERS = [
+    { name: 'H.264', mux: 'avc', codecs: ['avc1.640033', 'avc1.640028', 'avc1.4D4028', 'avc1.42E028', 'avc1.42001F'], soft: false },
+    { name: 'H.264 (software)', mux: 'avc', codecs: ['avc1.42E028', 'avc1.42001F', 'avc1.4D4028', 'avc1.640028'], soft: true },
+    { name: 'VP9', mux: 'vp9', codecs: ['vp09.00.40.08', 'vp09.00.31.08', 'vp09.00.10.08'], soft: true }
+  ];
+  function encConfig(E, codec, w, h, bitrate, fps) {
+    var c = { codec: codec, width: w, height: h, bitrate: bitrate, framerate: fps };
+    if (E.mux === 'avc') c.avc = { format: 'avc' };
+    if (E.soft) c.hardwareAcceleration = 'prefer-software';
+    return c;
+  }
+  function pickCodec(E, w, h, bitrate, fps) {
+    var i = 0;
     function next() {
-      if (i >= list.length) return Promise.resolve('');
-      var codec = list[i++];
-      return VideoEncoder.isConfigSupported({ codec: codec, width: w, height: h, bitrate: bitrate, framerate: fps, avc: { format: 'avc' } })
+      if (i >= E.codecs.length) return Promise.resolve('');
+      var codec = E.codecs[i++];
+      return VideoEncoder.isConfigSupported(encConfig(E, codec, w, h, bitrate, fps))
         .then(function (r) { return r && r.supported ? codec : next(); }, next);
     }
     return next();
+  }
+  function within(promise, ms, what) {
+    return new Promise(function (res, rej) {
+      var t = setTimeout(function () { rej(new Error(what)); }, ms);
+      promise.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
+    });
   }
   /* The same stretch of sound, backwards, ready to encode. Null when there is
      no sound, or it cannot be read — a silent reversed clip is better than no
@@ -643,21 +671,34 @@
       var k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight));
       var w = Math.max(2, Math.round(v.videoWidth * k / 2) * 2), h = Math.max(2, Math.round(v.videoHeight * k / 2) * 2);
       var bitrate = Math.round(Math.max(4e6, w * h * fps * .14));
-      return pickCodec(w, h, bitrate, fps).then(function (codec) {
-        if (!codec) throw new Error('this browser has no H.264 encoder');
-        var M = window.Mp4Muxer, target = new M.ArrayBufferTarget(), failed = '';
-        var cfg = { target: target, video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' };
+      var canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+      var g = canvas.getContext('2d', { alpha: false });
+      var N = Math.max(1, Math.round((to - from) * fps));
+      var limit = isFinite(v.duration) && v.duration > 0 ? v.duration - .001 : to;
+      var tried = [];
+
+      function attempt(k) {
+        if (k >= ENCODERS.length) return Promise.reject(new Error('no video encoder in this browser could make it (' + tried.join('; ') + ')'));
+        var E = ENCODERS[k];
+        return pickCodec(E, w, h, bitrate, fps).then(function (codec) {
+          if (!codec) { tried.push(E.name + ': not available'); return attempt(k + 1); }
+          return encodeWith(E, codec).then(null, function (e) {
+            tried.push(E.name + ': ' + ((e && e.message) || e));
+            return attempt(k + 1);
+          });
+        });
+      }
+      function encodeWith(E, codec) {
+        var M = window.Mp4Muxer, target = new M.ArrayBufferTarget(), failed = '', written = 0, i = 0;
+        var cfg = { target: target, video: { codec: E.mux, width: w, height: h, frameRate: fps }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' };
         if (snd) cfg.audio = { codec: snd.mux, sampleRate: snd.sr, numberOfChannels: 2 };
         var muxer = new M.Muxer(cfg);
         var enc = new VideoEncoder({
-          output: function (chunk, meta) { try { muxer.addVideoChunk(chunk, meta); } catch (e) { failed = failed || String((e && e.message) || e); } },
+          output: function (chunk, meta) { try { muxer.addVideoChunk(chunk, meta); written++; } catch (e) { failed = failed || String((e && e.message) || e); } },
           error: function (e) { failed = failed || String((e && e.message) || e); }
         });
-        enc.configure({ codec: codec, width: w, height: h, bitrate: bitrate, framerate: fps, latencyMode: 'quality', avc: { format: 'avc' } });
-        var canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
-        var g = canvas.getContext('2d', { alpha: false });
-        var N = Math.max(1, Math.round((to - from) * fps)), i = 0;
-        var limit = isFinite(v.duration) && v.duration > 0 ? v.duration - .001 : to;
+        var ec = encConfig(E, codec, w, h, bitrate, fps); ec.latencyMode = 'quality';
+        enc.configure(ec);
 
         function sound() {
           if (!snd) return Promise.resolve();
@@ -674,7 +715,7 @@
                                          timestamp: Math.round(o / snd.sr * 1e6), data: data });
                 ae.encode(ad); ad.close();
               }
-              ae.flush().then(function () { try { ae.close(); } catch (e) {} res(); }, function () { res(); });
+              within(ae.flush(), 15000, 'sound').then(function () { try { ae.close(); } catch (e) {} res(); }, function () { res(); });
             } catch (e) { res(); }
           });
         }
@@ -692,14 +733,19 @@
             return frame();
           });
         }
-        return sound().then(frame).then(function () { return enc.flush(); }).then(function () {
-          try { enc.close(); } catch (e) {}
+        function shut() { try { if (enc.state !== 'closed') enc.close(); } catch (e) {} }
+        return sound().then(frame).then(function () { return within(enc.flush(), Math.max(6000, Math.min(20000, N * 60)), 'the encoder did not finish'); }).then(function () {
+          shut();
           if (failed) throw new Error(failed);
+          if (written < Math.max(1, N - Math.max(1, Math.round(N * .02)))) throw new Error('it wrote ' + written + ' of ' + N + ' frames');
           muxer.finalize();
-          try { v.removeAttribute('src'); v.load(); } catch (e) {}
           var name = String(asset.name || 'clip').replace(/\.[^.]+$/, '') + ' (reversed).mp4';
-          return { file: new File([target.buffer], name, { type: 'video/mp4' }), width: w, height: h, duration: N / fps, sound: !!snd };
-        });
+          return { file: new File([target.buffer], name, { type: 'video/mp4' }), width: w, height: h, duration: N / fps, sound: !!snd, encoder: E.name };
+        }, function (e) { shut(); throw e; });
+      }
+      return attempt(0).then(function (r) {
+        try { v.removeAttribute('src'); v.load(); } catch (e) {}
+        return r;
       });
     });
   }
@@ -730,6 +776,7 @@
       store().setState({ assets: (s2.assets || []).concat([{ id: id, name: r.file.name, kind: 'video', url: URL.createObjectURL(r.file), duration: r.duration,
                                                              width: r.width, height: r.height, thumbnail: a.thumbnail || '', createdAt: Date.now(), ncReversedOf: a.id }]) });
       revCache[key] = id;
+      lastEncoder = r.encoder;
       toast(r.sound ? 'Reversed.' : 'Reversed. That piece has no sound.', 2500);
       return id;
     })));
@@ -953,6 +1000,7 @@
     last: function () { return lastMsg; },
     busy: function () { return Object.keys(revBusy).length; },
     pose: setPose,
+    encoder: function () { return lastEncoder; },
     /* for the tests */
     _slice: sliceKeys, _mirror: mirrorKeys, _valueAt: valueAt, _reverse: makeReversed
   };

@@ -209,10 +209,292 @@
     { id: 'mirror-kaleido', name: 'Kaleidoscope', cat: 'Stylised', v: VERSION,
       desc: 'Mirrored and folded. Music beds and transitions, not dialogue.',
       tags: 'kaleidoscope mirror symmetry music trippy',
-      fx: { kaleidoscope: 0.5, mirror: 0.3, bloom: 0.15 } }
+      fx: { kaleidoscope: 0.5, mirror: 0.3, bloom: 0.15 } },
+
+    /* ---- added in the second batch (v: 2) --------------------------------
+       Asked for: "make more looks the feature that is like a template in the
+       editor". Twenty-three became seventy. The last group, Edits, is the one
+       that makes it a template rather than a filter: those looks also put
+       MOVES on the clip (editor-moves.js) — a 3D pose, a shake, a pop — so
+       one press gives the clip a way of behaving as well as a way of
+       looking. Reset takes those off again. */
+    { id: 'teal-orange', name: 'Teal & Orange', cat: 'Cinematic', v: 2,
+      desc: 'Warm skin against cool shadows. The trailer grade.',
+      tags: 'teal orange blockbuster trailer warm cool',
+      fx: {vignette: 0.25},
+      color: {temperature: 14, tint: -6, contrast: 14, saturation: 12, shadows: -8} },
+
+    { id: 'golden-hour', name: 'Golden Hour', cat: 'Cinematic', v: 2,
+      desc: 'Low sun on everything, with a little bloom.',
+      tags: 'golden hour sunset warm sun glow',
+      fx: {bloom: 0.18},
+      color: {temperature: 26, tint: 6, exposure: 6, saturation: 10, highlights: -8} },
+
+    { id: 'blockbuster', name: 'Blockbuster', cat: 'Cinematic', v: 2,
+      desc: 'Hard contrast, crisp edges, colour held back.',
+      tags: 'action contrast sharp dramatic movie',
+      fx: {sharpen: 0.3, vignette: 0.4},
+      color: {contrast: 20, saturation: -6, blacks: -12} },
+
+    { id: 'bleach-bypass', name: 'Bleach Bypass', cat: 'Cinematic', v: 2,
+      desc: 'Most of the colour drained and the contrast doubled. War films.',
+      tags: 'bleach desaturated gritty war contrast',
+      fx: {filmGrain: 0.2},
+      color: {saturation: -38, contrast: 26} },
+
+    { id: 'moonlight', name: 'Moonlight', cat: 'Cinematic', v: 2,
+      desc: 'Day turned into a blue night.',
+      tags: 'night blue moon dark cold',
+      fx: {vignette: 0.45},
+      color: {temperature: -28, exposure: -8, saturation: -14, contrast: 10} },
+
+    { id: 'western', name: 'Western', cat: 'Cinematic', v: 2,
+      desc: 'Dust, heat and old film.',
+      tags: 'western desert dust warm sepia',
+      fx: {sepia: 0.25, filmGrain: 0.3},
+      color: {temperature: 18, contrast: 12} },
+
+    { id: 'vhs-tape', name: 'VHS Tape', cat: 'Retro', v: 2,
+      desc: 'Scanlines, colour bleeding at the edges and tape noise.',
+      tags: 'vhs tape 80s 90s scanlines retro',
+      fx: {scanlines: 0.5, chromaticAberration: 0.35, noise: 0.22},
+      color: {saturation: -6, contrast: -6} },
+
+    { id: 'old-photograph', name: 'Old Photograph', cat: 'Retro', v: 2,
+      desc: 'Brown, soft at the corners and grainy.',
+      tags: 'sepia old photo antique brown',
+      fx: {sepia: 0.9, vignette: 0.6, filmGrain: 0.4},
+      color: {contrast: -6} },
+
+    { id: 'instant-photo', name: 'Instant Photo', cat: 'Retro', v: 2,
+      desc: 'Faded blacks and a warm cast, like a picture left in a drawer.',
+      tags: 'polaroid instant faded warm',
+      fx: {vintage: 0.25},
+      color: {lift: 10, saturation: -10, temperature: 10, contrast: -10} },
+
+    { id: 'camcorder', name: 'Camcorder', cat: 'Retro', v: 2,
+      desc: 'Over-sharp and over-coloured, the way a 90s holiday tape is.',
+      tags: 'camcorder home video 90s sharp',
+      fx: {scanlines: 0.25, sharpen: 0.4},
+      color: {saturation: 14, contrast: 8} },
+
+    { id: 'newsprint', name: 'Newsprint', cat: 'Retro', v: 2,
+      desc: 'Black and white in printed dots.',
+      tags: 'newspaper halftone print dots mono',
+      fx: {halftone: 0.6, grayscale: 1},
+      color: {contrast: 16} },
+
+    { id: 'arcade-crt', name: 'Arcade CRT', cat: 'Retro', v: 2,
+      desc: 'A glowing tube screen with heavy lines.',
+      tags: 'arcade crt tube screen game glow',
+      fx: {scanlines: 0.6, bloom: 0.3},
+      color: {saturation: 20} },
+
+    { id: 'sunrise-haze', name: 'Sunrise Haze', cat: 'Glow', v: 2,
+      desc: 'Warm, soft and lifted. Mornings.',
+      tags: 'sunrise haze warm soft morning',
+      fx: {dreamy: 0.3, bloom: 0.25},
+      color: {temperature: 16, lift: 8} },
+
+    { id: 'club-lights', name: 'Club Lights', cat: 'Glow', v: 2,
+      desc: 'Coloured light split across everything.',
+      tags: 'club party lights prism colour night',
+      fx: {neon: 0.3, prism: 0.3, bloom: 0.3},
+      color: {saturation: 20} },
+
+    { id: 'halo', name: 'Halo', cat: 'Glow', v: 2,
+      desc: 'Strong glow on every bright thing. Angelic or overexposed, your call.',
+      tags: 'halo angel glow bright heavenly',
+      fx: {glow: 0.5, bloom: 0.45},
+      color: {contrast: -10, exposure: 8} },
+
+    { id: 'ice', name: 'Ice', cat: 'Glow', v: 2,
+      desc: 'Cold, pale and bright.',
+      tags: 'ice cold winter blue pale',
+      fx: {bloom: 0.25},
+      color: {temperature: -24, saturation: -10, highlights: 12} },
+
+    { id: 'terminal', name: 'Terminal', cat: 'Glitch', v: 2,
+      desc: 'Green night-vision with scanlines. Hacker scenes.',
+      tags: 'hacker green terminal night vision matrix',
+      fx: {nightVision: 0.55, scanlines: 0.4, noise: 0.15} },
+
+    { id: 'signal-loss', name: 'Signal Loss', cat: 'Glitch', v: 2,
+      desc: 'A picture that is barely getting through.',
+      tags: 'signal lost broken tv static glitch',
+      fx: {glitch: 0.35, scanlines: 0.45, noise: 0.3},
+      color: {saturation: -20} },
+
+    { id: 'hologram-look', name: 'Hologram', cat: 'Glitch', v: 2,
+      desc: 'A projected, flickering blue figure.',
+      tags: 'hologram projection sci-fi blue',
+      fx: {hologram: 0.6, scanlines: 0.3, bloom: 0.2} },
+
+    { id: 'chroma-drift', name: 'Chroma Drift', cat: 'Glitch', v: 2,
+      desc: 'The colours slide apart at the edges, nothing else.',
+      tags: 'chromatic aberration lens colour fringe',
+      fx: {chromaticAberration: 0.6, rgbSplit: 0.2} },
+
+    { id: 'hype', name: 'Hype', cat: 'Punch', v: 2,
+      desc: 'Jumps in, shakes, and the colour is turned up. For the best moment.',
+      tags: 'hype punch shake highlight energy',
+      fx: {sharpen: 0.3},
+      color: {contrast: 16, saturation: 18},
+      moves: ['punch', 'impact'] },
+
+    { id: 'bass-drop', name: 'Bass Drop', cat: 'Punch', v: 2,
+      desc: 'Pulses on every beat marker with a colour split.',
+      tags: 'bass beat pulse music drop',
+      fx: {rgbSplit: 0.2},
+      color: {contrast: 12},
+      moves: ['pulse'] },
+
+    { id: 'slow-drama', name: 'Slow Drama', cat: 'Punch', v: 2,
+      desc: 'Half speed, darker, colour held back.',
+      tags: 'slow motion drama dark serious',
+      fx: {vignette: 0.4},
+      color: {contrast: 14, saturation: -8},
+      speed: {rate: 0.5} },
+
+    { id: 'fast-forward', name: 'Fast Forward', cat: 'Punch', v: 2,
+      desc: 'Double speed with a little tape noise.',
+      tags: 'fast forward speed timelapse quick',
+      fx: {noise: 0.1},
+      speed: {rate: 2} },
+
+    { id: 'whiplash', name: 'Whiplash', cat: 'Punch', v: 2,
+      desc: 'Starts close, snaps back and keeps shaking.',
+      tags: 'snap shake whip fast action',
+      color: {contrast: 10},
+      moves: ['snap', 'shake'] },
+
+    { id: 'bright-vlog', name: 'Bright Vlog', cat: 'Clean', v: 2,
+      desc: 'Lifted, lively and a touch sharper. Talking to camera.',
+      tags: 'vlog bright clean youtube talking',
+      fx: {sharpen: 0.2},
+      color: {exposure: 8, saturation: 10, vibrance: 14} },
+
+    { id: 'product-shot', name: 'Product Shot', cat: 'Clean', v: 2,
+      desc: 'White whites and crisp edges.',
+      tags: 'product clean white sharp review unboxing',
+      fx: {sharpen: 0.35},
+      color: {contrast: 10, whites: 10, saturation: 4} },
+
+    { id: 'soft-portrait', name: 'Soft Portrait', cat: 'Clean', v: 2,
+      desc: 'Gentler on faces: softer and slightly warm.',
+      tags: 'portrait face skin soft warm',
+      fx: {dreamy: 0.15},
+      color: {contrast: -6, temperature: 6} },
+
+    { id: 'tasty', name: 'Tasty', cat: 'Clean', v: 2,
+      desc: 'Warm and saturated. Food.',
+      tags: 'food cooking tasty warm saturated',
+      color: {saturation: 22, temperature: 10, contrast: 8, vibrance: 12} },
+
+    { id: 'gameplay', name: 'Gameplay', cat: 'Clean', v: 2,
+      desc: 'Sharper and more colourful, so small details read on a phone.',
+      tags: 'gaming gameplay sharp colour clear',
+      fx: {sharpen: 0.5},
+      color: {saturation: 16, contrast: 10} },
+
+    { id: 'comic-book', name: 'Comic Book', cat: 'Stylised', v: 2,
+      desc: 'Flat colours and drawn edges.',
+      tags: 'comic cartoon toon drawn',
+      fx: {toon: 0.6, posterize: 0.3},
+      color: {saturation: 20} },
+
+    { id: 'pencil-sketch', name: 'Pencil Sketch', cat: 'Stylised', v: 2,
+      desc: 'Dark lines on white paper.',
+      tags: 'sketch pencil drawing lines paper',
+      fx: {edgeDetect: 0.7, grayscale: 1, invert: 1} },
+
+    { id: 'pop-dots', name: 'Pop Art Dots', cat: 'Stylised', v: 2,
+      desc: 'Bright colour in printed dots.',
+      tags: 'pop art dots warhol colour',
+      fx: {dots: 0.5, posterize: 0.35},
+      color: {saturation: 30} },
+
+    { id: 'stone', name: 'Stone', cat: 'Stylised', v: 2,
+      desc: 'Everything carved out of grey rock.',
+      tags: 'emboss stone carved relief grey',
+      fx: {emboss: 0.6, grayscale: 0.8} },
+
+    { id: 'negative', name: 'Negative', cat: 'Stylised', v: 2,
+      desc: 'Every colour swapped for its opposite.',
+      tags: 'negative invert opposite film',
+      fx: {invert: 1} },
+
+    { id: 'code-rain', name: 'Code Rain', cat: 'Stylised', v: 2,
+      desc: 'The picture made of green characters.',
+      tags: 'ascii matrix code text green',
+      fx: {ascii: 0.6, nightVision: 0.3} },
+
+    { id: 'ink', name: 'Ink', cat: 'Stylised', v: 2,
+      desc: 'Black and white, shaded with crossed lines.',
+      tags: 'ink crosshatch drawing engraving mono',
+      fx: {crosshatch: 0.6, grayscale: 1},
+      color: {contrast: 14} },
+
+    { id: 'edit-3d-card', name: '3D Card', cat: 'Edits', v: 2,
+      desc: 'The clip becomes a card drifting in space.',
+      tags: '3d card float space tilt',
+      fx: {vignette: 0.2},
+      xform: {scale: 0.82},
+      moves: ['float3'] },
+
+    { id: 'edit-billboard', name: 'Billboard', cat: 'Edits', v: 2,
+      desc: 'Stands turned to the side like a screen in a room.',
+      tags: '3d billboard screen turned perspective',
+      xform: {scale: 0.8},
+      moves: ['tilt_l'] },
+
+    { id: 'edit-flip-reveal', name: 'Flip Reveal', cat: 'Edits', v: 2,
+      desc: 'Swings round into view, with a little bloom.',
+      tags: '3d flip reveal swing in',
+      fx: {bloom: 0.15},
+      moves: ['flip_in'] },
+
+    { id: 'edit-orbit', name: 'Orbit Shot', cat: 'Edits', v: 2,
+      desc: 'The camera goes round the clip from one side to the other.',
+      tags: '3d orbit camera around',
+      moves: ['orbit'] },
+
+    { id: 'edit-coin', name: 'Spinning Coin', cat: 'Edits', v: 2,
+      desc: 'Small and turning all the way round.',
+      tags: '3d spin coin turn rotate',
+      xform: {scale: 0.6},
+      moves: ['spin3'] },
+
+    { id: 'edit-earthquake', name: 'Earthquake', cat: 'Edits', v: 2,
+      desc: 'Shakes for the whole clip with the colours splitting.',
+      tags: 'shake earthquake rumble impact',
+      fx: {rgbSplit: 0.15},
+      color: {contrast: 10},
+      moves: ['shake'] },
+
+    { id: 'edit-photo-drift', name: 'Photo Drift', cat: 'Edits', v: 2,
+      desc: 'A slow push in that fades up. Turns a still into a shot.',
+      tags: 'ken burns photo slow zoom fade',
+      moves: ['zoomin', 'fadein'] },
+
+    { id: 'edit-dream-float', name: 'Dream Float', cat: 'Edits', v: 2,
+      desc: 'Soft, glowing and drifting up and down.',
+      tags: 'dream float soft glow drift',
+      fx: {dreamy: 0.3, bloom: 0.2},
+      moves: ['float'] },
+
+    { id: 'edit-pop-sticker', name: 'Sticker Pop', cat: 'Edits', v: 2,
+      desc: 'Pops in, then swings gently. For stickers, logos and 3D models.',
+      tags: 'sticker pop logo swing bounce',
+      moves: ['pop', 'swing'] },
+
+    { id: 'edit-fly-in', name: 'Fly In', cat: 'Edits', v: 2,
+      desc: 'Slides in from the left and leaves by shrinking away.',
+      tags: 'slide in fly enter leave',
+      moves: ['in_left', 'shrink'] }
   ];
 
-  var CATS = ['All', 'Cinematic', 'Retro', 'Glow', 'Glitch', 'Punch', 'Clean', 'Stylised'];
+  var CATS = ['All', 'Edits', 'Cinematic', 'Retro', 'Glow', 'Glitch', 'Punch', 'Clean', 'Stylised'];
 
   /* Expose the registry: editor-help.js lists what a panel can do, and a
      later pass that wants to search looks from the Ask card should read this
@@ -260,6 +542,11 @@
     if (look.color) g.updateClipColor(clip.id, look.color);
     if (look.speed) g.updateClipSpeed(clip.id, look.speed);
     if (look.xform) g.updateClipTransform(clip.id, look.xform);
+    /* A look that is also a way of moving. Each move is its own Undo step
+       after the look's; Reset takes them all off. */
+    if (look.moves && window.NC_MOVES) {
+      look.moves.forEach(function (m) { try { window.NC_MOVES.run(m); } catch (e) {} });
+    }
     return true;
   }
 
@@ -279,6 +566,8 @@
     g.updateClipEffects(clip.id, fx);
     g.updateClipColor(clip.id, col);
     g.updateClipSpeed(clip.id, { rate: 1, reverse: false });
+    try { if (window.NC_MOVES) window.NC_MOVES.run('clear'); } catch (e) {}
+    try { if (g.updateClipTransform && clip.transform && clip.transform.scale !== 1 && LOOKS.some(function (l) { return l.xform && l.xform.scale === clip.transform.scale; })) g.updateClipTransform(clip.id, { scale: 1 }); } catch (e) {}
     return true;
   }
 
@@ -343,12 +632,12 @@
     }
     /* The two that are motion rather than picture get a mark, because a still
        cannot show them and an unmarked still would imply they do nothing. */
-    if ((look.fx && (look.fx.shake || look.fx.zoomPunch)) || look.speed) {
+    if ((look.fx && (look.fx.shake || look.fx.zoomPunch)) || look.speed || look.moves) {
       g.fillStyle = 'rgba(8,10,18,.72)';
       g.fillRect(0, h - 15, w, 15);
       g.fillStyle = '#EAF2FF';
       g.font = '600 9px "Segoe UI",system-ui,sans-serif';
-      g.fillText(look.speed ? (look.speed.reverse ? 'reversed' : look.speed.rate + '× speed') : 'moves', 5, h - 5);
+      g.fillText(look.speed ? (look.speed.reverse ? 'reversed' : look.speed.rate + '× speed') : (look.moves ? 'look + moves' : 'moves'), 5, h - 5);
     }
     g.restore();
   }

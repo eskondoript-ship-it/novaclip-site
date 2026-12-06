@@ -380,12 +380,369 @@
                    part(boxMesh(.09, 1.5, .09), { t: [.03, .05, 0] }),
                    part(boxMesh(.5, .2, .09), { rz: -28, t: [.26, .68, 0] })]);
     }],
-    ['check', 'Tick', function () { return join([part(extrude([[-1, -.05], [-.65, .3], [-.25, -.15], [.7, .85], [1, .55], [-.25, -.75]], .3), { c: C.green })]); }]
+    ['check', 'Tick', function () { return join([part(extrude([[-1, -.05], [-.65, .3], [-.25, -.15], [.7, .85], [1, .55], [-.25, -.75]], .3), { c: C.green })]); }],
+
+    /* ---- THE THIRD BATCH: 48 more, asked for as "make the 3d model library
+       larger". Still every one from numbers in this file — no file fetched,
+       no licence, nobody to credit. Grouped by what they are for. A model
+       with no colours of its own (the chess set) takes the colour you pick,
+       which is how you get a black set and a white one. */
+
+    /* games and sport */
+    ['chess_king', 'Chess king', function () {
+      return join([part(lathe([[0, 1.02], [.2, 1.02], [.27, .88], [.16, .78], [.31, .68], [.31, .6], [.14, .53], [.2, -.45], [.42, -.6], [.46, -.84], [.5, -.9], [.5, -1], [0, -1]], 20)),
+                   part(boxMesh(.09, .34, .09), { t: [0, 1.2, 0] }), part(boxMesh(.26, .09, .09), { t: [0, 1.24, 0] })]);
+    }],
+    ['chess_queen', 'Chess queen', function () {
+      var parts = [part(lathe([[0, .96], [.26, .96], [.2, .78], [.31, .68], [.31, .6], [.14, .53], [.2, -.45], [.42, -.6], [.46, -.84], [.5, -.9], [.5, -1], [0, -1]], 20)),
+                   part(ball(.11, 8), { t: [0, 1.08, 0] })];
+      for (var i = 0; i < 8; i++) parts.push(part(ball(.06, 6), { t: [Math.cos(i * Math.PI / 4) * .25, 1.0, Math.sin(i * Math.PI / 4) * .25] }));
+      return join(parts);
+    }],
+    ['chess_bishop', 'Chess bishop', function () {
+      return join([part(lathe([[0, .98], [.08, .94], [.2, .72], [.22, .6], [.12, .46], [.27, .38], [.27, .32], [.13, .26], [.18, -.5], [.4, -.62], [.44, -.84], [.48, -.9], [.48, -1], [0, -1]], 18)),
+                   part(ball(.07, 8), { t: [0, 1.04, 0] })]);
+    }],
+    ['chess_rook', 'Chess rook', function () {
+      var parts = [part(lathe([[0, .72], [.2, .72], [.2, .86], [.32, .86], [.32, .58], [.22, .48], [.26, -.5], [.42, -.62], [.46, -.84], [.5, -.9], [.5, -1], [0, -1]], 20))];
+      for (var i = 0; i < 4; i++) { var a = i * Math.PI / 2 + Math.PI / 4; parts.push(part(boxMesh(.16, .16, .12), { ry: -a * 180 / Math.PI + 90, t: [Math.cos(a) * .26, .94, Math.sin(a) * .26] })); }
+      return join(parts);
+    }],
+    ['chess_knight', 'Chess knight', function () {
+      return join([part(extrude([[-.24, -.42], [.26, -.42], [.3, .05], [.16, .42], [.38, .5], [.42, .72], [.16, .98], [.02, 1.06], [-.04, .9], [-.2, .68], [-.3, .2]], .3)),
+                   part(lathe([[0, -.42], [.32, -.42], [.42, -.6], [.46, -.84], [.5, -.9], [.5, -1], [0, -1]], 20))]);
+    }],
+    ['dice', 'Dice', function () {
+      var parts = [part(boxMesh(1.2, 1.2, 1.2), { c: C.white })], d = .61, q = .3;
+      function pip(x, y, z) { parts.push(part(ball(.1, 6), { t: [x, y, z], c: C.dark })); }
+      pip(0, 0, d);                                                             /* one */
+      pip(d, q, q); pip(d, -q, -q);                                              /* two */
+      pip(-q, d, -q); pip(0, d, 0); pip(q, d, q);                                 /* three */
+      pip(-q, -d, -q); pip(q, -d, -q); pip(-q, -d, q); pip(q, -d, q);              /* four */
+      pip(-d, q, q); pip(-d, -q, q); pip(-d, q, -q); pip(-d, -q, -q); pip(-d, 0, 0);  /* five */
+      for (var i = -1; i <= 1; i++) { pip(-q, i * q, -d); pip(q, i * q, -d); }      /* six */
+      return join(parts);
+    }],
+    ['draughts', 'Draughts piece', function () {
+      return join([part(lathe([[0, .16], [.8, .16], [.92, .1], [.92, -.1], [.8, -.16], [0, -.16]], 28)),
+                   part(lathe([[.46, .22], [.62, .22], [.62, .16], [.46, .16], [.46, .22]], 28))]);
+    }],
+    ['card', 'Playing card', function () {
+      return join([part(boxMesh(1.1, 1.6, .04), { c: C.white }),
+                   part(extrude([[0, .34], [.24, 0], [0, -.34], [-.24, 0]], .06), { c: C.red }),
+                   part(extrude([[0, .12], [.085, 0], [0, -.12], [-.085, 0]], .06), { t: [-.4, .62, 0], c: C.red }),
+                   part(extrude([[0, .12], [.085, 0], [0, -.12], [-.085, 0]], .06), { t: [.4, -.62, 0], c: C.red })]);
+    }],
+    ['bowling_pin', 'Bowling pin', function () {
+      return join([part(lathe([[0, 1.2], [.12, 1.18], [.18, 1.05], [.16, .86], [.11, .66], [.2, .3], [.3, -.2], [.28, -.7], [.18, -1.2], [0, -1.2]], 18), { c: C.white }),
+                   part(lathe([[.14, .82], [.2, .8], [.2, .72], [.13, .7], [.14, .82]], 18), { c: C.red })]);
+    }],
+    ['basketball', 'Basketball', function () {
+      var band = function (o) { o.c = C.dark; return part(lathe([[1, .03], [1.02, .03], [1.02, -.03], [1, -.03], [1, .03]], 28), o); };
+      return join([part(ball(1, 20), { c: C.orange }), band({}), band({ rz: 90 }), band({ rx: 90 })]);
+    }],
+    ['tennis_ball', 'Tennis ball', function () {
+      return join([part(ball(1, 20), { c: C.yellow }),
+                   part(lathe([[1, .04], [1.02, .04], [1.02, -.04], [1, -.04], [1, .04]], 28), { rz: 35, c: C.white })]);
+    }],
+    ['medal', 'Medal', function () {
+      return join([part(lathe([[0, .08], [.55, .08], [.62, 0], [.55, -.08], [0, -.08]], 28), { rx: 90, t: [0, -.45, 0], c: C.gold }),
+                   part(boxMesh(.3, .95, .05), { rz: 20, t: [-.2, .45, 0], c: C.blue }),
+                   part(boxMesh(.3, .95, .05), { rz: -20, t: [.2, .45, 0], c: C.red })]);
+    }],
+    ['target', 'Target', function () {
+      /* Discs stacked like a wedding cake, each a little prouder than the one
+         under it. Rings laid ON a disc at nearly the same depth fought with it. */
+      function disc(r, z, col) { return part(lathe([[0, z], [r, z], [r, -.06], [0, -.06]], 32), { rx: 90, c: col }); }
+      return join([disc(1, .06, C.red), disc(.76, .13, C.white), disc(.52, .2, C.red), disc(.28, .27, C.white), disc(.1, .34, C.gold)]);
+    }],
+    ['gamepad', 'Game controller', function () {
+      var parts = [part(boxMesh(1.5, .55, .3), { c: C.dark }),
+                   part(ball(.38, 12), { s: [1, 1.35, .8], t: [-.72, -.22, 0], c: C.dark }), part(ball(.38, 12), { s: [1, 1.35, .8], t: [.72, -.22, 0], c: C.dark }),
+                   part(lathe([[0, .1], [.13, .1], [.13, 0], [0, 0]], 12), { rx: 90, t: [-.42, .02, .17], c: C.grey }),
+                   part(boxMesh(.3, .09, .06), { t: [-.42, .02, .19], c: C.grey })];
+      [[.3, .12, C.green], [.54, .12, C.red], [.42, .24, C.yellow], [.42, 0, C.blue]].forEach(function (b) { parts.push(part(ball(.07, 6), { t: [b[0], b[1] - .08, .17], c: b[2] })); });
+      return join(parts);
+    }],
+
+    /* food */
+    ['apple', 'Apple', function () {
+      return join([part(lathe([[0, .7], [.2, .8], [.55, .74], [.82, .3], [.8, -.3], [.5, -.76], [.2, -.86], [0, -.78]], 18), { c: C.red }),
+                   part(boxMesh(.06, .32, .06), { rz: -12, t: [.03, .92, 0], c: C.brown }),
+                   part(ball(.2, 8), { s: [1.2, .25, .6], rz: 25, t: [.26, .98, 0], c: C.green })]);
+    }],
+    ['pear', 'Pear', function () {
+      return join([part(lathe([[0, 1], [.18, .98], [.3, .7], [.36, .3], [.62, -.2], [.7, -.6], [.5, -.95], [0, -1]], 18), { c: C.yellow }),
+                   part(boxMesh(.06, .3, .06), { rz: 10, t: [0, 1.12, 0], c: C.brown })]);
+    }],
+    ['cherries', 'Cherries', function () {
+      return join([part(ball(.42, 14), { t: [-.45, -.5, 0], c: C.red }), part(ball(.42, 14), { t: [.45, -.6, 0], c: C.red }),
+                   part(boxMesh(.05, 1.15, .05), { rz: -24, t: [-.22, .08, 0], c: C.brown }), part(boxMesh(.05, 1.2, .05), { rz: 22, t: [.22, .02, 0], c: C.brown }),
+                   part(ball(.24, 8), { s: [1.4, .22, .7], rz: 20, t: [.26, .66, 0], c: C.green })]);
+    }],
+    ['burger', 'Burger', function () {
+      return join([part(lathe([[0, -.42], [.9, -.42], [.95, -.6], [.8, -.74], [0, -.74]], 24), { c: C.tan }),
+                   part(lathe([[0, -.24], [.98, -.24], [.98, -.42], [0, -.42]], 24), { c: C.brown }),
+                   part(boxMesh(1.75, .06, 1.75), { ry: 45, t: [0, -.2, 0], c: C.yellow }),
+                   part(lathe([[0, -.08], [1.02, -.1], [1.02, -.17], [0, -.17]], 16), { c: C.green }),
+                   part(lathe([[0, .62], [.4, .56], [.75, .36], [.95, .06], [.95, -.08], [0, -.08]], 24), { c: C.tan })]);
+    }],
+    ['cake', 'Cake', function () {
+      return join([part(lathe([[0, -.1], [.95, -.1], [.95, -.7], [0, -.7]], 28), { c: C.cream }),
+                   part(lathe([[0, .38], [.66, .38], [.66, -.1], [0, -.1]], 24), { c: C.pink }),
+                   part(boxMesh(.08, .36, .08), { t: [0, .56, 0], c: C.white }),
+                   part(lathe([[0, .96], [.07, .84], [0, .76]], 8), { c: C.orange })]);
+    }],
+    ['cupcake', 'Cupcake', function () {
+      return join([part(lathe([[0, -.15], [.62, -.15], [.46, -.9], [0, -.9]], 20), { c: C.tan }),
+                   part(ball(.66, 16), { s: [1, .5, 1], t: [0, .02, 0], c: C.pink }),
+                   part(ball(.48, 14), { s: [1, .5, 1], t: [0, .34, 0], c: C.pink }),
+                   part(ball(.28, 12), { s: [1, .6, 1], t: [0, .58, 0], c: C.pink }),
+                   part(ball(.13, 10), { t: [0, .82, 0], c: C.red })]);
+    }],
+    ['iced_donut', 'Iced donut', function () {
+      return join([part(torus(.7, .33, 28, 12), { c: C.tan }),
+                   part(torus(.7, .3, 28, 12), { s: [1, .7, 1], t: [0, .14, 0], c: C.pink })]);
+    }],
+    ['pizza', 'Pizza slice', function () {
+      var parts = [part(extrude([[0, -1], [.75, .8], [-.75, .8]], .1), { c: C.yellow }),
+                   part(extrude([[-.8, .78], [.8, .78], [.84, .98], [-.84, .98]], .18), { c: C.tan })];
+      [[0, .4], [-.3, .58], [.32, .55], [.02, -.15], [-.1, -.55]].forEach(function (q) { parts.push(part(lathe([[0, .04], [.13, .04], [.13, 0], [0, 0]], 12), { rx: 90, t: [q[0], q[1], .06], c: C.red })); });
+      return join(parts);
+    }],
+    ['carrot', 'Carrot', function () {
+      return join([part(lathe([[0, .55], [.3, .5], [.26, 0], [.12, -.7], [0, -1.1]], 14), { c: C.orange }),
+                   part(lathe([[0, 1.1], [.1, .8], [0, .55]], 6), { t: [0, 0, 0], c: C.green }),
+                   part(lathe([[0, 1.0], [.09, .75], [0, .55]], 6), { rz: 22, t: [-.02, .02, 0], c: C.green }),
+                   part(lathe([[0, 1.0], [.09, .75], [0, .55]], 6), { rz: -22, t: [.02, .02, 0], c: C.green })]);
+    }],
+    ['sweet', 'Sweet', function () {
+      return join([part(ball(.5, 16), { s: [1.2, 1, 1], c: C.pink }),
+                   part(lathe([[0, 0], [.34, .5], [0, .5]], 10), { rz: 90, t: [-.5, 0, 0], c: C.white }),
+                   part(lathe([[0, 0], [.34, .5], [0, .5]], 10), { rz: -90, t: [.5, 0, 0], c: C.white })]);
+    }],
+
+    /* places and vehicles */
+    ['car', 'Car', function () {
+      var parts = [part(boxMesh(1.9, .4, .9), { t: [0, -.1, 0], c: C.red }), part(boxMesh(1, .38, .8), { t: [-.1, .28, 0], c: C.cyan }),
+                   part(boxMesh(.1, .14, .7), { t: [.95, -.08, 0], c: C.yellow })];
+      [[-.6, .46], [.6, .46], [-.6, -.46], [.6, -.46]].forEach(function (w) { parts.push(part(torus(.2, .11, 14, 8), { rx: 90, t: [w[0], -.32, w[1]], c: C.dark })); });
+      return join(parts);
+    }],
+    ['bus', 'Bus', function () {
+      var parts = [part(boxMesh(2.1, .9, .85), { t: [0, .1, 0], c: C.yellow }), part(boxMesh(1.9, .3, .87), { t: [0, .3, 0], c: C.cyan })];
+      [[-.7, .44], [.7, .44], [-.7, -.44], [.7, -.44]].forEach(function (w) { parts.push(part(torus(.19, .1, 14, 8), { rx: 90, t: [w[0], -.4, w[1]], c: C.dark })); });
+      return join(parts);
+    }],
+    ['plane', 'Aeroplane', function () {
+      return join([part(ball(.3, 14), { s: [3.6, 1, 1], c: C.white }),
+                   part(boxMesh(.55, .06, 2.5), { t: [.1, -.02, 0], c: C.grey }),
+                   part(boxMesh(.3, .05, .95), { t: [-.92, .08, 0], c: C.grey }),
+                   part(boxMesh(.34, .44, .06), { t: [-.92, .28, 0], c: C.red }),
+                   part(ball(.2, 10), { s: [1.2, .8, .9], t: [.75, .1, 0], c: C.cyan })]);
+    }],
+    ['boat', 'Sailing boat', function () {
+      return join([part(extrude([[-1, .1], [1.05, .1], [.7, -.32], [-.75, -.32]], .62), { c: C.brown }),
+                   part(boxMesh(.06, 1.35, .06), { t: [0, .76, 0], c: C.dark }),
+                   part(extrude([[.06, .2], [.06, 1.38], [.85, .25]], .04), { c: C.white }),
+                   part(extrude([[-.04, .28], [-.04, 1.15], [-.6, .28]], .04), { c: C.red })]);
+    }],
+    ['castle', 'Castle', function () {
+      var parts = [part(boxMesh(1.4, .8, 1.4), { t: [0, -.3, 0], c: C.grey }), part(boxMesh(.36, .5, .05), { t: [0, -.45, .71], c: C.brown })];
+      [[-.7, -.7], [.7, -.7], [-.7, .7], [.7, .7]].forEach(function (q) {
+        parts.push(part(lathe([[0, .55], [.26, .55], [.26, -.7], [0, -.7]], 12), { t: [q[0], 0, q[1]], c: C.grey }));
+        parts.push(part(lathe([[0, 1.05], [.32, .55], [0, .55]], 12), { t: [q[0], 0, q[1]], c: C.red }));
+      });
+      return join(parts);
+    }],
+    ['lighthouse', 'Lighthouse', function () {
+      return join([part(lathe([[0, .62], [.28, .62], [.46, -1], [0, -1]], 18), { c: C.white }),
+                   part(lathe([[.33, .18], [.36, .18], [.4, -.2], [.37, -.2], [.33, .18]], 18), { c: C.red }),
+                   part(lathe([[.42, -.56], [.45, -.56], [.47, -.9], [.44, -.9], [.42, -.56]], 18), { c: C.red }),
+                   part(lathe([[0, .9], [.24, .9], [.24, .62], [0, .62]], 14), { c: C.yellow }),
+                   part(lathe([[0, 1.22], [.32, .9], [0, .9]], 14), { c: C.red })]);
+    }],
+    ['city', 'City block', function () {
+      return join([part(boxMesh(.6, 1.9, .6), { t: [-.55, -.05, 0], c: C.blue }), part(boxMesh(.55, 1.3, .55), { t: [.12, -.35, .12], c: C.grey }),
+                   part(boxMesh(.5, 1.0, .5), { t: [.72, -.5, -.1], c: C.cyan }), part(boxMesh(.08, .4, .08), { t: [-.55, 1.1, 0], c: C.dark }),
+                   part(boxMesh(2.2, .06, 1.1), { t: [.05, -1.03, 0], c: C.dark })]);
+    }],
+    ['tent', 'Tent', function () {
+      return join([part(extrude([[-.95, -.5], [0, .75], [.95, -.5]], 1.4), { c: C.orange }),
+                   part(extrude([[-.28, -.5], [0, .15], [.28, -.5]], 1.42), { c: C.dark })]);
+    }],
+    ['table', 'Table', function () {
+      var parts = [part(boxMesh(1.7, .1, 1.05), { t: [0, .35, 0], c: C.brown })];
+      [[-.75, -.42], [.75, -.42], [-.75, .42], [.75, .42]].forEach(function (q) { parts.push(part(boxMesh(.1, .95, .1), { t: [q[0], -.17, q[1]], c: C.brown })); });
+      return join(parts);
+    }],
+    ['chair', 'Chair', function () {
+      var parts = [part(boxMesh(.8, .09, .8), { t: [0, -.1, 0], c: C.tan }), part(boxMesh(.8, .95, .09), { t: [0, .42, -.36], c: C.tan })];
+      [[-.34, -.34], [.34, -.34], [-.34, .34], [.34, .34]].forEach(function (q) { parts.push(part(boxMesh(.09, .8, .09), { t: [q[0], -.54, q[1]], c: C.brown })); });
+      return join(parts);
+    }],
+    ['lamp', 'Lamp', function () {
+      return join([part(lathe([[0, -.86], [.4, -.86], [.44, -.95], [0, -.95]], 20), { c: C.dark }),
+                   part(lathe([[0, .5], [.04, .5], [.04, -.86], [0, -.86]], 8), { c: C.dark }),
+                   part(lathe([[.24, .98], [.6, .38], [.56, .38], [.2, .98], [.24, .98]], 20), { c: C.yellow })]);
+    }],
+    ['podium', 'Podium', function () {
+      return join([part(boxMesh(.7, 1.1, .7), { t: [0, -.25, 0], c: C.gold }), part(boxMesh(.7, .8, .7), { t: [-.7, -.4, 0], c: C.grey }),
+                   part(boxMesh(.7, .55, .7), { t: [.7, -.52, 0], c: C.tan })]);
+    }],
+    ['flag', 'Flag', function () {
+      return join([part(boxMesh(.07, 2.1, .07), { t: [-.6, 0, 0], c: C.grey }), part(ball(.08, 8), { t: [-.6, 1.1, 0], c: C.gold }),
+                   part(extrude([[-.56, 1], [-.1, 1.06], [.4, .96], [.85, 1.02], [.85, .34], [.4, .28], [-.1, .38], [-.56, .32]], .04), { c: C.red })]);
+    }],
+    ['traffic_cone', 'Traffic cone', function () {
+      return join([part(lathe([[0, 1], [.08, 1], [.42, -.82], [0, -.82]], 18), { c: C.orange }),
+                   part(lathe([[.2, .38], [.23, .38], [.3, 0], [.27, 0], [.2, .38]], 18), { c: C.white }),
+                   part(boxMesh(1.1, .1, 1.1), { t: [0, -.87, 0], c: C.orange })]);
+    }],
+    ['cactus', 'Cactus', function () {
+      var cap = function (r, h) { return lathe([[0, h / 2 + r], [r * .7, h / 2 + r * .7], [r, h / 2], [r, -h / 2], [0, -h / 2]], 14); };
+      return join([part(cap(.3, 1.4), { t: [0, -.1, 0], c: C.green }),
+                   part(cap(.16, .5), { t: [-.62, .2, 0], c: C.green }), part(boxMesh(.36, .16, .16), { t: [-.42, -.05, 0], c: C.green }),
+                   part(cap(.16, .4), { t: [.6, .42, 0], c: C.green }), part(boxMesh(.34, .16, .16), { t: [.42, .22, 0], c: C.green }),
+                   part(lathe([[.36, -.8], [.3, -1.1], [0, -1.1]], 14), { c: C.orange })]);
+    }],
+    ['mountain', 'Mountain', function () {
+      return join([part(lathe([[0, 1], [1.2, -.8], [0, -.8]], 7), { c: C.grey }),
+                   part(lathe([[0, 1.02], [.41, .4], [0, .4]], 7), { c: C.white }),
+                   part(lathe([[0, .2], [.75, -.8], [0, -.8]], 6), { t: [.95, 0, .3], c: C.grey })]);
+    }],
+    ['sun', 'Sun', function () {
+      var parts = [part(ball(.6, 18), { c: C.yellow })];
+      for (var i = 0; i < 10; i++) parts.push(part(lathe([[0, 1.1], [.11, .72], [0, .72]], 6), { rz: i * 36, c: C.orange }));
+      return join(parts);
+    }],
+    ['rainbow', 'Rainbow', function () {
+      var cols = [C.red, C.orange, C.yellow, C.green, C.blue, C.purple], parts = [];
+      cols.forEach(function (c, i) { var r1 = 1.1 - i * .13, r0 = r1 - .13; parts.push(part(extrude(arc(0, 0, r1, 0, 180, 24).concat(arc(0, 0, r0, 180, 0, 24)), .22), { t: [0, -.5, 0], c: c })); });
+      return join(parts);
+    }],
+
+    /* tech and objects */
+    ['phone', 'Phone', function () {
+      return join([part(boxMesh(.82, 1.65, .09), { c: C.dark }), part(boxMesh(.72, 1.45, .03), { t: [0, .02, .09], c: C.cyan }),
+                   part(lathe([[0, .02], [.05, .02], [.05, 0], [0, 0]], 10), { rx: 90, t: [0, -.76, .1], c: C.grey })]);
+    }],
+    ['laptop', 'Laptop', function () {
+      return join([part(boxMesh(1.7, .07, 1.1), { t: [0, -.45, .2], c: C.grey }),
+                   part(boxMesh(1.7, 1.05, .06), { rx: -14, t: [0, .08, -.44], c: C.grey }),
+                   part(boxMesh(1.52, .88, .02), { rx: -14, t: [0, .09, -.4], c: C.cyan }),
+                   part(boxMesh(1.3, .02, .5), { t: [0, -.41, .12], c: C.dark })]);
+    }],
+    ['tv', 'TV', function () {
+      return join([part(boxMesh(1.9, 1.1, .1), { t: [0, .12, 0], c: C.dark }), part(boxMesh(1.76, .96, .03), { t: [0, .12, .11], c: C.cyan }),
+                   part(boxMesh(.12, .3, .08), { t: [0, -.55, 0], c: C.dark }), part(boxMesh(.8, .05, .36), { t: [0, -.72, 0], c: C.dark })]);
+    }],
+    ['camera', 'Camera', function () {
+      return join([part(boxMesh(1.5, .9, .55), { c: C.dark }), part(boxMesh(.5, .2, .4), { t: [-.2, .54, 0], c: C.dark }),
+                   part(lathe([[0, .42], [.36, .42], [.36, 0], [0, 0]], 20), { rx: 90, t: [0, -.02, .27], c: C.grey }),
+                   part(lathe([[0, .46], [.25, .46], [.25, .4], [0, .4]], 20), { rx: 90, t: [0, -.02, .27], c: C.cyan }),
+                   part(boxMesh(.22, .12, .06), { t: [.52, .26, .28], c: C.white }), part(ball(.08, 8), { t: [.52, .5, .05], c: C.red })]);
+    }],
+    ['mic', 'Microphone', function () {
+      return join([part(ball(.36, 16), { t: [0, .72, 0], c: C.grey }),
+                   part(lathe([[.3, .5], [.34, .5], [.34, .42], [.3, .42], [.3, .5]], 16), { c: C.dark }),
+                   part(lathe([[0, .44], [.22, .44], [.15, -1], [0, -1]], 14), { c: C.dark })]);
+    }],
+    ['headphones', 'Headphones', function () {
+      var cup = function (x) { return part(lathe([[0, .14], [.3, .14], [.34, 0], [.3, -.14], [0, -.14]], 16), { rz: 90, t: [x, -.3, 0], c: C.dark }); };
+      return join([part(extrude(arc(0, 0, .95, 0, 180, 20).concat(arc(0, 0, .82, 180, 0, 20)), .2), { t: [0, -.2, 0], c: C.dark }),
+                   cup(-.84), cup(.84),
+                   part(lathe([[0, .2], [.22, .2], [.22, .14], [0, .14]], 14), { rz: 90, t: [-.72, -.3, 0], c: C.red }),
+                   part(lathe([[0, .2], [.22, .2], [.22, .14], [0, .14]], 14), { rz: -90, t: [.72, -.3, 0], c: C.red })]);
+    }],
+    ['robot', 'Robot', function () {
+      return join([part(boxMesh(.8, .62, .7), { t: [0, .62, 0], c: C.grey }), part(boxMesh(.9, .9, .6), { t: [0, -.2, 0], c: C.blue }),
+                   part(ball(.1, 8), { t: [-.2, .68, .36], c: C.cyan }), part(ball(.1, 8), { t: [.2, .68, .36], c: C.cyan }),
+                   part(boxMesh(.36, .06, .04), { t: [0, .45, .36], c: C.dark }),
+                   part(boxMesh(.05, .28, .05), { t: [0, 1.06, 0], c: C.dark }), part(ball(.08, 8), { t: [0, 1.24, 0], c: C.red }),
+                   part(boxMesh(.2, .75, .2), { t: [-.6, -.2, 0], c: C.grey }), part(boxMesh(.2, .75, .2), { t: [.6, -.2, 0], c: C.grey }),
+                   part(boxMesh(.26, .5, .3), { t: [-.24, -.9, 0], c: C.dark }), part(boxMesh(.26, .5, .3), { t: [.24, -.9, 0], c: C.dark })]);
+    }],
+    ['battery', 'Battery', function () {
+      return join([part(lathe([[0, .7], [.4, .7], [.4, -.9], [0, -.9]], 18), { c: C.green }),
+                   part(lathe([[0, .9], [.4, .9], [.4, .7], [0, .7]], 18), { c: C.grey }),
+                   part(lathe([[0, 1.02], [.16, 1.02], [.16, .9], [0, .9]], 12), { c: C.grey })]);
+    }],
+    ['magnet', 'Magnet', function () {
+      return join([part(extrude([[-.9, .9], [-.9, -.1]].concat(arc(0, -.1, .9, 180, 360, 20)).concat([[.9, .9], [.4, .9], [.4, -.1]]).concat(arc(0, -.1, .4, 360, 180, 14)).concat([[-.4, .9]]), .4), { c: C.red }),
+                   part(boxMesh(.52, .3, .42), { t: [-.65, .78, 0], c: C.white }), part(boxMesh(.52, .3, .42), { t: [.65, .78, 0], c: C.white })]);
+    }],
+    ['key', 'Key', function () {
+      return join([part(torus(.34, .1, 18, 8), { rx: 90, t: [0, .75, 0], c: C.gold }), part(boxMesh(.14, 1.5, .1), { t: [0, -.3, 0], c: C.gold }),
+                   part(boxMesh(.3, .14, .1), { t: [.2, -.7, 0], c: C.gold }), part(boxMesh(.22, .14, .1), { t: [.16, -.98, 0], c: C.gold })]);
+    }],
+    ['padlock', 'Padlock', function () {
+      return join([part(boxMesh(1.2, .95, .42), { t: [0, -.4, 0], c: C.gold }),
+                   part(extrude([[-.46, .05]].concat(arc(0, .45, .46, 180, 0, 16)).concat([[.46, .05], [.3, .05]]).concat(arc(0, .45, .3, 0, 180, 12)).concat([[-.3, .05]]), .16), { c: C.grey }),
+                   part(ball(.1, 8), { t: [0, -.3, .22], c: C.dark }), part(boxMesh(.07, .26, .04), { t: [0, -.5, .22], c: C.dark })]);
+    }],
+    ['clock', 'Clock', function () {
+      return join([part(lathe([[0, .08], [.95, .08], [.95, -.08], [0, -.08]], 32), { rx: 90, c: C.white }),
+                   part(lathe([[.93, .12], [1.03, .12], [1.03, -.12], [.93, -.12], [.93, .12]], 32), { rx: 90, c: C.dark }),
+                   part(boxMesh(.07, .6, .04), { t: [0, .28, .2], c: C.dark }), part(boxMesh(.42, .06, .04), { t: [.2, 0, .2], c: C.dark }),
+                   part(ball(.07, 8), { t: [0, 0, .22], c: C.red })]);
+    }],
+    ['sword', 'Sword', function () {
+      return join([part(extrude([[-.08, -.3], [.08, -.3], [.08, 1.15], [0, 1.4], [-.08, 1.15]], .05), { c: C.grey }),
+                   part(boxMesh(.62, .09, .12), { t: [0, -.34, 0], c: C.gold }), part(boxMesh(.1, .5, .1), { t: [0, -.64, 0], c: C.brown }),
+                   part(ball(.09, 8), { t: [0, -.94, 0], c: C.gold })]);
+    }],
+    ['shield', 'Shield', function () {
+      return join([part(extrude([[-.8, .9], [.8, .9], [.8, .1], [.5, -.6], [0, -1], [-.5, -.6], [-.8, .1]], .16), { c: C.blue }),
+                   part(boxMesh(.16, 1.5, .2), { t: [0, .05, 0], c: C.white }), part(boxMesh(1.3, .16, .2), { t: [0, .35, 0], c: C.white })]);
+    }],
+    ['hammer', 'Hammer', function () {
+      return join([part(boxMesh(.8, .34, .34), { t: [0, .8, 0], c: C.grey }), part(boxMesh(.12, 1.6, .12), { t: [0, -.15, 0], c: C.brown })]);
+    }],
+    ['bomb', 'Bomb', function () {
+      return join([part(ball(.8, 18), { t: [0, -.2, 0], c: C.dark }), part(lathe([[0, .78], [.2, .78], [.2, .55], [0, .55]], 12), { c: C.grey }),
+                   part(boxMesh(.06, .34, .06), { rz: -25, t: [.08, .94, 0], c: C.tan }), part(ball(.1, 8), { t: [.17, 1.12, 0], c: C.orange })]);
+    }],
+    ['potion', 'Potion', function () {
+      return join([part(lathe([[.16, .62], [.18, .2], [.62, -.3], [.66, -.6], [.5, -.9], [0, -.9]], 18), { c: C.purple }),
+                   part(lathe([[0, .68], [.22, .68], [.22, .6], [0, .6]], 12), { c: C.grey }),
+                   part(lathe([[0, .95], [.14, .95], [.16, .68], [0, .68]], 10), { c: C.brown })]);
+    }],
+    ['gem_ring', 'Diamond ring', function () {
+      return join([part(torus(.62, .09, 28, 8), { rx: 90, t: [0, -.25, 0], c: C.gold }),
+                   part(lathe([[0, .9], [.2, .9], [.34, .72], [0, .36]], 8), { c: C.cyan })]);
+    }],
+    ['ghost', 'Ghost', function () {
+      return join([part(lathe([[0, 1], [.4, .9], [.62, .5], [.66, -.6], [.5, -.8], [.66, -1], [0, -.8]], 12), { c: C.white }),
+                   part(ball(.1, 8), { s: [1, 1.4, 1], t: [-.22, .42, .56], c: C.dark }), part(ball(.1, 8), { s: [1, 1.4, 1], t: [.22, .42, .56], c: C.dark })]);
+    }],
+    ['duck', 'Duck', function () {
+      return join([part(ball(.7, 16), { s: [1.25, .85, 1], t: [-.1, -.4, 0], c: C.yellow }), part(ball(.42, 14), { t: [.5, .32, 0], c: C.yellow }),
+                   part(lathe([[0, .3], [.14, 0], [0, 0]], 8), { rz: -90, s: [1, 1, 1.6], t: [.88, .26, 0], c: C.orange }),
+                   part(ball(.06, 6), { t: [.66, .46, .32], c: C.dark }), part(ball(.06, 6), { t: [.66, .46, -.32], c: C.dark }),
+                   part(lathe([[0, .1], [.3, 0], [0, 0]], 8), { rz: 60, s: [1, 1, .5], t: [-.9, -.2, 0], c: C.yellow })]);
+    }],
+    ['fish', 'Fish', function () {
+      return join([part(ball(.6, 16), { s: [1.5, .9, .5], c: C.orange }),
+                   part(extrude([[-.8, 0], [-1.35, .5], [-1.25, 0], [-1.35, -.5]], .08), { c: C.orange }),
+                   part(extrude([[-.1, .5], [.3, .5], [.1, .85]], .06), { c: C.orange }),
+                   part(ball(.08, 6), { t: [.55, .14, .24], c: C.dark }), part(ball(.08, 6), { t: [.55, .14, -.24], c: C.dark })]);
+    }]
   ];
   /* Which heading each shape sits under in the panel. */
   var GROUP = { capsule: 'Basic', egg: 'Basic', prism: 'Basic', tube: 'Basic', octa: 'Basic',
     arrow: 'Signs', bolt: 'Signs', plus: 'Signs', times: 'Signs', moon: 'Signs', cloud: 'Signs', flame: 'Signs',
     play: 'Signs', bubble: 'Signs', note: 'Signs', check: 'Signs', star: 'Signs', heart: 'Signs' };
+  (function () {
+    var more = {
+      'Games and sport': 'chess_king chess_queen chess_bishop chess_rook chess_knight dice draughts card bowling_pin basketball tennis_ball medal target gamepad',
+      'Food': 'apple pear cherries burger cake cupcake iced_donut pizza carrot sweet',
+      'Places and vehicles': 'car bus plane boat castle lighthouse city tent table chair lamp podium flag traffic_cone cactus mountain sun rainbow',
+      'Tech and objects': 'phone laptop tv camera mic headphones robot battery magnet key padlock clock sword shield hammer bomb potion gem_ring ghost duck fish'
+    };
+    Object.keys(more).forEach(function (g) { more[g].split(' ').forEach(function (id) { GROUP[id] = g; }); });
+  })();
+  var GROUP_ORDER = ['Basic', 'Things', 'Signs', 'Games and sport', 'Food', 'Places and vehicles', 'Tech and objects'];
   function groupOf(id) { return GROUP[id] || (SHAPES.slice(0, 12).some(function (S) { return S[0] === id; }) ? 'Basic' : 'Things'); }
   function builtin(id) {
     for (var i = 0; i < SHAPES.length; i++) if (SHAPES[i][0] === id) return normalise(SHAPES[i][2]());
@@ -882,7 +1239,7 @@
     panel.appendChild(h);
     panel.appendChild(el('p', '', 'Press a shape and it goes on the video where the playhead is, turning. Then move and resize it like any clip.'));
 
-    ['Basic', 'Things', 'Signs'].forEach(function (G) {
+    GROUP_ORDER.forEach(function (G) {
       panel.appendChild(el('div', 'grp', G));
       var grid = el('div', 'shapes');
       SHAPES.forEach(function (S) {
@@ -989,6 +1346,8 @@
     add: function (shape) { var m = builtin(shape); return m ? !!add(shape, m, shape) : false; },
     read: readFile,
     count: function () { return MODELS.size; },
+    /* for editor-inspect.js: the selected clip's model, and changing it */
+    current: current, change: change,
     /* for the tests: the model canvas of an asset, and a forced render */
     _model: function (assetId) { return BY_ASSET[assetId] || null; },
     _render: render
