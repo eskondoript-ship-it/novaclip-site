@@ -118,6 +118,7 @@
      against 352), and at 6s with the retry armed it bought another 2.5s
      wait every six seconds and the export stopped finishing at all. Rare
      and fully armed is the combination that keeps both. */
+  var FLUSH_MS = 20000;         /* how long the encoder gets to hand over its last frames */
   var STALL_FAIL_MS = 40000;    /* this long with no frame made, and the attempt is over */
   var STUCK_MS = 15000;         /* after this a pending seek is presumed dead */
   /* THE REAL CLOCK, KEPT AT LOAD. An export replaces performance.now with a
@@ -410,6 +411,117 @@
                          function () { resolve(false); });
       });
     }).catch(function () { return false; });
+  }
+
+  /* ---- THE SOUND IS ENCODED BEFORE THE PICTURE, NOT AFTER ---------------
+     It used to be the last thing done: render every frame, then mix the
+     sound, encode it and close the file. Three things were wrong with that
+     order, and all three only show at 100%:
+
+       - if the encoder could not do it, the picture was already rendered and
+         the whole export was thrown away and started again;
+       - if it half did it, nobody was told. encodeAudio answered "false" and
+         the file was closed anyway — a video that says it has sound and has
+         none, or has the first twenty seconds of it. Made to happen with an
+         encoder that stops after forty buffers: no error, a file, part of a
+         song;
+       - and whether there would be sound at all was decided on a probe (a
+         few milliseconds of silence through the AAC encoder) rather than on
+         the sound itself.
+
+     So the whole mix is rendered and encoded up front, into memory — a
+     minute of it is about a megabyte — and the recorder is only built once
+     that has worked. A failure is known at 0%, where falling back costs
+     nothing, and the file is told exactly which kind of sound it carries.
+
+     AAC, AND IF NOT AAC THEN OPUS. AAC is what every player expects in an
+     MP4. Opus in an MP4 plays in Chrome, Firefox, VLC and on YouTube and
+     TikTok, and not in some older players — but it is exactly what this
+     browser's own recorder writes into an MP4 when it has no AAC encoder,
+     which is the path such a project was being sent down anyway. Same
+     sound, without the dropped frames. */
+  function timelineSeconds() {
+    var st = state(), end = 0;
+    if (!st || !st.clips) return 0;
+    for (var i = 0; i < st.clips.length; i++) {
+      var c = st.clips[i], e = (c.start || 0) + (c.duration || 0);
+      if (e > end) end = e;
+    }
+    return end;
+  }
+  function packAudio(buffer, kind) {
+    if (!buffer || typeof AudioEncoder !== 'function' || typeof AudioData !== 'function') return Promise.resolve(null);
+    var chans = Math.min(2, buffer.numberOfChannels);
+    var cfg = { codec: kind === 'aac' ? 'mp4a.40.2' : 'opus', sampleRate: buffer.sampleRate,
+                numberOfChannels: chans, bitrate: AUDIO_BPS };
+    return AudioEncoder.isConfigSupported(cfg).then(function (sup) {
+      if (!sup || !sup.supported) return null;
+      return new Promise(function (resolve) {
+        var enc, failed = '', chunks = [], desc = null, settled = false;
+        var done = function (v) { if (settled) return; settled = true; try { if (enc && enc.state !== 'closed') enc.close(); } catch (e) {} resolve(v); };
+        try {
+          enc = new AudioEncoder({
+            output: function (chunk, meta) {
+              try {
+                var data = new Uint8Array(chunk.byteLength);
+                chunk.copyTo(data);
+                if (!desc && meta && meta.decoderConfig) desc = meta.decoderConfig;
+                chunks.push({ data: data, type: chunk.type === 'delta' ? 'delta' : 'key',
+                              ts: chunk.timestamp, dur: chunk.duration || 0 });
+              } catch (e) { failed = failed || String((e && e.message) || e); }
+            },
+            error: function (e) { failed = failed || String((e && e.message) || e); }
+          });
+          enc.configure(cfg);
+        } catch (e) { return done(null); }
+        var total = buffer.length, CH = 4096, at = 0;
+        var left = buffer.getChannelData(0), right = chans > 1 ? buffer.getChannelData(1) : left;
+        var guard = setTimeout(function () { failed = failed || 'the sound encoder did not finish'; done(null); }, 60000);
+        (function feed() {
+          try {
+            /* A few buffers at a time, and wait while the encoder is behind.
+               All of a song used to be queued in one go — 770 buffers for a
+               minute — and how an encoder takes that is its own business. */
+            var burst = 0;
+            while (at < total && !failed && burst < 24 && enc.encodeQueueSize < 24) {
+              var n = Math.min(CH, total - at), inter = new Float32Array(n * chans);
+              for (var i = 0; i < n; i++) { inter[i * chans] = left[at + i]; if (chans > 1) inter[i * chans + 1] = right[at + i]; }
+              var data = new AudioData({ format: 'f32', sampleRate: buffer.sampleRate, numberOfFrames: n,
+                                         numberOfChannels: chans, timestamp: Math.round(at / buffer.sampleRate * 1e6), data: inter });
+              enc.encode(data); data.close();
+              at += n; burst++;
+            }
+          } catch (e) { failed = failed || String((e && e.message) || e); }
+          if (failed) { clearTimeout(guard); return done(null); }
+          if (at < total) return setTimeout(feed, 0);
+          enc.flush().then(function () {
+            clearTimeout(guard);
+            if (failed || !chunks.length) return done(null);
+            /* ALL OF IT, OR NOT THIS CODEC. Part of a song is not a result. */
+            var last = chunks[chunks.length - 1], first = chunks[0].ts;
+            var covered = (last.ts + last.dur - first) / 1e6, want = total / buffer.sampleRate;
+            if (covered < want * 0.97 - 0.05) return done(null);
+            done({ codec: kind, sampleRate: buffer.sampleRate, channels: chans, chunks: chunks,
+                   first: first, description: desc });
+          }, function () { clearTimeout(guard); done(null); });
+        })();
+      });
+    }).catch(function () { return null; });
+  }
+  /* -> { pack } the sound, ready; { none:true } nothing audible came out of
+     the mix; { failed: why } there is sound and no way to write it here. */
+  function prepareAudio() {
+    var secs = timelineSeconds();
+    if (!(secs > 0)) return Promise.resolve({ none: true });
+    return renderAudio(secs).then(function (buf) {
+      if (!buf) return { none: true };
+      return packAudio(buf, 'aac').then(function (p) {
+        if (p) return { pack: p };
+        return packAudio(buf, 'opus').then(function (q) {
+          return q ? { pack: q } : { failed: 'this browser could not encode the sound as AAC or as Opus' };
+        });
+      });
+    }).catch(function (e) { return { failed: 'mixing the sound threw: ' + ((e && e.message) || e) }; });
   }
 
   /* ---- THE SOURCES HAVE TO FOLLOW THE VIRTUAL CLOCK ---------------------
@@ -1275,6 +1387,12 @@
     return d;
   }
 
+  function rememberedSafe() {
+    try {
+      var at = parseInt(localStorage.getItem('nc_export_safe') || '0', 10);
+      return at > 0 && Date.now() - at < 14 * 86400000;
+    } catch (e) { return false; }
+  }
   var decStats = { decoded: 0, seeked: 0 };
   /* SAFE MODE. The second attempt at an export whose first attempt stopped.
      Nothing here can see WHY a real machine's export stopped — the two things
@@ -1768,7 +1886,7 @@
     return mbs <= 8704 ? 'avc1.640028' : mbs <= 22080 ? 'avc1.640032' : 'avc1.640033';
   }
 
-  function makeOffline(canvas, mime, bps, fps, withAudio, onFail, softEncoder) {
+  function makeOffline(canvas, mime, bps, fps, audioPack, onFail, softEncoder) {
     var M = window.Mp4Muxer;
     var target = new M.ArrayBufferTarget();
     var muxer, encoder, ok = true;
@@ -1776,6 +1894,7 @@
        words. Both used to set `ok = false` and say nothing, so an export could
        run to the end and only then be thrown away, with no reason kept. */
     var encWhy = '';
+    var written = 0;                 /* video chunks the muxer has actually taken */
 
     var w = canvas.width, h = canvas.height;
     /* H.264 wants even dimensions. An odd canvas is rare but a failed
@@ -1794,11 +1913,11 @@
           fastStart: 'in-memory',            /* the moov atom first, so it plays while downloading */
           firstTimestampBehavior: 'offset'
         };
-        if (withAudio) cfg.audio = { codec: 'aac', sampleRate: AUDIO_RATE, numberOfChannels: 2 };
+        if (audioPack) cfg.audio = { codec: audioPack.codec, sampleRate: audioPack.sampleRate, numberOfChannels: audioPack.channels };
         muxer = new M.Muxer(cfg);
         encoder = new VideoEncoder({
           output: function (chunk, meta) {
-            try { muxer.addVideoChunk(chunk, meta); }
+            try { muxer.addVideoChunk(chunk, meta); written++; }
             catch (e) { ok = false; if (!encWhy) encWhy = 'writing the file failed: ' + ((e && e.message) || e); }
           },
           error: function (e) { ok = false; if (!encWhy) encWhy = 'the video encoder stopped: ' + ((e && e.message) || e); }
@@ -2094,6 +2213,8 @@
                by a test, or by somebody asking why their file is 24fps. */
             window.NC_EXPORT_OFFLINE.last = {
               drawsPerSecond: api.__measured.drawsPerSecond, fps: fps, asked: asked,
+              safe: safeMode, softEncoder: !!softEncoder,
+              get audio() { return api.__audio || (audioPack ? { codec: audioPack.codec } : null); },
               /* Filled in as the export runs — read it afterwards. */
               get forcedFrames() { return capped; },
               /* How many sources were decoded directly and how many had to
@@ -2195,13 +2316,55 @@
       try { if (api.onstop) api.onstop({}); } catch (e) { console.error(e); }
     }
 
+    /* THE LAST STEP MUST NOT THROW AWAY A FINISHED RENDER.
+       Reported as "when it reaches 100 percent it starts again from 0". That
+       is this function failing, and the retry in editor.html doing what it
+       was written to do — but the retry is the wrong answer when every
+       frame has already been drawn and encoded.
+
+       flush() is where an encoder that has been quietly struggling finally
+       says so, and on some hardware encoders it rejects, or never answers,
+       even though every chunk has already been handed over. So it is given
+       a time limit and its refusal is weighed rather than obeyed: if the
+       muxer has taken a chunk for every frame, the file is complete and it
+       is closed and handed over. Only when frames are genuinely missing is
+       it a failure — and then the reason says how many. */
+    function flushed() {
+      return new Promise(function (resolve) {
+        var done = false, fin = function (why) { if (done) return; done = true; clearTimeout(t); resolve(why || ''); };
+        var t = setTimeout(function () { fin('the video encoder did not finish flushing'); }, FLUSH_MS);
+        try {
+          if (!encoder || encoder.state !== 'configured') return fin(encWhy || 'the video encoder had already stopped');
+          encoder.flush().then(function () { fin(''); },
+                               function (e) { fin('the video encoder failed while finishing: ' + ((e && e.message) || e)); });
+        } catch (e) { fin('the video encoder failed while finishing: ' + ((e && e.message) || e)); }
+      });
+    }
     function finish() {
       var seconds = frames / fps;
-      return encoder.flush().then(function () {
-        return withAudio ? renderAudio(seconds) : null;
-      }).then(function (buf) {
-        return buf ? encodeAudio(buf, muxer) : false;
-      }).then(function () {
+      return flushed().then(function (why) {
+        if (written < frames) {
+          var e = new Error((why || encWhy || 'the video encoder lost frames') +
+                            ' (' + written + ' of ' + frames + ' frames written)');
+          e.__ncEncoder = true;
+          throw e;
+        }
+        /* Complete, whatever flush had to say about it. */
+        if (why || !ok) { try { console.warn('[NovaClip] export: ' + (why || encWhy) + ' — but every frame was already written, so the file is kept.'); } catch (x) {} }
+        ok = true;
+        if (audioPack) {
+          var lim = seconds * 1e6 + 1, put = 0;
+          for (var i = 0; i < audioPack.chunks.length; i++) {
+            var c = audioPack.chunks[i], ts = Math.max(0, c.ts - audioPack.first);
+            if (ts >= lim) break;                       /* the picture was shorter than the timeline */
+            try {
+              muxer.addAudioChunkRaw(c.data, c.type, ts, c.dur,
+                put === 0 && audioPack.description ? { decoderConfig: audioPack.description } : undefined);
+              put++;
+            } catch (x) { /* one refused packet is a click, not a failed export */ }
+          }
+          api.__audio = { codec: audioPack.codec, packets: put };
+        }
         muxer.finalize();
         return new Blob([target.buffer], { type: 'video/mp4' });
       });
@@ -2249,7 +2412,7 @@
           clearTimeout(finalTimer);
           if (!finalizing) return;
           finalizing = false;
-          if (!ok || !blob || !blob.size) {
+          if (!blob || !blob.size) {
             failExport(new Error(encWhy || 'the encoder produced no video')); return;
           }
           try { encoder.close(); } catch (e) {}
@@ -2308,7 +2471,13 @@
            times: as normal, then in safe mode, then recorded live. The
            third is not this file's to make. */
         var attempt = window.__ncExportAttempt || 0;
-        safeMode = attempt === 1;
+        /* A DEVICE THAT NEEDED SAFE MODE STARTS IN IT. Without this, a laptop
+           whose hardware encoder fails renders every video twice for ever:
+           once to find out again, once properly. editor.html notes it when a
+           safe-mode attempt succeeds after a fast one failed; it is tried
+           fast again after a fortnight, because a browser update is the
+           usual cure. */
+        safeMode = attempt === 1 || rememberedSafe();
         if (attempt >= 2) return fallback('the fast path stopped twice on this project, so it is being recorded live');
         if (!haveBits()) {
           return fallback('this browser has no VideoEncoder/VideoFrame, or mp4-muxer did not load');
@@ -2337,7 +2506,8 @@
            beats a smooth silent one, every time. A project with no sound in
            it does not care either way and gets a video-only file. */
         return hasRealAudio().then(function (wantsAudio) {
-        var audioOk = wantsAudio ? aacWorks() : Promise.resolve(false);
+        /* The sound itself, encoded now — see prepareAudio. */
+        var audioOk = wantsAudio ? prepareAudio() : Promise.resolve({ none: true });
 
         return Promise.all([
           VideoEncoder.isConfigSupported({
@@ -2351,13 +2521,13 @@
             bitrate: rate, framerate: fps, hardwareAcceleration: 'prefer-software'
           }).then(function (r) { return !!(r && r.supported); }, function () { return false; })
         ]).then(function (both) {
-          var sup = both[0], canAac = both[1];
+          var sup = both[0], sound = both[1] || { none: true };
           if (!sup || !sup.supported) return fallback('H.264 at this size is not encodable here');
-          if (wantsAudio && !canAac) {
-            return fallback('the project has sound and this browser has no AAC encoder' +
-                            ' — a laggy export with audio beats a smooth silent one');
+          if (sound.failed) {
+            return fallback('the project has sound and it could not be encoded here (' + sound.failed +
+                            ') — a laggy export with audio beats a smooth silent one');
           }
-          var rec = makeOffline(canvas, 'video/mp4', rate, fps, wantsAudio && canAac,
+          var rec = makeOffline(canvas, 'video/mp4', rate, fps, sound.pack || null,
                                 function () {}, both[2]);
           if (!rec) return fallback('the offline recorder could not be built');
           return { recorder: rec, mime: 'video/mp4;codecs=' + avcFor(canvas.width, canvas.height), ext: 'mp4', offline: true };
@@ -2370,6 +2540,40 @@
     wrapped.__offlineWrapped = true;
     window.__ncPickRecorder = wrapped;
   }());
+
+  /* SAID WHERE IT STAYS SAID. The retry in editor.html announced itself with
+     a toast, which is gone in four seconds — and the person watching an
+     export restart is the one person who needs to read why. Reported as "it
+     starts again from 0" with no reason attached, because the reason had
+     already faded. This stays until it is closed, and can be copied. */
+  window.__ncExportSay = function (text) {
+    try {
+      var b = document.getElementById('ncexpsay');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'ncexpsay';
+        b.setAttribute('role', 'status');
+        b.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483000;' +
+          'max-width:min(680px,calc(100vw - 24px));box-sizing:border-box;padding:12px 14px;border-radius:14px;' +
+          'background:#1B1F2E;color:#F1F4FA;border:1px solid #FFB020;box-shadow:0 14px 40px rgba(0,0,0,.45);' +
+          'font:500 13px/1.45 Inter,system-ui,sans-serif;display:flex;gap:10px;align-items:flex-start';
+        var t = document.createElement('div'); t.className = 't'; t.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere';
+        var copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copy';
+        var x = document.createElement('button'); x.type = 'button'; x.textContent = '\u00D7'; x.setAttribute('aria-label', 'Close');
+        [copy, x].forEach(function (k) {
+          k.style.cssText = 'flex:none;cursor:pointer;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:transparent;' +
+            'color:inherit;font:700 12px/1 system-ui;padding:6px 9px';
+        });
+        copy.onclick = function () {
+          try { navigator.clipboard.writeText(t.textContent); copy.textContent = 'Copied'; } catch (e) {}
+        };
+        x.onclick = function () { if (b.parentNode) b.parentNode.removeChild(b); };
+        b.appendChild(t); b.appendChild(copy); b.appendChild(x);
+        document.body.appendChild(b);
+      }
+      b.querySelector('.t').textContent = text;
+    } catch (e) { try { if (window.toast) window.toast(text); } catch (x) {} }
+  };
 
   window.NC_EXPORT_OFFLINE = {
     available: haveBits,

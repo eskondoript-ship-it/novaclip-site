@@ -3316,7 +3316,31 @@
      also gains Previous frame / Next frame buttons by the timeline).
    - Light theme: the dialog's number field was black among white dropdowns
      (editor-layout.js). */
-const CACHE = 'novaclip-v247';
+/* v248: five things reported together.
+   - "When it reaches 100 percent it starts again from 0": the export's last
+     step failing and the retry starting over. The sound is now mixed and
+     encoded BEFORE the picture (AAC, and Opus if AAC cannot be done), so a
+     sound failure is known at 0%; the encoder's final flush has a time limit
+     and, if every frame is already written, its refusal no longer throws the
+     file away; a device that needed safe mode starts in it for a fortnight
+     instead of rendering every video twice; and the reason stays on screen
+     until closed, with a Copy button (editor-export-offline.js, editor.html).
+     Also fixed on the way: a sound encoder that stopped part-way used to
+     produce a file with part of the song and say nothing.
+   - Timeline scrolling was laggy because every wheel notch and mouse move
+     told the preview somebody was editing, and it redrew the whole picture on
+     every frame of the scroll. The preview now wakes when the PROJECT
+     changes, only its own render loop is held back while idle, and the
+     per-frame effect lookup no longer walks all 1000 painters per clip.
+     On a CPU slowed 6x: 12 fps to 38 fps, 86 redraws to 7 (editor-perf.js,
+     editor-fx.js).
+   - The site opens in the device's language when nobody has chosen one, and
+     in English when it is not one of ours. A choice always wins and a guess
+     is not synced. privacy.html says so. The site's name is no longer
+     translated in the menu (nova.js).
+   - The "New here? Start here" sign is a yellow button beside the home
+     headline (index.html). */
+const CACHE = 'novaclip-v248';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -894,18 +894,42 @@
      need one, not the guest list. Anything else active runs after them, in
      registration order, which for a pack stacked on top of the base effects
      is the right place for it anyway. */
+  /* ASK THE CLIP WHAT IT HAS ON, NOT EVERY PAINTER WHETHER IT IS ON.
+     This walked the whole of PAINT for every clip on every frame, asking each
+     painter in turn whether this clip used it. With sixty painters nobody
+     noticed. With a thousand it was the second most expensive thing the
+     preview did: measured while scrolling the timeline on a slowed CPU, 792ms
+     of a 7 second scroll spent here, finding the two effects a clip had by
+     ruling out the other 998.
+     A clip carries a few dozen keys. Those are walked instead, and the ones
+     that are switched on are put in registration order — the order the old
+     loop produced — by a table built once and rebuilt only when a painter
+     turns up that is not in it. */
+  var NAMED = null, REG = null, REG_N = 0;
+  function regIndex(k) {
+    if (!REG || REG[k] === undefined) {
+      REG = Object.create(null); REG_N = 0;
+      for (var kk in PAINT) if (Object.prototype.hasOwnProperty.call(PAINT, kk)) REG[kk] = REG_N++;
+    }
+    return REG[k];
+  }
   function activePainters(fx) {
-    var out = [], named = {};
+    var out = [];
+    if (!NAMED) { NAMED = Object.create(null); for (var n = 0; n < PAINT_ORDER.length; n++) NAMED[PAINT_ORDER[n]] = true; }
+    if (!fx) return out;
     for (var i = 0; i < PAINT_ORDER.length; i++) {
       var k = PAINT_ORDER[i];
-      named[k] = true;
-      if (fx && fx[k] > 0) out.push(k);
+      if (fx[k] > 0) out.push(k);
     }
-    if (!fx) return out;
-    for (var k2 in PAINT) {
-      if (named[k2]) continue;
+    var rest = null;
+    for (var k2 in fx) {
+      if (!(fx[k2] > 0) || NAMED[k2]) continue;
       if (!Object.prototype.hasOwnProperty.call(PAINT, k2)) continue;
-      if (fx[k2] > 0) out.push(k2);
+      (rest || (rest = [])).push(k2);
+    }
+    if (rest) {
+      if (rest.length > 1) rest.sort(function (a, b) { return regIndex(a) - regIndex(b); });
+      for (var r = 0; r < rest.length; r++) out.push(rest[r]);
     }
     return out;
   }

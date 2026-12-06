@@ -95,6 +95,49 @@
 const THEMES = { 'Dark':['#0E1117','#1E2130','#FAFAFA'], 'Light':['#FFFFFF','#F0F2F6','#111111'], 'Blue':['#0A1A3F','#14295E','#D6E4FF'], 'Red':['#2B0A0A','#4A1414','#FFD6D6'], 'Green':['#0A2B14','#14472A','#D6FFE0'], 'Rainbow':['#1A0A2B','#2B1450','#FFFFFF'], 'Rainy Window':['#0B1016','#161E28','#D8E4F0'] };
 const LANGS = { en:'English', zh:'中文', hi:'हिन्दी', es:'Español', ar:'العربية', fr:'Français', bn:'বাংলা', pt:'Português', ru:'Русский', ur:'اردو', id:'Bahasa Indonesia', de:'Deutsch', ja:'日本語', tr:'Türkçe', ko:'한국어', fa:'فارسی', uk:'Українська', it:'Italiano', pl:'Polski', vi:'Tiếng Việt' };
 const RTL = ["ar", "fa", "ur"];
+
+/* THE DEVICE'S LANGUAGE, WHEN NOBODY HAS CHOSEN ONE
+   ---------------------------------------------------------------------------
+   Asked for: read the device's language and use it; English if it is not one
+   of ours.
+
+   Every page started in English and waited for somebody to find the picker.
+   The browser already knows what its owner reads — navigator.languages is the
+   list they set, in order of preference — so the first language on that list
+   that this site has is used. A reader whose first choice is not here but
+   whose second is gets the second, not English: somebody who lists Catalan
+   then Spanish would rather read Spanish.
+
+   A CHOICE BEATS A GUESS, ALWAYS. nc_lang_auto marks a language this code
+   picked. A language somebody chose in the picker has no mark and is never
+   touched again — not by this, and not when the device's language changes.
+   A guessed one is re-read on every visit, so changing the phone's language
+   changes the site with it.
+
+   The guess stays on this device. It is not synced to an account (see
+   ncCollect): an account should carry what its owner decided, and a guess
+   made on a laptop is not a decision about their phone.
+
+   Nothing is sent anywhere. privacy.html says so. */
+(function ncAutoLang() {
+  try {
+    var chosen = localStorage.getItem('nc_lang');
+    var auto = localStorage.getItem('nc_lang_auto') === '1';
+    if (chosen && !auto) return;
+    var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'en'];
+    var OLD = { 'in': 'id', 'iw': 'he', 'ji': 'yi' };      /* codes some Android builds still report */
+    var pick = 'en';
+    for (var i = 0; i < list.length; i++) {
+      var code = String(list[i] || '').toLowerCase().split(/[-_]/)[0];
+      code = OLD[code] || code;
+      if (LANGS[code]) { pick = code; break; }
+    }
+    if (pick !== chosen) localStorage.setItem('nc_lang', pick);
+    localStorage.setItem('nc_lang_auto', '1');
+  } catch (e) { /* no storage: lang() answers English, as it always has */ }
+})();
+/* Somebody picked a language themselves: it is theirs from now on. */
+function ncLangChosen() { try { localStorage.removeItem('nc_lang_auto'); } catch (e) {} }
 const T = {
   home: { en:"Home", zh:"首页", hi:"होम", es:"Inicio", ar:"الرئيسية", fr:"Accueil", bn:"হোম", pt:"Início", ru:"Главная", ur:"ہوم", id:"Beranda", de:"Start", ja:"ホーム", tr:"Ana Sayfa", ko:"홈", fa:"خانه", uk:"Головна", it:"Home", pl:"Start", vi:"Trang chủ" },
   studio: { en:"Studio", zh:"工作室", hi:"स्टूडियो", es:"Estudio", ar:"استوديو", fr:"Studio", bn:"স্টুডিও", pt:"Estúdio", ru:"Студия", ur:"اسٹوڈیو", id:"Studio", de:"Studio", ja:"スタジオ", tr:"Stüdyo", ko:"스튜디오", fa:"استودیو", uk:"Студія", it:"Studio", pl:"Studio", vi:"Studio" },
@@ -104,6 +147,8 @@ const T = {
   sniper: { en:"Games", zh:"游戏", hi:"गेम्स", es:"Juegos", ar:"الألعاب", fr:"Jeux", bn:"গেমস", pt:"Jogos", ru:"Игры", ur:"گیمز", id:"Gim", de:"Spiele", ja:"ゲーム", tr:"Oyunlar", ko:"게임", fa:"بازی‌ها", uk:"Ігри", it:"Giochi", pl:"Gry", vi:"Trò chơi" },
   family: { en:"Family", zh:"家庭", hi:"परिवार", es:"Familia", ar:"العائلة", fr:"Famille", bn:"পরিবার", pt:"Família", ru:"Семья", ur:"خاندان", id:"Keluarga", de:"Familie", ja:"家族", tr:"Aile", ko:"가족", fa:"خانواده", uk:"Сім’я", it:"Famiglia", pl:"Rodzina", vi:"Gia đình" },
   pricing: { en:"Pricing", zh:"定价", hi:"मूल्य", es:"Precios", ar:"الأسعار", fr:"Tarifs", bn:"মূল্য", pt:"Preços", ru:"Цены", ur:"قیمتیں", id:"Harga", de:"Preise", ja:"料金", tr:"Fiyat", ko:"요금", fa:"قیمت‌گذاری", uk:"Ціни", it:"Prezzi", pl:"Cennik", vi:"Giá" },
+  start_new: { en:"New here?", es:"¿Eres nuevo?", fr:"Nouveau ici ?", de:"Neu hier?", pt:"Novo por aqui?", it:"Nuovo qui?" },
+  start_cta: { en:"Start here", es:"Empieza aquí", fr:"Commencer ici", de:"Hier starten", pt:"Comece aqui", it:"Inizia qui" },
   nav_start: { en:"Start here", es:"Empieza aquí", fr:"Commencer ici", de:"Hier starten", pt:"Comece aqui", it:"Inizia qui" },
   nav_channel: { en:"Channel", zh:"频道", hi:"चैनल", es:"Canal", ar:"القناة", fr:"Chaîne", bn:"চ্যানেল", pt:"Canal", ru:"Канал", ur:"چینل", id:"Kanal", de:"Kanal", ja:"チャンネル", tr:"Kanal", ko:"채널", fa:"کانال", uk:"Канал", it:"Canale", pl:"Kanał", vi:"Kênh" },
   nav_create: { en:"Create", zh:"创作", hi:"बनाएँ", es:"Crear", ar:"إنشاء", fr:"Créer", bn:"তৈরি করুন", pt:"Criar", ru:"Создать", ur:"بنائیں", id:"Buat", de:"Erstellen", ja:"作成", tr:"Oluştur", ko:"만들기", fa:"ساخت", uk:"Створити", it:"Crea", pl:"Utwórz", vi:"Tạo" },
@@ -3663,7 +3708,7 @@ function ncEnsureLangPick() {
   pick.id = 'ncLangPick';
   for (const c in LANGS) { const o = document.createElement('option'); o.value = c; o.textContent = LANGS[c]; pick.appendChild(o); }
   pick.value = lang();
-  pick.onchange = () => applyLang(pick.value);
+  pick.onchange = () => { ncLangChosen(); applyLang(pick.value); };
   /* The header first — it is on every page now, so the corner box is only the
      fallback for the pages the bar deliberately skips (embedded tab hosts). */
   const bar = document.querySelector('#ncbar .themewrap');
@@ -3779,6 +3824,12 @@ function ncPhrase() {
        which is what the exclusion was protecting. A dropdown's value attribute
        is never read here, so the page's own logic is unaffected either way. */
     if (!p || p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE') continue;
+    /* A NAME IS NOT A WORD. The logo is "Nova" and a coloured "Clip", and
+       "Clip" on its own is in the dictionary — so in Portuguese the site
+       called itself NovaClipe, in Chinese Nova片段 and in Arabic Novaمقطع.
+       Anything inside an element marked translate="no" is left as written,
+       which is what that attribute means to every other translator too. */
+    if (p.closest && p.closest('[translate="no"]')) continue;
     const raw = n.nodeValue || '';
     /* THE KEY IS THE WORDS, NOT THE WHITESPACE BETWEEN THEM.
 
@@ -5146,7 +5197,11 @@ function ncMergeProject(key, mineRaw, theirsRaw) {
 
 function ncCollect() {
   const data = {};
-  NC_SYNC_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) data[k] = v; });
+  NC_SYNC_KEYS.forEach(k => {
+    /* A language this device guessed is not a setting to send — see ncAutoLang. */
+    if (k === 'nc_lang' && localStorage.getItem('nc_lang_auto') === '1') return;
+    const v = localStorage.getItem(k); if (v !== null) data[k] = v;
+  });
   /* The projects, by shape rather than by name, with the frames taken out. */
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -5255,6 +5310,10 @@ function ncMerge(remote) {
       const merged = mine === null ? theirs
         : (k === 'nc_trial' ? ncMergeTrial(mine, theirs) : ncMergePro(mine, theirs));
       if (merged !== null && merged !== mine) { localStorage.setItem(k, merged); changed++; }
+    } else if (k === 'nc_lang' && localStorage.getItem('nc_lang_auto') === '1') {
+      /* The account carries a language its owner chose; this device only
+         guessed. The choice wins, and stops being a guess here too. */
+      if (LANGS[theirs]) { localStorage.setItem(k, theirs); ncLangChosen(); changed++; }
     } else if (mine === null || String(theirs).length > String(mine).length) {
       localStorage.setItem(k, theirs); changed++;
     }
@@ -5511,7 +5570,7 @@ function ncBrand() {
       'width:calc(30px * var(--nct,1));height:calc(30px * var(--nct,1));' +
       'filter:drop-shadow(0 0 10px rgba(0,240,255,0.35))">' +
     '<span style="font-size:calc(1.18rem * var(--nct,1));font-weight:800;letter-spacing:-0.5px;color:var(--nc-text,#EAF2FF);' +
-    'font-family:Segoe UI,-apple-system,sans-serif">Nova<span style="color:var(--nc-cyan,#00F0FF)">Clip</span></span>';
+    'font-family:Segoe UI,-apple-system,sans-serif" translate="no">Nova<span style="color:var(--nc-cyan,#00F0FF)">Clip</span></span>';
   bar.insertBefore(a, bar.firstChild);
 }
 
@@ -8364,7 +8423,7 @@ window.addEventListener('DOMContentLoaded', () => {
   ncPaintBadge();
   const t = document.createElement('div'); t.id = 'nctoast'; document.body.appendChild(t);
   const lpick = document.getElementById('langpick');
-  if (lpick) { for (const c in LANGS) { const o = document.createElement('option'); o.value = c; o.textContent = LANGS[c]; lpick.appendChild(o); } lpick.value = lang(); lpick.onchange = () => applyLang(lpick.value); }
+  if (lpick) { for (const c in LANGS) { const o = document.createElement('option'); o.value = c; o.textContent = LANGS[c]; lpick.appendChild(o); } lpick.value = lang(); lpick.onchange = () => { ncLangChosen(); applyLang(lpick.value); }; }
   /* Before the two builders below, and before ncEnsureLangPick's fallback:
      each of them mounts into the first .themewrap it finds, and the bar has to
      exist by then or they mount into the sidebar and the bar comes up empty. */

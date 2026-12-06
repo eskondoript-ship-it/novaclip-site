@@ -216,6 +216,25 @@ h1 .m{color:var(--magenta);text-shadow:0 0 40px rgba(255,46,151,.4);display:inli
 /* ONE PLAIN SENTENCE, BEFORE THE SLOGAN GETS CLEVER. "Run your channel like a
    game" is the phrase and it stays, but it tells somebody who has never heard
    of a creator toolkit nothing at all about what this is. This line does. */
+.hero-top{display:flex;align-items:flex-start;flex-wrap:wrap;gap:14px 24px}
+.hero-top h1{margin:0}
+.hero-h{min-width:0}
+/* Level with the headline's second line: one and a half lines of the h1's
+   own type down, less half the sign's height. The clamp is the h1's. */
+.hero-new{display:inline-flex;align-items:center;gap:10px;margin-top:calc(clamp(2.2rem,min(7.2vw,10.5vh),5.6rem) * 1.44 - 27px);padding:13px 20px 13px 16px;border-radius:999px;
+  background:#FFD400;color:#141414;text-decoration:none;font-weight:800;font-size:clamp(.98rem,1.25vw,1.12rem);line-height:1.1;
+  border:2px solid #141414;box-shadow:0 6px 0 #141414,0 14px 34px rgba(255,212,0,.35);white-space:nowrap;
+  transition:transform .12s ease,box-shadow .12s ease}
+.hero-new b{font-weight:900}
+.hero-new .hn-t{font-weight:700}
+.hero-new .hn-wave{font-size:1.25em;display:inline-block;transform-origin:70% 70%;animation:hnwave 2.6s ease-in-out infinite}
+.hero-new .hn-arrow{font-size:1.2em;font-weight:900}
+.hero-new:hover,.hero-new:focus-visible{transform:translateY(2px);box-shadow:0 4px 0 #141414,0 10px 26px rgba(255,212,0,.4);outline:none}
+.hero-new:focus-visible{outline:3px solid #00F0FF;outline-offset:3px}
+@keyframes hnwave{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(16deg)}20%,40%{transform:rotate(-10deg)}}
+@media (prefers-reduced-motion:reduce){.hero-new .hn-wave{animation:none}.hero-new{transition:none}}
+@media (max-width:980px){.hero-new{margin-top:0}}
+@media (max-width:760px){.hero-new{padding:12px 18px 12px 14px}}
 .hero-what{margin:22px 0 0;max-width:620px;font-size:clamp(1rem,1.7vw,1.2rem);
   line-height:1.5;color:var(--dim);animation:fadeSlide 1s .75s both}
 /* --fg is not a variable this site defines, so the fallback was the colour:
@@ -623,14 +642,25 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
     <div class='ytf'><svg viewBox='0 0 24 24' aria-hidden='true'><path class='yt-body' d='M23.5 6.9a3 3 0 0 0-2.1-2.1C19.5 4.3 12 4.3 12 4.3s-7.5 0-9.4.5A3 3 0 0 0 .5 6.9 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.1 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.1z'/><path class='yt-play' d='M9.6 15.6V8.4L15.8 12z'/></svg></div>
   </div>
   <span class='eyebrow' data-t='eyebrow'>For teen creators · 13–18</span>
-  <h1><span class='hl1' data-t='hero_line1'>Run your <b class='n'>channel</b></span><span class='hl2' data-t='hero_line2'>like a <b class='m'>game.</b></span></h1>
+  <!-- THE HEADLINE AND, RIGHT BESIDE IT, THE WAY IN FOR SOMEBODY NEW.
+       Asked for: the "new here" sign made clearer by putting it next to the
+       headline. It was a third, grey button under two brighter ones, which is
+       where a link goes to not be seen. It is the one yellow thing on the
+       page now, on the headline's own line, and on a phone it sits directly
+       under it. Outside the two data-t spans on purpose: translating the
+       headline rewrites their contents. -->
+  <div class='hero-top'>
+    <!-- .hero-h holds the headline AND whatever nova.js puts after it (the
+         avatar card, the streak): those are inserted straight after the h1,
+         and belong under it, not out beside the sign. -->
+    <div class='hero-h'><h1><span class='hl1' data-t='hero_line1'>Run your <b class='n'>channel</b></span><span class='hl2' data-t='hero_line2'>like a <b class='m'>game.</b></span></h1></div>
+    <a class='hero-new' href='start.html'><span class='hn-wave' aria-hidden='true'>👋</span><span class='hn-t'><b data-t='start_new'>New here?</b> <span data-t='start_cta'>Start here</span></span><span class='hn-arrow' aria-hidden='true'>→</span></a>
+  </div>
   <p class='hero-what' data-t='hero_what'>A <b>free video editor</b> in your browser, and the tools to plan, make and post.</p>
   <div class='console' aria-hidden='true'><span id='type'></span><span class='cursor'>▋</span></div>
   <div class='herobtns'>
     <a href='analytics.html'><button class='btn-primary' data-t='startchannel'>Start your channel →</button></a>
     <a href='#play' class='btn-ghost' data-t='seerewards'>See the rewards</a>
-    <!-- For somebody who has just arrived and does not know what any of it is. -->
-    <a href='start.html' class='btn-ghost'>New here? Start here</a>
   </div>
   <div class='hero-meta'>
     <div><b class='cy' data-count='3'>0</b> <span data-t='meta_ai'>AI tutors on call</span></div>

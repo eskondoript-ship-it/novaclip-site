@@ -113,10 +113,74 @@
   /* ---- 2. the idle redraw ------------------------------------------------- */
   var lastInput = 0;
   function poke() { lastInput = Date.now(); }
-  ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'wheel', 'focus', 'input', 'change']
+  /* SCROLLING THE TIMELINE IS NOT EDITING THE PICTURE.
+     ---------------------------------------------------------------------
+     Reported as "when I scroll down on the timeline it is very laggy", and
+     this list was why. 'wheel' and 'pointermove' were both on it, so every
+     notch of the wheel — and every pixel the mouse moved while it turned —
+     told the preview that somebody was working on the picture, and it went
+     back to redrawing the whole composite on every frame. Measured on a CPU
+     slowed 6x, a project with a dozen tracks: 86 full redraws of the preview
+     in one scroll, the scroll at 12 frames a second, and nearly all of the
+     main thread spent painting a picture that had not changed.
+
+     A wheel does not change the picture, and neither does a mouse moving
+     with no button held. What changes the picture is the PROJECT changing —
+     a clip, a track, the playhead, the settings, a selection — and that can
+     be asked for directly now: the store is subscribed to below, and any
+     change to it wakes the preview on the very next frame. That is a better
+     signal than the event list ever was: it also catches the changes that
+     arrive with no input event at all (undo from a menu, an AI edit landing,
+     a model finishing loading).
+
+     So: wheel is gone from the list; a pointer move only counts while a
+     button is down (a drag); and everything else stays. */
+  ['pointerdown', 'pointerup', 'keydown', 'focus', 'input', 'change']
     .forEach(function (ev) {
       window.addEventListener(ev, poke, { passive: true, capture: true });
     });
+  window.addEventListener('pointermove', function (e) { if (e.buttons) poke(); },
+                          { passive: true, capture: true });
+  (function watchProject() {
+    var tries = 0, iv = setInterval(function () {
+      var s = window.__ncStore;
+      if (s && s.subscribe) {
+        clearInterval(iv);
+        var last = null;
+        s.subscribe(function (st) {
+          /* pixelsPerSecond is the timeline's zoom, and is the one thing in
+             the store that changes while the picture cannot. */
+          var key = st.clips, a = st.tracks, b = st.playhead, c = st.settings, d = st.assets, e = st.selectedClipId;
+          if (last && last[0] === key && last[1] === a && last[2] === b && last[3] === c && last[4] === d && last[5] === e) return;
+          last = [key, a, b, c, d, e];
+          poke();
+        });
+      } else if (++tries > 300) clearInterval(iv);
+    }, 100);
+  })();
+  /* A video that has just landed on a new frame, or a picture that has just
+     loaded, changes the preview with no event this window can hear — the
+     elements are not in the document. Their own prototypes can. */
+  try {
+    var mp = HTMLMediaElement.prototype, addL = mp.addEventListener;
+    var seenEl = typeof WeakSet === 'function' ? new WeakSet() : null;
+    var hookEl = function (el) {
+      if (!seenEl || seenEl.has(el)) return; seenEl.add(el);
+      ['seeked', 'loadeddata', 'canplay'].forEach(function (ev) { addL.call(el, ev, poke, { passive: true }); });
+    };
+    var srcD = Object.getOwnPropertyDescriptor(mp, 'src');
+    if (srcD && srcD.set) Object.defineProperty(mp, 'src', {
+      configurable: true, enumerable: srcD.enumerable,
+      get: function () { return srcD.get.call(this); },
+      set: function (v) { try { hookEl(this); } catch (e) {} return srcD.set.call(this, v); }
+    });
+    var imgD = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    if (imgD && imgD.set) Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      configurable: true, enumerable: imgD.enumerable,
+      get: function () { return imgD.get.call(this); },
+      set: function (v) { try { if (seenEl && !seenEl.has(this)) { seenEl.add(this); this.addEventListener('load', poke, { passive: true }); } } catch (e) {} return imgD.set.call(this, v); }
+    });
+  } catch (e) { /* without these the idle redraw below still catches it, a moment later */ }
 
   function playing() {
     try {
@@ -147,25 +211,84 @@
   var nextId = 1;
   var lastRun = 0;
 
+  /* AND A PICTURE NOBODY HAS TOUCHED FOR A WHILE NEEDS REDRAWING LESS STILL.
+     The idle redraw is insurance against a change this file cannot see. Now
+     that the project, the videos and the pictures all report in, there is
+     much less it cannot see, and after a moment of real quiet the insurance
+     drops to DEEP_FPS. That is what makes a long scroll of the timeline cost
+     nothing: the preview is drawn twice a second, not twenty times. Anything
+     that changes the picture still wakes it at once. */
+  var DEEP_AFTER_MS = 1200, DEEP_FPS = 2;
+
+  /* ONLY THE PREVIEW IS HELD BACK. EVERYTHING ELSE RUNS WHEN IT ASKS TO.
+     This wrapper used to slow down every requestAnimationFrame on the page
+     whenever the editor was idle, because it had no way of telling the
+     preview's render loop from anybody else's frame. That was survivable
+     only because nearly any input woke it up again — and it is exactly why
+     'wheel' could not simply be taken off the list above: the timeline's
+     two columns keep each other in step through a frame callback
+     (editor-timeline-fit.js), and with the wheel no longer counting as
+     activity that callback would have been held for half a second and the
+     track names would have slid out of line with their tracks.
+
+     So the preview's loop is recognised instead of guessed at. Its draw
+     begins by filling the whole of a canvas that is on the page; a callback
+     seen doing that is the preview's, and from then on it — and only it —
+     is the one held back while idle. A callback that has not been seen
+     before runs at once, so nothing is ever throttled on suspicion. */
+  var previewCbs = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var running = null, runningKnown = false;
+  try {
+    var CP = CanvasRenderingContext2D.prototype, fillRect = CP.fillRect;
+    CP.fillRect = function (x, y, w, h) {
+      if (running && !runningKnown && x === 0 && y === 0) {
+        var c = this.canvas;
+        if (c && w === c.width && h === c.height && w >= 200 && c.isConnected) {
+          runningKnown = true;
+          if (previewCbs) previewCbs.add(running);
+        }
+      }
+      return fillRect.apply(this, arguments);
+    };
+  } catch (e) { previewCbs = null; }
+
+  function run(cb, ts) {
+    var was = running, wasKnown = runningKnown;
+    running = cb; runningKnown = !!(previewCbs && previewCbs.has(cb));
+    try { return cb(ts); } finally { running = was; runningKnown = wasKnown; }
+  }
+
   window.requestAnimationFrame = function (cb) {
     var id = nextId++;
-    var gap = 1000 / IDLE_FPS;
+    var isPreview = !previewCbs || (typeof cb === 'function' && previewCbs.has(cb));
+    if (!isPreview) {
+      var r0 = raf(function (ts) { pending.delete(id); run(cb, ts); });
+      pending.set(id, { raf: r0 });
+      return id;
+    }
+    var gap = 1000 / (Date.now() - lastInput > DEEP_AFTER_MS ? DEEP_FPS : IDLE_FPS);
     var since = Date.now() - lastRun;
     if (idle() && since < gap) {
       /* Hold this frame back rather than running it, and let it through when
          the idle budget comes round. A timer, not a frame, so the browser is
-         free to do nothing at all in between. */
-      var t = setTimeout(function () {
-        pending.delete(id);
+         free to do nothing at all in between. Looked at again every 50ms, so
+         something waking the editor is not left waiting out a long gap. */
+      var due = Date.now() + Math.max(0, gap - since);
+      var tick = function () {
+        if (!pending.has(id)) return;
+        if (Date.now() < due && idle()) {
+          pending.set(id, { timer: setTimeout(tick, Math.min(50, due - Date.now())) });
+          return;
+        }
         lastRun = Date.now();
-        var r = raf(cb);
+        var r = raf(function (ts) { pending.delete(id); run(cb, ts); });
         pending.set(id, { raf: r });
-      }, Math.max(0, gap - since));
-      pending.set(id, { timer: t });
+      };
+      pending.set(id, { timer: setTimeout(tick, Math.min(50, Math.max(0, gap - since))) });
       return id;
     }
     lastRun = Date.now();
-    var r = raf(function (ts) { pending.delete(id); cb(ts); });
+    var r = raf(function (ts) { pending.delete(id); run(cb, ts); });
     pending.set(id, { raf: r });
     return id;
   };
