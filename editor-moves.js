@@ -302,6 +302,44 @@
       var b = base(c), q = Math.min(.35, D * .5);
       return { scale: [[0, b.z], [D - q, b.z, 'linear'], [D, b.z * .1, 'easeIn']], opacity: [[0, b.o], [D - q, b.o, 'linear'], [D, 0, 'easeIn']] }; }]
   ];
+  /* ---- 3D: the clip as a surface in space (editor-plane.js draws it) ------
+     rotY turns it left and right about its upright axis, rotX tilts it
+     forwards and back. Degrees, and relative to the pose the clip already
+     has from the Turn and Tilt sliders. */
+  function pose3(c) { var p = c.nc3 || {}; return { ry: +p.ry || 0, rx: +p.rx || 0 }; }
+  MOVES.push(
+    ['tilt_l', 'Turn left', '3D', 'Stands turned to the left, like a screen seen from the side.', function (c, s) {
+      var p = pose3(c); return { rotY: [[0, p.ry + 32 * s]] }; }],
+    ['tilt_r', 'Turn right', '3D', 'Stands turned to the right.', function (c, s) {
+      var p = pose3(c); return { rotY: [[0, p.ry - 32 * s]] }; }],
+    ['lean', 'Lean back', '3D', 'Tipped back like a page on a table.', function (c, s) {
+      var p = pose3(c); return { rotX: [[0, p.rx + 34 * s]] }; }],
+    ['flip_in', '3D flip in', '3D', 'Swings round into view from edge-on.', function (c, s, D) {
+      var p = pose3(c), q = Math.min(.5, D * .5); return { rotY: [[0, p.ry + 90], [q, p.ry, 'easeOut']] }; }],
+    ['flip_out', '3D flip out', '3D', 'Swings away to edge-on at the end.', function (c, s, D) {
+      var p = pose3(c), q = Math.min(.5, D * .5); return { rotY: [[0, p.ry], [D - q, p.ry, 'linear'], [D, p.ry - 90, 'easeIn']] }; }],
+    ['stand_up', 'Stand up', '3D', 'Rises from lying flat, like a sign being lifted.', function (c, s, D) {
+      var p = pose3(c), q = Math.min(.55, D * .5); return { rotX: [[0, p.rx + 84], [q, p.rx, 'easeOut']] }; }],
+    ['fall_back', 'Fall back', '3D', 'Tips over backwards at the end.', function (c, s, D) {
+      var p = pose3(c), q = Math.min(.5, D * .5); return { rotX: [[0, p.rx], [D - q, p.rx, 'linear'], [D, p.rx + 84, 'easeIn']] }; }],
+    ['spin3', '3D spin', '3D', 'Turns all the way round like a coin on a table.', function (c, s, D) {
+      var p = pose3(c), turns = s > 1.2 ? 2 : 1; return { rotY: [[0, p.ry], [D, p.ry + 360 * turns, 'linear']] }; }],
+    ['swing3', '3D swing', '3D', 'Turns a little one way, then the other, like a hanging sign.', function (c, s, D) {
+      var p = pose3(c), rows = [], i = 0;
+      for (var t = 0; t < D + .8; t += .8, i++) rows.push([Math.min(t, D), p.ry + (i % 2 ? 1 : -1) * 22 * s, 'easeInOut']);
+      return { rotY: rows }; }],
+    ['float3', '3D float', '3D', 'Drifts gently in space. Turns a still photo into a moving shot.', function (c, s, D) {
+      var p = pose3(c), a = [], b = [], i = 0, t;
+      for (t = 0; t < D + 1.3; t += 1.3, i++) a.push([Math.min(t, D), p.ry + (i % 2 ? 1 : -1) * 9 * s, 'easeInOut']);
+      for (t = 0, i = 0; t < D + .9; t += .9, i++) b.push([Math.min(t, D), p.rx + (i % 2 ? -1 : 1) * 6 * s, 'easeInOut']);
+      return { rotY: a, rotX: b }; }],
+    ['orbit', 'Orbit', '3D', 'The camera goes round it, from one side to the other.', function (c, s, D) {
+      var p = pose3(c), b = base(c);
+      return { rotY: [[0, p.ry + 34 * s], [D, p.ry - 34 * s, 'easeInOut']], scale: [[0, b.z * .92], [D / 2, b.z, 'easeOut'], [D, b.z * .92, 'easeIn']] }; }],
+    ['tumble', 'Tumble', '3D', 'Turns over and over on two axes at once.', function (c, s, D) {
+      var p = pose3(c); return { rotY: [[0, p.ry], [D, p.ry + 360, 'linear']], rotX: [[0, p.rx], [D, p.rx + 360 * (s > 1.2 ? 2 : 1), 'linear']] }; }]
+  );
+
   var BY_ID = {};
   MOVES.forEach(function (m) { BY_ID[m[0]] = m; });
 
@@ -345,7 +383,7 @@
   function clearMoves() {
     var st = state(), c = selected();
     if (!c) return fail('Select a clip on the timeline first.');
-    commit({ clips: st.clips.map(function (x) { if (x.id !== c.id) return x; var n = clone(x); n.keyframes = {}; return n; }) });
+    commit({ clips: st.clips.map(function (x) { if (x.id !== c.id) return x; var n = clone(x); n.keyframes = {}; delete n.nc3; return n; }) });
     return ok('Moves taken off this clip.');
   }
 
@@ -464,6 +502,25 @@
     /* The last piece of a build-up keeps the whole text on screen to the end. */
     commit({ clips: st.clips.filter(function (x) { return x.id !== c.id; }).concat(out), selectedClipId: out[0].id });
     return ok(shown.length + ' pieces, ' + each.toFixed(2) + ' seconds each. Drag their edges to match the voice.');
+  }
+
+  /* Turn and Tilt: a 3D pose that holds. If the clip already has a 3D move on
+     that axis, the whole move is carried round with it. */
+  var poseStarted = 0;
+  function setPose(axis, deg) {
+    var st = state(), c = selected();
+    if (!c || c.kind === 'audio') return fail('Select a video, picture or text clip first.');
+    var now = Date.now();
+    if (now - poseStarted > 900) { try { st.pushHistory(); } catch (e) {} }     /* one Undo step per pull of the slider */
+    poseStarted = now;
+    var was = pose3(c)[axis], prop = axis === 'ry' ? 'rotY' : 'rotX';
+    store().setState({ clips: state().clips.map(function (x) {
+      if (x.id !== c.id) return x;
+      var n = clone(x); n.nc3 = Object.assign({}, n.nc3); n.nc3[axis] = deg;
+      if (n.keyframes && n.keyframes[prop] && n.keyframes[prop].length) n.keyframes[prop].forEach(function (k) { k.value = +(k.value + deg - was).toFixed(3); });
+      return n;
+    }) });
+    return true;
   }
 
   function run(id, opts) {
@@ -748,6 +805,7 @@
     '.ncmv .who{margin:0 0 10px;padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.06);font-size:12px;color:#C9D0E2}',
     '.ncmv .row{display:flex;align-items:center;gap:8px;margin:0 0 4px}',
     '.ncmv .row label{color:#A8B0C6;font-size:12px;flex:none}',
+    '.ncmv .row.pose{margin:0 2px 6px}.ncmv .row.pose label{width:34px}',
     '.ncmv .seg{display:flex;gap:4px;flex:1}',
     '.ncmv .seg button{all:unset;cursor:pointer;flex:1;text-align:center;padding:6px 0;border-radius:8px;font:700 11px/1 system-ui;',
       'border:1px solid rgba(255,255,255,.14);color:#C9D0E2}',
@@ -806,6 +864,11 @@
     who.textContent = c ? 'Selected: ' + (c.name || 'a clip') + ' (' + kind + '). A move goes on this clip.'
                         : 'Nothing is selected. Click a clip on the timeline, then press a move.';
     Array.prototype.forEach.call(panel.querySelectorAll('.seg button'), function (b) { b.classList.toggle('on', b.__v === strength); });
+    Array.prototype.forEach.call(panel.querySelectorAll('input[data-pose]'), function (inp) {
+      if (document.activeElement === inp) return;
+      var v = c ? Math.round(pose3(c)[inp.getAttribute('data-pose')]) : 0;
+      inp.value = v; var o = inp.parentNode.querySelector('output'); if (o) o.textContent = v + '°';
+    });
   }
 
   function open() {
@@ -823,8 +886,18 @@
 
     var all = SPECIAL.filter(function (m) { return m[2] === 'Time'; })
       .concat(MOVES).concat(SPECIAL.filter(function (m) { return m[2] === 'Text'; }));
-    ['Time', 'Camera', 'In and out', 'Text'].forEach(function (G) {
-      panel.appendChild(el('div', 'grp', G === 'Time' ? 'Time and rewind' : G === 'Text' ? 'Words (select a text clip)' : G));
+    ['Time', 'Camera', '3D', 'In and out', 'Text'].forEach(function (G) {
+      panel.appendChild(el('div', 'grp', G === 'Time' ? 'Time and rewind' : G === 'Text' ? 'Words (select a text clip)' : G === '3D' ? '3D — any clip, in space' : G));
+      if (G === '3D') {
+        [['ry', 'Turn'], ['rx', 'Tilt']].forEach(function (A) {
+          var r = el('div', 'row pose'); r.appendChild(el('label', '', A[1]));
+          var inp = el('input'); inp.type = 'range'; inp.min = -80; inp.max = 80; inp.step = 1; inp.value = 0;
+          inp.setAttribute('aria-label', A[1] + ' in 3D'); inp.setAttribute('data-pose', A[0]); inp.style.flex = '1'; inp.style.minWidth = '0';
+          var out = el('output', '', '0°'); out.style.cssText = 'width:38px;text-align:right;font:700 11px/1 system-ui;color:inherit';
+          inp.oninput = function () { if (setPose(A[0], +inp.value)) out.textContent = inp.value + '°'; };
+          r.appendChild(inp); r.appendChild(out); panel.appendChild(r);
+        });
+      }
       var list = el('div', 'list');
       all.forEach(function (m) {
         if (m[2] !== G) return;
@@ -879,6 +952,7 @@
     strength: function (v) { if (v) strength = v; return strength; },
     last: function () { return lastMsg; },
     busy: function () { return Object.keys(revBusy).length; },
+    pose: setPose,
     /* for the tests */
     _slice: sliceKeys, _mirror: mirrorKeys, _valueAt: valueAt, _reverse: makeReversed
   };

@@ -3402,7 +3402,18 @@
      clip with keyframes on it follows a drag (editor-move.js).
    - Classic layout: the effects library uses the whole left column instead
      of stopping level with the timeline it is not over (editor-dock.js). */
-const CACHE = 'novaclip-v252';
+/* v253: ANY CLIP IN 3D (editor-plane.js, NEW, in SHELL, loaded by editor.html).
+   Asked for as "i want to be able to make 3d videos": a video, picture, text
+   or 3D model can be turned and tilted as a surface in space, in perspective.
+   The clip is drawn exactly as before into a spare canvas and laid into the
+   frame as strips, so effects, transitions and text all tilt with it.
+   - editor.html: a one-line wrapper round the bundle's clip draw.
+   - editor-moves.js: twelve 3D moves (turn, lean, flip in/out, stand up,
+     fall back, spin, swing, float, orbit, tumble) and Turn / Tilt sliders.
+   - editor-3d.js: models can Tumble as well as Spin.
+   Two ways of drawing it were measured and thrown away because they stalled
+   exports; what shipped adds nothing measurable to an export. */
+const CACHE = 'novaclip-v253';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3622,6 +3633,7 @@ const SHELL = [
   '/editor-fx-mega.js',
   '/editor-3d.js',
   '/editor-moves.js',
+  '/editor-plane.js',
   '/editor-tools.js',
   /* The parameter and timing editor. Goes with editor-fx-pack.js: it wraps
      that file's painters to apply easing and parameters, and that file reads

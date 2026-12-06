@@ -580,7 +580,7 @@
   }
   function render(M, t) {
     var s = M.spec, m = M.mesh;
-    var ry = ((s.spin || 0) * t + (s.turn || 0)) * Math.PI / 180, rx = (s.tilt || 0) * Math.PI / 180;
+    var ry = ((s.spin || 0) * t + (s.turn || 0)) * Math.PI / 180, rx = ((s.tilt || 0) + (s.tumble || 0) * t) * Math.PI / 180;
     var key = ry.toFixed(3) + '|' + rx.toFixed(3) + '|' + s.color + '|' + s.style + '|' + s.zoom + '|' + (s.own ? 1 : 0);
     if (key === M.key) return;
     M.key = key;
@@ -930,6 +930,11 @@
     var r2 = el('div', 'row'); r2.appendChild(el('label', '', 'Spin'));
     segs.push(seg(r2, [['Off', 0], ['Slow', 40], ['Fast', 140], ['Back', -40]], function (s) { return s.spin; }, function (v) { change({ spin: v }); }));
     panel.appendChild(r2);
+
+    /* Tumble: over and over, forwards. With Spin it is a model thrown in the air. */
+    var r2b = el('div', 'row'); r2b.appendChild(el('label', '', 'Tumble'));
+    segs.push(seg(r2b, [['Off', 0], ['Slow', 50], ['Fast', 160]], function (s) { return s.tumble || 0; }, function (v) { change({ tumble: v }); }));
+    panel.appendChild(r2b);
 
     var r3 = el('div', 'row'); r3.appendChild(el('label', '', 'Tilt'));
     inputs.tilt = el('input'); inputs.tilt.type = 'range'; inputs.tilt.min = -80; inputs.tilt.max = 80; inputs.tilt.setAttribute('aria-label', 'Tilt');
