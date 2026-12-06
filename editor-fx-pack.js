@@ -2358,7 +2358,7 @@
     var bg = blur.getContext('2d');
     var soft = sc(3, w, h), sg = soft.getContext('2d');
     sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, w, h);
-    sg.filter = 'blur(' + P('sharpen', 'radius', 2) + 'px)';
+    sg.filter = 'blur(' + (P('sharpen', 'radius', 2) * (window.__ncK > 0 ? window.__ncK : 1)).toFixed(2) + 'px)';
     sg.drawImage(blur, 0, 0);
     sg.filter = 'none';
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);

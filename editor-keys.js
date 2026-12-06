@@ -70,6 +70,56 @@
     s.setPlayhead(Math.max(0, Math.round((s.playhead + by) * 1000) / 1000));
   }
 
+  /* ------------------------------------------------- one frame at a time
+     The , and . keys have stepped a frame at a time since this file was
+     written, and nobody who does not read shortcut lists has ever found
+     them. Asked for in so many words — "the preview before export frame by
+     frame" — so the same two steps are now buttons beside the timeline's
+     own controls, next to Beats. They stop playback first: stepping a frame
+     while the playhead is running away is not stepping. */
+  function frameButtons() {
+    if (document.querySelector('.ncframe-b')) return true;
+    var beat = document.querySelector('.ncbeat-tl');
+    if (!beat || !beat.parentElement) return false;
+    if (!document.getElementById('ncframecss')) {
+      var st = document.createElement('style');
+      st.id = 'ncframecss';
+      st.textContent =
+        '.ncframe-b{display:inline-flex;align-items:center;justify-content:center;height:26px;min-width:30px;padding:0 8px;' +
+        'margin-inline-start:6px;border-radius:8px;cursor:pointer;font:700 11px/1 system-ui;color:#C9D0E2;' +
+        'background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14)}' +
+        '.ncframe-b:hover{border-color:#00E5FF;color:#fff}' +
+        'html[data-theme="light"] .ncframe-b{color:#2B3447;background:rgba(15,23,42,.04);border-color:rgba(15,23,42,.2)}' +
+        'html[data-theme="light"] .ncframe-b:hover{border-color:#0B7285;color:#0B3B45}' +
+        '@media (max-width:640px){.ncframe-b span{display:none}}';
+      document.head.appendChild(st);
+    }
+    var mk = function (label, title, by) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'ncframe-b'; b.title = title; b.setAttribute('aria-label', title);
+      b.innerHTML = label;
+      b.onclick = function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var s = S(); if (!s) return;
+        try { if (s.isPlaying) s.setPlaying(false); } catch (x) {}
+        seek(by * FRAME());
+      };
+      return b;
+    };
+    var next = mk('<span>Frame&nbsp;</span>\u25B6', 'Next frame (.)', 1);
+    var prev = mk('\u25C0<span>&nbsp;Frame</span>', 'Previous frame (,)', -1);
+    beat.parentElement.insertBefore(next, beat.nextSibling);
+    beat.parentElement.insertBefore(prev, next);
+    return true;
+  }
+  (function () {
+    var tries = 0, iv = setInterval(function () {
+      /* Kept looking for: a language change rebuilds that strip. */
+      try { frameButtons(); } catch (e) {}
+      if (++tries > 100000) clearInterval(iv);
+    }, 1500);
+  })();
+
   /* ---------------------------------------------------------------- the toast
      Every key says what it did. Without it, a keyboard layer on an app that
      looks the same afterwards is indistinguishable from a key that did
@@ -345,66 +395,137 @@
 
   var lastPark = ""; /* a key, not a time: see watchPark */
 
+  /* ------------------------------------------- WHICH ELEMENT IS WHICH CLIP'S
+     The fix below used to GUESS. A clip's file is loaded by several elements
+     — the player's, the filmstrip's thumbnails, the duration probe — and the
+     one to correct was taken to be "whichever is sitting nearest the time the
+     player is aiming at". Near the start of a clip, and near wherever a
+     filmstrip thumbnail happens to have been taken, a thumbnail is nearer
+     than the player. So the thumbnail was seeked, the player was left alone,
+     and the preview showed a frame that was not the one under the playhead.
+     Measured by stepping a frame-numbered clip two frames at a time and
+     reading the number off the preview: at 0.07s, 0.13s, 0.20s and 0.27s it
+     still said frame 0 where the export — correctly — has frames 2, 4, 6 and
+     8; and again from 1.00s to 1.20s, stuck on 28.
+
+     It also only ever looked at ONE clip. A split screen is two video clips
+     under the playhead, and the second was never corrected at all.
+
+     So it stops guessing. The bundle calls the grade hook with each clip just
+     before it draws that clip, and the very next <video> handed to drawImage
+     is that clip's picture. That pairing is written down here and it is what
+     gets corrected — every video clip under the playhead, each by its own
+     element. Not during an export, which builds its own elements and steps
+     them itself. */
+  var clipEl = {};          /* clip id -> the element the player draws it from */
+  var drawingClip = null;
+  (function pairClipsWithElements() {
+    try {
+      var P = CanvasRenderingContext2D.prototype, drawImage = P.drawImage;
+      P.drawImage = function (img) {
+        if (drawingClip && img && img.tagName === 'VIDEO') {
+          if (!window.__ncOfflineExport) clipEl[drawingClip] = img;
+          drawingClip = null;
+        }
+        return drawImage.apply(this, arguments);
+      };
+    } catch (e) {}
+    var done = false, tries = 0;
+    var iv = setInterval(function () {
+      var inner = window.__ncGrade;
+      if (!done && typeof inner === 'function') {
+        done = true;
+        window.__ncGrade = function (ctx, clip) {
+          drawingClip = clip && clip.id ? clip.id : null;
+          return inner.apply(this, arguments);
+        };
+      }
+      if (done || ++tries > 300) clearInterval(iv);
+    }, 100);
+  })();
+
+  function videoClipsUnderPlayhead(s) {
+    var hidden = {}, out = [], i;
+    for (i = 0; i < (s.tracks || []).length; i++) if (s.tracks[i].hidden) hidden[s.tracks[i].id] = 1;
+    for (i = 0; i < s.clips.length; i++) {
+      var c = s.clips[i];
+      if (c.kind !== 'video' || !c.assetId || hidden[c.trackId]) continue;
+      if (s.playhead < c.start - 1e-6 || s.playhead >= c.start + c.duration - 1e-6) continue;
+      out.push(c);
+    }
+    return out;
+  }
+
+  /* Put one element where its clip says it should be. */
+  function parkElement(el, want) {
+    if (!el.__ncRedraw) {
+      /* ASK FOR A REDRAW ONCE THE SEEK LANDS. While paused the player draws
+         on a state change, not when a frame arrives, so correcting the
+         element silently left the canvas showing the frame it already had.
+         Re-setting the playhead to the value it already holds is the
+         smallest state change there is, and it costs one redraw. */
+      el.__ncRedraw = 1;
+      el.addEventListener('seeked', function () {
+        try {
+          var st = S();
+          if (st && !st.isPlaying && !window.__ncOfflineExport) st.setPlayhead(st.playhead);
+        } catch (e) {}
+      });
+    }
+    el.currentTime = want;
+  }
+
   function fixParkedFrame() {
     if (window.__ncOfflineExport) return;
     var s = S();
     if (!s || s.isPlaying || !s.clips) return;
-    var c = clipUnderPlayhead(s);
-    if (!c) return;
-    var as = (s.assets || []).filter(function (a) { return a.id === c.assetId; })[0];
-    if (!as || !as.url) return;
-    /* HALF A FRAME IN, NOT ON THE EDGE. A trim lands sourceStart on a frame
-       boundary far more often than not — 0.60s at 25fps is exactly the join
-       between frame 14 and frame 15 — and a seek to a boundary may resolve to
-       either side, so the frame before the cut came back about as often as the
-       first frame after it. Measured: frame 14 shown at the start of a clip
-       trimmed to 15..28, and 15 once this nudge was added. The export's
-       wind-on does the same thing for the same reason. */
-    var want = (c.sourceStart || 0) + (s.playhead - c.start) * rateOf(c) + FRAME() / 2;
-    if (!isFinite(want) || want < 0) return;
-    /* ONE SOURCE URL, SEVERAL ELEMENTS. A clip's file is also loaded by the
-       filmstrip and by the duration probe, so matching on src alone finds
-       three elements and only one of them is the picture. Measured on a
-       trimmed clip: two sitting at 0.017 for their thumbnail, one at the
-       player's own position. Seeking the thumbnails would scrub the filmstrip
-       for nothing, so the one nearest where the player is aiming is taken and
-       the rest left alone. */
-    var aim = want - FRAME() / 2;
-    var pick = null, best = Infinity;
-    for (var q = 0; q < seenMedia.length; q++) {
-      var m = seenMedia[q];
+    var clips = videoClipsUnderPlayhead(s);
+    if (!clips.length) return;
+    var acted = 0, slack = FRAME() / 2;
+    for (var n = 0; n < clips.length; n++) {
+      var c = clips[n];
+      var as = (s.assets || []).filter(function (a) { return a.id === c.assetId; })[0];
+      if (!as || !as.url || as.kind !== 'video') { acted++; continue; }      /* a picture has no frame to be wrong */
+      /* HALF A FRAME IN, NOT ON THE EDGE. A trim lands sourceStart on a frame
+         boundary far more often than not — 0.60s at 25fps is exactly the join
+         between frame 14 and frame 15 — and a seek to a boundary may resolve
+         to either side, so the frame before the cut came back about as often
+         as the first frame after it. Measured: frame 14 shown at the start of
+         a clip trimmed to 15..28, and 15 once this nudge was added. The
+         export's wind-on does the same thing for the same reason. */
+      var rate = rateOf(c);
+      var want = (c.sourceStart || 0) + (s.playhead - c.start) * rate + FRAME() * rate / 2;
+      if (c.speed && c.speed.freezeFrame && isFinite(c.speed.freezeAt)) want = c.speed.freezeAt;
+      if (!isFinite(want) || want < 0) continue;
+      var el = clipEl[c.id];
       try {
-        if (m.src !== as.url || m.readyState < 1) continue;
-        var d = Math.abs(m.currentTime - aim);
-        if (d < best) { best = d; pick = m; }
-      } catch (e) {}
-    }
-    var slack = FRAME() / 2, acted = false;
-    for (var i = 0; i < seenMedia.length; i++) {
-      var el = seenMedia[i];
-      try {
-        if (el !== pick) continue;
-        if (Math.abs(el.currentTime - want) > slack) {
-          /* ASK FOR A REDRAW ONCE THE SEEK LANDS. While paused the player
-             draws on a state change, not when a frame arrives, so correcting
-             the element silently left the canvas showing the frame it already
-             had. Re-setting the playhead to the value it already holds is the
-             smallest state change there is, and it costs one redraw. */
-          if (!el.__ncRedraw) {
-            el.__ncRedraw = 1;
-            el.addEventListener('seeked', function () {
-              try {
-                var st = S();
-                if (st && !st.isPlaying) st.setPlayhead(st.playhead);
-              } catch (e) {}
-            });
-          }
-          el.currentTime = want;
+        if (el && (el.src !== as.url || el.readyState < 1)) el = null;       /* stale pairing, or not loaded yet */
+      } catch (e) { el = null; }
+      if (!el) {
+        /* Not drawn yet, so not paired yet. The old guess is still better
+           than nothing for the moment before the first draw: the element on
+           this source sitting nearest where the player is aiming. */
+        var aim = want - FRAME() * rate / 2, best = Infinity;
+        for (var q = 0; q < seenMedia.length; q++) {
+          var m = seenMedia[q];
+          try {
+            if (m.src !== as.url || m.readyState < 1) continue;
+            var d = Math.abs(m.currentTime - aim);
+            if (d < best) { best = d; el = m; }
+          } catch (e) {}
         }
-        acted = true;
+        if (!el) continue;
+      }
+      try {
+        if (isFinite(el.duration) && el.duration > 0) want = Math.min(want, Math.max(0, el.duration - 0.001));
+        if (Math.abs(el.currentTime - want) > slack * rate) parkElement(el, want);
+        /* Only a PAIRED element counts as dealt with. A guessed one may be
+           the wrong one, so the position is looked at again once the clip
+           has been drawn and the pairing exists. */
+        if (clipEl[c.id] === el) acted++;
       } catch (e) { /* an element that has gone away is not a failure */ }
     }
-    return acted;
+    return acted === clips.length;
   }
 
   /* Only when the playhead has actually moved and nothing is playing, so this
@@ -417,6 +538,20 @@
      again. Measured — every frame corrected except the one at the clip's own
      start, which is the frame this is about. */
   function watchPark() {
+    /* AT ONCE WHEN THE PLAYHEAD MOVES, and the timer below as the backstop.
+       On the timer alone a frame step showed the old picture for up to an
+       eighth of a second before the right one replaced it, which reads as
+       the step not having worked. */
+    try {
+      var st0 = window.__ncStore, lastHead = null;
+      if (st0 && st0.subscribe) st0.subscribe(function (st) {
+        if (!st || st.isPlaying || st.playhead === lastHead) return;
+        lastHead = st.playhead;
+        try { fixParkedFrame(); } catch (e) {}
+      });
+    } catch (e) {}
+    /* For the tests, and for anyone asking which element a clip is drawn from. */
+    window.__ncClipEl = function (id) { return clipEl[id] || null; };
     setInterval(function () {
       var s = S();
       if (!s) return;
@@ -426,9 +561,12 @@
          clip's edge changes sourceStart and leaves the playhead exactly where
          it was, so the stale frame sits there until something else nudges it.
          The clip's own window goes in the key as well. */
-      var c = clipUnderPlayhead(s);
-      var key = s.playhead + '|' + (c ? c.id + ':' + c.sourceStart + ':' +
-                                         c.start + ':' + c.duration : '-');
+      var under = videoClipsUnderPlayhead(s), key = String(s.playhead);
+      for (var u = 0; u < under.length; u++) {
+        var c = under[u];
+        key += '|' + c.id + ':' + c.sourceStart + ':' + c.start + ':' + c.duration + ':' + rateOf(c) +
+               ':' + (c.speed && c.speed.freezeFrame ? c.speed.freezeAt : '');
+      }
       if (key === lastPark) return;
       if (fixParkedFrame()) lastPark = key;
     }, 120);

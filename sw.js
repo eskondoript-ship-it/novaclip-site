@@ -3292,7 +3292,31 @@
    Tools: the rail's nineteen tools are grouped under Add / Text / Style /
    Smart with CSS order (nothing React owns is moved), and an All tools
    button opens every tool on one screen with a search box. */
-const CACHE = 'novaclip-v246';
+/* v247: THE EXPORT DIALOG ASKS TWO QUESTIONS, AND THE PREVIEW IS THE EXPORT.
+   - Aspect ratio and resolution were one list ("1080p", "4K", "Square 1:1",
+     "Vertical 9:16" as if a shape were a size). They are two dropdowns now,
+     with frame rate a third: sixteen shapes (default: the preview's own),
+     480p to 4K, 24 to 120 fps. 1440p and 4K used to fall off the fast path
+     because the H.264 level was fixed at 4.0; it is picked from the size.
+     Seven combinations exported and probed: every file the size, rate and
+     frame count the dialog said (editor.html, editor-export-offline.js).
+   - TEXT WAS TWICE THE SIZE IN THE PREVIEW THAT IT WAS IN THE FILE. Text and
+     blur amounts are stored in pixels and were drawn as that many pixels on
+     whatever canvas was in hand. They are pixels of the project now, scaled
+     to the canvas (__ncK): the preview, a 480p file and a 4K file show the
+     same picture. A 1080p export is unchanged; the preview is what moved.
+     The size control goes to 400 and new text starts at 96 (editor.html,
+     editor-fx.js, editor-fx-pack.js, editor-text-style.js).
+   - A PARKED PLAYHEAD COULD SHOW THE WRONG FRAME. The correction guessed
+     which <video> was the player's and near a filmstrip thumbnail guessed
+     the thumbnail; it also only ever fixed one clip. It now knows, per clip,
+     and fixes every clip under the playhead at once. Stepping a numbered
+     clip: preview and export name the same source frame 45 of 45, through a
+     cut and at half speed; a split screen 40 of 40 (editor-keys.js, which
+     also gains Previous frame / Next frame buttons by the timeline).
+   - Light theme: the dialog's number field was black among white dropdowns
+     (editor-layout.js). */
+const CACHE = 'novaclip-v247';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -96,7 +96,10 @@
      than a promise the renderer cannot keep.
      ========================================================================== */
   var FX = {
-    blur:        function (v) { return 'blur(' + (v * 20) + 'px)'; },
+    /* The bundle multiplies these two by __ncK (see Wd in editor.html), and
+       these strings have to come out character for character the same as
+       its own or the lookup that removes them finds nothing. */
+    blur:        function (v) { return 'blur(' + (v * 20 * (window.__ncK || 1)) + 'px)'; },
     sharpen:     function (v) { return 'contrast(' + (1 + v) + ')'; },
     vintage:     function (v) { return 'sepia(' + v + ')'; },
     pixelate:    function (v) { return 'contrast(' + (1 + v * .3) + ')'; },
@@ -108,7 +111,7 @@
     glitch:      function (v) { return 'hue-rotate(' + (v * 90) + 'deg)'; },
     glitchRGB:   function (v) { return 'saturate(' + (1 + v * .5) + ') hue-rotate(' + (v * 45) + 'deg)'; },
     scanlines:   function (v) { return 'contrast(' + (1 + v * .15) + ')'; },
-    dreamy:      function (v) { return 'brightness(' + (1 + v * .2) + ') blur(' + (v * 3) + 'px)'; },
+    dreamy:      function (v) { return 'brightness(' + (1 + v * .2) + ') blur(' + (v * 3 * (window.__ncK || 1)) + 'px)'; },
     prism:       function (v) { return 'hue-rotate(' + (v * 180) + 'deg) saturate(' + (1 + v * .3) + ')'; },
     neon:        function (v) { return 'saturate(' + (1 + v * .6) + ') brightness(' + (1 + v * .2) + ')'; },
     toon:        function (v) { return 'contrast(' + (1 + v * .4) + ') saturate(' + (1 + v * .3) + ')'; },
@@ -321,6 +324,7 @@
   /* Applies a step to a context that is already centred on the frame. Returns
      the filter fragments it wants, because the renderer collects those into
      one string rather than setting ctx.filter itself. */
+  function KK() { var k = window.__ncK; return typeof k === 'number' && k > 0 ? k : 1; }
   function applyStep(ctx, step, w, h) {
     var parts = [];
     if (step.clip) { shapePath(ctx, step.clip, w, h); ctx.clip(); }
@@ -328,7 +332,8 @@
     if (step.rot) ctx.rotate(step.rot * Math.PI / 180);
     if (step.skx) ctx.transform(1, 0, step.skx, 1, 0, 0);
     ctx.scale(step.sx, step.sy);
-    if (step.blur > .01) parts.push('blur(' + step.blur.toFixed(2) + 'px)');
+    /* Blur is in the project's pixels, like text: see __ncK in editor.html. */
+    if (step.blur > .01) parts.push('blur(' + (step.blur * KK()).toFixed(2) + 'px)');
     if (Math.abs(step.bright - 1) > .01) parts.push('brightness(' + step.bright.toFixed(3) + ')');
     if (Math.abs(step.sat - 1) > .01) parts.push('saturate(' + step.sat.toFixed(3) + ')');
     if (Math.abs(step.hue) > .5) parts.push('hue-rotate(' + step.hue.toFixed(1) + 'deg)');
@@ -726,7 +731,7 @@
   PAINT.tiltshift = function (g, w, h, v) {
     if (v <= 0) return;
     var src = fresh(3, w, h), sg = src.getContext('2d');
-    sg.filter = 'blur(' + (v * 9).toFixed(2) + 'px)';
+    sg.filter = 'blur(' + (v * 9 * KK()).toFixed(2) + 'px)';
     sg.drawImage(g.canvas, 0, 0);
     sg.filter = 'none';
     var m = fresh(4, w, h), mg = m.getContext('2d');
@@ -797,7 +802,7 @@
     var src = fresh(3, w, h), sg = src.getContext('2d');
     /* brightness + contrast is a cheap threshold: it crushes the midtones to
        black and leaves the highlights, which is the part meant to glow */
-    sg.filter = 'brightness(1.6) contrast(2.4) blur(' + (6 + v * 20).toFixed(1) + 'px)';
+    sg.filter = 'brightness(1.6) contrast(2.4) blur(' + ((6 + v * 20) * KK()).toFixed(1) + 'px)';
     sg.drawImage(g.canvas, 0, 0);
     sg.filter = 'none';
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
@@ -834,7 +839,7 @@
   PAINT.dreamy = function (g, w, h, v) {
     if (v <= 0) return;
     var src = fresh(3, w, h), sg = src.getContext('2d');
-    sg.filter = 'blur(' + (v * 14).toFixed(2) + 'px) saturate(1.1)';
+    sg.filter = 'blur(' + (v * 14 * KK()).toFixed(2) + 'px) saturate(1.1)';
     sg.drawImage(g.canvas, 0, 0);
     sg.filter = 'none';
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1242,7 +1247,7 @@
       if (k > .02) {
         var src = scratch(3, w, h), sg = src.getContext('2d');
         sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, w, h);
-        sg.filter = 'blur(' + (k * 22).toFixed(1) + 'px) brightness(1.5)';
+        sg.filter = 'blur(' + (k * 22 * KK()).toFixed(1) + 'px) brightness(1.5)';
         sg.drawImage(g.canvas, 0, 0);
         sg.filter = 'none';
         g.save(); g.setTransform(1, 0, 0, 1, 0, 0);

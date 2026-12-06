@@ -1756,6 +1756,18 @@
      THE RECORDER THAT IS NOT A RECORDER
      ========================================================================== */
 
+  /* WHICH H.264 LEVEL A PICTURE THIS SIZE NEEDS.
+     The codec string was fixed at High@4.0, which tops out a little above
+     1080p (8,704 macroblocks). Asked for 1440p or 4K — both in the export
+     dialog — the encoder check below said "not encodable here" and the whole
+     export went to the live recorder, the path that drops frames. The level
+     is only a declaration of how big the picture is; asking for the right
+     one is all it takes. 5.0 covers 1440p and 5.1 covers 4K. */
+  function avcFor(w, h) {
+    var mbs = Math.ceil(w / 16) * Math.ceil(h / 16);
+    return mbs <= 8704 ? 'avc1.640028' : mbs <= 22080 ? 'avc1.640032' : 'avc1.640033';
+  }
+
   function makeOffline(canvas, mime, bps, fps, withAudio, onFail, softEncoder) {
     var M = window.Mp4Muxer;
     var target = new M.ArrayBufferTarget();
@@ -1792,7 +1804,7 @@
           error: function (e) { ok = false; if (!encWhy) encWhy = 'the video encoder stopped: ' + ((e && e.message) || e); }
         });
         var ecfg = {
-          codec: 'avc1.640028',              /* High @ 4.0 — see export-fix.js */
+          codec: avcFor(w, h),               /* High, at the level the size needs */
           width: w, height: h, bitrate: bps, framerate: fps,
           latencyMode: 'quality',
           avc: { format: 'avc' }
@@ -2197,7 +2209,7 @@
 
     api = {
       get state() { return stopped ? 'inactive' : (paused ? 'paused' : 'recording'); },
-      mimeType: 'video/mp4;codecs=avc1.640028',
+      mimeType: 'video/mp4;codecs=' + avcFor(w, h),
       videoBitsPerSecond: bps,
       ondataavailable: null,
       onstop: null,
@@ -2329,13 +2341,13 @@
 
         return Promise.all([
           VideoEncoder.isConfigSupported({
-            codec: 'avc1.640028', width: canvas.width, height: canvas.height,
+            codec: avcFor(canvas.width, canvas.height), width: canvas.width, height: canvas.height,
             bitrate: rate, framerate: fps
           }),
           audioOk,
           /* Safe mode only: is there a software H.264 encoder to ask for? */
           !safeMode ? false : VideoEncoder.isConfigSupported({
-            codec: 'avc1.640028', width: canvas.width, height: canvas.height,
+            codec: avcFor(canvas.width, canvas.height), width: canvas.width, height: canvas.height,
             bitrate: rate, framerate: fps, hardwareAcceleration: 'prefer-software'
           }).then(function (r) { return !!(r && r.supported); }, function () { return false; })
         ]).then(function (both) {
@@ -2348,7 +2360,7 @@
           var rec = makeOffline(canvas, 'video/mp4', rate, fps, wantsAudio && canAac,
                                 function () {}, both[2]);
           if (!rec) return fallback('the offline recorder could not be built');
-          return { recorder: rec, mime: 'video/mp4;codecs=avc1.640028', ext: 'mp4', offline: true };
+          return { recorder: rec, mime: 'video/mp4;codecs=' + avcFor(canvas.width, canvas.height), ext: 'mp4', offline: true };
         });
         }).catch(function (e) {
           return fallback('checking the encoder threw: ' + ((e && e.message) || e));

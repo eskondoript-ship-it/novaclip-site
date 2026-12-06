@@ -48,7 +48,15 @@
   if (window.NC_TEXT_STYLE) return;
 
   var KEY = 'nc_text_style';
-  var MIN = 1, MAX = 100, DEF_SIZE = 48;
+  /* SIZES ARE PIXELS OF THE PROJECT, WHICH IS 1080 TALL. They always were in
+     an export; the preview used to draw them as pixels of its own much
+     smaller canvas, so 48 looked like a headline there and came out as a
+     caption. Now the preview draws what the export draws (see __ncK in
+     editor.html), and on that honest scale 100 is under a tenth of the
+     frame's height — not enough for a title. So the top goes to 400, and a
+     fresh piece of text starts at 96, which looks the way 48 used to look in
+     the preview. A size somebody already chose is left alone. */
+  var MIN = 1, MAX = 400, DEF_SIZE = 96;
 
   /* label, CSS stack. Nothing here is fetched. */
   var FONTS = [

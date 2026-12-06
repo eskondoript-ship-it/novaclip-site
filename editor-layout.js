@@ -622,6 +622,12 @@
          a 390px phone they start at 140 and end at 494, a hundred pixels off
          the right edge with their text cut mid-sentence. Looks and the FX
          library already had a rule for this; these three never did. */
+      /* The bundle's text and number fields stayed near-black in the light
+         theme while its dropdowns went white, so the export dialog and the
+         Transform panel were a row of white boxes with a black one among
+         them. Same white, same dark text, as the dropdown beside it. */
+      'html[data-theme="light"] input.input-field,html[data-theme="light"] textarea.input-field{',
+        'background:#fff !important;color:#111827 !important;border-color:rgba(15,23,42,.28) !important}',
       '@media (max-width:640px){',
         '.ncbeat,.ncrf,.ncdir,.nccap{left:8px !important;right:8px !important;',
         'width:auto !important;max-width:none !important}}'
