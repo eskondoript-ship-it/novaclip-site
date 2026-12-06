@@ -218,7 +218,11 @@ h1 .m{color:var(--magenta);text-shadow:0 0 40px rgba(255,46,151,.4);display:inli
    of a creator toolkit nothing at all about what this is. This line does. */
 .hero-what{margin:22px 0 0;max-width:620px;font-size:clamp(1rem,1.7vw,1.2rem);
   line-height:1.5;color:var(--dim);animation:fadeSlide 1s .75s both}
-.hero-what b{color:var(--fg,#fff);font-weight:700}
+/* --fg is not a variable this site defines, so the fallback was the colour:
+   white, in both themes. On the light theme that is white text on pale green
+   — the three words that say what NovaClip is were the ones nobody could
+   read. --nc-text is the page's own text colour and follows the theme. */
+.hero-what b{color:var(--nc-text,#fff);font-weight:700}
 @media (max-width:760px){.hero-what{margin-top:16px;font-size:1rem}}
 .console{margin:28px 0 32px;font-family:'Consolas',monospace;font-size:clamp(.95rem,1.6vw,1.15rem);color:var(--dim);max-width:620px;min-height:3.2em;animation:fadeSlide 1s .9s both}
 .console .cursor{color:var(--cyan);animation:cur .8s step-end infinite}
@@ -625,6 +629,8 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
   <div class='herobtns'>
     <a href='analytics.html'><button class='btn-primary' data-t='startchannel'>Start your channel →</button></a>
     <a href='#play' class='btn-ghost' data-t='seerewards'>See the rewards</a>
+    <!-- For somebody who has just arrived and does not know what any of it is. -->
+    <a href='start.html' class='btn-ghost'>New here? Start here</a>
   </div>
   <div class='hero-meta'>
     <div><b class='cy' data-count='3'>0</b> <span data-t='meta_ai'>AI tutors on call</span></div>

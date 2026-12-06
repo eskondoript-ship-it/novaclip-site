@@ -3265,7 +3265,20 @@
    real painters and had to change the picture and differ from every other
    entry; the ones that failed are listed in the file and left out. The
    panel pages its grid 60 tiles at a time (editor-trans.js). */
-const CACHE = 'novaclip-v244';
+/* v245: START HERE (start.html, NEW, in SHELL). One page that says what
+   everything on the site is, sorted by what you came to do, with a link in
+   the rail beside Home and on the home page's hero. The making tools all sit
+   behind the one word Studio and nobody new could know the video editor was
+   in there. English only for now — its sentences are not in the dictionary.
+   The ask card stays off that page (nova-ask.js).
+   Also: the three words on the home page that say what NovaClip is ("free
+   video editor") were white on pale green in the light theme, because the
+   variable they used does not exist (index.html).
+   Also: owner mode can now be PROVEN to the AI worker, for live Trend Spotter
+   scans with no weekly limit on the owner's device (nova.js, ai-worker.js —
+   the worker needs deploying by hand and an OWNER_PASS secret; without them
+   nothing changes for anybody). */
+const CACHE = 'novaclip-v245';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3439,6 +3452,7 @@ const SHELL = [
      somebody change the answer they gave on their first visit, and it needs
      nothing but the file above. */
   '/history.html',
+  '/start.html',
   '/categories.html',
   /* The certificate check. Small, and the one page on this site most likely to
      be opened by somebody who has never been here before — from a QR code on a

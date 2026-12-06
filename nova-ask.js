@@ -66,7 +66,9 @@
      and the top of the timeline, and on a phone that is most of the screen
      covered while somebody is in the middle of a cut. The button in the
      header still opens it, which is the version somebody asked for. */
-  var SKIP = /(^|\/)(parent|shield|report|privacy|terms|offline|pay-return|editor)\.html$/i;
+  /* And start.html: that page IS the answer to "what would you like to do",
+     laid out in full, and on a phone the card covered its first screen. */
+  var SKIP = /(^|\/)(parent|shield|report|privacy|terms|offline|pay-return|editor|start)\.html$/i;
 
   /* ---------------------------------------------------------------------
      WHERE IT CAN TAKE YOU

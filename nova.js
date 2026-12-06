@@ -104,6 +104,7 @@ const T = {
   sniper: { en:"Games", zh:"游戏", hi:"गेम्स", es:"Juegos", ar:"الألعاب", fr:"Jeux", bn:"গেমস", pt:"Jogos", ru:"Игры", ur:"گیمز", id:"Gim", de:"Spiele", ja:"ゲーム", tr:"Oyunlar", ko:"게임", fa:"بازی‌ها", uk:"Ігри", it:"Giochi", pl:"Gry", vi:"Trò chơi" },
   family: { en:"Family", zh:"家庭", hi:"परिवार", es:"Familia", ar:"العائلة", fr:"Famille", bn:"পরিবার", pt:"Família", ru:"Семья", ur:"خاندان", id:"Keluarga", de:"Familie", ja:"家族", tr:"Aile", ko:"가족", fa:"خانواده", uk:"Сім’я", it:"Famiglia", pl:"Rodzina", vi:"Gia đình" },
   pricing: { en:"Pricing", zh:"定价", hi:"मूल्य", es:"Precios", ar:"الأسعار", fr:"Tarifs", bn:"মূল্য", pt:"Preços", ru:"Цены", ur:"قیمتیں", id:"Harga", de:"Preise", ja:"料金", tr:"Fiyat", ko:"요금", fa:"قیمت‌گذاری", uk:"Ціни", it:"Prezzi", pl:"Cennik", vi:"Giá" },
+  nav_start: { en:"Start here", es:"Empieza aquí", fr:"Commencer ici", de:"Hier starten", pt:"Comece aqui", it:"Inizia qui" },
   nav_channel: { en:"Channel", zh:"频道", hi:"चैनल", es:"Canal", ar:"القناة", fr:"Chaîne", bn:"চ্যানেল", pt:"Canal", ru:"Канал", ur:"چینل", id:"Kanal", de:"Kanal", ja:"チャンネル", tr:"Kanal", ko:"채널", fa:"کانال", uk:"Канал", it:"Canale", pl:"Kanał", vi:"Kênh" },
   nav_create: { en:"Create", zh:"创作", hi:"बनाएँ", es:"Crear", ar:"إنشاء", fr:"Créer", bn:"তৈরি করুন", pt:"Criar", ru:"Создать", ur:"بنائیں", id:"Buat", de:"Erstellen", ja:"作成", tr:"Oluştur", ko:"만들기", fa:"ساخت", uk:"Створити", it:"Crea", pl:"Utwórz", vi:"Tạo" },
   nav_learn: { en:"Learn", zh:"学习", hi:"सीखें", es:"Aprender", ar:"تعلّم", fr:"Apprendre", bn:"শিখুন", pt:"Aprender", ru:"Учиться", ur:"سیکھیں", id:"Belajar", de:"Lernen", ja:"学ぶ", tr:"Öğren", ko:"배우기", fa:"یادگیری", uk:"Навчатися", it:"Impara", pl:"Ucz się", vi:"Học" },
@@ -6354,6 +6355,7 @@ function ncProfile() {
    on every platform, they carry their own colour, and they cannot pick up the
    active state. These inherit currentColor, so one rule lights the whole row. */
 const NC_ICONS = {
+  start: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z',
   home:      'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
   /* TWO THAT WERE FALLING BACK TO THE HOUSE.
      ncIcon() returns NC_ICONS.home for any name it does not have, and 'signin'
@@ -6383,7 +6385,12 @@ const NC_ICONS = {
 };
 
 const NC_NAV = [
-  { items: [['index.html', 'Home', 'home', 'home']] },
+  /* START HERE sits beside Home because it answers the question Home does
+     not: what IS all this, and where is the thing I came for. The making
+     tools are all behind the one word Studio, and nobody new can know that
+     the video editor is in there. start.html is the map. */
+  { items: [['index.html', 'Home', 'home', 'home'],
+            ['start.html', 'Start here', 'nav_start', 'start']] },
   /* PAIRS, NOT FOUR SEPARATE LINKS
      Studio and Analytics were two entries looking at the same channel, and
      Editor and Photo were two entries editing the same footage. Each pair is
@@ -7531,6 +7538,16 @@ async function ncAsk(prompt, opts) {
         h['X-NC-Uid'] = id;
         const p = window.ncPro && window.ncPro();
         if (p && p.tier) h['X-NC-Tier'] = String(p.tier);
+        /* OWNER MODE, PROVEN RATHER THAN CLAIMED. Only on a device where the
+           owner passphrase was typed, and only the salted hash that was kept
+           then — see ownerUnlock. The worker checks it against its own
+           secret; a made-up value is ignored and the request is metered like
+           anybody's. It rides with the other two so the same fallback drops
+           it if a worker older than this page refuses the header. */
+        if (localStorage.getItem('nc_owner') === '1') {
+          const tok = localStorage.getItem('nc_owner_tok') || '';
+          if (/^[0-9a-f]{64}$/.test(tok)) h['X-NC-Owner'] = tok;
+        }
       } catch (e) { /* private window: no id, the worker falls back to the IP */ }
       return h;
     }
@@ -7698,6 +7715,17 @@ async function ncAsk(prompt, opts) {
              grounding rather than the answer when Google's separate search
              quota runs out, and says so here. */
           ground = r.headers.get('X-NovaClip-Grounding') || '';
+          /* Did the worker recognise this device as the owner's? Shown on
+             the owner marker, because "unlimited" that silently is not —
+             the worker has no OWNER_PASS yet, or the passphrase was typed
+             before this existed — is the kind of thing that wastes an
+             evening. */
+          try {
+            if (localStorage.getItem('nc_owner') === '1') {
+              window.NC_OWNER_LIVE = r.headers.get('X-NC-Owner-Mode') === '1';
+              window.dispatchEvent(new CustomEvent('nc-owner-live', { detail: window.NC_OWNER_LIVE }));
+            }
+          } catch (e) {}
           /* What is left of the month's AI allowance. Parked on window and in
              storage so a counter can show it going down, rather than the
              first mention of a budget being the moment it runs out. Absent on
@@ -10159,6 +10187,20 @@ window.ncSlang = function () {
      ========================================================================== */
   const OWNER_HASH = '0484309c7bca6e6abd6004598877d38aa909e7100eb841b2ade987ff8c2a198f';
   const OWNER_KEY  = 'nc_owner';
+  /* UNLIMITED LIVE TREND SPOTTER, AND WHY IT NEEDS MORE THAN THE SWITCH.
+     Everything else owner mode opens is a gate in this browser. A live scan
+     is not: it is paid for per request by the AI worker, and the note above
+     is right that the worker cannot be talked out of its limits by anything
+     the browser says. So for this one thing the browser has to PROVE it
+     knows the passphrase. When the phrase is typed, a second hash is kept —
+     SHA-256 of "novaclip-owner-live:" + phrase — and sent to the worker as
+     X-NC-Owner; the worker holds the phrase as its OWNER_PASS secret and
+     checks. It is salted so it is not the OWNER_HASH printed above, which
+     anyone can read. It is in NC_SYNC_KEYS' absence on purpose: it never
+     leaves this device except to the AI worker.
+     If owner mode was switched on before this existed there is no second
+     hash yet — open #nc-owner once more and type the phrase again. */
+  const OWNER_TOK  = 'nc_owner_tok';
   /* A paid record, not a trial one: no `until`, so nothing expires it. */
   const OWNER_PLAN = { tools: true, family: true, bundle: true, owner: true };
 
@@ -10166,7 +10208,7 @@ window.ncSlang = function () {
     try { return localStorage.getItem(OWNER_KEY) === '1'; } catch (e) { return false; }
   }
   window.ncOwnerOff = function () {
-    try { localStorage.removeItem(OWNER_KEY); } catch (e) {}
+    try { localStorage.removeItem(OWNER_KEY); localStorage.removeItem(OWNER_TOK); } catch (e) {}
     const b = document.getElementById('ncOwnerBadge'); if (b) b.remove();
     return 'owner mode off — reload the page';
   };
@@ -10177,6 +10219,26 @@ window.ncSlang = function () {
     b.id = 'ncOwnerBadge';
     b.textContent = 'OWNER MODE';
     b.title = 'Everything is unlocked on this device only. ncOwnerOff() to stop.';
+    /* Says whether the AI worker agreed, once any AI call has come back. */
+    const live = function () {
+      let has = false;
+      try { has = /^[0-9a-f]{64}$/.test(localStorage.getItem(OWNER_TOK) || ''); } catch (e) {}
+      if (window.NC_OWNER_LIVE === true) {
+        b.textContent = 'OWNER MODE · LIVE ∞';
+        b.title = 'The AI worker recognised this device: live Trend Spotter scans are not limited here.';
+      } else if (!has) {
+        /* In the text, not only the tooltip: the marker ignores the pointer
+           so it can never sit on top of a button, which also means nobody
+           will ever see its title. */
+        b.textContent = 'OWNER MODE · #nc-owner again for live ∞';
+        b.title = 'Everything is unlocked on this device. For unlimited live Trend Spotter scans, open #nc-owner and type the passphrase once more.';
+      } else if (window.NC_OWNER_LIVE === false) {
+        b.textContent = 'OWNER MODE · AI worker needs OWNER_PASS';
+        b.title = 'The AI worker did not recognise the passphrase: set its OWNER_PASS secret to the same phrase and redeploy ai-worker.js.';
+      }
+    };
+    live();
+    window.addEventListener('nc-owner-live', live);
     b.style.cssText = 'position:fixed;left:6px;top:6px;z-index:2147483647;pointer-events:none;' +
       'font:800 9px/1 Inter,system-ui,sans-serif;letter-spacing:.08em;padding:3px 6px;' +
       'border-radius:5px;background:rgba(255,77,106,.9);color:#fff;opacity:.75';
@@ -10198,6 +10260,12 @@ window.ncSlang = function () {
        only a test switch. */
     if (hex.length !== OWNER_HASH.length || hex !== OWNER_HASH) { alert('No.'); return; }
     try { localStorage.setItem(OWNER_KEY, '1'); } catch (e) {}
+    /* The proof for the AI worker — see OWNER_TOK. Kept only now, while the
+       phrase is in hand; the phrase itself is never stored. */
+    try {
+      const buf2 = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('novaclip-owner-live:' + said));
+      localStorage.setItem(OWNER_TOK, [...new Uint8Array(buf2)].map(x => x.toString(16).padStart(2, '0')).join(''));
+    } catch (e) {}
     ownerBadge();
     alert('Owner mode on. Everything is unlocked on this device. ncOwnerOff() to stop.');
     location.reload();

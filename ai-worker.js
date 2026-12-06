@@ -64,6 +64,12 @@
      4. Optional but recommended — Settings -> Bindings -> Add -> KV namespace
           Variable name: RL     KV namespace: create one called novaclip-ai-rl
         Without it the rate limit still works per isolate, but not across them.
+     4b. Optional — owner mode. Add one more Secret:
+          OWNER_PASS           the same passphrase you type at #nc-owner
+        With it, the device where you typed that passphrase gets live Trend
+        Spotter scans with no weekly limit. Without it nothing changes for
+        anybody. See THE OWNER further down. (OWNER_DAY_MAX, a plain
+        variable, moves the daily safety limit from its default of 500.)
      5. Check it: open https://novaclip-ai.<you>.workers.dev/health in a browser.
         It reports which keys are set, without ever revealing one — and that is
         the first thing to look at when the site says the AI is unreachable.
@@ -791,12 +797,12 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
   /* X-NC-Uid and X-NC-Tier carry the budget identity. Leaving them out here
      makes the browser's preflight refuse the request before it is ever sent. */
-  'Access-Control-Allow-Headers': 'Content-Type, X-NC-Uid, X-NC-Tier',
+  'Access-Control-Allow-Headers': 'Content-Type, X-NC-Uid, X-NC-Tier, X-NC-Owner',
   /* A cross-origin response hides every header the server does not name here,
      so without this the page can see the answer but not who wrote it. It is
      two strings and it is what lets nova.js say "Gemini is out, OpenAI
      answered" instead of leaving somebody to wonder why the voice changed. */
-  'Access-Control-Expose-Headers': 'X-NovaClip-Provider, X-NovaClip-Switched, X-NovaClip-Model, X-NovaClip-Cache, X-NovaClip-Grounding, X-NC-Budget-Left, X-NC-Budget-Max, X-NC-Budget-Kind, X-NC-Budget-Grounded-Left, X-NovaClip-Crash',
+  'Access-Control-Expose-Headers': 'X-NovaClip-Provider, X-NovaClip-Switched, X-NovaClip-Model, X-NovaClip-Cache, X-NovaClip-Grounding, X-NC-Budget-Left, X-NC-Budget-Max, X-NC-Budget-Kind, X-NC-Budget-Grounded-Left, X-NovaClip-Crash, X-NC-Owner-Mode, X-NC-Owner-Left',
   'Access-Control-Max-Age': '86400'
 };
 
@@ -983,6 +989,77 @@ function claimsPaid(request) {
   return /^(tools|family|bundle)$/.test(String(request.headers.get('X-NC-Tier') || ''));
 }
 
+/* ---------------------------------------------------------------------------
+   THE OWNER: NO ALLOWANCE AT ALL, AND THE ONE CLAIM HERE THAT IS CHECKED
+   ---------------------------------------------------------------------------
+   Asked for: unlimited live Trend Spotter scans in owner mode, and nothing
+   changed for anybody else.
+
+   Owner mode on the site is a switch in the browser (nova.js says so at
+   length) and a switch in the browser cannot be allowed to spend money: a
+   live scan is the most expensive call in this file. So the browser does
+   not get to SAY it is the owner the way it says it has paid. It has to
+   prove it knows the owner passphrase:
+
+     - the passphrase is set here as the secret OWNER_PASS (never in the
+       repository, which is public);
+     - the browser, when the passphrase is typed into the owner prompt,
+       keeps SHA-256("novaclip-owner-live:" + passphrase) and sends it as
+       X-NC-Owner;
+     - this Worker computes the same thing from the secret and compares.
+
+   No OWNER_PASS secret, no owner: the header is ignored and every request is
+   metered exactly as before. A wrong value is also simply ignored — it is
+   an ordinary request, charged as one.
+
+   The salt matters. nova.js holds the plain SHA-256 of the passphrase so the
+   prompt can check it, and that file is public; had this token been the same
+   hash, anyone could have read it out of the repository.
+
+   WHAT "UNLIMITED" DOES NOT COVER. This removes NovaClip's own limits. It
+   cannot remove the search provider's or Google's: when SEARCH_BUDGET for
+   the month is spent, or Google's grounding quota is, a scan still comes
+   back from memory with the amber note, owner or not.
+
+   THE FUSE. A day's owner scans are counted and stopped at OWNER_DAY_MAX
+   (the env var of that name, else 500). Nobody presses the button 500 times
+   in a day; a leaked token in a script would, and each press is billable.
+   --------------------------------------------------------------------------- */
+const OWNER_DAY_DEFAULT = 500;
+const OWNER_DAY_TTL = 2 * 24 * 60 * 60;
+var ownerTok = { pass: null, tok: null };
+
+async function ownerToken(env) {
+  var pass = env && typeof env.OWNER_PASS === 'string' ? env.OWNER_PASS : '';
+  if (pass.length < 8) return null;          /* unset, or too short to be a secret */
+  if (ownerTok.pass === pass) return ownerTok.tok;
+  var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('novaclip-owner-live:' + pass));
+  var hex = Array.prototype.map.call(new Uint8Array(buf), function (x) {
+    return (x < 16 ? '0' : '') + x.toString(16);
+  }).join('');
+  ownerTok = { pass: pass, tok: hex };
+  return hex;
+}
+
+/* Compared whole, in time that does not depend on where they differ. */
+function sameSecret(a, b) {
+  if (a.length !== b.length) return false;
+  var d = 0;
+  for (var i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+async function isOwner(env, request) {
+  try {
+    var sent = String(request.headers.get('X-NC-Owner') || '');
+    if (!/^[0-9a-f]{64}$/.test(sent)) return false;
+    var tok = await ownerToken(env);
+    return !!tok && sameSecret(sent, tok);
+  } catch (e) { return false; }
+}
+
+function ownerDayKey() { return 'own:' + dayKey(); }
+
 /* Returns null when the request may proceed, or an object describing the
    refusal. Without a KV binding there is nowhere to keep a month's counter,
    so the budget is simply not enforced and /health says as much — a budget
@@ -990,6 +1067,18 @@ function claimsPaid(request) {
    it would read as working. */
 async function budget(env, request, ip, path, body) {
   if (!env.RL) return { allow: true, off: true };
+
+  /* The owner, proven — see THE OWNER above. Before the ceiling and before
+     every bucket: none of them is charged, and only the fuse is counted. */
+  if (await isOwner(env, request)) {
+    var oMax = parseInt(env.OWNER_DAY_MAX, 10);
+    if (!(oMax > 0)) oMax = OWNER_DAY_DEFAULT;
+    var oUsed = 0;
+    try { oUsed = parseInt((await env.RL.get(ownerDayKey())) || '0', 10) || 0; } catch (e) { oUsed = 0; }
+    if (oUsed >= oMax) return { allow: false, kind: 'ownerday', left: 0 };
+    try { await env.RL.put(ownerDayKey(), String(oUsed + 1), { expirationTtl: OWNER_DAY_TTL }); } catch (e) {}
+    return { allow: true, paid: true, owner: true, spent: 0, ownerLeft: Math.max(0, oMax - oUsed - 1) };
+  }
 
   var cost0 = creditsFor(path, body);
 
@@ -1119,6 +1208,9 @@ async function budget(env, request, ip, path, body) {
    cost nothing — at the moment that means a search-cache hit. */
 async function refund(env, request, ip, path, body) {
   if (!env.RL) return null;
+  /* The owner was charged to nothing, so there is nothing to hand back —
+     and handing back to the address's ceiling would be a gift. */
+  if (await isOwner(env, request)) return null;
 
   /* The ceiling is charged to everyone, so it is given back to everyone —
      including the paid caller who returns below without touching the monthly
@@ -1360,6 +1452,12 @@ async function handle(request, env) {
         key: !!env.GEMINI_API_KEY,
         keys: { gemini: !!env.GEMINI_API_KEY, openrouter: !!env.OPENROUTER_API_KEY, openai: !!env.OPENAI_API_KEY },
         kv: !!env.RL,
+        /* Whether the owner passphrase is set — never the passphrase. "set"
+           with the site still showing plain OWNER MODE means the phrase here
+           and the phrase typed at #nc-owner are not the same phrase. */
+        owner: typeof env.OWNER_PASS === 'string' && env.OWNER_PASS.length >= 8
+          ? 'set — the owner device gets live scans with no weekly limit'
+          : 'not set — nobody is treated as the owner',
         /* A budget with nowhere to keep a month's counter is not a budget. */
         budget: env.RL ? (BUDGET_CREDITS + ' credits/month, ' + BUDGET_GROUNDED_WEEK +
                           ' live scan/week (month backstop ' + BUDGET_GROUNDED + '); ' +
@@ -1769,7 +1867,10 @@ async function handle(request, env) {
        it), before anything is sent to a vendor. */
     const bud = await budget(env, request, ip, url.pathname, body);
     if (!bud.allow) {
-      const msg = bud.kind === 'grounded'
+      const msg = bud.kind === 'ownerday'
+        ? 'Owner mode has reached its safety limit for today. It resets at midnight UTC; ' +
+          'raise OWNER_DAY_MAX on the worker if you really need more.'
+        : bud.kind === 'grounded'
         ? 'That is this week\'s live Trend Spotter scan used up. The editor, the ' +
           'tools and everything else carry on working — a fresh live scan comes ' +
           'back on Monday, or straight away on a paid plan.'
@@ -2203,6 +2304,10 @@ async function handle(request, env) {
          page can show it going down rather than only announcing it at zero —
          a budget somebody can watch is a budget they can plan around, and the
          first time anyone hears about it should not be when it runs out. */
+      /* Tells the owner's own page that the worker recognised it — which is
+         how "I typed the passphrase but scans are still limited" gets told
+         apart from "the worker has no OWNER_PASS yet". */
+      ...(bud && bud.owner ? { 'X-NC-Owner-Mode': '1', 'X-NC-Owner-Left': String(bud.ownerLeft) } : {}),
       ...(bud && !bud.off && !bud.paid ? {
         'X-NC-Budget-Left': String(bud.left),
         'X-NC-Budget-Max': String(BUDGET_CREDITS),
