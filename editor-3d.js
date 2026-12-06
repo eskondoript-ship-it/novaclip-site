@@ -3,6 +3,9 @@
  * Asked for: "make the editor work on 3d models too on the video but still
  * make it simple".
  *
+ * EVERY BUILT-IN MODEL IS MADE IN THIS FILE, from numbers: fifty-odd shapes
+ * and objects, none downloaded, so there is no licence and nobody to credit.
+ *
  * WHAT IT DOES. A 3D panel in the tool rail. Press a shape — or bring in your
  * own model file — and it lands on the timeline as a clip, on top of the
  * video, turning. It is an ordinary clip from then on: drag it, trim it,
@@ -105,20 +108,47 @@
     }
     return mesh(vs, fs);
   }
+  /* Cut a flat outline into triangles, by clipping ears. The first version
+     fanned from the middle of the shape, which is only right for outlines
+     you can see all of from their middle — a star, a heart. A crescent's
+     middle is not even inside it, and a lightning bolt folds back on itself. */
+  function triangulate(pts) {
+    var n = pts.length, idx = [], i, area = 0;
+    for (i = 0; i < n; i++) { idx.push(i); var p = pts[i], q = pts[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+    if (area < 0) idx.reverse();
+    var cross = function (A, B, C) { return (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]); };
+    var inside = function (P, A, B, C) { return cross(A, B, P) >= -1e-9 && cross(B, C, P) >= -1e-9 && cross(C, A, P) >= -1e-9; };
+    var out = [], guard = 0;
+    while (idx.length > 3 && guard++ < 4000) {
+      var cut = false;
+      for (i = 0; i < idx.length; i++) {
+        var i0 = idx[(i + idx.length - 1) % idx.length], i1 = idx[i], i2 = idx[(i + 1) % idx.length];
+        var A = pts[i0], B = pts[i1], C = pts[i2];
+        if (cross(A, B, C) <= 1e-9) continue;                       /* a dent, not an ear */
+        var clear = true;
+        for (var j = 0; j < idx.length && clear; j++) {
+          var k = idx[j];
+          if (k !== i0 && k !== i1 && k !== i2 && inside(pts[k], A, B, C)) clear = false;
+        }
+        if (!clear) continue;
+        out.push(i0, i1, i2); idx.splice(i, 1); cut = true; break;
+      }
+      if (!cut) break;                                              /* a bad outline: keep what was cut */
+    }
+    if (idx.length === 3) out.push(idx[0], idx[1], idx[2]);
+    return out;
+  }
   /* A flat outline given thickness. */
   function extrude(pts, depth) {
-    var vs = [], fs = [], n = pts.length, i, cx = 0, cy = 0;
-    for (i = 0; i < n; i++) { cx += pts[i][0]; cy += pts[i][1]; }
-    cx /= n; cy /= n;
+    var vs = [], fs = [], n = pts.length, i;
     for (i = 0; i < n; i++) vs.push(pts[i][0], pts[i][1], depth / 2);
     for (i = 0; i < n; i++) vs.push(pts[i][0], pts[i][1], -depth / 2);
-    vs.push(cx, cy, depth / 2, cx, cy, -depth / 2);
-    for (i = 0; i < n; i++) {
-      var j = (i + 1) % n;
-      fs.push(2 * n, i, j);                 /* front */
-      fs.push(2 * n + 1, n + j, n + i);     /* back */
-      fs.push(i, n + i, j, j, n + i, n + j);/* side */
+    var tri = triangulate(pts);
+    for (i = 0; i < tri.length; i += 3) {
+      fs.push(tri[i], tri[i + 1], tri[i + 2]);                      /* front */
+      fs.push(n + tri[i + 2], n + tri[i + 1], n + tri[i]);          /* back */
     }
+    for (i = 0; i < n; i++) { var j2 = (i + 1) % n; fs.push(i, n + i, j2, j2, n + i, n + j2); }
     return mesh(vs, fs);
   }
   function torus(R, r, a, b) {
@@ -140,6 +170,71 @@
     return p;
   }
 
+  function boxMesh(w, h, d) {
+    var x = w / 2, y = h / 2, z = d / 2;
+    return mesh([-x,-y,-z, x,-y,-z, x,y,-z, -x,y,-z, -x,-y,z, x,-y,z, x,y,z, -x,y,z],
+                [0,2,1,0,3,2, 4,5,6,4,6,7, 0,1,5,0,5,4, 3,6,2,3,7,6, 0,4,7,0,7,3, 1,2,6,1,6,5]);
+  }
+  function ball(r, seg) { var m = lathe(sphereProfile(10), seg || 16); for (var i = 0; i < m.v.length; i++) m.v[i] *= r; return m; }
+  /* One part of a model: scaled, turned (degrees, x then z then y), moved,
+     and given a colour. */
+  function part(m, o) {
+    o = o || {};
+    var v = m.v, sc = o.s == null ? [1, 1, 1] : (typeof o.s === 'number' ? [o.s, o.s, o.s] : o.s), t = o.t || [0, 0, 0];
+    var rx = (o.rx || 0) * Math.PI / 180, ry = (o.ry || 0) * Math.PI / 180, rz = (o.rz || 0) * Math.PI / 180;
+    for (var i = 0; i < v.length; i += 3) {
+      var x = v[i] * sc[0], y = v[i + 1] * sc[1], z = v[i + 2] * sc[2], a, b;
+      a = y * Math.cos(rx) - z * Math.sin(rx); b = y * Math.sin(rx) + z * Math.cos(rx); y = a; z = b;
+      a = x * Math.cos(rz) - y * Math.sin(rz); b = x * Math.sin(rz) + y * Math.cos(rz); x = a; y = b;
+      a = x * Math.cos(ry) + z * Math.sin(ry); b = -x * Math.sin(ry) + z * Math.cos(ry); x = a; z = b;
+      v[i] = x + t[0]; v[i + 1] = y + t[1]; v[i + 2] = z + t[2];
+    }
+    m.col = o.c || null;
+    return m;
+  }
+  /* Several parts as one model. If any part has a colour, every face gets
+     one, so a tree is green and brown without a texture in sight. */
+  function join(parts) {
+    var vs = [], fs = [], fc = [], any = false, i;
+    for (i = 0; i < parts.length; i++) if (parts[i].col) any = true;
+    for (i = 0; i < parts.length; i++) {
+      var m = parts[i], base = vs.length / 3, c = m.col || [208, 208, 216], k;
+      for (k = 0; k < m.v.length; k++) vs.push(m.v[k]);
+      for (k = 0; k < m.f.length; k++) fs.push(m.f[k] + base);
+      for (k = 0; k < m.f.length / 3; k++) fc.push(c[0], c[1], c[2]);
+    }
+    return mesh(vs, fs, any ? fc : null);
+  }
+  function arc(cx, cy, r, from, to, n) {
+    var out = [];
+    for (var i = 0; i <= n; i++) { var a = (from + (to - from) * i / n) * Math.PI / 180; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+    return out;
+  }
+  /* The outline of several overlapping circles, seen from the middle. */
+  function blob(circles, floor) {
+    var pts = [];
+    for (var i = 0; i < 72; i++) {
+      var a = i / 72 * TAU, dx = Math.cos(a), dy = Math.sin(a), best = 0;
+      for (var k = 0; k < circles.length; k++) {
+        var c = circles[k], bb = dx * c[0] + dy * c[1], disc = bb * bb - (c[0] * c[0] + c[1] * c[1] - c[2] * c[2]);
+        if (disc >= 0) { var t = bb + Math.sqrt(disc); if (t > best) best = t; }
+      }
+      var y = dy * best;
+      pts.push([dx * best, floor != null && y < floor ? floor : y]);
+    }
+    return pts;
+  }
+  var C = { red: [226, 54, 72], white: [240, 240, 245], grey: [150, 156, 170], dark: [44, 46, 58], gold: [245, 190, 40],
+            green: [44, 160, 84], brown: [120, 78, 46], cream: [248, 232, 200], cyan: [60, 205, 235], orange: [250, 140, 40],
+            pink: [250, 130, 170], tan: [214, 160, 98], blue: [60, 120, 240], yellow: [252, 220, 70], purple: [140, 92, 246] };
+
+  /* EVERY ONE OF THESE IS MADE HERE, FROM NUMBERS.
+     Asked for: more 3D models "that don't have licence nor credits asked".
+     The only models that are certain to carry no licence are the ones nobody
+     else made, so none of these was downloaded: each is a profile spun round
+     an axis, an outline given thickness, or a few of those put together.
+     There is nothing to credit and nothing to check.
+     THE IDS ARE KEPT IN SAVED PROJECTS. Add to the end; never rename one. */
   var SHAPES = [
     ['cube', 'Cube', function () {
       var vs = [-1,-1,-1, 1,-1,-1, 1,1,-1, -1,1,-1, -1,-1,1, 1,-1,1, 1,1,1, -1,1,1];
@@ -167,8 +262,131 @@
       return extrude(pts, .42);
     }],
     ['coin', 'Coin', function () { return lathe([[0, .09], [.92, .09], [1, .05], [1, -.05], [.92, -.09], [0, -.09]], 36); }],
-    ['crystal', 'Crystal', function () { return lathe([[0, 1], [.42, .5], [.42, -.5], [0, -1]], 6); }]
+    ['crystal', 'Crystal', function () { return lathe([[0, 1], [.42, .5], [.42, -.5], [0, -1]], 6); }],
+    ['capsule', 'Capsule', function () {
+      var p = [], i;
+      for (i = 0; i <= 8; i++) { var a = i / 8 * Math.PI / 2; p.push([Math.sin(a) * .5, .5 + Math.cos(a) * .5]); }
+      for (i = 0; i <= 8; i++) { var b = i / 8 * Math.PI / 2; p.push([Math.cos(b) * .5, -.5 - Math.sin(b) * .5]); }
+      p[0][0] = 0; p[p.length - 1][0] = 0; return lathe(p, 20);
+    }],
+    ['egg', 'Egg', function () { var m = lathe(sphereProfile(14), 20); for (var i = 1; i < m.v.length; i += 3) m.v[i] *= m.v[i] > 0 ? 1.45 : 1.05; return m; }],
+    ['prism', 'Hexagon', function () { return lathe([[0, .85], [.85, .85], [.85, -.85], [0, -.85]], 6); }],
+    ['tube', 'Tube', function () { return lathe([[.5, .9], [.8, .9], [.8, -.9], [.5, -.9], [.5, .9]], 28); }],
+    ['octa', 'Octahedron', function () { return lathe([[0, 1], [1, 0], [0, -1]], 4); }],
+
+    ['rocket', 'Rocket', function () {
+      var parts = [part(lathe([[.32, 1], [.36, .4], [.36, -.7], [.26, -.9], [0, -.9]], 16), { c: C.white }),
+                   part(lathe([[0, 1.6], [.18, 1.35], [.32, 1], [0, 1]], 16), { c: C.red }),
+                   part(lathe([[.2, -.9], [.12, -1.2], [0, -1.5]], 10), { c: C.orange })];
+      for (var i = 0; i < 3; i++) parts.push(part(boxMesh(.05, .55, .42), { t: [0, -.62, .5], ry: i * 120, c: C.red }));
+      return join(parts);
+    }],
+    ['ufo', 'UFO', function () {
+      return join([part(lathe([[.45, .1], [1, 0], [1, -.08], [.5, -.18], [0, -.2]], 24), { c: C.grey }),
+                   part(lathe([[0, .46], [.28, .4], [.42, .22], [.45, .1], [0, .1]], 20), { c: C.cyan })]);
+    }],
+    ['planet', 'Planet', function () {
+      return join([part(ball(1, 20), { c: C.orange }),
+                   part(lathe([[1.35, .03], [1.95, .03], [1.95, -.03], [1.35, -.03], [1.35, .03]], 36), { rz: 20, c: C.cream })]);
+    }],
+    ['trophy', 'Trophy', function () {
+      return join([part(lathe([[.6, 1], [.7, 1], [.62, .5], [.4, .15], [.12, 0], [.1, -.45], [.45, -.55], [.5, -.8], [0, -.8]], 20), { c: C.gold }),
+                   part(torus(.26, .06, 14, 6), { rx: 90, t: [.82, .62, 0], c: C.gold }),
+                   part(torus(.26, .06, 14, 6), { rx: 90, t: [-.82, .62, 0], c: C.gold })]);
+    }],
+    ['pawn', 'Chess pawn', function () { return lathe([[0, 1], [.2, .95], [.28, .8], [.2, .62], [.12, .55], [.3, .5], [.14, .42], [.2, -.3], [.42, -.55], [.48, -.8], [0, -.8]], 18); }],
+    ['vase', 'Vase', function () { return lathe([[.22, 1], [.3, 1], [.24, .7], [.5, .2], [.62, -.3], [.42, -.9], [0, -.9]], 20); }],
+    ['bottle', 'Bottle', function () { return lathe([[0, 1], [.14, 1], [.14, .55], [.2, .45], [.4, .2], [.4, -.9], [0, -.9]], 20); }],
+    ['bell', 'Bell', function () {
+      return join([part(lathe([[0, 1], [.12, .95], [.3, .6], [.42, 0], [.6, -.5], [.75, -.65], [.75, -.72], [0, -.72]], 20), { c: C.gold }),
+                   part(ball(.13, 10), { t: [0, -.82, 0], c: C.brown })]);
+    }],
+    ['mushroom', 'Mushroom', function () {
+      return join([part(lathe([[0, .9], [.5, .8], [.85, .45], [.9, .2], [.3, .15], [0, .15]], 20), { c: C.red }),
+                   part(lathe([[.3, .15], [.26, -.6], [.36, -.8], [0, -.8]], 14), { c: C.cream })]);
+    }],
+    ['top', 'Spinning top', function () { return lathe([[0, 1], [.05, 1], [.05, .55], [.75, .35], [.8, .25], [0, -.9]], 20); }],
+    ['hourglass', 'Hourglass', function () { return lathe([[0, 1], [.6, 1], [.6, .9], [.5, .8], [.08, 0], [.5, -.8], [.6, -.9], [.6, -1], [0, -1]], 18); }],
+    ['barrel', 'Barrel', function () { return lathe([[0, .9], [.55, .9], [.68, .5], [.72, 0], [.68, -.5], [.55, -.9], [0, -.9]], 18); }],
+    ['mug', 'Mug', function () {
+      return join([part(lathe([[.6, .8], [.7, .8], [.7, -.8], [0, -.8], [0, -.7], [.6, -.7], [.6, .8]], 22), { c: C.white }),
+                   part(torus(.38, .09, 16, 8), { rx: 90, t: [.95, 0, 0], c: C.white })]);
+    }],
+    ['icecream', 'Ice cream', function () {
+      return join([part(lathe([[.5, .2], [0, -1.2]], 16), { c: C.tan }), part(ball(.55, 16), { t: [0, .5, 0], c: C.pink })]);
+    }],
+    ['tree', 'Tree', function () {
+      var cone = function (r, y0, y1) { return lathe([[0, y1], [r, y0], [0, y0]], 14); };
+      return join([part(lathe([[.14, -.4], [.14, -1], [0, -1]], 10), { c: C.brown }),
+                   part(cone(.75, -.45, .2), { c: C.green }), part(cone(.6, -.05, .6), { c: C.green }), part(cone(.42, .35, 1), { c: C.green })]);
+    }],
+    ['snowman', 'Snowman', function () {
+      return join([part(ball(.62, 16), { t: [0, -.55, 0], c: C.white }), part(ball(.45, 14), { t: [0, .28, 0], c: C.white }),
+                   part(ball(.32, 12), { t: [0, .9, 0], c: C.white }),
+                   part(lathe([[0, .3], [.07, 0], [0, 0]], 8), { rx: 90, t: [0, .9, .3], c: C.orange })]);
+    }],
+    ['tophat', 'Top hat', function () {
+      return join([part(lathe([[0, .9], [.5, .9], [.5, -.5], [.9, -.5], [.9, -.6], [0, -.6]], 22), { c: C.dark }),
+                   part(lathe([[.52, -.2], [.52, -.48]], 22), { c: C.red })]);
+    }],
+    ['bulb', 'Light bulb', function () {
+      return join([part(lathe([[0, 1], [.4, .9], [.6, .55], [.6, .3], [.35, -.2], [.3, -.4], [0, -.4]], 18), { c: C.yellow }),
+                   part(lathe([[.3, -.4], [.3, -.8], [.15, -.95], [0, -.95]], 14), { c: C.grey })]);
+    }],
+    ['balloon', 'Balloon', function () {
+      return join([part(lathe([[0, 1], [.5, .85], [.75, .4], [.7, 0], [.45, -.5], [.1, -.85], [.14, -.95], [0, -.95]], 20), { c: C.red })]);
+    }],
+    ['drop', 'Drop', function () { return join([part(lathe([[0, 1], [.15, .6], [.45, .1], [.6, -.3], [.5, -.7], [.25, -.9], [0, -.95]], 20), { c: C.blue })]); }],
+    ['dumbbell', 'Dumbbell', function () {
+      return part(lathe([[0, 1], [.45, 1], [.45, .6], [.12, .6], [.12, -.6], [.45, -.6], [.45, -1], [0, -1]], 16), { rz: 90 });
+    }],
+    ['house', 'House', function () {
+      return join([part(boxMesh(1.3, .8, 1.1), { t: [0, -.3, 0], c: C.cream }),
+                   part(lathe([[0, .75], [1.05, .1], [0, .1]], 4), { ry: 45, c: C.red }),
+                   part(boxMesh(.26, .46, .04), { t: [0, -.47, .56], c: C.brown })]);
+    }],
+    ['gift', 'Gift', function () {
+      return join([part(boxMesh(1.2, 1, 1.2), { c: C.red }), part(boxMesh(1.24, 1.03, .22), { c: C.gold }),
+                   part(boxMesh(.22, 1.03, 1.24), { c: C.gold }), part(torus(.2, .07, 12, 6), { rx: 90, t: [0, .62, 0], c: C.gold })]);
+    }],
+    ['crown', 'Crown', function () {
+      var parts = [part(lathe([[.7, 0], [.72, -.5], [.66, -.5], [.64, 0], [.7, 0]], 24), { c: C.gold })];
+      for (var i = 0; i < 6; i++) parts.push(part(lathe([[0, .5], [.17, 0], [0, 0]], 6), { t: [Math.sin(i * Math.PI / 3) * .67, 0, Math.cos(i * Math.PI / 3) * .67], c: C.gold }));
+      return join(parts);
+    }],
+    ['lollipop', 'Lollipop', function () {
+      return join([part(ball(.6, 18), { s: [1, 1, .32], t: [0, .4, 0], c: C.pink }),
+                   part(lathe([[.05, -.1], [.05, -1.1], [0, -1.1]], 8), { c: C.white })]);
+    }],
+    ['pin', 'Map pin', function () { return join([part(lathe([[0, 1], [.45, .85], [.62, .45], [.5, .05], [0, -1]], 18), { c: C.red })]); }],
+
+    ['arrow', 'Arrow', function () { return extrude([[-1, .25], [.2, .25], [.2, .6], [1, 0], [.2, -.6], [.2, -.25], [-1, -.25]], .3); }],
+    ['bolt', 'Lightning', function () { return join([part(extrude([[.1, 1], [-.5, .05], [-.05, .05], [-.3, -1], [.55, .2], [.1, .2], [.45, 1]], .28), { c: C.yellow })]); }],
+    ['plus', 'Plus', function () { var a = .28; return extrude([[-a, 1], [a, 1], [a, a], [1, a], [1, -a], [a, -a], [a, -1], [-a, -1], [-a, -a], [-1, -a], [-1, a], [-a, a]], .34); }],
+    ['times', 'Cross', function () { var a = .24; return part(extrude([[-a, 1], [a, 1], [a, a], [1, a], [1, -a], [a, -a], [a, -1], [-a, -1], [-a, -a], [-1, -a], [-1, a], [-a, a]], .34), { rz: 45 }); }],
+    ['moon', 'Moon', function () { return join([part(extrude(arc(0, 0, 1, 52.4, 307.6, 26).concat(arc(.5, 0, .8, 277.9, 82.1, 20)), .3), { c: C.yellow })]); }],
+    ['cloud', 'Cloud', function () { return join([part(extrude(blob([[-.55, -.1, .42], [-.1, .25, .55], [.5, 0, .45], [0, -.25, .45]], -.42), .45), { c: C.white })]); }],
+    ['flame', 'Flame', function () {
+      return join([part(extrude([[0, 1], [.35, .45], [.6, 0], [.55, -.5], [.3, -.85], [0, -1], [-.3, -.85], [-.55, -.5], [-.6, 0], [-.25, .3], [-.2, .65]], .3), { c: C.orange })]);
+    }],
+    ['play', 'Play button', function () { return extrude([[-.7, .9], [.9, 0], [-.7, -.9]], .34); }],
+    ['bubble', 'Speech bubble', function () {
+      var p = arc(.55, .35, .3, 0, 90, 5).concat(arc(-.55, .35, .3, 90, 180, 5)).concat(arc(-.55, -.2, .3, 180, 270, 5));
+      p.push([-.35, -.5], [-.5, -.95], [0, -.5]);
+      return extrude(p.concat(arc(.55, -.2, .3, 270, 360, 5)), .3);
+    }],
+    ['note', 'Music note', function () {
+      return join([part(ball(.32, 14), { s: [1.25, .9, .7], rz: -18, t: [-.3, -.7, 0] }),
+                   part(boxMesh(.09, 1.5, .09), { t: [.03, .05, 0] }),
+                   part(boxMesh(.5, .2, .09), { rz: -28, t: [.26, .68, 0] })]);
+    }],
+    ['check', 'Tick', function () { return join([part(extrude([[-1, -.05], [-.65, .3], [-.25, -.15], [.7, .85], [1, .55], [-.25, -.75]], .3), { c: C.green })]); }]
   ];
+  /* Which heading each shape sits under in the panel. */
+  var GROUP = { capsule: 'Basic', egg: 'Basic', prism: 'Basic', tube: 'Basic', octa: 'Basic',
+    arrow: 'Signs', bolt: 'Signs', plus: 'Signs', times: 'Signs', moon: 'Signs', cloud: 'Signs', flame: 'Signs',
+    play: 'Signs', bubble: 'Signs', note: 'Signs', check: 'Signs', star: 'Signs', heart: 'Signs' };
+  function groupOf(id) { return GROUP[id] || (SHAPES.slice(0, 12).some(function (S) { return S[0] === id; }) ? 'Basic' : 'Things'); }
   function builtin(id) {
     for (var i = 0; i < SHAPES.length; i++) if (SHAPES[i][0] === id) return normalise(SHAPES[i][2]());
     return null;
@@ -600,6 +818,8 @@
     '.nc3d h4 button:hover{background:rgba(255,255,255,.1)}',
     '.nc3d p{margin:0 0 10px;color:#A8B0C6;font-size:12px}',
     '.nc3d .shapes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}',
+    '.nc3d .grp{margin:8px 2px 5px;font:800 10px/1 system-ui;letter-spacing:.09em;text-transform:uppercase;color:#A8B0C6}',
+    'html[data-theme="light"] .nc3d .grp{color:#4A556B}',
     '.nc3d .shapes button{all:unset;cursor:pointer;border-radius:10px;border:1px solid rgba(255,255,255,.12);padding:4px 2px 5px;',
       'text-align:center;font:600 10px/1.2 system-ui;color:#C9D0E2;background:rgba(255,255,255,.04)}',
     '.nc3d .shapes button:hover,.nc3d .shapes button:focus-visible{border-color:#00E5FF;color:#fff}',
@@ -662,19 +882,24 @@
     panel.appendChild(h);
     panel.appendChild(el('p', '', 'Press a shape and it goes on the video where the playhead is, turning. Then move and resize it like any clip.'));
 
-    var grid = el('div', 'shapes');
-    SHAPES.forEach(function (S) {
-      var b = el('button'); b.type = 'button'; b.title = 'Add a ' + S[1].toLowerCase();
-      var c = el('canvas'); c.width = c.height = 104;
-      try {
-        var M = makeModel({ color: '#8B7CFF', style: 'solid', spin: 0, turn: 28, tilt: 20, zoom: 1, own: false }, builtin(S[0]));
-        render(M, 0); c.getContext('2d').drawImage(M.canvas, 0, 0, 104, 104);
-      } catch (e) {}
-      b.appendChild(c); b.appendChild(document.createTextNode(S[1]));
-      b.onclick = function () { if (add(S[1], builtin(S[0]), S[0])) { say(S[1] + ' added at the playhead.'); paint(); } };
-      grid.appendChild(b);
+    ['Basic', 'Things', 'Signs'].forEach(function (G) {
+      panel.appendChild(el('div', 'grp', G));
+      var grid = el('div', 'shapes');
+      SHAPES.forEach(function (S) {
+        if (groupOf(S[0]) !== G) return;
+        var b = el('button'); b.type = 'button'; b.title = 'Add a ' + S[1].toLowerCase();
+        var c = el('canvas'); c.width = c.height = 104;
+        try {
+          var bm = builtin(S[0]);
+          var M = makeModel({ color: '#8B7CFF', style: 'solid', spin: 0, turn: 28, tilt: 20, zoom: 1, own: !!bm.fc }, bm);
+          render(M, 0); c.getContext('2d').drawImage(M.canvas, 0, 0, 104, 104);
+        } catch (e) {}
+        b.appendChild(c); b.appendChild(document.createTextNode(S[1]));
+        b.onclick = function () { if (add(S[1], builtin(S[0]), S[0])) { say(S[1] + ' added at the playhead.'); paint(); } };
+        grid.appendChild(b);
+      });
+      panel.appendChild(grid);
     });
-    panel.appendChild(grid);
 
     var file = el('label', 'file', 'Use your own model (.glb .obj .stl)');
     var inp = el('input'); inp.type = 'file'; inp.accept = '.glb,.obj,.stl,model/gltf-binary'; inp.style.display = 'none';

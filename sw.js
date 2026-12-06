@@ -3340,7 +3340,23 @@
      translated in the menu (nova.js).
    - The "New here? Start here" sign is a yellow button beside the home
      headline (index.html). */
-const CACHE = 'novaclip-v248';
+/* v249: an export that came out choppy, and more 3D models.
+   - The uploaded export had been written by the live recorder (about 7 frames
+     a second): on that laptop the frame-by-frame export failed twice and the
+     last resort took over. Three causes of that are closed. A frame that is
+     late now holds the previous picture for that one frame instead of
+     abandoning the whole render; safe mode asks for a software ENCODER by
+     name instead of getting the same hardware one again; and a final flush
+     that leaves up to 2% of frames unwritten no longer discards the file
+     (editor-export-offline.js).
+   - Every exported video now carries a short technical note (which export
+     path wrote it, why an earlier attempt stopped, frame counts). No name, no
+     project, no device identity. privacy.html says so in the same commit
+     (editor-export-offline.js, editor.html).
+   - 3D: 42 more built-in models, 54 in all, grouped Basic / Things / Signs.
+     Every one is built by code in editor-3d.js, so there is no licence and
+     nobody to credit. */
+const CACHE = 'novaclip-v249';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

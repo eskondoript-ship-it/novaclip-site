@@ -111,6 +111,7 @@
      length of a slow seek rather than the length of a fast one, and the cost
      of being generous is export time, which the frame-rate measurement
      already trades against deliberately. */
+  var SEEK_HOLD_MS = 4000;      /* longest one frame waits on a seek before taking the picture it has */
   var WAIT_CAP_MS = 15000;       /* longest one frame may wait on its sources */
   /* A pending seek is presumed dead only after a long time. This is a
      RECOVERY, not a policy: at 6s with the retry disarmed it fired often
@@ -588,6 +589,8 @@
      on the seek path below, untouched. That path is correct; it is only
      slow.
      ========================================================================== */
+  var DEC_HOLD_MS = 1500;       /* a decoded source this late is skipped for one frame */
+  var held = 0;                 /* frames taken with a source's previous picture */
   var DEC_LOOKAHEAD = 4;        /* decoded frames kept ready beyond the one shown */
   var DEC_ATTACH_MS = 5000;     /* longest a frame waits for a session to open */
   var DEC_STALL_MS = 4000;      /* a decoder silent this long is given up on */
@@ -1141,7 +1144,7 @@
       }
     } catch (e) {}
     try { f.close(); } catch (e) {}
-    this.cur = idx; this.shown = true; this.target = -1; this.pendingSince = 0;
+    this.cur = idx; this.shown = true; this.target = -1; this.pendingSince = 0; this.strikes = 0;
     this.gen++;
     var p = this.pres[idx];
     this.buf.forEach(function (fr, i) {
@@ -1387,6 +1390,18 @@
     return d;
   }
 
+  function softCodecFor(w, h, rate, fps) {
+    var level = avcFor(w, h).slice(-2);            /* '28', '32' or '33' */
+    var tries = ['avc1.6400' + level, 'avc1.4D40' + level, 'avc1.42E0' + level, 'avc1.4200' + level];
+    var i = 0;
+    return (function next() {
+      if (i >= tries.length) return Promise.resolve('');
+      var codec = tries[i++];
+      return VideoEncoder.isConfigSupported({ codec: codec, width: w, height: h, bitrate: rate, framerate: fps,
+                                              hardwareAcceleration: 'prefer-software' })
+        .then(function (r) { return r && r.supported ? codec : next(); }, function () { return next(); });
+    })();
+  }
   function rememberedSafe() {
     try {
       var at = parseInt(localStorage.getItem('nc_export_safe') || '0', 10);
@@ -1887,6 +1902,8 @@
   }
 
   function makeOffline(canvas, mime, bps, fps, audioPack, onFail, softEncoder) {
+    /* softEncoder: '' for the machine's own choice, or the codec string of a
+       software H.264 encoder that this browser said it has. */
     var M = window.Mp4Muxer;
     var target = new M.ArrayBufferTarget();
     var muxer, encoder, ok = true;
@@ -1923,7 +1940,7 @@
           error: function (e) { ok = false; if (!encWhy) encWhy = 'the video encoder stopped: ' + ((e && e.message) || e); }
         });
         var ecfg = {
-          codec: avcFor(w, h),               /* High, at the level the size needs */
+          codec: softEncoder || avcFor(w, h), /* High, at the level the size needs */
           width: w, height: h, bitrate: bps, framerate: fps,
           latencyMode: 'quality',
           avc: { format: 'avc' }
@@ -2059,8 +2076,29 @@
               waiting = true;
               continue;
             }
-            if (v.__ncDec.pendingSince && t - v.__ncDec.pendingSince > DEC_STALL_MS) {
-              v.__ncDec.fail(new Error('the decoder stopped answering'));
+            var ds = v.__ncDec;
+            if (ds.pendingSince && ds.shown && t - ds.pendingSince > DEC_HOLD_MS) {
+              /* ONE FRAME THAT WILL NOT COME IS NOT A REASON TO LOSE THE VIDEO.
+                 A frame the decoder cannot produce — the tail of a file whose
+                 last samples are damaged or missing, a hardware decoder that
+                 swallows the final frames — used to stop everything: the
+                 source was demoted to the seek path, the seek at the very end
+                 of a file never reported a frame either, and after fifteen
+                 seconds the whole export was failed and started again. At
+                 the END of the video, which is where a file's last frames
+                 are — "when it reaches 100 percent it starts again from 0".
+                 The picture this source is already showing is kept for this
+                 frame and the export moves on. Three in a row and the
+                 decoder really has stopped: then it is the seek path's. */
+              ds.target = -1; ds.cb = null; ds.pendingSince = 0;
+              ds.strikes = (ds.strikes || 0) + 1;
+              held++;
+              if (ds.strikes >= 3) { ds.fail(new Error('the decoder stopped answering')); waiting = true; continue; }
+              v.__ncFrameReady = true; v.__ncNoDraw = true;
+              continue;
+            }
+            if (ds.pendingSince && t - ds.pendingSince > DEC_STALL_MS) {
+              ds.fail(new Error('the decoder stopped answering'));
             }
             waiting = true;
             continue;
@@ -2072,7 +2110,7 @@
           if (v.__ncAttaching && t - v.__ncAttachAt < DEC_ATTACH_MS) { waiting = true; continue; }
           if (v.__ncFrameReady && !v.seeking && v.readyState >= 2) {
             /* It proved otherwise: it is worth waiting for again. */
-            v.__ncSeekAt = 0; v.__ncCounted = 0; v.__ncSlow = 0; continue;
+            v.__ncSeekAt = 0; v.__ncCounted = 0; v.__ncSlow = 0; v.__ncHolds = 0; continue;
           }
           if (!v.__ncSeekAt) continue;
           // Paused detached video can complete a seek without a compositor callback.
@@ -2088,28 +2126,26 @@
              turned a twelve-second export into one hundred and seventy-six.
              And because advanceSources leaves a pending seek alone, the seek
              that is still in flight now gets the time it needs to land. */
-          if (t - v.__ncSeekAt >= WAIT_CAP_MS) {
-            /* Once per stall, not once per animation frame. Counting every
-               tick reported 7562 "forced frames" on a 360-frame export,
-               which is a number that tells nobody anything. */
-            if (!v.__ncCounted) { v.__ncCounted = 1; capped++; }
-            /* AND NOBODY IS WAITING FOR IT ANY MORE, SO STOP HOLDING IT.
-               This frame has just given up on this seek, and so will every
-               later frame, because __ncSeekAt is deliberately left where it
-               is. But advanceSources goes on protecting that same seek from
-               being replaced until STUCK_MS — fifteen seconds against the
-               two and a half this cap allows. In between, the clip is in the
-               worst of both states: nothing waits for it, and nothing
-               re-issues it either, so the export captures at full speed onto
-               a picture that cannot change. Long enough to hold a frame for
-               hundreds of captures.
-               Lowering STUCK_MS is not the fix — the note on it records what
-               that cost. The asymmetry is: a seek that no one is waiting for
-               any more is not worth protecting. Saying so here lets
-               advanceSources replace it on the next frame with one aimed at
-               where the export has actually got to. */
-            failExport(new Error('Video source did not deliver a frame in time'));
-            return false;
+          /* The first frame a source misses gets the full wait. If it goes on
+             missing them — the run of frames past the end of a file — each
+             one after that gets a short wait, or a clip that ends half a
+             second after its video does would cost a minute of standing
+             still. A seek that lands puts the full wait back. */
+          if (t - v.__ncSeekAt >= (v.__ncHolds ? 400 : SEEK_HOLD_MS)) {
+            v.__ncHolds = (v.__ncHolds || 0) + 1;
+            /* THIS FRAME IS TAKEN WITHOUT IT, AND THE EXPORT CARRIES ON.
+               For a while this failed the whole export instead ("Video
+               source did not deliver a frame in time"), on the reasoning
+               that a late frame is a wrong frame. But the commonest seek
+               that never lands is one at the very end of a file — past its
+               last video frame — and failing there throws away a video that
+               is finished in every way that matters, and starts it again.
+               A held picture for one frame is the smaller harm, and it is
+               counted so it can be seen afterwards. The seek is released
+               so the next frame may ask again from where the export is. */
+            capped++; held++;
+            v.__ncSeekAt = 0; v.__ncIssuedAt = 0; v.__ncCounted = 0;
+            continue;
           }
           waiting = true;
         }
@@ -2213,7 +2249,8 @@
                by a test, or by somebody asking why their file is 24fps. */
             window.NC_EXPORT_OFFLINE.last = {
               drawsPerSecond: api.__measured.drawsPerSecond, fps: fps, asked: asked,
-              safe: safeMode, softEncoder: !!softEncoder,
+              safe: safeMode, softEncoder: softEncoder || '',
+              get held() { return held; }, get short() { return api.__short || 0; }, get frames() { return frames; },
               get audio() { return api.__audio || (audioPack ? { codec: audioPack.codec } : null); },
               /* Filled in as the export runs — read it afterwards. */
               get forcedFrames() { return capped; },
@@ -2343,12 +2380,20 @@
     function finish() {
       var seconds = frames / fps;
       return flushed().then(function (why) {
-        if (written < frames) {
+        /* Fewer chunks than frames after a CLEAN flush is the encoder's rate
+           control dropping frames, which some hardware does when it is fed
+           faster than real time. The file is whole and plays; the player
+           holds the frame before each gap. That is not worth starting again
+           for — it is noted. A flush that FAILED is different: then frames
+           are missing off the end, and how many decides it. */
+        var short = frames - written;
+        if (why && short > Math.max(2, Math.round(frames * 0.02))) {
           var e = new Error((why || encWhy || 'the video encoder lost frames') +
                             ' (' + written + ' of ' + frames + ' frames written)');
           e.__ncEncoder = true;
           throw e;
         }
+        api.__short = short;
         /* Complete, whatever flush had to say about it. */
         if (why || !ok) { try { console.warn('[NovaClip] export: ' + (why || encWhy) + ' — but every frame was already written, so the file is kept.'); } catch (x) {} }
         ok = true;
@@ -2378,7 +2423,7 @@
       onstop: null,
       onerror: null,
       start: function () {
-        known = []; // Never inherit detached sources from earlier exports.
+        known = []; held = 0; // Never inherit detached sources from earlier exports.
         decStats.decoded = 0; decStats.seeked = 0;
         started = realNow.call(performance);
         baseReal = started;
@@ -2515,11 +2560,13 @@
             bitrate: rate, framerate: fps
           }),
           audioOk,
-          /* Safe mode only: is there a software H.264 encoder to ask for? */
-          !safeMode ? false : VideoEncoder.isConfigSupported({
-            codec: avcFor(canvas.width, canvas.height), width: canvas.width, height: canvas.height,
-            bitrate: rate, framerate: fps, hardwareAcceleration: 'prefer-software'
-          }).then(function (r) { return !!(r && r.supported); }, function () { return false; })
+          /* Safe mode only: WHICH software H.264 encoder is there to ask
+             for? Asking for High profile in software and getting "no" used
+             to end the search — and safe mode then ran on the very hardware
+             encoder it exists to avoid. The browser's own software encoder
+             is often Baseline only, so the profiles are tried in turn and
+             the first one it has is used. */
+          !safeMode ? '' : softCodecFor(canvas.width, canvas.height, rate, fps)
         ]).then(function (both) {
           var sup = both[0], sound = both[1] || { none: true };
           if (!sup || !sup.supported) return fallback('H.264 at this size is not encodable here');
@@ -2573,6 +2620,41 @@
       }
       b.querySelector('.t').textContent = text;
     } catch (e) { try { if (window.toast) window.toast(text); } catch (x) {} }
+  };
+
+  /* WHAT HAPPENED, WRITTEN INTO THE FILE ITSELF.
+     The export that goes wrong goes wrong on somebody's own laptop, where
+     nothing here can see it, and what comes back is the video. Several
+     uploads of a bad export said "it is still bad" and could say no more.
+     So the file now carries a short note: which path made it, and every
+     reason a faster path stopped on the way. It is a 'free' box on the end
+     of the MP4 — players skip it by definition, and re-uploading to a video
+     site drops it.
+     It says how the export ran. It does not say who made it: no name, no
+     account, no address. The browser and core count go in only on a device
+     in owner mode, because that is the one device whose owner is the person
+     reading these. privacy.html says the same. */
+  var BUILD = 'v249';
+  window.__ncStamp = function (blob) {
+    try {
+      if (!blob || !/mp4/i.test(String(blob.type || ''))) return blob;
+      var L = window.NC_EXPORT_OFFLINE.last || {}, since = window.__ncExportRunAt || 0;
+      var note = { nc: 'export-note', build: BUILD,
+        path: L.path === 'real-time' ? 'live' : (L.safe ? 'safe' : 'fast'),
+        liveBecause: L.path === 'real-time' ? L.why : undefined,
+        stopped: (window.NC_EXPORT_OFFLINE.problems || []).filter(function (p) { return p.at >= since; })
+                   .map(function (p) { return { attempt: p.attempt, frames: p.frames, why: p.why }; }),
+        fps: L.fps, asked: L.asked, frames: L.frames, decoded: L.decoded, seeked: L.seeked,
+        forced: L.forcedFrames, held: L.held, short: L.short, softEncoder: L.softEncoder,
+        audio: L.audio ? (L.audio.codec + (L.audio.packets ? ':' + L.audio.packets : '')) : null,
+        rememberedSafe: rememberedSafe() };
+      var owner = false; try { owner = localStorage.getItem('nc_owner') === '1'; } catch (e) {}
+      if (owner) { note.cores = navigator.hardwareConcurrency; note.ua = String(navigator.userAgent || '').slice(0, 160); }
+      var text = new TextEncoder().encode('NOVACLIP-EXPORT-NOTE ' + JSON.stringify(note));
+      var box = new Uint8Array(8 + text.length), dv = new DataView(box.buffer);
+      dv.setUint32(0, box.length); box.set([0x66, 0x72, 0x65, 0x65], 4); box.set(text, 8);      /* 'free' */
+      return new Blob([blob, box], { type: blob.type });
+    } catch (e) { return blob; }
   };
 
   window.NC_EXPORT_OFFLINE = {
