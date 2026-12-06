@@ -3229,7 +3229,12 @@
    instead of 255 until they were), and rotation matches it pixel for pixel.
    WebM, fragmented MP4 and anything else not understood stays on the old seek
    path, as does a source whose decoder dies part-way. */
-const CACHE = 'novaclip-v241';
+/* v242: direct decoding in the export now covers the three kinds of file v241
+   left on the slow seek path — WebM/Matroska (what "Record yourself" and every
+   browser recorder writes), fragmented MP4 (Chrome's own MP4 recorder, screen
+   recorders) and mirrored tracks. A 3s VP9 WebM went from 11.9s and 39 of 90
+   frames exact to 3.9s and 90 of 90. editor-export-offline.js. */
+const CACHE = 'novaclip-v242';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

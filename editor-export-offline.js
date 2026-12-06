@@ -469,9 +469,11 @@
      listened to rather than obeyed: the value is recorded, and the frame for
      it is decoded.
 
-     Anything this section does not understand — WebM, a fragmented or
-     mirrored file, a codec this machine cannot decode — is left on the seek
-     path below, untouched. That path is correct; it is only slow.
+     MP4 and MOV, plain or fragmented, and Matroska/WebM are all read — which
+     covers what a phone films, what a browser records, and what gets
+     downloaded. Anything else, or a codec this machine cannot decode, is left
+     on the seek path below, untouched. That path is correct; it is only
+     slow.
      ========================================================================== */
   var DEC_LOOKAHEAD = 4;        /* decoded frames kept ready beyond the one shown */
   var DEC_ATTACH_MS = 5000;     /* longest a frame waits for a session to open */
@@ -509,23 +511,73 @@
     return null;
   }
 
+  /* WHAT KIND OF FILE IS THIS? Asked of the first four bytes, because a file's
+     name says nothing a person has not typed. Matroska and WebM open with the
+     EBML magic number; everything else is tried as MP4/MOV, and a file that
+     is neither comes back null — which sends it to the seek path, not to an
+     error. */
+  async function readInfo(blob) {
+    var head = new DataView(await blob.slice(0, 4).arrayBuffer());
+    if (head.byteLength === 4 && head.getUint32(0) === 0x1A45DFA3) return readMatroska(blob);
+    return readMp4(blob);
+  }
+
   /* Hop along the top-level boxes reading sixteen bytes at a time, so finding
-     a moov at the END of a two-gigabyte file costs a few small reads. */
-  async function findMoov(blob) {
-    var pos = 0, size = blob.size;
+     a moov at the END of a two-gigabyte file costs a few small reads. A
+     fragmented file — what a browser's own recorder writes, and most screen
+     recorders — keeps its sample tables in a moof box per fragment instead of
+     in the moov, so those are collected on the way past. */
+  async function readMp4(blob) {
+    var pos = 0, size = blob.size, moov = null, moofs = [];
     while (pos + 8 <= size) {
       var hd = new DataView(await blob.slice(pos, Math.min(size, pos + 16)).arrayBuffer());
-      if (hd.byteLength < 8) return null;
+      if (hd.byteLength < 8) break;
       var sz = hd.getUint32(0), type = cc4(hd, 4), h = 8;
-      if (sz === 1) { if (hd.byteLength < 16) return null; sz = u64(hd, 8); h = 16; }
+      if (sz === 1) { if (hd.byteLength < 16) break; sz = u64(hd, 8); h = 16; }
       else if (sz === 0) sz = size - pos;
-      if (sz < h) return null;
-      if (type === 'moof') return null;            /* fragmented: seek path */
+      if (sz < h) break;
       if (type === 'moov') {
         if (sz > 96 * 1024 * 1024) return null;
-        return new DataView(await blob.slice(pos + h, pos + sz).arrayBuffer());
+        moov = new DataView(await blob.slice(pos + h, pos + sz).arrayBuffer());
+      } else if (type === 'moof') {
+        if (sz > 8 * 1024 * 1024 || moofs.length > 200000) return null;
+        moofs.push({ pos: pos, dv: new DataView(await blob.slice(pos + h, pos + sz).arrayBuffer()) });
       }
       pos += sz;
+    }
+    return moov ? parseMoov(moov, moofs) : null;
+  }
+
+  function hevcCodec(type, b) {
+    var space = ['', 'A', 'B', 'C'][b[1] >> 6], tier = (b[1] >> 5) & 1, prof = b[1] & 31, i;
+    var compat = ((b[2] << 24) | (b[3] << 16) | (b[4] << 8) | b[5]) >>> 0, rev = 0;
+    for (i = 0; i < 32; i++) { rev = (rev << 1) | (compat & 1); compat >>>= 1; }
+    var cons = [b[6], b[7], b[8], b[9], b[10], b[11]];
+    while (cons.length && cons[cons.length - 1] === 0) cons.pop();
+    var s = type + '.' + space + prof + '.' + (rev >>> 0).toString(16) + '.' + (tier ? 'H' : 'L') + b[12];
+    for (i = 0; i < cons.length; i++) s += '.' + cons[i].toString(16);
+    return s;
+  }
+  function av1Codec(b) {
+    var lvl = b[1] & 31, depth = (b[2] & 0x40) ? ((b[2] & 0x20) ? 12 : 10) : 8;
+    return 'av01.' + (b[1] >> 5) + '.' + (lvl < 10 ? '0' : '') + lvl + ((b[2] & 0x80) ? 'H' : 'M') +
+           '.' + (depth < 10 ? '0' : '') + depth;
+  }
+  /* A decoder config from a codec's name and its setup bytes — the same
+     bytes whichever container carried them, which is why MP4 and Matroska
+     both come through here. */
+  function configOf(kind, b) {
+    if (kind === 'avc1' || kind === 'avc3') {
+      if (!b || b.length < 4) return null;
+      return { codec: kind + '.' + hex2(b[1]) + hex2(b[2]) + hex2(b[3]), description: b };
+    }
+    if (kind === 'hvc1' || kind === 'hev1') {
+      if (!b || b.length < 13) return null;
+      return { codec: hevcCodec(kind, b), description: b };
+    }
+    if (kind === 'av01') {
+      if (!b || b.length < 4) return { codec: 'av01.0.04M.08' };
+      return { codec: av1Codec(b), description: b };
     }
     return null;
   }
@@ -540,42 +592,74 @@
       }
       return null;
     }
-    if (type === 'avc1' || type === 'avc3') {
-      b = payload('avcC'); if (!b || b.length < 4) return null;
-      return { codec: type + '.' + hex2(b[1]) + hex2(b[2]) + hex2(b[3]), description: b };
-    }
-    if (type === 'hvc1' || type === 'hev1') {
-      b = payload('hvcC'); if (!b || b.length < 13) return null;
-      var space = ['', 'A', 'B', 'C'][b[1] >> 6], tier = (b[1] >> 5) & 1, prof = b[1] & 31;
-      var compat = ((b[2] << 24) | (b[3] << 16) | (b[4] << 8) | b[5]) >>> 0, rev = 0;
-      for (i = 0; i < 32; i++) { rev = (rev << 1) | (compat & 1); compat >>>= 1; }
-      var cons = [b[6], b[7], b[8], b[9], b[10], b[11]];
-      while (cons.length && cons[cons.length - 1] === 0) cons.pop();
-      var s = type + '.' + space + prof + '.' + (rev >>> 0).toString(16) + '.' + (tier ? 'H' : 'L') + b[12];
-      for (i = 0; i < cons.length; i++) s += '.' + cons[i].toString(16);
-      return { codec: s, description: b };
-    }
+    if (type === 'avc1' || type === 'avc3') return configOf(type, payload('avcC'));
+    if (type === 'hvc1' || type === 'hev1') return configOf(type, payload('hvcC'));
+    if (type === 'av01') return configOf(type, payload('av1C'));
     if (type === 'vp09') {
       b = payload('vpcC'); if (!b || b.length < 7) return null;
       var d2 = function (n) { return (n < 10 ? '0' : '') + n; };
       return { codec: 'vp09.' + d2(b[4]) + '.' + d2(b[5]) + '.' + d2(b[6] >> 4) };
     }
-    if (type === 'av01') {
-      b = payload('av1C'); if (!b || b.length < 4) return null;
-      var lvl = b[1] & 31, depth = (b[2] & 0x40) ? ((b[2] & 0x20) ? 12 : 10) : 8;
-      return { codec: 'av01.' + (b[1] >> 5) + '.' + (lvl < 10 ? '0' : '') + lvl + ((b[2] & 0x80) ? 'H' : 'M') +
-                      '.' + (depth < 10 ? '0' : '') + depth, description: b };
-    }
     return null;
+  }
+
+  /* The samples of one track of a FRAGMENTED file, gathered from its moofs.
+     Each fragment says where its samples are relative to itself and falls
+     back, field by field, on defaults declared three different places; the
+     order they are consulted in here is the order the format defines. */
+  function fragSamples(dv, root, trackId, moofs) {
+    var mvex = kid(dv, root, 'mvex'), dDur = 0, dSize = 0, dFlags = 0, i;
+    var tx = mvex ? kids(dv, mvex.s, mvex.e) : [];
+    for (i = 0; i < tx.length; i++) {
+      if (tx[i].type === 'trex' && dv.getUint32(tx[i].s + 4) === trackId) {
+        dDur = dv.getUint32(tx[i].s + 12); dSize = dv.getUint32(tx[i].s + 16); dFlags = dv.getUint32(tx[i].s + 20);
+      }
+    }
+    var off = [], size = [], cts = [], sync = [], dts = 0;
+    for (var mi = 0; mi < moofs.length; mi++) {
+      var m = moofs[mi].dv, top = kids(m, 0, m.byteLength);
+      for (var ti = 0; ti < top.length; ti++) {
+        if (top[ti].type !== 'traf') continue;
+        var traf = top[ti], tfhd = kid(m, traf, 'tfhd');
+        if (!tfhd || m.getUint32(tfhd.s + 4) !== trackId) continue;
+        var fl = m.getUint32(tfhd.s) & 0xffffff, p = tfhd.s + 8;
+        var base = moofs[mi].pos, du = dDur, sz = dSize, fg = dFlags;
+        if (fl & 0x1) { base = u64(m, p); p += 8; }
+        if (fl & 0x2) p += 4;
+        if (fl & 0x8) { du = m.getUint32(p); p += 4; }
+        if (fl & 0x10) { sz = m.getUint32(p); p += 4; }
+        if (fl & 0x20) { fg = m.getUint32(p); p += 4; }
+        var tfdt = kid(m, traf, 'tfdt');
+        if (tfdt) dts = m.getUint8(tfdt.s) === 1 ? u64(m, tfdt.s + 4) : m.getUint32(tfdt.s + 4);
+        var ks = kids(m, traf.s, traf.e), run = base;
+        for (var ki = 0; ki < ks.length; ki++) {
+          if (ks[ki].type !== 'trun') continue;
+          var t = ks[ki], tf = m.getUint32(t.s) & 0xffffff, ver = m.getUint8(t.s);
+          var n = m.getUint32(t.s + 4), q = t.s + 8, first = null;
+          if (tf & 0x1) { run = base + m.getInt32(q); q += 4; }
+          if (tf & 0x4) { first = m.getUint32(q); q += 4; }
+          for (i = 0; i < n; i++) {
+            var d = du, s = sz, f = (i === 0 && first !== null) ? first : fg, c = 0;
+            if (tf & 0x100) { d = m.getUint32(q); q += 4; }
+            if (tf & 0x200) { s = m.getUint32(q); q += 4; }
+            if (tf & 0x400) { f = m.getUint32(q); q += 4; }
+            if (tf & 0x800) { c = ver ? m.getInt32(q) : m.getUint32(q); q += 4; }
+            off.push(run); size.push(s); cts.push(dts + c); sync.push((f & 0x10000) ? 0 : 1);
+            run += s; dts += d;
+          }
+        }
+      }
+    }
+    return { off: off, size: size, cts: cts, sync: sync };
   }
 
   /* The first video track of a moov, flattened into what a decoder needs:
      where each sample is, when it is shown, and whether it can be started
      from. Returns null for anything not understood — that is a decision to
      use the seek path, not an error. */
-  function parseMoov(dv) {
+  function parseMoov(dv, moofs) {
     var root = { s: 0, e: dv.byteLength }, i, j;
-    if (kid(dv, root, 'mvex')) return null;                 /* fragmented */
+    var fragmented = !!kid(dv, root, 'mvex');
     var mvhd = kid(dv, root, 'mvhd'); if (!mvhd) return null;
     var movieTs = dv.getUint8(mvhd.s) === 1 ? dv.getUint32(mvhd.s + 20) : dv.getUint32(mvhd.s + 12);
     var traks = kids(dv, 0, dv.byteLength);
@@ -589,64 +673,77 @@
       if (!mdhd || !tkhd || !stbl) return null;
       var ts = dv.getUint8(mdhd.s) === 1 ? dv.getUint32(mdhd.s + 20) : dv.getUint32(mdhd.s + 12);
       if (!ts) return null;
+      var v1 = dv.getUint8(tkhd.s) === 1;
+      var trackId = dv.getUint32(tkhd.s + 4 + (v1 ? 16 : 8));
 
       /* How the picture is turned. A phone films sideways and says so here;
          the <video> element obeys it and a decoder does not, so it is read
-         and applied when the frame is copied. Anything that is not a clean
-         quarter turn — a mirror, a shear — goes to the seek path. */
-      var m = tkhd.s + 4 + (dv.getUint8(tkhd.s) === 1 ? 32 : 20) + 16;
+         and applied when the frame is copied. This is only the first guess:
+         the result is checked against what the element actually shows, and
+         corrected if the two disagree (see calibrate). */
+      var m = tkhd.s + 4 + (v1 ? 32 : 20) + 16;
       var ma = dv.getInt32(m), mb = dv.getInt32(m + 4), mc = dv.getInt32(m + 12), md = dv.getInt32(m + 16);
-      if (ma * md - mb * mc <= 0) return null;
-      var rot = Math.round(Math.atan2(mb, ma) * 180 / Math.PI);
+      var flip = (ma * md - mb * mc) < 0;
+      var rot = Math.round(Math.atan2(mb, flip ? -ma : ma) * 180 / Math.PI);
       rot = ((rot % 360) + 360) % 360;
-      if (rot % 90 !== 0) return null;
+      if (rot % 90 !== 0) rot = 0;
 
-      var stsd = kid(dv, stbl, 'stsd'), stts = kid(dv, stbl, 'stts'), stsc = kid(dv, stbl, 'stsc');
-      var stsz = kid(dv, stbl, 'stsz'), stco = kid(dv, stbl, 'stco'), co64 = kid(dv, stbl, 'co64');
-      var ctts = kid(dv, stbl, 'ctts'), stss = kid(dv, stbl, 'stss');
-      if (!stsd || !stts || !stsc || !stsz || !(stco || co64)) return null;
-      if (dv.getUint32(stsd.s + 4) !== 1) return null;       /* one format only */
+      var stsd = kid(dv, stbl, 'stsd');
+      if (!stsd || dv.getUint32(stsd.s + 4) !== 1) return null;   /* one format only */
       var entry = { s: stsd.s + 16, e: stsd.s + 8 + dv.getUint32(stsd.s + 8) };
       var cfg = codecConfig(dv, entry); if (!cfg) return null;
 
-      var uniform = dv.getUint32(stsz.s + 4), n = dv.getUint32(stsz.s + 8);
-      if (!n || n > 2000000) return null;
-      var size = new Uint32Array(n), off = new Float64Array(n);
-      for (i = 0; i < n; i++) size[i] = uniform || dv.getUint32(stsz.s + 12 + i * 4);
+      var n, size, off, cts, sync;
+      if (fragmented) {
+        var fs = fragSamples(dv, root, trackId, moofs || []);
+        n = fs.off.length;
+        if (!n || n > 2000000) return null;
+        size = Uint32Array.from(fs.size); off = Float64Array.from(fs.off);
+        cts = Float64Array.from(fs.cts); sync = Uint8Array.from(fs.sync);
+      } else {
+        var stts = kid(dv, stbl, 'stts'), stsc = kid(dv, stbl, 'stsc');
+        var stsz = kid(dv, stbl, 'stsz'), stco = kid(dv, stbl, 'stco'), co64 = kid(dv, stbl, 'co64');
+        var ctts = kid(dv, stbl, 'ctts'), stss = kid(dv, stbl, 'stss');
+        if (!stts || !stsc || !stsz || !(stco || co64)) return null;
+        var uniform = dv.getUint32(stsz.s + 4);
+        n = dv.getUint32(stsz.s + 8);
+        if (!n || n > 2000000) return null;
+        size = new Uint32Array(n); off = new Float64Array(n);
+        for (i = 0; i < n; i++) size[i] = uniform || dv.getUint32(stsz.s + 12 + i * 4);
 
-      var nChunks = dv.getUint32((stco || co64).s + 4), runs = dv.getUint32(stsc.s + 4);
-      var si = 0;
-      for (var r = 0; r < runs && si < n; r++) {
-        var first = dv.getUint32(stsc.s + 8 + r * 12), per = dv.getUint32(stsc.s + 12 + r * 12);
-        var last = r + 1 < runs ? dv.getUint32(stsc.s + 8 + (r + 1) * 12) - 1 : nChunks;
-        for (var c = first; c <= last && si < n; c++) {
-          var o = stco ? dv.getUint32(stco.s + 8 + (c - 1) * 4) : u64(dv, co64.s + 8 + (c - 1) * 8);
-          for (j = 0; j < per && si < n; j++) { off[si] = o; o += size[si]; si++; }
+        var nChunks = dv.getUint32((stco || co64).s + 4), runs = dv.getUint32(stsc.s + 4);
+        var si = 0;
+        for (var r = 0; r < runs && si < n; r++) {
+          var first = dv.getUint32(stsc.s + 8 + r * 12), per = dv.getUint32(stsc.s + 12 + r * 12);
+          var last = r + 1 < runs ? dv.getUint32(stsc.s + 8 + (r + 1) * 12) - 1 : nChunks;
+          for (var c = first; c <= last && si < n; c++) {
+            var o = stco ? dv.getUint32(stco.s + 8 + (c - 1) * 4) : u64(dv, co64.s + 8 + (c - 1) * 8);
+            for (j = 0; j < per && si < n; j++) { off[si] = o; o += size[si]; si++; }
+          }
         }
-      }
-      if (si !== n) return null;
+        if (si !== n) return null;
 
-      var cts = new Float64Array(n), d = 0; si = 0;
-      var nt = dv.getUint32(stts.s + 4);
-      for (i = 0; i < nt && si < n; i++) {
-        var cnt = dv.getUint32(stts.s + 8 + i * 8), delta = dv.getUint32(stts.s + 12 + i * 8);
-        for (j = 0; j < cnt && si < n; j++) { cts[si++] = d; d += delta; }
-      }
-      if (si !== n) return null;
-      if (ctts) {
-        var signed = dv.getUint8(ctts.s) === 1, nc = dv.getUint32(ctts.s + 4); si = 0;
-        for (i = 0; i < nc && si < n; i++) {
-          var cc = dv.getUint32(ctts.s + 8 + i * 8);
-          var co = signed ? dv.getInt32(ctts.s + 12 + i * 8) : dv.getUint32(ctts.s + 12 + i * 8);
-          for (j = 0; j < cc && si < n; j++) cts[si++] += co;
+        cts = new Float64Array(n); var d = 0; si = 0;
+        var nt = dv.getUint32(stts.s + 4);
+        for (i = 0; i < nt && si < n; i++) {
+          var cnt = dv.getUint32(stts.s + 8 + i * 8), delta = dv.getUint32(stts.s + 12 + i * 8);
+          for (j = 0; j < cnt && si < n; j++) { cts[si++] = d; d += delta; }
         }
+        if (si !== n) return null;
+        if (ctts) {
+          var signed = dv.getUint8(ctts.s) === 1, nc = dv.getUint32(ctts.s + 4); si = 0;
+          for (i = 0; i < nc && si < n; i++) {
+            var cc = dv.getUint32(ctts.s + 8 + i * 8);
+            var co = signed ? dv.getInt32(ctts.s + 12 + i * 8) : dv.getUint32(ctts.s + 12 + i * 8);
+            for (j = 0; j < cc && si < n; j++) cts[si++] += co;
+          }
+        }
+        sync = new Uint8Array(n);
+        if (stss) {
+          var ns = dv.getUint32(stss.s + 4);
+          for (i = 0; i < ns; i++) { var sn = dv.getUint32(stss.s + 8 + i * 4); if (sn >= 1 && sn <= n) sync[sn - 1] = 1; }
+        } else sync.fill(1);
       }
-
-      var sync = new Uint8Array(n);
-      if (stss) {
-        var ns = dv.getUint32(stss.s + 4);
-        for (i = 0; i < ns; i++) { var sn = dv.getUint32(stss.s + 8 + i * 4); if (sn >= 1 && sn <= n) sync[sn - 1] = 1; }
-      } else sync.fill(1);
       if (!sync[0]) return null;
 
       /* The edit list says where the track's own clock meets the movie's.
@@ -666,9 +763,149 @@
       var pres = new Float64Array(n);
       for (i = 0; i < n; i++) pres[i] = (cts[i] - shift) / ts + delay;
 
-      return { n: n, off: off, size: size, pres: pres, sync: sync, rot: rot, cfg: cfg };
+      return { n: n, off: off, size: size, pres: pres, sync: sync, rot: rot, flip: flip, cfg: cfg };
     }
     return null;
+  }
+
+  /* ---- Matroska and WebM ---------------------------------------------------
+     What a browser records, what "Record yourself" here produces, and what
+     half of all downloaded video is. An EBML file is elements inside
+     elements, each an id and a length; the frames are Blocks inside Clusters,
+     and there is no table of them — so the file is walked once, reading only
+     each block's few header bytes and stepping over its picture. A recording
+     made live has clusters of UNKNOWN length (the recorder did not know how
+     long they would be when it began writing them), so the walk does not
+     trust lengths for the containers it descends into; it simply carries on
+     reading elements, which is what a player does. */
+  function Scan(blob) { this.blob = blob; this.size = blob.size; this.dv = null; this.at = 0; }
+  Scan.prototype.need = async function (pos, len) {
+    if (this.dv && pos >= this.at && pos + len <= this.at + this.dv.byteLength) return true;
+    var end = Math.min(this.size, pos + Math.max(len, 16384));
+    this.dv = new DataView(await this.blob.slice(pos, end).arrayBuffer());
+    this.at = pos;
+    return this.dv.byteLength >= Math.min(len, this.size - pos);
+  };
+  /* An element header at pos: { id, size (-1 if unknown), data (payload start) }. */
+  Scan.prototype.head = async function (pos) {
+    if (pos + 2 > this.size) return null;
+    await this.need(pos, Math.min(12, this.size - pos));
+    var dv = this.dv, o = pos - this.at, b = dv.getUint8(o), il = 1;
+    while (il <= 4 && !(b & (0x80 >> (il - 1)))) il++;
+    if (il > 4 || o + il >= dv.byteLength) return null;
+    var id = 0, i;
+    for (i = 0; i < il; i++) id = id * 256 + dv.getUint8(o + i);
+    var s0 = dv.getUint8(o + il), sl = 1;
+    while (sl <= 8 && !(s0 & (0x80 >> (sl - 1)))) sl++;
+    if (sl > 8 || o + il + sl > dv.byteLength) return null;
+    var size = s0 & (0xFF >> sl), ones = size === (0xFF >> sl);
+    for (i = 1; i < sl; i++) { var nb = dv.getUint8(o + il + i); if (nb !== 0xFF) ones = false; size = size * 256 + nb; }
+    return { id: id, size: ones ? -1 : size, data: pos + il + sl };
+  };
+  function ebmlUint(dv, s, n) { var v = 0; for (var i = 0; i < n; i++) v = v * 256 + dv.getUint8(s + i); return v; }
+  /* The children of an in-memory EBML element. */
+  function ebmlKids(dv, s, e) {
+    var out = [], p = s;
+    while (p + 2 <= e) {
+      var b = dv.getUint8(p), il = 1;
+      while (il <= 4 && !(b & (0x80 >> (il - 1)))) il++;
+      if (il > 4 || p + il >= e) break;
+      var id = 0, i;
+      for (i = 0; i < il; i++) id = id * 256 + dv.getUint8(p + i);
+      var s0 = dv.getUint8(p + il), sl = 1;
+      while (sl <= 8 && !(s0 & (0x80 >> (sl - 1)))) sl++;
+      if (sl > 8 || p + il + sl > e) break;
+      var size = s0 & (0xFF >> sl);
+      for (i = 1; i < sl; i++) size = size * 256 + dv.getUint8(p + il + i);
+      var ds = p + il + sl;
+      if (ds + size > e) break;
+      out.push({ id: id, s: ds, e: ds + size });
+      p = ds + size;
+    }
+    return out;
+  }
+
+  async function readMatroska(blob) {
+    var sc = new Scan(blob), pos = 0, size = blob.size;
+    var scale = 1000000, track = -1, codecId = '', priv = null;
+    var clusterTs = 0, inGroup = -1, guard = 0;
+    var off = [], sz = [], tm = [], key = [], hid = [];
+    while (pos < size) {
+      if (++guard > 6000000) return null;
+      var h = await sc.head(pos);
+      if (!h) break;
+      var id = h.id;
+      if (id === 0x18538067 || id === 0x1F43B675 || id === 0xA0) {     /* Segment, Cluster, BlockGroup */
+        if (id === 0xA0) inGroup = -1;
+        pos = h.data; continue;                                         /* descend */
+      }
+      if (h.size < 0) return null;                  /* cannot step over it */
+      if (id === 0x1549A966 || id === 0x1654AE6B) {                     /* Info, Tracks */
+        if (h.size > 4 * 1024 * 1024) return null;
+        var dv = new DataView(await blob.slice(h.data, h.data + h.size).arrayBuffer());
+        var ks = ebmlKids(dv, 0, dv.byteLength), i, j;
+        if (id === 0x1549A966) {
+          for (i = 0; i < ks.length; i++) if (ks[i].id === 0x2AD7B1) scale = ebmlUint(dv, ks[i].s, ks[i].e - ks[i].s) || scale;
+        } else {
+          for (i = 0; i < ks.length && track < 0; i++) {
+            if (ks[i].id !== 0xAE) continue;
+            var te = ebmlKids(dv, ks[i].s, ks[i].e), num = -1, type = 0, cid = '', cp = null;
+            for (j = 0; j < te.length; j++) {
+              var k = te[j], len = k.e - k.s;
+              if (k.id === 0xD7) num = ebmlUint(dv, k.s, len);
+              else if (k.id === 0x83) type = ebmlUint(dv, k.s, len);
+              else if (k.id === 0x86) { cid = ''; for (var q = k.s; q < k.e; q++) cid += String.fromCharCode(dv.getUint8(q)); }
+              else if (k.id === 0x63A2) cp = new Uint8Array(dv.buffer.slice(k.s, k.e));
+            }
+            if (type === 1 && num >= 0) { track = num; codecId = cid; priv = cp; }
+          }
+        }
+      } else if (id === 0xE7) {                                         /* Cluster timestamp */
+        await sc.need(h.data, h.size);
+        clusterTs = ebmlUint(sc.dv, h.data - sc.at, h.size);
+      } else if (id === 0xA3 || id === 0xA1) {                          /* SimpleBlock, Block */
+        if (track < 0) return null;
+        await sc.need(h.data, Math.min(12, h.size));
+        var o = h.data - sc.at, t0 = sc.dv.getUint8(o), tl = 1;
+        while (tl <= 4 && !(t0 & (0x80 >> (tl - 1)))) tl++;
+        if (tl > 4) return null;
+        var tn = t0 & (0xFF >> tl);
+        for (var ti = 1; ti < tl; ti++) tn = tn * 256 + sc.dv.getUint8(o + ti);
+        if (tn === track) {
+          var rel = sc.dv.getInt16(o + tl), flags = sc.dv.getUint8(o + tl + 2);
+          if (flags & 0x06) return null;             /* laced: not for video */
+          off.push(h.data + tl + 3); sz.push(h.size - tl - 3); tm.push(clusterTs + rel);
+          key.push(id === 0xA3 ? ((flags & 0x80) ? 1 : 0) : 1);
+          hid.push((flags & 0x08) ? 1 : 0);
+          if (id === 0xA1) inGroup = off.length - 1;
+          if (off.length > 2000000) return null;
+        }
+      } else if (id === 0xFB) {                      /* ReferenceBlock: not a keyframe */
+        if (inGroup >= 0) key[inGroup] = 0;
+      }
+      pos = h.data + h.size;
+    }
+    var n = off.length;
+    if (!n || track < 0 || !key[0]) return null;
+
+    var cfg = null;
+    if (codecId === 'V_VP8') cfg = { codec: 'vp8' };
+    else if (codecId === 'V_VP9') {
+      /* The profile is in the first frame's first byte, and it matters: a
+         10-bit file opened as 8-bit decodes to an error. */
+      var b0 = new Uint8Array(await blob.slice(off[0], off[0] + 1).arrayBuffer())[0] || 0;
+      var prof = ((b0 >> 5) & 1) + 2 * ((b0 >> 4) & 1);
+      cfg = { codec: prof >= 2 ? 'vp09.0' + prof + '.10.10' : 'vp09.0' + prof + '.10.08' };
+    }
+    else if (codecId === 'V_AV1') cfg = configOf('av01', priv);
+    else if (codecId === 'V_MPEG4/ISO/AVC') cfg = configOf('avc1', priv);
+    else if (codecId === 'V_MPEGH/ISO/HEVC') cfg = configOf('hvc1', priv);
+    if (!cfg) return null;
+
+    var pres = new Float64Array(n);
+    for (var x = 0; x < n; x++) pres[x] = tm[x] * scale / 1e9;
+    return { n: n, off: Float64Array.from(off), size: Uint32Array.from(sz), pres: pres,
+             sync: Uint8Array.from(key), hidden: Uint8Array.from(hid), rot: 0, flip: false, cfg: cfg };
   }
 
   /* One decoder, for one <video> element, for one export. */
@@ -676,17 +913,22 @@
     var n = info.n, i;
     this.v = v; this.blob = blob; this.n = n;
     this.off = info.off; this.size = info.size; this.pres = info.pres; this.sync = info.sync;
-    this.rot = info.rot; this.cfg = info.cfg;
+    this.rot = info.rot || 0; this.flip = !!info.flip; this.cfg = info.cfg;
+    /* VP8 keeps "golden" reference frames in the stream that are decoded and
+       never shown. They have to be fed to the decoder and must never be
+       asked for, so they are left out of the order frames are found in. */
+    var hidden = info.hidden || null;
     /* Samples are stored in the order they are decoded, which is not the
        order they are shown once a file has B-frames. Both are needed. */
-    var order = new Array(n);
-    for (i = 0; i < n; i++) order[i] = i;
+    var order = [];
+    for (i = 0; i < n; i++) if (!hidden || !hidden[i]) order.push(i);
     var pr = this.pres;
     order.sort(function (a, b) { return pr[a] - pr[b] || a - b; });
     this.order = order;
     this.us = new Float64Array(n);            /* a unique stamp per sample */
     this.byUs = new Map();
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < n; i++) this.us[i] = -(i + 1);       /* hidden: a stamp nothing looks up */
+    for (i = 0; i < order.length; i++) {
       var us = Math.round(pr[order[i]] * 1e6);
       if (i && us <= this.us[order[i - 1]]) us = this.us[order[i - 1]] + 1;
       this.us[order[i]] = us; this.byUs.set(us, order[i]);
@@ -776,11 +1018,12 @@
     this.buf.delete(idx);
     try {
       var c = this.ctx, w = this.canvas.width, h = this.canvas.height;
-      if (!this.rot) c.drawImage(f, 0, 0, w, h);
+      if (!this.rot && !this.flip) c.drawImage(f, 0, 0, w, h);
       else {
         c.save(); c.translate(w / 2, h / 2); c.rotate(this.rot * Math.PI / 180);
-        if (this.rot === 180) c.drawImage(f, -w / 2, -h / 2, w, h);
-        else c.drawImage(f, -h / 2, -w / 2, h, w);
+        if (this.flip) c.scale(-1, 1);
+        if (this.rot === 90 || this.rot === 270) c.drawImage(f, -h / 2, -w / 2, h, w);
+        else c.drawImage(f, -w / 2, -h / 2, w, h);
         c.restore();
       }
     } catch (e) {}
@@ -953,6 +1196,7 @@
       var full = document.createElement('canvas');
       full.width = v.videoWidth; full.height = v.videoHeight;
       full.getContext('2d').drawImage(v, 0, 0);
+      var info0 = { rot: d.rot, flip: d.flip };
       var at = v.currentTime, ref = new Uint8ClampedArray(thumb(full));
       full.width = full.height = 0;
       var base = d.cfg;
@@ -964,6 +1208,32 @@
       };
       var first = await shot();
       if (!first) return;
+      /* WHICH WAY UP, MEASURED THE SAME WAY. The track matrix is a good
+         first guess at how a file is turned and mirrored, and no more than
+         that: whether a browser honours a mirror, and which way it reads a
+         quarter turn, is its own business. A wrong turn is not a subtle
+         difference, so if the first picture is far from the element's, the
+         other seven ways of holding the frame are tried and the closest
+         kept — but only if it is clearly closer, since a symmetrical shot
+         looks much the same mirrored. */
+      var gap0 = apart(ref, first);
+      if (gap0 > 14) {
+        var keep = { rot: d.rot, flip: d.flip, gap: gap0, px: first };
+        for (var oi = 0; oi < 8; oi++) {
+          var r2 = (oi % 4) * 90, f2 = oi >= 4;
+          if (r2 === keep.rot && f2 === keep.flip && keep.gap === gap0) continue;
+          d.rot = r2; d.flip = f2; d.reconfigure(base);
+          var px = await shot();
+          if (!px) continue;
+          var g2 = apart(ref, px);
+          if (g2 < keep.gap) keep = { rot: r2, flip: f2, gap: g2, px: px };
+        }
+        if (keep.gap < gap0 * 0.6) { d.rot = keep.rot; d.flip = keep.flip; first = keep.px; }
+        else { d.rot = info0.rot; d.flip = info0.flip; }
+        d.reconfigure(base);
+        first = await shot();
+        if (!first) return;
+      }
       var best = apart(ref, first), bestCfg = base;
       if (best <= 2) return;                          /* already agrees */
       for (var i = 0; i < COLOUR_READINGS.length; i++) {
@@ -988,8 +1258,7 @@
     var src = v.currentSrc || v.src;
     if (!src) return null;
     var blob = await (await fetch(src)).blob();
-    var moov = await findMoov(blob);
-    var info = moov && parseMoov(moov);
+    var info = await readInfo(blob);
     if (!info) return null;
     var sup = await VideoDecoder.isConfigSupported(info.cfg);
     if (!sup || !sup.supported) return null;
