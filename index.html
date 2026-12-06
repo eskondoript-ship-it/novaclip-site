@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang='en'>
 <head>
+<script>/* Half an hour in, somebody is not new any more: the "New here? Start here"
+   sign steps aside. nova.js counts
+   the time (nc_used_ms, see TIME USED there); this reads it before first
+   paint so it is not drawn and then taken away. */
+try{if(+localStorage.getItem('nc_used_ms')>=18e5)document.documentElement.setAttribute('data-nc-regular','1')}catch(e){}</script>
 <script>/* Theme before first paint. nova.js runs at the end of <body>, so a theme
    applied there lands after the page has already been painted dark — a white
    flash on every navigation for anyone using light mode. Six lines here cost
@@ -235,14 +240,7 @@ h1 .m{color:var(--magenta);text-shadow:0 0 40px rgba(255,46,151,.4);display:inli
 @media (prefers-reduced-motion:reduce){.hero-new .hn-wave{animation:none}.hero-new{transition:none}}
 @media (max-width:980px){.hero-new{margin-top:0}}
 @media (max-width:760px){.hero-new{padding:12px 18px 12px 14px}}
-.hero-what{margin:22px 0 0;max-width:620px;font-size:clamp(1rem,1.7vw,1.2rem);
-  line-height:1.5;color:var(--dim);animation:fadeSlide 1s .75s both}
-/* --fg is not a variable this site defines, so the fallback was the colour:
-   white, in both themes. On the light theme that is white text on pale green
-   — the three words that say what NovaClip is were the ones nobody could
-   read. --nc-text is the page's own text colour and follows the theme. */
-.hero-what b{color:var(--nc-text,#fff);font-weight:700}
-@media (max-width:760px){.hero-what{margin-top:16px;font-size:1rem}}
+html[data-nc-regular] .hero-new{display:none}
 .console{margin:28px 0 32px;font-family:'Consolas',monospace;font-size:clamp(.95rem,1.6vw,1.15rem);color:var(--dim);max-width:620px;min-height:3.2em;animation:fadeSlide 1s .9s both}
 .console .cursor{color:var(--cyan);animation:cur .8s step-end infinite}
 @keyframes cur{50%{opacity:0}}
@@ -656,7 +654,6 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
     <div class='hero-h'><h1><span class='hl1' data-t='hero_line1'>Run your <b class='n'>channel</b></span><span class='hl2' data-t='hero_line2'>like a <b class='m'>game.</b></span></h1></div>
     <a class='hero-new' href='start.html'><span class='hn-wave' aria-hidden='true'>👋</span><span class='hn-t'><b data-t='start_new'>New here?</b> <span data-t='start_cta'>Start here</span></span><span class='hn-arrow' aria-hidden='true'>→</span></a>
   </div>
-  <p class='hero-what' data-t='hero_what'>A <b>free video editor</b> in your browser, and the tools to plan, make and post.</p>
   <div class='console' aria-hidden='true'><span id='type'></span><span class='cursor'>▋</span></div>
   <div class='herobtns'>
     <a href='analytics.html'><button class='btn-primary' data-t='startchannel'>Start your channel →</button></a>

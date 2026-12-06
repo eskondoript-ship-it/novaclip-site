@@ -3375,7 +3375,14 @@
    - The Moves and 3D panels sit above the aspect-ratio chip that was printing
      over their text (editor-3d.js).
    - Rail and All tools list it (editor-rail.js, editor-tools.js). */
-const CACHE = 'novaclip-v250';
+/* v251: after thirty minutes of use on a device, the home page drops the
+   "New here? Start here" sign. nova.js counts visible time into nc_used_ms
+   (stops at 30 minutes, not synced, not sent); index.html reads it before
+   first paint. privacy.html lists the number in the same commit.
+   The "A free video editor in your browser..." line under the headline is
+   deleted for everyone, with its styles and its translations (index.html,
+   nova.js). */
+const CACHE = 'novaclip-v251';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

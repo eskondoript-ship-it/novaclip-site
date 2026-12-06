@@ -758,7 +758,6 @@ const T = {
      something by a name the rest of the site does not use. Only the lines
      under them are new.
      ------------------------------------------------------------------ */
-  hero_what: { en:"A <b>free video editor</b> in your browser, and the tools to plan, make and post.", zh:"浏览器里的<b>免费视频剪辑器</b>，以及策划、制作和发布的工具。", hi:"ब्राउज़र में <b>मुफ़्त वीडियो एडिटर</b>, और प्लान करने, बनाने व पोस्ट करने के टूल।", es:"Un <b>editor de vídeo gratis</b> en tu navegador, y las herramientas para planear, crear y publicar.", ar:"<b>محرّر فيديو مجاني</b> في متصفحك، وأدوات للتخطيط والصنع والنشر.", fr:"Un <b>éditeur vidéo gratuit</b> dans ton navigateur, et les outils pour planifier, créer et publier.", bn:"ব্রাউজারে <b>বিনামূল্যে ভিডিও এডিটর</b>, আর পরিকল্পনা, তৈরি ও পোস্ট করার টুল।", pt:"Um <b>editor de vídeo grátis</b> no teu navegador, e as ferramentas para planear, criar e publicar.", ru:"<b>Бесплатный видеоредактор</b> в браузере и инструменты, чтобы спланировать, снять и выложить.", ur:"براؤزر میں <b>مفت ویڈیو ایڈیٹر</b>، اور منصوبہ بندی، بنانے اور پوسٹ کرنے کے ٹولز۔", id:"<b>Editor video gratis</b> di peramban, plus alat untuk merencanakan, membuat, dan memposting.", de:"Ein <b>kostenloser Videoeditor</b> im Browser, dazu die Werkzeuge zum Planen, Machen und Posten.", ja:"ブラウザで動く<b>無料の動画エディタ</b>と、企画・制作・投稿のためのツール。", tr:"Tarayıcında <b>ücretsiz video düzenleyici</b> ve planlamak, yapmak, paylaşmak için araçlar.", ko:"브라우저에서 바로 쓰는 <b>무료 영상 편집기</b>, 그리고 기획·제작·업로드 도구.", fa:"یک <b>ویرایشگر ویدیوی رایگان</b> در مرورگر، به‌همراه ابزارهای برنامه‌ریزی، ساخت و انتشار.", uk:"<b>Безкоштовний відеоредактор</b> у браузері та інструменти, щоб спланувати, зняти й викласти.", it:"Un <b>editor video gratuito</b> nel browser, e gli strumenti per pianificare, creare e pubblicare.", pl:"<b>Darmowy edytor wideo</b> w przeglądarce i narzędzia do planowania, tworzenia i publikowania.", vi:"<b>Trình chỉnh sửa video miễn phí</b> ngay trên trình duyệt, cùng công cụ để lên kế hoạch, làm và đăng." },
   sec_what: { en:"What it is", zh:"它是什么", hi:"यह क्या है", es:"Qué es", ar:"ما هذا", fr:"Ce que c'est", bn:"এটা কী", pt:"O que é", ru:"Что это", ur:"یہ کیا ہے", id:"Apa ini", de:"Was es ist", ja:"これは何か", tr:"Bu nedir", ko:"이게 뭐냐면", fa:"این چیست", uk:"Що це", it:"Che cos'è", pl:"Czym to jest", vi:"Đây là gì" },
   what_h: { en:"One tab,<span class='thin'>the whole channel.</span>", zh:"一个标签页，<span class='thin'>整个频道。</span>", hi:"एक टैब,<span class='thin'>पूरा चैनल।</span>", es:"Una pestaña,<span class='thin'>todo el canal.</span>", ar:"تبويب واحد،<span class='thin'>القناة كلها.</span>", fr:"Un onglet,<span class='thin'>toute la chaîne.</span>", bn:"একটি ট্যাব,<span class='thin'>পুরো চ্যানেল।</span>", pt:"Um separador,<span class='thin'>o canal inteiro.</span>", ru:"Одна вкладка,<span class='thin'>весь канал.</span>", ur:"ایک ٹیب،<span class='thin'>پورا چینل۔</span>", id:"Satu tab,<span class='thin'>seluruh kanal.</span>", de:"Ein Tab,<span class='thin'>der ganze Kanal.</span>", ja:"タブひとつで、<span class='thin'>チャンネルのすべて。</span>", tr:"Tek sekme,<span class='thin'>tüm kanal.</span>", ko:"탭 하나로,<span class='thin'>채널 전부.</span>", fa:"یک تب،<span class='thin'>تمام کانال.</span>", uk:"Одна вкладка,<span class='thin'>увесь канал.</span>", it:"Una scheda,<span class='thin'>tutto il canale.</span>", pl:"Jedna karta,<span class='thin'>cały kanał.</span>", vi:"Một thẻ,<span class='thin'>cả kênh.</span>" },
   /* "one caption that fits every platform", not "posts for you". publish.html
@@ -11397,4 +11396,39 @@ else ncCookieBanner();
   }
   if (document.readyState === 'complete') setTimeout(go, 0);
   else window.addEventListener('load', function () { setTimeout(go, 0); });
+})();
+
+/* ============================================================================
+   TIME USED — so the home page can stop introducing itself
+   ============================================================================
+   Asked for: "after they use novaclip for at least 30 min make the new here
+   start here sign disappear". (The line under the headline that said what the
+   site is was deleted outright in the same change, for everyone.)
+
+   One number, nc_used_ms: time with a NovaClip tab actually on screen, on
+   this device, on any page. Counted in 15 second steps while the tab is
+   visible; a tab in the background counts nothing, and a laptop that slept
+   for an hour counts one step, not an hour. It stops counting at thirty
+   minutes — past that the number has no use and is not kept growing.
+
+   It is not sent anywhere and not synced: a new device is a new start. The
+   home page reads it before first paint (index.html, top of <head>) and hides
+   .hero-new with one CSS rule. Nothing changes mid-visit: the
+   sign does not vanish from under somebody reading it, it is simply not there
+   the next time the page loads. privacy.html lists the number.
+   ========================================================================== */
+(function () {
+  var KEY = 'nc_used_ms', DONE = 30 * 60 * 1000, TICK = 15000;
+  function read() { try { return Math.max(0, +localStorage.getItem(KEY) || 0); } catch (e) { return DONE; } }
+  if (read() >= DONE) { document.documentElement.setAttribute('data-nc-regular', '1'); return; }
+  var last = Date.now();
+  var iv = setInterval(function () {
+    var now = Date.now(), gap = now - last; last = now;
+    if (document.visibilityState !== 'visible') return;
+    if (gap > TICK * 2 || gap < 0) gap = TICK;
+    var total = read() + gap;
+    try { localStorage.setItem(KEY, String(Math.min(DONE, total))); } catch (e) { clearInterval(iv); return; }
+    if (total >= DONE) clearInterval(iv);
+  }, TICK);
+  window.ncUsedMs = read;
 })();
