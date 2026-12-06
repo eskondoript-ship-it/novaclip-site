@@ -74,7 +74,11 @@
     /* 3D shapes and models on the video. editor-3d.js makes the pill, off
        screen, for this rail to give it a home. */
     { sel: '.nc3d-btn', label: '3D', key: 'ui_rail_3d',
-      icon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5' }
+      icon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5' },
+    /* Moves: zooms, shakes, rewinds, speed ramps, words one at a time.
+       editor-moves.js makes the pill off screen, the same way. */
+    { sel: '.ncmv-btn', label: 'Moves', key: 'ui_rail_moves',
+      icon: 'M4 12h9M10 8l4 4-4 4M17 5v14M20.5 8v8' }
   ];
   /* Not rail items: one rides the Transitions entry, one rides the timeline. */
   var FX_SEL = '.nctr-btn';

@@ -55,7 +55,7 @@
                 'footage', 'audio', 'memes', 'sfx', 'voice', 'record'];
   /* The ones editor-rail.js adds, by the pill each stands in for. */
   var ADDED = { '.nced-btn': 'edits', '.nclk-btn': 'looks', '.nccap-btn': 'captions',
-                '.ncdir-btn': 'director', '.ncfloat-btn': 'window', '.nc3d-btn': 'model' };
+                '.ncdir-btn': 'director', '.ncfloat-btn': 'window', '.nc3d-btn': 'model', '.ncmv-btn': 'moves' };
 
   var GROUPS = [
     ['add', 'Add', 'What goes on the timeline'],
@@ -82,13 +82,14 @@
     looks:       ['style', 'A whole colour grade in one press.', 'grade colour color filter lut cinematic'],
     edits:       ['style', 'Split-screen comparison layouts.', 'split screen side by side compare'],
     model:       ['style', '3D shapes and your own 3D models, turning on the video.', '3d model cube glb obj stl three'],
+    moves:       ['style', 'Zooms, shakes, rewinds, speed ramps and word-by-word text, one press each.', 'zoom reverse rewind shake punch velocity speed ramp slow motion keyframe animation pop slide typewriter word edit'],
     director:    ['smart', 'Describe the edit in words; it plans it and you approve.', 'ai auto edit plan assistant'],
     voice:       ['smart', 'Change how a voice sounds.', 'voice changer pitch robot'],
     window:      ['more',  'A small floating window for your script or stats.', 'mini floating window picture in picture']
   };
   var ORDER = ['media', 'record', 'footage', 'photos', 'audio', 'sfx', 'memes',
                'text', 'captions', 'emojis', 'stickers',
-               'effects', 'transitions', 'looks', 'edits', 'model',
+               'effects', 'transitions', 'moves', 'looks', 'edits', 'model',
                'director', 'voice', 'window'];
 
   var CSS = [

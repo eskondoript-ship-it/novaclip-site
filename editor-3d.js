@@ -810,7 +810,7 @@
   var panel = null, pill = null;
   var CSS = [
     '.nc3d-btn{position:fixed;left:-9999px;top:-9999px}',
-    '.nc3d{position:fixed;left:84px;top:112px;width:304px;max-height:calc(100vh - 140px);overflow:auto;z-index:8990;',
+    '.nc3d{position:fixed;left:84px;top:112px;width:304px;max-height:calc(100vh - 140px);overflow:auto;z-index:10000;',
       'background:rgba(17,19,30,.96);color:#E6E9F2;border:1px solid rgba(255,255,255,.12);border-radius:16px;',
       'box-shadow:0 18px 50px rgba(0,0,0,.45);padding:14px;font:500 13px/1.4 Inter,system-ui,sans-serif}',
     '.nc3d h4{margin:0 0 2px;font:800 15px/1.2 Inter,system-ui,sans-serif;display:flex;justify-content:space-between;align-items:center}',

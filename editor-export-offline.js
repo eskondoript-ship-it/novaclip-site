@@ -339,7 +339,11 @@
              own buffer. Only the window, not the whole file: reversing a
              four minute song to play two seconds of it is work nobody asked
              for, and the copy is what bounds the cost. */
-          if (c.speed && c.speed.reverse) {
+          /* ...UNLESS THE CLIP ALREADY POINTS AT A REVERSED COPY. editor-moves.js
+             makes a backwards copy of the picture AND the sound and leaves
+             `ncRev` on the clip; reversing that again would play the sound
+             forwards under a picture running backwards. */
+          if (c.speed && c.speed.reverse && !c.ncRev) {
             var sr = buf.sampleRate;
             var from = Math.max(0, Math.floor(off * sr));
             var len = Math.min(Math.floor(take * sr), buf.length - from);

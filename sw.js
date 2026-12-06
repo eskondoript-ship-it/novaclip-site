@@ -3356,7 +3356,26 @@
    - 3D: 42 more built-in models, 54 in all, grouped Basic / Things / Signs.
      Every one is built by code in editor-3d.js, so there is no licence and
      nobody to credit. */
-const CACHE = 'novaclip-v249';
+/* v250: MOVES (editor-moves.js, NEW, in SHELL, loaded by editor.html).
+   Asked for with three videos: a "zoom reverse" tutorial and two fast edits.
+   - 31 one-press moves for the selected clip: zoom reverse, play-then-rewind,
+     reverse, three speed ramps, 11 camera moves (punch in, zoom hit, pulse on
+     the beat markers, shake, impact...), 11 ways in and out, and three text
+     moves (one word at a time, words build up, typewriter). They write
+     ordinary keyframes or ordinary clips, so preview and export agree and
+     Undo takes them off.
+   - REVERSE NEVER REVERSED THE PICTURE: the button set a flag and only the
+     export's sound ran backwards. A reversed clip now gets a reversed copy of
+     the stretch it uses, made in the browser with its sound, and plays that
+     forwards. editor-export-offline.js no longer reverses the sound of a clip
+     that already points at such a copy.
+   - Cutting a sped-up clip put the second half at the wrong place in the
+     source, and cutting a clip with keyframes gave both halves the whole
+     animation. Both fixed where the cut is made.
+   - The Moves and 3D panels sit above the aspect-ratio chip that was printing
+     over their text (editor-3d.js).
+   - Rail and All tools list it (editor-rail.js, editor-tools.js). */
+const CACHE = 'novaclip-v250';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3575,6 +3594,7 @@ const SHELL = [
   '/editor-fx-pack.js',
   '/editor-fx-mega.js',
   '/editor-3d.js',
+  '/editor-moves.js',
   '/editor-tools.js',
   /* The parameter and timing editor. Goes with editor-fx-pack.js: it wraps
      that file's painters to apply easing and parameters, and that file reads

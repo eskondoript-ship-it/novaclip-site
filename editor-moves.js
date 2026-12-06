@@ -1,0 +1,886 @@
+/* NOVACLIP — MOVES: THE THINGS AN "EDIT" IS MADE OF, ONE PRESS EACH
+ * ===========================================================================
+ * Asked for with three videos attached: "i want users to be able to make
+ * videos like this". One was a tutorial for a "zoom reverse" (cut a half
+ * second, two keyframes, zoom the last one to 147%, graph "ease out",
+ * duplicate, graph "ease in", reverse the duplicate — eight steps in another
+ * editor). The other two were fast edits: zoom punches on the beat, shakes,
+ * speed ramps, clips that rewind, and words that arrive one at a time.
+ *
+ * WHAT WAS MISSING, MEASURED RATHER THAN ASSUMED
+ *   - The editor already had keyframes with easing, Duplicate, a speed rate
+ *     and beat markers. So most of those videos were possible, and nobody
+ *     could find the eight steps.
+ *   - REVERSE DID NOT REVERSE THE PICTURE. The Reverse button set a flag, the
+ *     export played the SOUND backwards, and the video ran forwards in the
+ *     preview and in the file. Nothing in the bundle or the exporter read the
+ *     flag for the picture. A zoom reverse was impossible.
+ *   - There was no speed ramp at all: one rate for the whole clip.
+ *   - Cutting a sped-up clip put the second half at the wrong place in the
+ *     source (the cut point was not multiplied by the rate), and cutting a
+ *     clip with keyframes gave both halves the whole animation.
+ *
+ * WHAT THIS FILE DOES
+ *   1. MOVES. A panel of one-press moves for the selected clip. Each one
+ *      writes ordinary keyframes, so it shows in the preview, comes out in
+ *      the export exactly the same, can be undone with Undo, and can be
+ *      adjusted afterwards in the Keyframes tab like something made by hand.
+ *      Every move is relative to where the clip already is: a picture that
+ *      was made small and moved to a corner shakes in its corner.
+ *   2. A REAL REVERSE. A reversed clip gets a reversed COPY of the part it
+ *      uses, made in the browser frame by frame (and its sound, backwards).
+ *      The clip then points at the copy and plays it forwards — so the
+ *      preview and the export need no special case and cannot disagree.
+ *      Turning Reverse off puts the original back, at the right place even if
+ *      the reversed clip was trimmed in between. Nothing is uploaded.
+ *   3. SPEED RAMPS, as six pieces at stepped rates covering the same footage.
+ *   4. WORDS ONE AT A TIME, by cutting a text clip into one clip per word.
+ *   5. The two cutting bugs above, fixed where the cut is made.
+ *
+ * WHAT IT DOES NOT DO
+ *   - A reversed copy is limited to a minute at a time. Longer than that is
+ *     minutes of waiting and hundreds of megabytes held in the tab.
+ *   - A speed ramp is steps, not a curve. Six steps read as a ramp; they are
+ *     not one.
+ *   - The reversed copy lives in this tab. Like every other imported file it
+ *     has to be made again after a reload (it is, by itself, once the
+ *     original is back).
+ *
+ * GOES WITH editor-rail.js and editor-tools.js (which give .ncmv-btn its
+ * place), editor-export-offline.js (which must not reverse the sound of a
+ * clip that already points at a reversed copy) and editor.html (the script
+ * tag). New file: it is in sw.js SHELL.
+ * ======================================================================== */
+(function () {
+  'use strict';
+  if (window.NC_MOVES) return;
+
+  function store() { return window.__ncStore || null; }
+  function state() { var s = store(); return s ? s.getState() : null; }
+  function uid(p) { return p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function clone(o) { return typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)); }
+  function rateOf(c) { var r = c && c.speed && +c.speed.rate; return r > 0 ? r : 1; }
+  function assetOf(st, c) { var a = st.assets || []; for (var i = 0; i < a.length; i++) if (a[i].id === c.assetId) return a[i]; return null; }
+  function isRealVideo(st, c) { var a = c && c.kind === 'video' ? assetOf(st, c) : null; return !!(a && a.kind === 'video'); }
+
+  /* ==========================================================================
+     KEYFRAMES — the same arithmetic the bundle draws with, so a cut can work
+     out what value a clip had at the moment it was cut.
+     ========================================================================== */
+  var EASE = {
+    linear: function (e) { return e; },
+    easeIn: function (e) { return e * e * e; },
+    easeOut: function (e) { return 1 - Math.pow(1 - e, 3); },
+    easeInOut: function (e) { return e < .5 ? 4 * e * e * e : 1 - Math.pow(-2 * e + 2, 3) / 2; }
+  };
+  function bez(x1, y1, x2, y2, x) {
+    var s = 3 * x1, o = 3 * (x2 - x1) - s, a = 1 - s - o, u = 3 * y1, c = 3 * (y2 - y1) - u, v = 1 - u - c, j = x;
+    for (var g = 0; g < 8; g++) { var w = ((a * j + o) * j + s) * j, f = (3 * a * j + 2 * o) * j + s; if (Math.abs(f) < 1e-6) break; j -= (w - x) / f; }
+    return ((v * j + c) * j + u) * j;
+  }
+  function valueAt(list, t, dflt) {
+    if (!list || !list.length) return dflt;
+    var r = list.slice().sort(function (a, b) { return a.time - b.time; });
+    if (t <= r[0].time) return r[0].value;
+    if (t >= r[r.length - 1].time) return r[r.length - 1].value;
+    for (var i = 0; i < r.length - 1; i++) {
+      var s = r[i], o = r[i + 1];
+      if (t >= s.time && t <= o.time) {
+        var u = (t - s.time) / ((o.time - s.time) || 1e-6);
+        var c = o.easing === 'bezier' && o.bezier ? bez(o.bezier.cp1x, o.bezier.cp1y, o.bezier.cp2x, o.bezier.cp2y, u)
+                                                  : (EASE[o.easing] || EASE.linear)(Math.max(0, Math.min(1, u)));
+        return s.value + (o.value - s.value) * c;
+      }
+    }
+    return dflt;
+  }
+  function kf(t, v, e) { return { id: uid('kf'), time: +(+t).toFixed(4), value: v, easing: e || 'linear' }; }
+  /* rows: [[time, value, easing-of-the-arrival]], clamped into the clip. */
+  function rowsToKeys(D, rows) {
+    var out = [], last = -1;
+    rows.forEach(function (r) {
+      var t = Math.max(0, Math.min(D, r[0]));
+      if (out.length && t <= last + 1e-4) { out[out.length - 1].value = r[1]; return; }
+      out.push(kf(t, r[1], r[2])); last = t;
+    });
+    return out;
+  }
+  /* The part of an animation between two moments of a clip, as its own
+     animation starting at zero. */
+  function sliceKeys(keys, from, to) {
+    var out = {};
+    Object.keys(keys || {}).forEach(function (prop) {
+      var list = keys[prop];
+      if (!list || !list.length) return;
+      var rows = [kf(0, valueAt(list, from, list[0].value), 'linear')];
+      list.slice().sort(function (a, b) { return a.time - b.time; }).forEach(function (k) {
+        if (k.time > from + 1e-4 && k.time < to - 1e-4) { var c = clone(k); c.id = uid('kf'); c.time = +(k.time - from).toFixed(4); rows.push(c); }
+      });
+      rows.push(kf(to - from, valueAt(list, to, list[0].value), 'linear'));
+      out[prop] = rows;
+    });
+    return out;
+  }
+  /* The same animation played backwards. An easing belongs to the keyframe it
+     ARRIVES at, so mirrored it moves to the other end of its stretch, and
+     "ease out" becomes "ease in". */
+  var FLIP = { easeIn: 'easeOut', easeOut: 'easeIn' };
+  function mirrorKeys(keys, D) {
+    var out = {};
+    Object.keys(keys || {}).forEach(function (prop) {
+      var r = (keys[prop] || []).slice().sort(function (a, b) { return a.time - b.time; });
+      if (!r.length) return;
+      var m = [];
+      for (var j = 0; j < r.length; j++) {
+        var src = r[r.length - 1 - j], arrive = j > 0 ? r[r.length - j] : null;
+        var e = arrive ? (arrive.easing === 'bezier' ? 'easeInOut' : (FLIP[arrive.easing] || arrive.easing)) : 'linear';
+        m.push(kf(D - src.time, src.value, e));
+      }
+      out[prop] = m;
+    });
+    return out;
+  }
+
+  /* A piece of a clip, from..to in seconds of the clip's own time. */
+  function piece(c, from, to) {
+    var p = clone(c);
+    p.id = uid('clip'); p.selected = false;
+    p.start = +(c.start + from).toFixed(4); p.duration = +(to - from).toFixed(4);
+    p.sourceStart = (c.sourceStart || 0) + from * rateOf(c);
+    p.keyframes = sliceKeys(c.keyframes || {}, from, to);
+    if (from > 1e-3) delete p.transitionIn;
+    if (to < c.duration - 1e-3) delete p.transitionOut;
+    return p;
+  }
+  function ripple(clips, trackId, at, by, skip) {
+    return clips.map(function (c) {
+      if (c.trackId !== trackId || skip[c.id] || c.start < at - 1e-3) return c;
+      var n = clone(c); n.start = +(c.start + by).toFixed(4); return n;
+    });
+  }
+  /* One Undo step for the whole move, however many clips it touched. */
+  function commit(next) {
+    var st = state(); if (!st) return;
+    try { st.pushHistory(); } catch (e) {}
+    store().setState(next);
+  }
+
+  /* ==========================================================================
+     CUTTING A CLIP — two things the bundle's own cut gets wrong.
+       - the second half of a sped-up clip started `cut` seconds into the
+         source instead of `cut × rate`, so a 2x clip jumped backwards;
+       - both halves kept the whole animation, timed from their own start, so
+         a zoom ran once in each.
+     Measured before fixing; see scratchpad/moves/split.mjs.
+     ========================================================================== */
+  function fixSplit() {
+    var st = state();
+    if (!st || typeof st.splitClip !== 'function' || st.splitClip.__ncFixed) return;
+    var orig = st.splitClip;
+    var fixed = function (id, at) {
+      var before = (state().clips || []).filter(function (c) { return c.id === id; })[0];
+      orig(id, at);
+      if (!before) return;
+      var r = rateOf(before), hasKeys = Object.keys(before.keyframes || {}).some(function (k) { return (before.keyframes[k] || []).length; });
+      if (r === 1 && !hasKeys) return;
+      var s2 = state(), cut = at - before.start;
+      if (!(cut > 0 && cut < before.duration)) return;
+      var second = s2.clips.filter(function (c) { return c.id !== id && c.assetId === before.assetId && c.trackId === before.trackId && Math.abs(c.start - at) < 1e-6 && c.id === s2.selectedClipId; })[0];
+      if (!second) return;
+      store().setState({ clips: s2.clips.map(function (c) {
+        if (c.id === id) { var a = clone(c); a.keyframes = sliceKeys(before.keyframes, 0, cut); return a; }
+        if (c.id === second.id) { var b = clone(c); b.sourceStart = (before.sourceStart || 0) + cut * r; b.keyframes = sliceKeys(before.keyframes, cut, before.duration); return b; }
+        return c;
+      }) });
+    };
+    fixed.__ncFixed = true;
+    store().setState({ splitClip: fixed });
+  }
+
+  /* ==========================================================================
+     THE MOVES
+     Each returns { prop: rows } for the selected clip. s is the strength
+     (0.6 soft, 1 normal, 1.6 strong). Positions are in the bundle's units:
+     1 is half the frame, so 2.3 is "off the edge".
+     ========================================================================== */
+  function rnd(seedText) {
+    var h = 2166136261; for (var i = 0; i < seedText.length; i++) { h ^= seedText.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return function () { h += 0x6D2B79F5; var t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function base(c) {
+    var t = c.transform || {};
+    return { x: t.positionX || 0, y: t.positionY || 0, z: t.scale == null ? 1 : t.scale, r: t.rotation || 0, o: t.opacity == null ? 1 : t.opacity };
+  }
+  function beatsIn(st, c) {
+    var out = [];
+    (st.markers || []).forEach(function (m) { var t = m.time - c.start; if (t > 0.02 && t < c.duration - 0.02) out.push(t); });
+    out.sort(function (a, b) { return a - b; });
+    return out;
+  }
+  function slideIn(dx, dy) {
+    return function (c, s, D) {
+      var b = base(c), q = Math.min(.38, D * .5), o = {};
+      if (dx) o.positionX = [[0, b.x + dx * 2.3], [q, b.x, 'easeOut']];
+      if (dy) o.positionY = [[0, b.y + dy * 2.3], [q, b.y, 'easeOut']];
+      return o;
+    };
+  }
+  var MOVES = [
+    /* ---- camera ---- */
+    ['zoomin', 'Slow zoom in', 'Camera', 'Creeps closer for the whole clip.', function (c, s, D) {
+      var b = base(c); return { scale: [[0, b.z], [D, b.z * (1 + .18 * s), 'easeInOut']] }; }],
+    ['zoomout', 'Slow zoom out', 'Camera', 'Starts close and pulls back.', function (c, s, D) {
+      var b = base(c); return { scale: [[0, b.z * (1 + .18 * s)], [D, b.z, 'easeInOut']] }; }],
+    ['punch', 'Punch in', 'Camera', 'Jumps closer at the start and stays there.', function (c, s, D) {
+      var b = base(c); return { scale: [[0, b.z], [Math.min(.22, D * .5), b.z * (1 + .32 * s), 'easeOut']] }; }],
+    ['snap', 'Snap back', 'Camera', 'Starts close and snaps out to normal.', function (c, s, D) {
+      var b = base(c); return { scale: [[0, b.z * (1 + .42 * s)], [Math.min(.3, D * .5), b.z, 'easeOut']] }; }],
+    ['hit', 'Zoom hit', 'Camera', 'In and straight back out. One for the beat.', function (c, s, D) {
+      var b = base(c), k = Math.min(1, D / .5); return { scale: [[0, b.z], [.14 * k, b.z * (1 + .3 * s), 'easeOut'], [.46 * k, b.z, 'easeInOut']] }; }],
+    ['pulse', 'Pulse', 'Camera', 'A bump on every beat marker — or twice a second if there are none.', function (c, s, D, st) {
+      var b = base(c), beats = beatsIn(st, c), rows = [[0, b.z]];
+      if (beats.length < 2) { beats = []; for (var t = .5; t < D - .05; t += .5) beats.push(t); }
+      beats.slice(0, 240).forEach(function (t, i) {
+        var gap = (i + 1 < beats.length ? beats[i + 1] : D) - t, up = Math.min(.07, gap * .25), down = Math.min(.3, gap * .8);
+        rows.push([t, b.z, 'linear'], [t + up, b.z * (1 + .1 * s), 'easeOut'], [t + down, b.z, 'easeIn']);
+      });
+      return { scale: rows }; }],
+    ['shake', 'Shake', 'Camera', 'Handheld shake for the whole clip.', function (c, s, D) {
+      var b = base(c), R = rnd(c.id + 'shake'), n = Math.min(360, Math.max(2, Math.ceil(D * 12)));
+      var X = [], Y = [], Ro = [];
+      for (var i = 0; i <= n; i++) {
+        var t = D * i / n, edge = (i === 0 || i === n) ? 0 : 1;
+        X.push([t, b.x + (R() - .5) * .036 * s * edge, 'easeInOut']); Y.push([t, b.y + (R() - .5) * .048 * s * edge, 'easeInOut']);
+        Ro.push([t, b.r + (R() - .5) * 1.4 * s * edge, 'easeInOut']);
+      }
+      var o = { positionX: X, positionY: Y, rotation: Ro };
+      /* A shaken picture shows its edges; pushed in a little it does not.
+         Only when the clip has no zoom of its own to keep. */
+      if (!(c.keyframes && c.keyframes.scale && c.keyframes.scale.length)) o.scale = [[0, b.z * (1 + .05 * s)]];
+      return o; }],
+    ['impact', 'Impact', 'Camera', 'A hard shake that dies away in half a second.', function (c, s, D) {
+      var b = base(c), R = rnd(c.id + 'impact'), len = Math.min(.5, D), n = 10, X = [], Y = [], Ro = [];
+      for (var i = 0; i <= n; i++) {
+        var t = len * i / n, a = i === n ? 0 : Math.pow(1 - i / n, 1.4);
+        X.push([t, b.x + (R() - .5) * .11 * s * a, 'linear']); Y.push([t, b.y + (R() - .5) * .14 * s * a, 'linear']);
+        Ro.push([t, b.r + (R() - .5) * 3 * s * a, 'linear']);
+      }
+      return { positionX: X, positionY: Y, rotation: Ro }; }],
+    ['swing', 'Swing', 'Camera', 'Tilts gently one way, then the other.', function (c, s, D) {
+      var b = base(c), rows = [], i = 0;
+      for (var t = 0; t < D + .6; t += .6, i++) rows.push([Math.min(t, D), b.r + (i % 2 ? 1 : -1) * 2.6 * s, 'easeInOut']);
+      return { rotation: rows }; }],
+    ['float', 'Float', 'Camera', 'Drifts up and down, as if hanging in the air.', function (c, s, D) {
+      var b = base(c), rows = [], i = 0;
+      for (var t = 0; t < D + 1; t += 1, i++) rows.push([Math.min(t, D), b.y + (i % 2 ? 1 : -1) * .025 * s, 'easeInOut']);
+      return { positionY: rows }; }],
+    ['pan', 'Pan across', 'Camera', 'Slides sideways across a picture, pushed in so no edge shows.', function (c, s, D) {
+      var b = base(c), z = 1 + .2 * s;
+      return { scale: [[0, b.z * z]], positionX: [[0, b.x - .09 * s], [D, b.x + .09 * s, 'easeInOut']] }; }],
+
+    /* ---- arriving and leaving ---- */
+    ['in_left', 'Slide in: left', 'In and out', 'Arrives from the left edge.', slideIn(-1, 0)],
+    ['in_right', 'Slide in: right', 'In and out', 'Arrives from the right edge.', slideIn(1, 0)],
+    ['in_top', 'Slide in: top', 'In and out', 'Comes down from the top.', slideIn(0, -1)],
+    ['in_bottom', 'Slide in: bottom', 'In and out', 'Comes up from the bottom.', slideIn(0, 1)],
+    ['pop', 'Pop in', 'In and out', 'Appears small, overshoots, settles. Good on words and stickers.', function (c, s, D) {
+      var b = base(c), k = Math.min(1, D / .34);
+      return { scale: [[0, b.z * .2], [.17 * k, b.z * (1 + .1 * s), 'easeOut'], [.3 * k, b.z, 'easeInOut']] }; }],
+    ['spin', 'Spin in', 'In and out', 'Spins up from small.', function (c, s, D) {
+      var b = base(c), q = Math.min(.42, D * .5);
+      return { rotation: [[0, b.r - 180 * s], [q, b.r, 'easeOut']], scale: [[0, b.z * .3], [q, b.z, 'easeOut']] }; }],
+    ['drop', 'Drop in', 'In and out', 'Falls from the top and bounces once.', function (c, s, D) {
+      var b = base(c), k = Math.min(1, D / .55);
+      return { positionY: [[0, b.y - 2.3], [.3 * k, b.y, 'easeIn'], [.4 * k, b.y - .1 * s, 'easeOut'], [.5 * k, b.y, 'easeIn']] }; }],
+    ['fadein', 'Fade in', 'In and out', 'Comes up from nothing.', function (c, s, D) {
+      var b = base(c); return { opacity: [[0, 0], [Math.min(.45, D * .5), b.o, 'linear']] }; }],
+    ['fadeout', 'Fade out', 'In and out', 'Goes to nothing at the end.', function (c, s, D) {
+      var b = base(c), q = Math.min(.45, D * .5); return { opacity: [[0, b.o], [D - q, b.o, 'linear'], [D, 0, 'linear']] }; }],
+    ['out_right', 'Slide out', 'In and out', 'Leaves to the right at the end.', function (c, s, D) {
+      var b = base(c), q = Math.min(.38, D * .5); return { positionX: [[0, b.x], [D - q, b.x, 'linear'], [D, b.x + 2.3, 'easeIn']] }; }],
+    ['shrink', 'Shrink away', 'In and out', 'Gets small and disappears at the end.', function (c, s, D) {
+      var b = base(c), q = Math.min(.35, D * .5);
+      return { scale: [[0, b.z], [D - q, b.z, 'linear'], [D, b.z * .1, 'easeIn']], opacity: [[0, b.o], [D - q, b.o, 'linear'], [D, 0, 'easeIn']] }; }]
+  ];
+  var BY_ID = {};
+  MOVES.forEach(function (m) { BY_ID[m[0]] = m; });
+
+  /* The moves that are not keyframes: [id, name, group, description]. */
+  var SPECIAL = [
+    ['zoomrev', 'Zoom reverse', 'Time', 'Half a second from the playhead zooms in, then rewinds while it zooms back out.'],
+    ['boomerang', 'Play, then rewind', 'Time', 'The clip, and straight after it the same clip backwards.'],
+    ['reverse', 'Reverse', 'Time', 'Plays the clip backwards. Press again to put it back.'],
+    ['ramp_up', 'Speed ramp: slow to fast', 'Time', 'Starts in slow motion and accelerates.'],
+    ['ramp_down', 'Speed ramp: fast to slow', 'Time', 'Rushes in and lands in slow motion.'],
+    ['velocity', 'Velocity', 'Time', 'Fast, slow in the middle, fast again.'],
+    ['words_one', 'One word at a time', 'Text', 'Each word on its own, one after another, with a small pop.'],
+    ['words_build', 'Words build up', 'Text', 'The sentence appears word by word.'],
+    ['typewriter', 'Typewriter', 'Text', 'The text appears letter by letter.']
+  ];
+
+  var strength = 1;
+  var STRENGTHS = [['Soft', .6], ['Normal', 1], ['Strong', 1.6]];
+
+  function selected() {
+    var st = state(); if (!st) return null;
+    var c = (st.clips || []).filter(function (x) { return x.id === st.selectedClipId; })[0];
+    return c || null;
+  }
+
+  function applyKeys(id, opts) {
+    var st = state(), c = selected(), m = BY_ID[id];
+    if (!c) return fail('Select a clip on the timeline first.');
+    if (c.kind === 'audio') return fail('That one is for something you can see. Select a video, picture or text clip.');
+    var s = (opts && opts.strength) || strength, D = c.duration;
+    var made = m[4](c, s, D, st), keys = clone(c.keyframes || {}), replaced = [];
+    Object.keys(made).forEach(function (prop) {
+      if (keys[prop] && keys[prop].length) replaced.push(prop);
+      keys[prop] = rowsToKeys(D, made[prop]);
+    });
+    commit({ clips: st.clips.map(function (x) { if (x.id !== c.id) return x; var n = clone(x); n.keyframes = keys; return n; }) });
+    return ok(m[1] + ' is on the clip.' + (replaced.length ? ' It replaced the move that was using the same control.' : '') +
+              ' Press play to see it; Undo takes it off.');
+  }
+
+  function clearMoves() {
+    var st = state(), c = selected();
+    if (!c) return fail('Select a clip on the timeline first.');
+    commit({ clips: st.clips.map(function (x) { if (x.id !== c.id) return x; var n = clone(x); n.keyframes = {}; return n; }) });
+    return ok('Moves taken off this clip.');
+  }
+
+  /* ---- Zoom reverse -------------------------------------------------------- */
+  function zoomReverse(opts) {
+    var st = state(), c = selected();
+    if (!c || !isRealVideo(st, c)) return fail('Select a video clip, and put the playhead where the move should start.');
+    var s = (opts && opts.strength) || strength, L = (opts && opts.length) || .5;
+    var at = Math.max(0, (st.playhead || 0) - c.start);
+    if (at >= c.duration - .2) at = 0;                      /* playhead not on the clip: use its start */
+    L = Math.min(L, c.duration - at);
+    if (L < .2) return fail('There is less than a fifth of a second left there. Move the playhead earlier.');
+    var z = 1 + .47 * s;                                    /* 147% at Normal, as in the tutorial */
+    var bz = valueAt((c.keyframes || {}).scale, at, base(c).z);
+    var F = piece(c, at, at + L);
+    F.keyframes.scale = rowsToKeys(L, [[0, bz], [L, bz * z, 'easeOut']]);
+    var R = clone(F);
+    R.id = uid('clip'); R.start = +(F.start + L).toFixed(4);
+    R.keyframes = mirrorKeys(F.keyframes, L);
+    R.speed = Object.assign({}, R.speed, { reverse: true });
+    delete R.transitionIn; delete R.transitionOut;
+    var out = [], skip = {};
+    if (at > .03) out.push(piece(c, 0, at)); else { F.start = c.start; R.start = +(c.start + L).toFixed(4); if (c.transitionIn) F.transitionIn = c.transitionIn; }
+    out.push(F, R);
+    var endOfR = R.start + L;
+    if (c.duration - (at + L) > .03) { var B = piece(c, at + L, c.duration); B.start = +endOfR.toFixed(4); out.push(B); }
+    out.forEach(function (p) { skip[p.id] = 1; });
+    var rest = ripple(st.clips.filter(function (x) { return x.id !== c.id; }), c.trackId, c.start + c.duration, L, skip);
+    commit({ clips: rest.concat(out), selectedClipId: R.id });
+    return ok('Zoom reverse added. The second half is being reversed now — it plays forwards until that finishes.');
+  }
+
+  /* ---- Play, then rewind --------------------------------------------------- */
+  function boomerang() {
+    var st = state(), c = selected();
+    if (!c || !isRealVideo(st, c)) return fail('Select a video clip first.');
+    if (c.duration * rateOf(c) > REV_MAX) return fail('That clip is too long to rewind in one go. Cut it to a minute or less first.');
+    var R = clone(c);
+    R.id = uid('clip'); R.selected = false; R.start = +(c.start + c.duration).toFixed(4);
+    R.keyframes = mirrorKeys(c.keyframes || {}, c.duration);
+    R.speed = Object.assign({}, R.speed, { reverse: !(c.speed && c.speed.reverse) });
+    delete R.transitionIn;
+    var skip = {}; skip[R.id] = 1; skip[c.id] = 1;
+    var rest = ripple(st.clips, c.trackId, c.start + c.duration, c.duration, skip).map(function (x) {
+      if (x.id !== c.id) return x; var n = clone(x); delete n.transitionOut; return n; });
+    commit({ clips: rest.concat([R]), selectedClipId: R.id });
+    return ok('The rewind is after the clip. It is being reversed now.');
+  }
+
+  function toggleReverse() {
+    var st = state(), c = selected();
+    if (!c || !isRealVideo(st, c)) return fail('Select a video clip first.');
+    var on = !(c.speed && c.speed.reverse);
+    if (on && c.duration * rateOf(c) > REV_MAX) return fail('That clip is too long to reverse in one go. Cut it to a minute or less first.');
+    commit({ clips: st.clips.map(function (x) { if (x.id !== c.id) return x; var n = clone(x); n.speed = Object.assign({}, n.speed, { reverse: on }); return n; }) });
+    return ok(on ? 'Reversing…' : 'Playing forwards again.');
+  }
+
+  /* ---- Speed ramps --------------------------------------------------------- */
+  var RAMPS = {
+    ramp_up:   [.5, .65, .85, 1.2, 1.7, 2.4],
+    ramp_down: [2.4, 1.7, 1.2, .85, .65, .5],
+    velocity:  [2.4, 1.4, .6, .5, 1.4, 2.4]
+  };
+  function ramp(id) {
+    var st = state(), c = selected();
+    if (!c || !(c.kind === 'video' || c.kind === 'audio') || !assetOf(st, c)) return fail('Select a video clip first.');
+    if (c.kind === 'video' && !isRealVideo(st, c)) return fail('A picture has no speed. Select a video clip.');
+    if (c.duration < .6) return fail('That clip is too short to ramp. It needs at least half a second.');
+    var mult = RAMPS[id], n = mult.length, r0 = rateOf(c), part = c.duration / n, t = c.start, out = [], skip = {};
+    for (var i = 0; i < n; i++) {
+      var p = piece(c, part * i, part * (i + 1));
+      var r = Math.max(.1, Math.min(5, +(r0 * mult[i]).toFixed(3)));
+      p.speed = Object.assign({}, p.speed, { rate: r });
+      p.keyframes = {};
+      p.start = +t.toFixed(4);
+      p.duration = +(part * r0 / r).toFixed(4);
+      t += p.duration;
+      skip[p.id] = 1; out.push(p);
+    }
+    var by = t - (c.start + c.duration);
+    var rest = ripple(st.clips.filter(function (x) { return x.id !== c.id; }), c.trackId, c.start + c.duration, by, skip);
+    commit({ clips: rest.concat(out), selectedClipId: out[0].id });
+    return ok('Ramp added as six pieces. The clip is now ' + (t - c.start).toFixed(1) + ' seconds long.' +
+              (Object.keys(c.keyframes || {}).length ? ' Its moves were taken off: add them again to the pieces.' : ''));
+  }
+
+  /* ---- Words --------------------------------------------------------------- */
+  function words(id) {
+    var st = state(), c = selected();
+    if (!c || c.kind !== 'text') return fail('Select a text clip first.');
+    var text = String((c.text && c.text.content) || '');
+    var shown = [];
+    if (id === 'typewriter') {
+      var chars = Array.from(text), acc = '';
+      chars.forEach(function (ch) { acc += ch; if (/\S/.test(ch)) shown.push(acc); });
+    } else {
+      var re = /\S+/g, m;
+      while ((m = re.exec(text))) shown.push(id === 'words_one' ? m[0] : text.slice(0, m.index + m[0].length));
+    }
+    if (shown.length < 2) return fail('That text is one ' + (id === 'typewriter' ? 'letter' : 'word') + '. Type a few more first.');
+    if (shown.length > 120) return fail('That is ' + shown.length + ' pieces — too many for one clip. Split the text into shorter clips first.');
+    var each = c.duration / shown.length;
+    if (each < 1 / 30) return fail('The clip is too short for ' + shown.length + ' pieces. Make it longer first.');
+    var b = base(c), out = shown.map(function (content, i) {
+      var p = clone(c);
+      p.id = uid('clip'); p.selected = false;
+      p.start = +(c.start + each * i).toFixed(4); p.duration = +each.toFixed(4);
+      p.text = Object.assign({}, p.text, { content: content });
+      p.keyframes = {};
+      if (id === 'words_one' && each >= .16) p.keyframes.scale = rowsToKeys(each, [[0, b.z * .78], [Math.min(.1, each * .4), b.z, 'easeOut']]);
+      if (i > 0) delete p.transitionIn;
+      if (i < shown.length - 1) delete p.transitionOut;
+      return p;
+    });
+    /* The last piece of a build-up keeps the whole text on screen to the end. */
+    commit({ clips: st.clips.filter(function (x) { return x.id !== c.id; }).concat(out), selectedClipId: out[0].id });
+    return ok(shown.length + ' pieces, ' + each.toFixed(2) + ' seconds each. Drag their edges to match the voice.');
+  }
+
+  function run(id, opts) {
+    try {
+      if (BY_ID[id]) return applyKeys(id, opts);
+      if (id === 'zoomrev') return zoomReverse(opts);
+      if (id === 'boomerang') return boomerang();
+      if (id === 'reverse') return toggleReverse();
+      if (RAMPS[id]) return ramp(id);
+      if (id === 'words_one' || id === 'words_build' || id === 'typewriter') return words(id);
+      if (id === 'clear') return clearMoves();
+    } catch (e) { return fail('That did not work: ' + ((e && e.message) || e)); }
+    return fail('No such move.');
+  }
+
+  /* ==========================================================================
+     A REAL REVERSE
+     --------------------------------------------------------------------------
+     A clip with speed.reverse set and no `ncRev` note has not been reversed
+     yet. The watcher below makes a reversed copy of the stretch of source it
+     uses, adds it as an asset, and points the clip at it:
+
+        assetId      -> the reversed copy
+        sourceStart  -> 0
+        ncRev        -> { assetId, from, to } of the ORIGINAL
+
+     and from then on the clip is an ordinary forwards clip of a file that
+     happens to run backwards. speed.reverse stays set so the Reverse button
+     stays lit; when somebody turns it off, the original is put back — at
+     ncRev.to minus however far into the copy the clip now ends, so trimming
+     a reversed clip and then un-reversing it keeps the same pictures.
+     ========================================================================== */
+  var REV_MAX = 60;                       /* seconds of source, per clip */
+  var revCache = {};                      /* key -> reversed asset id */
+  var revBusy = {};                       /* clip id -> true */
+  var revJobs = {};                       /* key -> promise of asset id */
+
+  function canReverse() {
+    return typeof VideoEncoder === 'function' && typeof VideoFrame === 'function' &&
+           !!(window.Mp4Muxer && window.Mp4Muxer.Muxer && window.Mp4Muxer.ArrayBufferTarget);
+  }
+  function wait(target, name, ms) {
+    return new Promise(function (res) {
+      var done = false, t = setTimeout(fin, ms);
+      function fin() { if (done) return; done = true; clearTimeout(t); try { target.removeEventListener(name, fin); } catch (e) {} res(); }
+      target.addEventListener(name, fin);
+    });
+  }
+  function seekTo(v, t) {
+    return new Promise(function (res) {
+      var done = false, timer = setTimeout(fin, 5000);
+      function fin() { if (done) return; done = true; clearTimeout(timer); v.removeEventListener('seeked', onSeeked); res(); }
+      function onSeeked() {
+        /* "seeked" says the position is reached; the picture for it follows
+           within a frame. Ask for that frame, and do not wait for ever in a
+           tab that is not being painted. */
+        if (typeof v.requestVideoFrameCallback === 'function') { v.requestVideoFrameCallback(fin); setTimeout(fin, 120); }
+        else setTimeout(fin, 30);
+      }
+      v.addEventListener('seeked', onSeeked);
+      try { v.currentTime = t; } catch (e) { fin(); }
+    });
+  }
+  function pickCodec(w, h, bitrate, fps) {
+    var list = ['avc1.640033', 'avc1.640028', 'avc1.4D4028', 'avc1.42E028', 'avc1.42001F'], i = 0;
+    function next() {
+      if (i >= list.length) return Promise.resolve('');
+      var codec = list[i++];
+      return VideoEncoder.isConfigSupported({ codec: codec, width: w, height: h, bitrate: bitrate, framerate: fps, avc: { format: 'avc' } })
+        .then(function (r) { return r && r.supported ? codec : next(); }, next);
+    }
+    return next();
+  }
+  /* The same stretch of sound, backwards, ready to encode. Null when there is
+     no sound, or it cannot be read — a silent reversed clip is better than no
+     reversed clip. */
+  function reversedSound(blob, from, to) {
+    if (!blob || blob.size > 400 * 1048576 || typeof AudioEncoder !== 'function' || typeof AudioData !== 'function') return Promise.resolve(null);
+    var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Ctx) return Promise.resolve(null);
+    return blob.arrayBuffer().then(function (buf) {
+      return new Promise(function (res) {
+        try { var ctx = new Ctx(2, 48000, 48000); var p = ctx.decodeAudioData(buf, res, function () { res(null); }); if (p && p.catch) p.catch(function () { res(null); }); }
+        catch (e) { res(null); }
+      });
+    }).then(function (ab) {
+      if (!ab || !ab.numberOfChannels) return null;
+      var sr = ab.sampleRate, a = Math.max(0, Math.floor(from * sr)), b = Math.min(ab.length, Math.ceil(to * sr)), n = b - a;
+      if (n < sr * .05) return null;
+      var ch = Math.min(2, ab.numberOfChannels), planes = [], loud = 0;
+      for (var c = 0; c < 2; c++) {
+        var src = ab.getChannelData(Math.min(c, ch - 1)), out = new Float32Array(n);
+        for (var i = 0; i < n; i++) { var v = src[b - 1 - i]; out[i] = v; if (v > loud) loud = v; else if (-v > loud) loud = -v; }
+        planes.push(out);
+      }
+      if (loud < 1e-4) return null;
+      var tries = [{ codec: 'mp4a.40.2', mux: 'aac' }, { codec: 'opus', mux: 'opus' }], k = 0;
+      function next() {
+        if (k >= tries.length) return null;
+        var t = tries[k++], cfg = { codec: t.codec, sampleRate: sr, numberOfChannels: 2, bitrate: 128000 };
+        return AudioEncoder.isConfigSupported(cfg).then(function (r) { return r && r.supported ? { cfg: cfg, mux: t.mux, planes: planes, n: n, sr: sr } : next(); }, next);
+      }
+      return next();
+    }).catch(function () { return null; });
+  }
+
+  /* Returns a Promise of a File: [from, to] of the asset, backwards. */
+  function makeReversed(asset, from, to, fps, onProgress) {
+    var v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    if (!/^(blob:|data:)/.test(asset.url)) v.crossOrigin = 'anonymous';
+    v.src = asset.url;
+    var soundBlob = null;
+    return wait(v, 'loadeddata', 15000).then(function () {
+      if (!v.videoWidth) throw new Error('the video could not be opened');
+      return fetch(asset.url).then(function (r) { return r.blob(); }).then(function (b) { soundBlob = b; }, function () {});
+    }).then(function () {
+      return reversedSound(soundBlob, from, to);
+    }).then(function (snd) {
+      var k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight));
+      var w = Math.max(2, Math.round(v.videoWidth * k / 2) * 2), h = Math.max(2, Math.round(v.videoHeight * k / 2) * 2);
+      var bitrate = Math.round(Math.max(4e6, w * h * fps * .14));
+      return pickCodec(w, h, bitrate, fps).then(function (codec) {
+        if (!codec) throw new Error('this browser has no H.264 encoder');
+        var M = window.Mp4Muxer, target = new M.ArrayBufferTarget(), failed = '';
+        var cfg = { target: target, video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' };
+        if (snd) cfg.audio = { codec: snd.mux, sampleRate: snd.sr, numberOfChannels: 2 };
+        var muxer = new M.Muxer(cfg);
+        var enc = new VideoEncoder({
+          output: function (chunk, meta) { try { muxer.addVideoChunk(chunk, meta); } catch (e) { failed = failed || String((e && e.message) || e); } },
+          error: function (e) { failed = failed || String((e && e.message) || e); }
+        });
+        enc.configure({ codec: codec, width: w, height: h, bitrate: bitrate, framerate: fps, latencyMode: 'quality', avc: { format: 'avc' } });
+        var canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+        var g = canvas.getContext('2d', { alpha: false });
+        var N = Math.max(1, Math.round((to - from) * fps)), i = 0;
+        var limit = isFinite(v.duration) && v.duration > 0 ? v.duration - .001 : to;
+
+        function sound() {
+          if (!snd) return Promise.resolve();
+          return new Promise(function (res) {
+            var ae;
+            try {
+              ae = new AudioEncoder({ output: function (chunk, meta) { try { muxer.addAudioChunk(chunk, meta); } catch (e) {} }, error: function () {} });
+              ae.configure(snd.cfg);
+              var step = 4800;
+              for (var o = 0; o < snd.n; o += step) {
+                var len = Math.min(step, snd.n - o), data = new Float32Array(len * 2);
+                data.set(snd.planes[0].subarray(o, o + len), 0); data.set(snd.planes[1].subarray(o, o + len), len);
+                var ad = new AudioData({ format: 'f32-planar', sampleRate: snd.sr, numberOfFrames: len, numberOfChannels: 2,
+                                         timestamp: Math.round(o / snd.sr * 1e6), data: data });
+                ae.encode(ad); ad.close();
+              }
+              ae.flush().then(function () { try { ae.close(); } catch (e) {} res(); }, function () { res(); });
+            } catch (e) { res(); }
+          });
+        }
+        function frame() {
+          if (failed) throw new Error(failed);
+          if (i >= N) return Promise.resolve();
+          var t = Math.max(0, Math.min(limit, to - (i + .5) / fps));
+          return seekTo(v, t).then(function () {
+            g.drawImage(v, 0, 0, w, h);
+            var vf = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+            enc.encode(vf, { keyFrame: i % 30 === 0 }); vf.close();
+            i++;
+            if (onProgress) onProgress(i / N);
+            if (enc.encodeQueueSize > 6) return new Promise(function (r) { setTimeout(r, 20); }).then(frame);
+            return frame();
+          });
+        }
+        return sound().then(frame).then(function () { return enc.flush(); }).then(function () {
+          try { enc.close(); } catch (e) {}
+          if (failed) throw new Error(failed);
+          muxer.finalize();
+          try { v.removeAttribute('src'); v.load(); } catch (e) {}
+          var name = String(asset.name || 'clip').replace(/\.[^.]+$/, '') + ' (reversed).mp4';
+          return { file: new File([target.buffer], name, { type: 'video/mp4' }), width: w, height: h, duration: N / fps, sound: !!snd };
+        });
+      });
+    });
+  }
+
+  function revKey(assetId, from, to, fps) { return assetId + '|' + from.toFixed(3) + '|' + to.toFixed(3) + '|' + fps; }
+
+  function reverseClip(c) {
+    var st = state(), a = assetOf(st, c);
+    if (!a) return;
+    var from = Math.max(0, c.sourceStart || 0), to = from + c.duration * rateOf(c);
+    if (a.duration > 0) to = Math.min(to, a.duration);
+    function undoFlag(why) {
+      var s2 = state();
+      store().setState({ clips: s2.clips.map(function (x) { if (x.id !== c.id || x.ncRev) return x; var n = clone(x); n.speed = Object.assign({}, n.speed, { reverse: false }); return n; }) });
+      toast(why, 6000);
+    }
+    if (!canReverse()) return undoFlag('This browser cannot reverse a video. Try Chrome or Edge.');
+    if (to - from > REV_MAX + .01) return undoFlag('That clip is too long to reverse in one go. Cut it to a minute or less first.');
+    if (to - from < .03) return undoFlag('There is nothing there to reverse.');
+    var fps = Math.max(24, Math.min(60, Math.round((st.settings && st.settings.fps) || 30)));
+    var key = revKey(a.id, from, to, fps);
+    revBusy[c.id] = true;
+    var job = revCache[key] ? Promise.resolve(revCache[key]) : (revJobs[key] || (revJobs[key] = makeReversed(a, from, to, fps, function (p) {
+      toast('Reversing… ' + Math.round(p * 100) + '%', 0);
+    }).then(function (r) {
+      var id = uid('asset_rev');
+      var s2 = state();
+      store().setState({ assets: (s2.assets || []).concat([{ id: id, name: r.file.name, kind: 'video', url: URL.createObjectURL(r.file), duration: r.duration,
+                                                             width: r.width, height: r.height, thumbnail: a.thumbnail || '', createdAt: Date.now(), ncReversedOf: a.id }]) });
+      revCache[key] = id;
+      toast(r.sound ? 'Reversed.' : 'Reversed. That piece has no sound.', 2500);
+      return id;
+    })));
+    job.then(function (revId) {
+      delete revBusy[c.id]; delete revJobs[key];
+      var s2 = state(), sel = s2.selectedClipId;
+      var next = s2.clips.map(function (x) {
+        if (x.id !== c.id || x.ncRev || !(x.speed && x.speed.reverse) || x.assetId !== a.id) return x;
+        var xf = Math.max(0, x.sourceStart || 0);
+        if (Math.abs(xf - from) > .002 || Math.abs(xf + x.duration * rateOf(x) - to) > .002 && !(a.duration > 0 && to >= a.duration - .002)) return x;
+        var n = clone(x); n.assetId = revId; n.sourceStart = 0; n.ncRev = { assetId: a.id, from: from, to: to };
+        /* A NEW ID, ON PURPOSE. The preview keeps one <video> per clip id and
+           gives it its file once, when it first meets the clip. Changing
+           assetId in place left the preview playing the ORIGINAL file under a
+           clip that now pointed at the reversed one — the export was right
+           and the preview was not (measured: element src = the original's,
+           picture = frame 0). A new id is a new element with the right file. */
+        n.id = uid('clip');
+        if (sel === x.id) sel = n.id;
+        return n;
+      });
+      store().setState({ clips: next, selectedClipId: sel });
+      setTimeout(watch, 0);                       /* the clip may have been changed meanwhile: look again */
+    }, function (e) {
+      delete revBusy[c.id]; delete revJobs[key];
+      undoFlag('That clip could not be reversed: ' + ((e && e.message) || e));
+    });
+  }
+
+  function watch() {
+    var st = state(); if (!st || !st.clips) return;
+    var put = null;
+    st.clips.forEach(function (c) {
+      if (c.ncRev && !(c.speed && c.speed.reverse)) {
+        /* Reverse turned off: back to the original, at the matching place. */
+        put = put || {};
+        var end = (c.sourceStart || 0) + c.duration * rateOf(c);
+        put[c.id] = { assetId: c.ncRev.assetId, sourceStart: Math.max(0, c.ncRev.to - end) };
+      } else if (c.ncRev && !assetOf(st, c)) {
+        /* The copy is gone (a reload). If the original is here, make it again. */
+        var orig = (st.assets || []).filter(function (a) { return a.id === c.ncRev.assetId; })[0];
+        if (orig && !revBusy[c.id]) { put = put || {}; put[c.id] = { assetId: orig.id, sourceStart: c.ncRev.from, again: true }; }
+      } else if (!c.ncRev && c.speed && c.speed.reverse && !revBusy[c.id] && isRealVideo(st, c)) {
+        reverseClip(c);
+      }
+    });
+    if (put) {
+      var sel = st.selectedClipId;
+      var next = st.clips.map(function (c) {
+        var p = put[c.id]; if (!p) return c;
+        var n = clone(c); n.assetId = p.assetId; n.sourceStart = p.sourceStart; delete n.ncRev;
+        n.id = uid('clip');                       /* a different file: a new id, as above */
+        if (sel === c.id) sel = n.id;
+        return n;
+      });
+      store().setState({ clips: next, selectedClipId: sel });
+    }
+  }
+
+  /* ==========================================================================
+     THE PANEL
+     ========================================================================== */
+  var panel = null, pill = null, toastEl = null, toastTimer = 0, lastMsg = { ok: true, text: '' };
+  var CSS = [
+    '.ncmv-btn{position:fixed;left:-9999px;top:-9999px}',
+    '.ncmv{position:fixed;left:84px;top:112px;width:324px;max-height:calc(100vh - 140px);overflow:auto;z-index:10000;',
+      'background:rgba(17,19,30,.96);color:#E6E9F2;border:1px solid rgba(255,255,255,.12);border-radius:16px;',
+      'box-shadow:0 18px 50px rgba(0,0,0,.45);padding:14px;font:500 13px/1.4 Inter,system-ui,sans-serif}',
+    '.ncmv h4{margin:0 0 2px;font:800 15px/1.2 Inter,system-ui,sans-serif;display:flex;justify-content:space-between;align-items:center}',
+    '.ncmv h4 button{all:unset;cursor:pointer;width:26px;height:26px;border-radius:8px;text-align:center;font-size:16px;color:inherit}',
+    '.ncmv h4 button:hover{background:rgba(255,255,255,.1)}',
+    '.ncmv p{margin:0 0 10px;color:#A8B0C6;font-size:12px}',
+    '.ncmv .who{margin:0 0 10px;padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.06);font-size:12px;color:#C9D0E2}',
+    '.ncmv .row{display:flex;align-items:center;gap:8px;margin:0 0 4px}',
+    '.ncmv .row label{color:#A8B0C6;font-size:12px;flex:none}',
+    '.ncmv .seg{display:flex;gap:4px;flex:1}',
+    '.ncmv .seg button{all:unset;cursor:pointer;flex:1;text-align:center;padding:6px 0;border-radius:8px;font:700 11px/1 system-ui;',
+      'border:1px solid rgba(255,255,255,.14);color:#C9D0E2}',
+    '.ncmv .seg button.on{background:#5B3FD6;border-color:#7C5CFF;color:#fff}',
+    '.ncmv .grp{margin:12px 2px 6px;font:800 10px/1 system-ui;letter-spacing:.09em;text-transform:uppercase;color:#A8B0C6}',
+    '.ncmv .list{display:grid;grid-template-columns:1fr 1fr;gap:6px}',
+    '.ncmv .list button{all:unset;cursor:pointer;box-sizing:border-box;border-radius:10px;border:1px solid rgba(255,255,255,.12);padding:7px 8px;',
+      'background:rgba(255,255,255,.04);min-height:58px;display:block}',
+    '.ncmv .list button b{display:block;font:700 12px/1.2 system-ui;color:#fff;margin-bottom:2px}',
+    '.ncmv .list button span{display:block;font:500 10.5px/1.3 system-ui;color:#A8B0C6}',
+    '.ncmv .list button:hover,.ncmv .list button:focus-visible{border-color:#00E5FF}',
+    '.ncmv .list.wide{grid-template-columns:1fr}',
+    '.ncmv .list.wide button{min-height:0}',
+    '.ncmv .off{all:unset;cursor:pointer;display:block;box-sizing:border-box;width:100%;text-align:center;margin-top:12px;padding:8px;border-radius:10px;',
+      'border:1px solid rgba(255,255,255,.2);font:700 12px/1 system-ui;color:#E6E9F2}',
+    '.ncmv .off:hover{border-color:#FF8A8A;color:#fff}',
+    '.ncmv .msg{min-height:16px;margin-top:8px;font-size:12px;color:#7DE3F4}',
+    '.ncmv .msg.bad{color:#FFB4A8}',
+    '.ncmv-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10050;padding:9px 14px;border-radius:10px;',
+      'background:rgba(17,19,30,.96);color:#fff;border:1px solid rgba(255,255,255,.16);font:700 13px/1.3 system-ui;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:86vw}',
+    'html[data-theme="light"] .ncmv{background:rgba(255,255,255,.98);color:#1B2233;border-color:rgba(15,23,42,.16)}',
+    'html[data-theme="light"] .ncmv p,html[data-theme="light"] .ncmv .row label,html[data-theme="light"] .ncmv .grp{color:#4A556B}',
+    'html[data-theme="light"] .ncmv .who{background:rgba(15,23,42,.06);color:#2B3447}',
+    'html[data-theme="light"] .ncmv .seg button{color:#2B3447;border-color:rgba(15,23,42,.2)}',
+    'html[data-theme="light"] .ncmv .seg button.on{color:#fff}',
+    'html[data-theme="light"] .ncmv .list button{border-color:rgba(15,23,42,.18);background:rgba(15,23,42,.03)}',
+    'html[data-theme="light"] .ncmv .list button b{color:#1B2233}',
+    'html[data-theme="light"] .ncmv .list button span{color:#4A556B}',
+    'html[data-theme="light"] .ncmv .off{color:#1B2233;border-color:rgba(15,23,42,.3)}',
+    'html[data-theme="light"] .ncmv .msg{color:#0B7285}',
+    'html[data-theme="light"] .ncmv .msg.bad{color:#B42318}',
+    '@media (max-width:640px){.ncmv{left:8px;right:8px;width:auto;top:auto;bottom:8px;max-height:62vh}}'
+  ].join('');
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function css() { if (!document.getElementById('ncmvcss')) { var st = el('style'); st.id = 'ncmvcss'; st.textContent = CSS; document.head.appendChild(st); } }
+  function show() { var m = panel && panel.querySelector('.msg'); if (m) { m.textContent = lastMsg.text; m.classList.toggle('bad', !lastMsg.ok); } }
+  function ok(text) { lastMsg = { ok: true, text: text }; show(); return true; }
+  function fail(text) { lastMsg = { ok: false, text: text }; show(); return false; }
+  function toast(text, ms) {
+    if (!document.body) return;
+    css();
+    if (!toastEl) { toastEl = el('div', 'ncmv-toast'); toastEl.setAttribute('role', 'status'); }
+    toastEl.textContent = text;
+    if (!toastEl.parentNode) document.body.appendChild(toastEl);
+    clearTimeout(toastTimer);
+    /* A progress message with no time limit still clears itself if the work
+       behind it stops reporting. */
+    toastTimer = setTimeout(function () { if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl); }, ms || 20000);
+  }
+
+  function paint() {
+    if (!panel) return;
+    var c = selected(), who = panel.querySelector('.who');
+    var kind = !c ? '' : c.kind === 'text' ? 'text' : c.kind === 'audio' ? 'sound' : 'video or picture';
+    who.textContent = c ? 'Selected: ' + (c.name || 'a clip') + ' (' + kind + '). A move goes on this clip.'
+                        : 'Nothing is selected. Click a clip on the timeline, then press a move.';
+    Array.prototype.forEach.call(panel.querySelectorAll('.seg button'), function (b) { b.classList.toggle('on', b.__v === strength); });
+  }
+
+  function open() {
+    if (panel) { close(); return; }
+    css();
+    panel = el('div', 'ncmv'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Moves');
+    var h = el('h4', '', 'Moves'); var x = el('button', '', '×'); x.type = 'button'; x.title = 'Close'; x.setAttribute('aria-label', 'Close'); x.onclick = close; h.appendChild(x);
+    panel.appendChild(h);
+    panel.appendChild(el('p', '', 'What edits are made of: zooms, shakes, rewinds, speed ramps and words that arrive one at a time. One press each, and Undo takes it off.'));
+    panel.appendChild(el('div', 'who'));
+    var row = el('div', 'row'); row.appendChild(el('label', '', 'How strong'));
+    var seg = el('div', 'seg');
+    STRENGTHS.forEach(function (S) { var b = el('button', '', S[0]); b.type = 'button'; b.__v = S[1]; b.onclick = function () { strength = S[1]; paint(); }; seg.appendChild(b); });
+    row.appendChild(seg); panel.appendChild(row);
+
+    var all = SPECIAL.filter(function (m) { return m[2] === 'Time'; })
+      .concat(MOVES).concat(SPECIAL.filter(function (m) { return m[2] === 'Text'; }));
+    ['Time', 'Camera', 'In and out', 'Text'].forEach(function (G) {
+      panel.appendChild(el('div', 'grp', G === 'Time' ? 'Time and rewind' : G === 'Text' ? 'Words (select a text clip)' : G));
+      var list = el('div', 'list');
+      all.forEach(function (m) {
+        if (m[2] !== G) return;
+        var b = el('button'); b.type = 'button'; b.setAttribute('data-move', m[0]);
+        b.appendChild(el('b', '', m[1])); b.appendChild(el('span', '', m[3]));
+        b.onclick = function () { run(m[0]); paint(); };
+        list.appendChild(b);
+      });
+      panel.appendChild(list);
+    });
+    var off = el('button', 'off', 'Take the moves off this clip'); off.type = 'button'; off.onclick = function () { run('clear'); };
+    panel.appendChild(off);
+    panel.appendChild(el('div', 'msg'));
+    document.body.appendChild(panel);
+    lastMsg = { ok: true, text: '' };
+    paint();
+    document.addEventListener('keydown', onKey);
+  }
+  function close() {
+    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    panel = null;
+    document.removeEventListener('keydown', onKey);
+  }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+
+  function boot() {
+    if (!document.body) return setTimeout(boot, 50);
+    css();
+    /* Off screen: editor-rail.js gives it its place, as it does for 3D. */
+    pill = el('button', 'ncmv-btn', 'Moves'); pill.type = 'button'; pill.title = 'Zooms, shakes, rewinds, speed ramps and word-by-word text';
+    pill.onclick = open;
+    document.body.appendChild(pill);
+    var tries = 0, iv = setInterval(function () {
+      var s = store();
+      if (s && s.subscribe && s.getState) {
+        clearInterval(iv);
+        fixSplit();
+        var lastClips = null, lastAssets = null, lastSel = null;
+        s.subscribe(function (st) {
+          if (st.clips !== lastClips || st.assets !== lastAssets) { lastClips = st.clips; lastAssets = st.assets; watch(); }
+          if (st.selectedClipId !== lastSel) { lastSel = st.selectedClipId; paint(); }
+          if (st.splitClip && !st.splitClip.__ncFixed) fixSplit();
+        });
+        watch();
+      } else if (++tries > 200) clearInterval(iv);
+    }, 100);
+  }
+
+  window.NC_MOVES = {
+    open: open, close: close, run: run,
+    list: SPECIAL.concat(MOVES).map(function (m) { return [m[0], m[1], m[2]]; }),
+    strength: function (v) { if (v) strength = v; return strength; },
+    last: function () { return lastMsg; },
+    busy: function () { return Object.keys(revBusy).length; },
+    /* for the tests */
+    _slice: sliceKeys, _mirror: mirrorKeys, _valueAt: valueAt, _reverse: makeReversed
+  };
+  boot();
+})();
