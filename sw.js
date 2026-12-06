@@ -3212,7 +3212,24 @@
    cold decoder, and the frame-rate ladder goes below 12 so a machine that
    cannot sustain 12fps gets a shorter file instead of an hour-long export.
    editor-export-offline.js. */
-const CACHE = 'novaclip-v240';
+/* v241: the export stops using a <video> element as a frame server. Asking a
+   paused element for a different frame thirty times a second is a seek each
+   time — flush, decode forward from the last keyframe, wait — and every export
+   fix before this one was a way of living with that: stop waiting (frozen
+   pictures), lower the frame rate (rightly refused: a slow laptop must get a
+   later file, not a worse one), or wait properly (four minutes for four
+   seconds). editor-export-offline.js now reads the MP4/MOV sample table itself
+   and feeds a WebCodecs VideoDecoder in order; the bundle still calls
+   drawImage(video) and is handed the decoded frame. Measured, 30fps asked and
+   30fps written every time: one clip 4s in 4.9s, the reported shape (two
+   clips, split screen, effect on both, slowed) 4s in 8.4s, 20s of it in 37.7s,
+   and every frame checked against the source it should show — 120 of 120,
+   through B-frames, a trim, a cut, slow motion and a freeze frame. Colours are
+   calibrated against the element per source (a 360p clip read green as 216
+   instead of 255 until they were), and rotation matches it pixel for pixel.
+   WebM, fragmented MP4 and anything else not understood stays on the old seek
+   path, as does a source whose decoder dies part-way. */
+const CACHE = 'novaclip-v241';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

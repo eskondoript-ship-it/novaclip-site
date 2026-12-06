@@ -81,19 +81,10 @@
 
   var FPS_FALLBACK = 30;
   var WARMUP_MS = 700;          /* how long to watch the renderer before choosing */
-  /* ...but a slow project produces almost no cycles in 700ms, and a rate
-     measured from one sample is not a rate. The warm-up now runs until it has
-     seen WARM_MIN_CYCLES real captures or WARM_MAX_MS has passed, whichever
-     comes first, so the measurement means something at both ends. */
-  var WARM_MIN_CYCLES = 6;
+  /* The warm-up ends once every source is ready, or after this long whatever
+     they are doing — a source that is still not ready by then is the capture
+     loop's problem, which has its own, longer, patience. */
   var WARM_MAX_MS = 5000;
-  /* THE FIRST SECOND IS A COLD DECODER, NOT THE RATE.
-     Counting from the first tick measured a clean one-clip project at 9.8
-     cycles a second and dropped it from 30fps to 12 — while the same project
-     then sustained 30fps and 100% distinct frames all the way through. The
-     opening seeks pay for a decoder that has not started yet, so they are
-     watched and thrown away, and the rate is taken from what follows. */
-  var WARM_SETTLE_MS = 900;
   var FPS_STEPS = [30, 25, 24, 20, 15, 12, 10, 8, 6, 5];
   /* "Below this, choppiness is worse than waiting" was the rule, and it holds
      right up until the waiting stops being minutes and starts being an hour.
@@ -447,6 +438,627 @@
   var drivenVideos = [];
   var patchedMedia = false;
 
+  /* ==========================================================================
+     DECODE THE SOURCE, DO NOT SEEK IT
+     ==========================================================================
+     Everything above and below this section exists to make one thing bearable:
+     asking a <video> element for a different frame thirty times a second. A
+     seek on a paused element flushes the decoder and decodes forward from the
+     previous keyframe, every time, and then the frame has to be waited for.
+     Measured on a 4-second project: 0.4 captured frames a second, 254 seconds
+     of export — and the only ways out were to stop waiting (frozen pictures)
+     or to lower the frame rate (reported, fairly, as "sloppy", and refused:
+     a slow laptop must not get a worse file, only a later one).
+
+     Neither was the problem. The problem is using a player as a frame server.
+     A decoder fed the file's samples in order produces frames as fast as the
+     machine can decode them, with no seek at all, and says exactly which
+     frame it has produced. So for every source this section understands, the
+     <video> element is left parked and its pictures come from a VideoDecoder:
+
+       - the MP4/MOV sample table is read straight out of the file (the moov
+         box only; sample bytes are sliced from the Blob as they are needed,
+         so a large file is never held in memory),
+       - each driven element gets a session that decodes forward in step with
+         the export and keeps a few frames ahead,
+       - the bundle goes on calling drawImage(videoElement) exactly as it
+         always has, and that call is handed the decoded frame instead.
+
+     The bundle is not changed and does not know. It still sets currentTime
+     when it wants a clip somewhere else — a cut, a freeze frame — and that is
+     listened to rather than obeyed: the value is recorded, and the frame for
+     it is decoded.
+
+     Anything this section does not understand — WebM, a fragmented or
+     mirrored file, a codec this machine cannot decode — is left on the seek
+     path below, untouched. That path is correct; it is only slow.
+     ========================================================================== */
+  var DEC_LOOKAHEAD = 4;        /* decoded frames kept ready beyond the one shown */
+  var DEC_ATTACH_MS = 5000;     /* longest a frame waits for a session to open */
+  var DEC_STALL_MS = 4000;      /* a decoder silent this long is given up on */
+  var DEC_PARK_AFTER = 45;      /* frames off screen before a decoder is handed back */
+  var lastStep = 1 / 30;        /* the export's frame time, for placing a cut */
+
+  function haveDecoder() {
+    return typeof VideoDecoder === 'function' && typeof EncodedVideoChunk === 'function';
+  }
+
+  function cc4(dv, o) {
+    return String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+  }
+  function u64(dv, o) { return dv.getUint32(o) * 4294967296 + dv.getUint32(o + 4); }
+  function hex2(n) { return (n < 16 ? '0' : '') + n.toString(16); }
+
+  /* The children of a box, as { type, s (payload start), e (end) }. */
+  function kids(dv, start, end) {
+    var out = [], p = start;
+    while (p + 8 <= end) {
+      var sz = dv.getUint32(p), h = 8;
+      if (sz === 1) { if (p + 16 > end) break; sz = u64(dv, p + 8); h = 16; }
+      else if (sz === 0) sz = end - p;
+      if (sz < h || p + sz > end) break;
+      out.push({ type: cc4(dv, p + 4), s: p + h, e: p + sz });
+      p += sz;
+    }
+    return out;
+  }
+  function kid(dv, box, type) {
+    if (!box) return null;
+    var k = kids(dv, box.s, box.e);
+    for (var i = 0; i < k.length; i++) if (k[i].type === type) return k[i];
+    return null;
+  }
+
+  /* Hop along the top-level boxes reading sixteen bytes at a time, so finding
+     a moov at the END of a two-gigabyte file costs a few small reads. */
+  async function findMoov(blob) {
+    var pos = 0, size = blob.size;
+    while (pos + 8 <= size) {
+      var hd = new DataView(await blob.slice(pos, Math.min(size, pos + 16)).arrayBuffer());
+      if (hd.byteLength < 8) return null;
+      var sz = hd.getUint32(0), type = cc4(hd, 4), h = 8;
+      if (sz === 1) { if (hd.byteLength < 16) return null; sz = u64(hd, 8); h = 16; }
+      else if (sz === 0) sz = size - pos;
+      if (sz < h) return null;
+      if (type === 'moof') return null;            /* fragmented: seek path */
+      if (type === 'moov') {
+        if (sz > 96 * 1024 * 1024) return null;
+        return new DataView(await blob.slice(pos + h, pos + sz).arrayBuffer());
+      }
+      pos += sz;
+    }
+    return null;
+  }
+
+  function codecConfig(dv, entry) {
+    var type = cc4(dv, entry.s - 4);
+    /* A visual sample entry: 8 bytes of entry header, 70 of fixed fields. */
+    var inner = kids(dv, entry.s + 78, entry.e), i, b;
+    function payload(t) {
+      for (i = 0; i < inner.length; i++) if (inner[i].type === t) {
+        return new Uint8Array(dv.buffer.slice(dv.byteOffset + inner[i].s, dv.byteOffset + inner[i].e));
+      }
+      return null;
+    }
+    if (type === 'avc1' || type === 'avc3') {
+      b = payload('avcC'); if (!b || b.length < 4) return null;
+      return { codec: type + '.' + hex2(b[1]) + hex2(b[2]) + hex2(b[3]), description: b };
+    }
+    if (type === 'hvc1' || type === 'hev1') {
+      b = payload('hvcC'); if (!b || b.length < 13) return null;
+      var space = ['', 'A', 'B', 'C'][b[1] >> 6], tier = (b[1] >> 5) & 1, prof = b[1] & 31;
+      var compat = ((b[2] << 24) | (b[3] << 16) | (b[4] << 8) | b[5]) >>> 0, rev = 0;
+      for (i = 0; i < 32; i++) { rev = (rev << 1) | (compat & 1); compat >>>= 1; }
+      var cons = [b[6], b[7], b[8], b[9], b[10], b[11]];
+      while (cons.length && cons[cons.length - 1] === 0) cons.pop();
+      var s = type + '.' + space + prof + '.' + (rev >>> 0).toString(16) + '.' + (tier ? 'H' : 'L') + b[12];
+      for (i = 0; i < cons.length; i++) s += '.' + cons[i].toString(16);
+      return { codec: s, description: b };
+    }
+    if (type === 'vp09') {
+      b = payload('vpcC'); if (!b || b.length < 7) return null;
+      var d2 = function (n) { return (n < 10 ? '0' : '') + n; };
+      return { codec: 'vp09.' + d2(b[4]) + '.' + d2(b[5]) + '.' + d2(b[6] >> 4) };
+    }
+    if (type === 'av01') {
+      b = payload('av1C'); if (!b || b.length < 4) return null;
+      var lvl = b[1] & 31, depth = (b[2] & 0x40) ? ((b[2] & 0x20) ? 12 : 10) : 8;
+      return { codec: 'av01.' + (b[1] >> 5) + '.' + (lvl < 10 ? '0' : '') + lvl + ((b[2] & 0x80) ? 'H' : 'M') +
+                      '.' + (depth < 10 ? '0' : '') + depth, description: b };
+    }
+    return null;
+  }
+
+  /* The first video track of a moov, flattened into what a decoder needs:
+     where each sample is, when it is shown, and whether it can be started
+     from. Returns null for anything not understood — that is a decision to
+     use the seek path, not an error. */
+  function parseMoov(dv) {
+    var root = { s: 0, e: dv.byteLength }, i, j;
+    if (kid(dv, root, 'mvex')) return null;                 /* fragmented */
+    var mvhd = kid(dv, root, 'mvhd'); if (!mvhd) return null;
+    var movieTs = dv.getUint8(mvhd.s) === 1 ? dv.getUint32(mvhd.s + 20) : dv.getUint32(mvhd.s + 12);
+    var traks = kids(dv, 0, dv.byteLength);
+    for (var ti = 0; ti < traks.length; ti++) {
+      if (traks[ti].type !== 'trak') continue;
+      var trak = traks[ti], mdia = kid(dv, trak, 'mdia');
+      var hdlr = kid(dv, mdia, 'hdlr');
+      if (!hdlr || cc4(dv, hdlr.s + 8) !== 'vide') continue;
+      var mdhd = kid(dv, mdia, 'mdhd'), tkhd = kid(dv, trak, 'tkhd');
+      var stbl = kid(dv, kid(dv, mdia, 'minf'), 'stbl');
+      if (!mdhd || !tkhd || !stbl) return null;
+      var ts = dv.getUint8(mdhd.s) === 1 ? dv.getUint32(mdhd.s + 20) : dv.getUint32(mdhd.s + 12);
+      if (!ts) return null;
+
+      /* How the picture is turned. A phone films sideways and says so here;
+         the <video> element obeys it and a decoder does not, so it is read
+         and applied when the frame is copied. Anything that is not a clean
+         quarter turn — a mirror, a shear — goes to the seek path. */
+      var m = tkhd.s + 4 + (dv.getUint8(tkhd.s) === 1 ? 32 : 20) + 16;
+      var ma = dv.getInt32(m), mb = dv.getInt32(m + 4), mc = dv.getInt32(m + 12), md = dv.getInt32(m + 16);
+      if (ma * md - mb * mc <= 0) return null;
+      var rot = Math.round(Math.atan2(mb, ma) * 180 / Math.PI);
+      rot = ((rot % 360) + 360) % 360;
+      if (rot % 90 !== 0) return null;
+
+      var stsd = kid(dv, stbl, 'stsd'), stts = kid(dv, stbl, 'stts'), stsc = kid(dv, stbl, 'stsc');
+      var stsz = kid(dv, stbl, 'stsz'), stco = kid(dv, stbl, 'stco'), co64 = kid(dv, stbl, 'co64');
+      var ctts = kid(dv, stbl, 'ctts'), stss = kid(dv, stbl, 'stss');
+      if (!stsd || !stts || !stsc || !stsz || !(stco || co64)) return null;
+      if (dv.getUint32(stsd.s + 4) !== 1) return null;       /* one format only */
+      var entry = { s: stsd.s + 16, e: stsd.s + 8 + dv.getUint32(stsd.s + 8) };
+      var cfg = codecConfig(dv, entry); if (!cfg) return null;
+
+      var uniform = dv.getUint32(stsz.s + 4), n = dv.getUint32(stsz.s + 8);
+      if (!n || n > 2000000) return null;
+      var size = new Uint32Array(n), off = new Float64Array(n);
+      for (i = 0; i < n; i++) size[i] = uniform || dv.getUint32(stsz.s + 12 + i * 4);
+
+      var nChunks = dv.getUint32((stco || co64).s + 4), runs = dv.getUint32(stsc.s + 4);
+      var si = 0;
+      for (var r = 0; r < runs && si < n; r++) {
+        var first = dv.getUint32(stsc.s + 8 + r * 12), per = dv.getUint32(stsc.s + 12 + r * 12);
+        var last = r + 1 < runs ? dv.getUint32(stsc.s + 8 + (r + 1) * 12) - 1 : nChunks;
+        for (var c = first; c <= last && si < n; c++) {
+          var o = stco ? dv.getUint32(stco.s + 8 + (c - 1) * 4) : u64(dv, co64.s + 8 + (c - 1) * 8);
+          for (j = 0; j < per && si < n; j++) { off[si] = o; o += size[si]; si++; }
+        }
+      }
+      if (si !== n) return null;
+
+      var cts = new Float64Array(n), d = 0; si = 0;
+      var nt = dv.getUint32(stts.s + 4);
+      for (i = 0; i < nt && si < n; i++) {
+        var cnt = dv.getUint32(stts.s + 8 + i * 8), delta = dv.getUint32(stts.s + 12 + i * 8);
+        for (j = 0; j < cnt && si < n; j++) { cts[si++] = d; d += delta; }
+      }
+      if (si !== n) return null;
+      if (ctts) {
+        var signed = dv.getUint8(ctts.s) === 1, nc = dv.getUint32(ctts.s + 4); si = 0;
+        for (i = 0; i < nc && si < n; i++) {
+          var cc = dv.getUint32(ctts.s + 8 + i * 8);
+          var co = signed ? dv.getInt32(ctts.s + 12 + i * 8) : dv.getUint32(ctts.s + 12 + i * 8);
+          for (j = 0; j < cc && si < n; j++) cts[si++] += co;
+        }
+      }
+
+      var sync = new Uint8Array(n);
+      if (stss) {
+        var ns = dv.getUint32(stss.s + 4);
+        for (i = 0; i < ns; i++) { var sn = dv.getUint32(stss.s + 8 + i * 4); if (sn >= 1 && sn <= n) sync[sn - 1] = 1; }
+      } else sync.fill(1);
+      if (!sync[0]) return null;
+
+      /* The edit list says where the track's own clock meets the movie's.
+         One plain edit, possibly after an empty one, is what every encoder
+         writes; anything more inventive is left to the player. */
+      var shift = 0, delay = 0, edts = kid(dv, trak, 'edts'), elst = kid(dv, edts, 'elst');
+      if (elst) {
+        var ev = dv.getUint8(elst.s), ne = dv.getUint32(elst.s + 4), p = elst.s + 8, plain = 0;
+        for (i = 0; i < ne; i++) {
+          var segDur = ev === 1 ? u64(dv, p) : dv.getUint32(p);
+          var mt = ev === 1 ? (dv.getInt32(p + 8) * 4294967296 + dv.getUint32(p + 12)) : dv.getInt32(p + 4);
+          p += ev === 1 ? 20 : 12;
+          if (mt === -1) { if (plain) return null; delay += movieTs ? segDur / movieTs : 0; }
+          else { if (plain) return null; plain = 1; shift = mt; }
+        }
+      }
+      var pres = new Float64Array(n);
+      for (i = 0; i < n; i++) pres[i] = (cts[i] - shift) / ts + delay;
+
+      return { n: n, off: off, size: size, pres: pres, sync: sync, rot: rot, cfg: cfg };
+    }
+    return null;
+  }
+
+  /* One decoder, for one <video> element, for one export. */
+  function Dec(v, blob, info) {
+    var n = info.n, i;
+    this.v = v; this.blob = blob; this.n = n;
+    this.off = info.off; this.size = info.size; this.pres = info.pres; this.sync = info.sync;
+    this.rot = info.rot; this.cfg = info.cfg;
+    /* Samples are stored in the order they are decoded, which is not the
+       order they are shown once a file has B-frames. Both are needed. */
+    var order = new Array(n);
+    for (i = 0; i < n; i++) order[i] = i;
+    var pr = this.pres;
+    order.sort(function (a, b) { return pr[a] - pr[b] || a - b; });
+    this.order = order;
+    this.us = new Float64Array(n);            /* a unique stamp per sample */
+    this.byUs = new Map();
+    for (i = 0; i < n; i++) {
+      var us = Math.round(pr[order[i]] * 1e6);
+      if (i && us <= this.us[order[i - 1]]) us = this.us[order[i - 1]] + 1;
+      this.us[order[i]] = us; this.byUs.set(us, order[i]);
+    }
+    this.buf = new Map();                     /* sample index -> VideoFrame */
+    this.cur = -1; this.target = -1; this.cb = null;
+    this.fed = 0; this.epoch = 0; this.flushed = false;
+    this.busy = false; this.dead = false; this.shown = false; this.pendingSince = 0;
+    this.dec = null;
+    /* gen counts the pictures put on this canvas; drawnGen is the last one a
+       drawImage actually took. See sourcesReady for why both are kept. */
+    this.gen = 0; this.drawnGen = -1;
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = v.videoWidth || 16; this.canvas.height = v.videoHeight || 16;
+    this.ctx = this.canvas.getContext('2d');
+  }
+
+  /* The sample on screen at time t: the last one shown at or before it. */
+  Dec.prototype.at = function (t) {
+    var o = this.order, pr = this.pres, lo = 0, hi = o.length - 1, ans = 0;
+    t += 1e-4;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (pr[o[mid]] <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return o[ans];
+  };
+
+  Dec.prototype.dropFrames = function () {
+    this.buf.forEach(function (f) { try { f.close(); } catch (e) {} });
+    this.buf.clear();
+  };
+
+  /* Start (or restart) decoding at sample k, which must be a keyframe. */
+  Dec.prototype.open = function (k) {
+    var self = this;
+    if (this.dec) { try { this.dec.close(); } catch (e) {} }
+    this.dropFrames();
+    var ep = ++this.epoch;
+    this.dec = new VideoDecoder({
+      output: function (f) { self.onFrame(f, ep); },
+      error: function (e) { if (ep === self.epoch) self.fail(e); }
+    });
+    this.dec.ondequeue = function () { if (ep === self.epoch) self.pump(); };
+    this.dec.configure(this.cfg);
+    this.fed = k; this.flushed = false;
+  };
+
+  /* Ask for the frame shown at t. cb runs once that frame is the one a
+     drawImage of this element will produce — at once, if it already is. */
+  Dec.prototype.request = function (t, cb) {
+    if (this.dead) return;
+    var idx = this.at(t);
+    if (idx === this.cur) { this.target = -1; this.cb = null; this.pendingSince = 0; cb(); return; }
+    this.target = idx; this.cb = cb;
+    if (!this.pendingSince) this.pendingSince = REAL_NOW();
+    if (this.buf.has(idx)) { this.show(idx); this.pump(); return; }
+    var k = idx;
+    while (k > 0 && !this.sync[k]) k--;
+    /* Carry on from where the decoder is whenever that gets there: it only
+       starts again to go backwards, or when a keyframe further on than the
+       feed point makes starting there cheaper than decoding up to it. */
+    var back = this.cur >= 0 && this.pres[idx] < this.pres[this.cur];
+    if (!this.dec || back || k > this.fed) this.open(k);
+    this.pump();
+  };
+
+  Dec.prototype.onFrame = function (f, ep) {
+    if (ep !== this.epoch || this.dead) { try { f.close(); } catch (e) {} return; }
+    var idx = this.byUs.get(f.timestamp);
+    if (idx === undefined) { try { f.close(); } catch (e) {} return; }
+    var p = this.pres[idx];
+    if (this.target >= 0 ? p < this.pres[this.target]
+                         : (this.cur >= 0 && p <= this.pres[this.cur])) {
+      try { f.close(); } catch (e) {}                 /* already passed */
+      this.pump(); return;
+    }
+    var old = this.buf.get(idx);
+    if (old) { try { old.close(); } catch (e) {} }
+    this.buf.set(idx, f);
+    if (idx === this.target) this.show(idx);
+    this.pump();
+  };
+
+  Dec.prototype.show = function (idx) {
+    var f = this.buf.get(idx), self = this;
+    this.buf.delete(idx);
+    try {
+      var c = this.ctx, w = this.canvas.width, h = this.canvas.height;
+      if (!this.rot) c.drawImage(f, 0, 0, w, h);
+      else {
+        c.save(); c.translate(w / 2, h / 2); c.rotate(this.rot * Math.PI / 180);
+        if (this.rot === 180) c.drawImage(f, -w / 2, -h / 2, w, h);
+        else c.drawImage(f, -h / 2, -w / 2, h, w);
+        c.restore();
+      }
+    } catch (e) {}
+    try { f.close(); } catch (e) {}
+    this.cur = idx; this.shown = true; this.target = -1; this.pendingSince = 0;
+    this.gen++;
+    var p = this.pres[idx];
+    this.buf.forEach(function (fr, i) {
+      if (self.pres[i] < p) { try { fr.close(); } catch (e) {} self.buf.delete(i); }
+    });
+    var cb = this.cb; this.cb = null;
+    if (cb) cb();
+  };
+
+  /* Feed the decoder: as hard as its queue allows while a frame is being
+     waited for, and gently — a few frames ahead — once it is not. */
+  Dec.prototype.pump = function () {
+    if (this.busy || this.dead || !this.dec) return;
+    this.busy = true;
+    var self = this, ep = this.epoch;
+    (async function () {
+      try {
+        while (!self.dead && ep === self.epoch) {
+          if (self.fed >= self.n) {
+            /* The last frames only come out when the decoder is told there
+               is nothing more to wait for. */
+            if (!self.flushed) { self.flushed = true; self.dec.flush().catch(function () {}); }
+            break;
+          }
+          var q = self.dec.decodeQueueSize;
+          if (self.target >= 0 ? q >= 6 : (self.buf.size >= DEC_LOOKAHEAD || q >= 2)) break;
+          /* Samples that sit side by side in the file are read in one go. */
+          var i0 = self.fed, i1 = i0 + 1, bytes = self.size[i0];
+          while (i1 < self.n && i1 - i0 < 8 && self.off[i1] === self.off[i1 - 1] + self.size[i1 - 1] &&
+                 bytes + self.size[i1] <= 1048576) { bytes += self.size[i1]; i1++; }
+          var ab = await self.blob.slice(self.off[i0], self.off[i0] + bytes).arrayBuffer();
+          if (self.dead || ep !== self.epoch) break;
+          if (ab.byteLength < bytes) throw new Error('short read');
+          for (var i = i0, p = 0; i < i1; p += self.size[i], i++) {
+            self.dec.decode(new EncodedVideoChunk({
+              type: self.sync[i] ? 'key' : 'delta', timestamp: self.us[i],
+              data: new Uint8Array(ab, p, self.size[i])
+            }));
+          }
+          self.fed = i1;
+        }
+      } catch (e) { if (ep === self.epoch) self.fail(e); }
+      self.busy = false;
+      if (!self.dead && ep !== self.epoch) self.pump();   /* restarted meanwhile */
+    })();
+  };
+
+  /* Give the decoder back while this clip is off screen. A machine has only
+     so many hardware decoders — sometimes a dozen, sometimes four — and an
+     edit with thirty cuts has thirty clips; holding one open for each would
+     push the later ones onto software decoding, or fail them outright. What
+     is on the canvas stays there, and a later request simply opens a decoder
+     again at the keyframe it needs. */
+  Dec.prototype.park = function () {
+    try { if (this.dec) this.dec.close(); } catch (e) {}
+    this.dec = null; this.epoch++;
+    this.dropFrames();
+    this.target = -1; this.cb = null; this.pendingSince = 0;
+  };
+
+  Dec.prototype.close = function () {
+    this.dead = true; this.cb = null;
+    try { if (this.dec) this.dec.close(); } catch (e) {}
+    this.dec = null;
+    this.dropFrames();
+  };
+
+  /* This source goes back to being seeked. The element is put where the
+     export has got to, and the seek path picks it up as if it had always
+     been there. Nothing is lost but speed. */
+  Dec.prototype.fail = function (e) {
+    if (this.dead) return;
+    var v = this.v, at = v.__ncVT;
+    this.close();
+    try { console.warn('[NovaClip] export: decoding this source directly failed, seeking it instead.', e); } catch (x) {}
+    unshadow(v);
+    if (decStats.decoded > 0) decStats.decoded--;
+    decStats.seeked++;
+    v.__ncDec = null; v.__ncNeedsPlace = false;
+    v.__ncWant = at; v.__ncSought = at; v.__ncFrameReady = false;
+    v.__ncIssuedAt = 0; v.__ncSeekAt = REAL_NOW();
+    try { if (isFinite(at)) v.currentTime = at; } catch (x) {}
+  };
+
+  /* currentTime on a decoded element is a note of where it is meant to be,
+     not an instruction to the player. The bundle writes it at a cut or a
+     freeze frame; reading it back gives what was written, as it would on a
+     real element, so the bundle's own drift check stays satisfied. */
+  function shadow(v) {
+    v.__ncVT = v.currentTime;
+    Object.defineProperty(v, 'currentTime', {
+      configurable: true,
+      get: function () { return v.__ncVT; },
+      set: function (x) {
+        x = +x;
+        if (!isFinite(x)) return;
+        v.__ncVT = x;
+        v.__ncNeedsPlace = true;       /* decoded by sourcesReady, this frame */
+        v.__ncFrameReady = false;
+      }
+    });
+  }
+  function unshadow(v) { try { delete v.currentTime; } catch (e) {} }
+
+  /* Forget everything decoded and start again under a different config. */
+  Dec.prototype.reconfigure = function (cfg) {
+    this.cfg = cfg;
+    try { if (this.dec) this.dec.close(); } catch (e) {}
+    this.dec = null; this.epoch++;
+    this.dropFrames();
+    this.cur = -1; this.target = -1; this.cb = null; this.pendingSince = 0; this.shown = false;
+  };
+
+  /* A 24x24 thumbnail's worth of pixels, for comparing two pictures. */
+  var probe = null;
+  function thumb(img) {
+    if (!probe) {
+      probe = document.createElement('canvas'); probe.width = 24; probe.height = 24;
+      probe.__ctx = probe.getContext('2d', { willReadFrequently: true });
+    }
+    probe.__ctx.drawImage(img, 0, 0, 24, 24);
+    return probe.__ctx.getImageData(0, 0, 24, 24).data;
+  }
+  function apart(a, b) {
+    var s = 0;
+    for (var i = 0; i < a.length; i += 4) {
+      s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+    }
+    return s / (a.length / 4 * 3);
+  }
+
+  /* THE SAME FRAME IS NOT THE SAME COLOURS UNTIL THIS HAS RUN.
+     A decoder and a <video> element do not agree on how to turn a file's YUV
+     into RGB when the file does not say — and most files do not say. Measured
+     on a 640x360 clip: the element showed pure green as rgb(0,255,2) and the
+     decoder, left to itself, as rgb(0,216,2); red picked up 24 of green. Right
+     frame, wrong picture, on every frame of every export.
+     The browser's rule for the unlabelled case depends on the file, the
+     codec and the browser, so it is not guessed at. The element is already
+     showing a frame; the decoder is asked for that frame under each
+     plausible reading, and the reading whose picture matches the element's is
+     the one this export uses. Whatever the browser does, this ends up doing
+     the same. One decode for a file the decoder already reads correctly, and
+     a couple more for one it does not. */
+  var COLOUR_READINGS = [
+    { matrix: 'smpte170m', primaries: 'smpte170m', transfer: 'smpte170m', fullRange: false },
+    { matrix: 'bt709', primaries: 'bt709', transfer: 'bt709', fullRange: false },
+    { matrix: 'smpte170m', primaries: 'smpte170m', transfer: 'smpte170m', fullRange: true },
+    { matrix: 'bt709', primaries: 'bt709', transfer: 'bt709', fullRange: true },
+    { matrix: 'bt470bg', primaries: 'bt470bg', transfer: 'bt709', fullRange: false }
+  ];
+  async function calibrate(d, v) {
+    try {
+      if (v.seeking) {
+        await new Promise(function (r) {
+          var t = setTimeout(r, 600);
+          v.addEventListener('seeked', function () { clearTimeout(t); r(); }, { once: true });
+        });
+      }
+      if (v.readyState < 2 || !v.videoWidth) return;
+      /* The element is copied at full size first and the copy is shrunk,
+         because shrinking a video and shrinking a canvas are filtered
+         differently — compared directly, two identical pictures measured
+         twelve levels apart and every correct file tried every reading. */
+      var full = document.createElement('canvas');
+      full.width = v.videoWidth; full.height = v.videoHeight;
+      full.getContext('2d').drawImage(v, 0, 0);
+      var at = v.currentTime, ref = new Uint8ClampedArray(thumb(full));
+      full.width = full.height = 0;
+      var base = d.cfg;
+      var shot = function () {
+        return new Promise(function (res) {
+          var t = setTimeout(function () { res(null); }, 2500);
+          d.request(at, function () { clearTimeout(t); res(new Uint8ClampedArray(thumb(d.canvas))); });
+        });
+      };
+      var first = await shot();
+      if (!first) return;
+      var best = apart(ref, first), bestCfg = base;
+      if (best <= 2) return;                          /* already agrees */
+      for (var i = 0; i < COLOUR_READINGS.length; i++) {
+        var cfg = {}; for (var k in base) cfg[k] = base[k];
+        cfg.colorSpace = COLOUR_READINGS[i];
+        var ok = await VideoDecoder.isConfigSupported(cfg).catch(function () { return null; });
+        if (!ok || !ok.supported) continue;
+        d.reconfigure(cfg);
+        var got = await shot();
+        if (!got) continue;
+        var gap = apart(ref, got);
+        if (gap < best - 0.75) { best = gap; bestCfg = cfg; }
+        if (gap <= 2) break;
+      }
+      if (d.cfg !== bestCfg) d.reconfigure(bestCfg);
+      d.colourGap = best;
+    } catch (e) {}
+  }
+
+  async function openSession(v) {
+    if (!haveDecoder()) return null;
+    var src = v.currentSrc || v.src;
+    if (!src) return null;
+    var blob = await (await fetch(src)).blob();
+    var moov = await findMoov(blob);
+    var info = moov && parseMoov(moov);
+    if (!info) return null;
+    var sup = await VideoDecoder.isConfigSupported(info.cfg);
+    if (!sup || !sup.supported) return null;
+    var d = new Dec(v, blob, info);
+    await calibrate(d, v);
+    if (d.dead) return null;
+    return d;
+  }
+
+  var decStats = { decoded: 0, seeked: 0 };
+
+  function attachDecoder(v) {
+    v.__ncDecTried = true;
+    v.__ncAttaching = true; v.__ncAttachAt = REAL_NOW();
+    openSession(v).then(function (d) {
+      v.__ncAttaching = false;
+      if (!d) { decStats.seeked++; return; }
+      if (!window.__ncOfflineExport) { d.close(); return; }
+      shadow(v);
+      v.__ncDec = d;
+      v.__ncNeedsPlace = true; v.__ncFrameReady = false;
+      decStats.decoded++;
+    }, function () { v.__ncAttaching = false; decStats.seeked++; });
+  }
+
+  /* Put a decoded element where the bundle has just said it belongs. A clip
+     being played is sampled half a step in, like every other frame of it; one
+     that is only being held (a freeze frame) is taken exactly where it was
+     put. */
+  function placeDec(v) {
+    var d = v.__ncDec, at = v.__ncVT, rate = v.playbackRate || 1;
+    v.__ncNeedsPlace = false;
+    v.__ncWant = at;
+    v.__ncFrameReady = false;
+    d.request(v.__ncPlayed ? at + lastStep * rate * 0.5 : at, function () { v.__ncFrameReady = true; });
+  }
+
+  function closeDecoders() {
+    for (var i = 0; i < known.length; i++) {
+      var v = known[i];
+      try {
+        if (v && v.__ncDec) { v.__ncDec.close(); v.__ncDec = null; unshadow(v); }
+      } catch (e) {}
+    }
+  }
+
+  /* The bundle draws a clip by handing its <video> to drawImage. For a
+     decoded clip the element is parked, so the call is given the decoded
+     frame in its place — same size, same arguments, same everything else. */
+  (function () {
+    function patch(proto) {
+      if (!proto || !proto.drawImage || proto.drawImage.__ncDec) return;
+      var draw = proto.drawImage;
+      proto.drawImage = function (img) {
+        var d = img && img.__ncDec;
+        if (d && d.shown && !d.dead) {
+          var a = Array.prototype.slice.call(arguments);
+          a[0] = d.canvas;
+          d.drawnGen = d.gen; img.__ncNoDraw = false;
+          return draw.apply(this, a);
+        }
+        return draw.apply(this, arguments);
+      };
+      proto.drawImage.__ncDec = true;
+    }
+    try { patch(window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype); } catch (e) {}
+    try { patch(window.OffscreenCanvasRenderingContext2D && OffscreenCanvasRenderingContext2D.prototype); } catch (e) {}
+  }());
+
   /* A REGISTER, BECAUSE THE DOCUMENT DOES NOT KNOW ABOUT THEM.
      This is the whole bug, and it hid for two releases behind code that
      looked like it was working. The bundle's source clips are created with
@@ -480,6 +1092,14 @@
     P.play = function () {
       try { this.__ncActive = true; remember(this); } catch (e) {}
       if (window.__ncOfflineExport && !this.isConnected && this.src) {
+        /* The bundle calls play() on every clip under the playhead, every
+           frame, because this swallows it and the clip therefore never stops
+           being paused. That makes play() the bundle saying "this one is on
+           screen now" — the one question the export could never ask it. */
+        this.__ncPlayed = true;
+        if (this.tagName === 'VIDEO' && !this.__ncDecTried) {
+          try { attachDecoder(this); } catch (e) {}
+        }
         /* Swallow the play: this file moves it by hand from now on. A
            rejected promise here would be an unhandled rejection in the
            bundle, so one that resolves is handed back. */
@@ -550,12 +1170,44 @@
      global one, and the global one is not answerable — see sourcesReady. */
   function advanceSources(step) {
     try {
+      if (step > 0) lastStep = step;
       var now = REAL_NOW();
       var all = sources();
       for (var i = 0; i < all.length; i++) {
         var v = all[i];
         if (!v.paused) { try { v.pause(); } catch (e) {} }
         var rate = v.playbackRate || 1;
+        var live = !!v.__ncPlayed; v.__ncPlayed = false;
+        if (v.__ncDec) {
+          /* A DECODED SOURCE IS STEPPED, NOT SEEKED.
+             Nothing below this block applies to it: there is no seek to
+             issue, protect, time out or re-issue. The next frame is asked
+             for by time, and it is ready when the decoder has produced it —
+             usually already, from the frames kept ahead.
+             A clip the bundle did not play since the last frame is not under
+             the playhead (or is a freeze frame, placed by the bundle through
+             currentTime and handled where that is written), so it is left
+             exactly as it is rather than wound on for nothing. */
+          if (!live) {
+            v.__ncIdle = (v.__ncIdle || 0) + 1;
+            if (v.__ncIdle === DEC_PARK_AFTER) v.__ncDec.park();
+            continue;
+          }
+          v.__ncIdle = 0;
+          var dw = v.__ncWant;
+          if (typeof dw !== 'number' || !isFinite(dw)) dw = v.__ncVT;
+          dw += step * rate;
+          v.__ncWant = dw;
+          v.__ncVT = dw;              /* where the bundle expects it next frame */
+          var dt = dw + step * rate * 0.5;
+          if (Number.isFinite(v.duration) && v.duration > 0) dt = Math.min(dt, Math.max(0, v.duration - 0.001));
+          v.__ncNeedsPlace = false;
+          v.__ncFrameReady = false;
+          (function (video) {
+            video.__ncDec.request(dt, function () { video.__ncFrameReady = true; });
+          })(v);
+          continue;
+        }
         /* OUR OWN ACCUMULATOR, NOT A READ-BACK.
            currentTime reports the START of the frame currently presented —
            it is snapped, not the value that was asked for. Adding a step to
@@ -957,6 +1609,46 @@
              not armed — an element whose seek has just been abandoned — is
              skipped by the test below, so readiness has to be noticed before
              that skip rather than after it. */
+          if (v.__ncDec) {
+            /* The bundle has just put this clip somewhere — a cut, a freeze
+               frame, the first frame after its decoder opened. Decode that
+               frame now, and hold this capture until it is the one drawn:
+               the cut is then right on its first frame rather than its
+               second. */
+            if (v.__ncNeedsPlace) placeDec(v);
+            if (v.__ncFrameReady) {
+              /* DECODED IS NOT YET DRAWN, AND ONLY DRAWN CAN BE CAPTURED.
+                 The frame being on the session's canvas says nothing about
+                 the export canvas: the bundle has to draw it there first, and
+                 it draws once per animation frame, before this runs. A frame
+                 that lands after that draw — a decoder opening at a cut does,
+                 its promise resolving between the bundle's callback and this
+                 one — is "ready" with the old picture still on the canvas.
+                 Measured exactly so: at a cut to source frame 150 the file
+                 read 0, 150, 152 where the decoder had 150, 151, 152.
+                 So the question asked is whether a drawImage has TAKEN this
+                 picture. If not, this capture waits one animation frame for
+                 the bundle to draw it. A clip that is being played but never
+                 drawn at all would wait for ever, so after a few frames of
+                 that it is believed, until something draws it again. */
+              var dd = v.__ncDec;
+              if (dd.drawnGen === dd.gen || v.__ncNoDraw) { v.__ncUndrawn = 0; continue; }
+              v.__ncUndrawn = (v.__ncUndrawn || 0) + 1;
+              if (v.__ncUndrawn > 3) { v.__ncNoDraw = true; v.__ncUndrawn = 0; continue; }
+              waiting = true;
+              continue;
+            }
+            if (v.__ncDec.pendingSince && t - v.__ncDec.pendingSince > DEC_STALL_MS) {
+              v.__ncDec.fail(new Error('the decoder stopped answering'));
+            }
+            waiting = true;
+            continue;
+          }
+          /* A decoder for this source is still being opened. It is worth a
+             moment's wait: starting on the seek path and changing over would
+             cost more than the wait does. Bounded, and then the seek path
+             simply carries on with it. */
+          if (v.__ncAttaching && t - v.__ncAttachAt < DEC_ATTACH_MS) { waiting = true; continue; }
           if (v.__ncFrameReady && !v.seeking && v.readyState >= 2) {
             /* It proved otherwise: it is worth waiting for again. */
             v.__ncSeekAt = 0; v.__ncCounted = 0; v.__ncSlow = 0; continue;
@@ -1072,17 +1764,24 @@
              capture loop below does. The bundle's own drift correction pulls
              them back whenever they get more than 0.25s from the (frozen)
              playhead, so they stay near the start instead of running away. */
+          /* THE WARM-UP NO LONGER WINDS THE SOURCES ON, AND MUST NOT.
+             It did, for one release, to measure a rate that was then used to
+             choose a frame rate. The frame rate is not chosen any more — what
+             was asked for is what is written — so the measurement decides
+             nothing, and winding the sources on while the playhead stood
+             still left every clip up to a quarter of a second from where the
+             bundle wanted it: close enough that the bundle's own correction
+             (which only acts past 0.25s) never put it back, and the whole
+             export then ran that far out.
+             What the warm-up is for now is letting every source get ready —
+             its decoder opened and its first frame in hand — before frame
+             zero is taken. sourcesReady() does that work as it is asked. */
           var warmFor = realNow.call(performance) - started;
-          if (sourcesReady()) {
-            /* Only once the decoder has settled does a cycle count. */
-            if (warmFor >= WARM_SETTLE_MS) warm.draws++;
-            try { advanceSources(1 / fps); } catch (e) {}
-          }
-          var measuredFor = warmFor - WARM_SETTLE_MS;
-          if (warmFor >= WARM_MAX_MS ||
-              (measuredFor >= WARMUP_MS && warm.draws >= WARM_MIN_CYCLES)) {
+          var warmReady = sourcesReady();
+          warm.draws++;
+          if (warmFor >= WARM_MAX_MS || (warmFor >= WARMUP_MS && warmReady)) {
             warm.done = true;
-            var rate = warm.draws * 1000 / Math.max(1, measuredFor);
+            var rate = warm.draws * 1000 / Math.max(1, warmFor);
             var picked = asked; // Rendering speed must never lower output FPS.
             if (picked !== fps) {
               fps = picked;
@@ -1094,7 +1793,12 @@
             window.NC_EXPORT_OFFLINE.last = {
               drawsPerSecond: api.__measured.drawsPerSecond, fps: fps, asked: asked,
               /* Filled in as the export runs — read it afterwards. */
-              get forcedFrames() { return capped; }
+              get forcedFrames() { return capped; },
+              /* How many sources were decoded directly and how many had to
+                 be seeked — the first thing to look at when an export is
+                 slow, because a seeked source is the slow one. */
+              get decoded() { return decStats.decoded; },
+              get seeked() { return decStats.seeked; }
             };
             if (!build()) { failExport(new Error('Could not initialize video encoder')); return; }
 
@@ -1120,7 +1824,12 @@
                so nothing double-advances. */
             try {
               var pre = sources();
-              for (var pi = 0; pi < pre.length; pi++) pre[pi].__ncWant = pre[pi].currentTime - 1 / fps;
+              for (var pi = 0; pi < pre.length; pi++) {
+                /* One frame back AT THE CLIP'S SPEED, because the advance
+                   that follows winds it on by step * rate. Stepping back a
+                   plain 1/fps opened a slowed or sped-up clip off its start. */
+                pre[pi].__ncWant = pre[pi].currentTime - (pre[pi].playbackRate || 1) / fps;
+              }
               advanceSources(1 / fps);
             } catch (e) { /* a source that will not seek is the loop's problem */ }
           }
@@ -1148,6 +1857,7 @@
 
     function failExport(error) {
       stopped = true;
+      closeDecoders();
       if (rafId) cancelAnimationFrame(rafId);
       try { performance.now = realNow; } catch (e) {}
       window.__ncOfflineExport = false;
@@ -1180,6 +1890,7 @@
       onerror: null,
       start: function () {
         known = []; // Never inherit detached sources from earlier exports.
+        decStats.decoded = 0; decStats.seeked = 0;
         started = realNow.call(performance);
         baseReal = started;
         warm.until = started + WARMUP_MS;
@@ -1200,6 +1911,7 @@
         if (rafId) cancelAnimationFrame(rafId);
         try { performance.now = realNow; } catch (e) {}
         window.__ncOfflineExport = false;
+        closeDecoders();
         if (!encoder) {                    /* stopped inside the warm-up */
           try { window.NC_EXPORT_OFFLINE.last = { error: 'stopped during warm-up' }; } catch (e) {}
           failExport(new Error('Export stopped before encoding began'));
