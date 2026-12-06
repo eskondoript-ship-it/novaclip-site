@@ -1467,7 +1467,17 @@
       var store = window.__ncStore;
       if (!store || !clip) return;
       var st = store.getState();
-      var t = st.playhead || 0;
+      /* THE FRAME'S OWN TIME, NOT THE PLAYHEAD. The bundle's draw sets
+         __ncFrameT to the time it is drawing. In the preview that is the
+         playhead; in an export it is the export's clock, and the playhead
+         stands still wherever it was left. Reading the playhead here meant
+         an export worked out every transition and every moving effect for
+         that one moment: with the playhead at the start, a clip with a
+         transition on its start was drawn at "0% arrived" — invisible — for
+         its whole length. The playhead stays as the fallback for a bundle
+         old enough not to set the time. */
+      var t = typeof window.__ncFrameT === 'number' && isFinite(window.__ncFrameT)
+        ? window.__ncFrameT : (st.playhead || 0);
 
       /* Take the bundle's duplicate filter back out for anything a painter
          now owns, then arm the painter. */

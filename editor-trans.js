@@ -324,7 +324,12 @@
       '.nctr .tile:hover{border-color:var(--nc-cyan,#00F0FF)}',
       '.nctr .tile canvas{display:block;width:100%;height:auto;background:#05070e}',
       '.nctr .m{padding:8px 9px 9px}',
-      '.nctr .m b{display:block;font-size:.82rem;margin-bottom:2px}',
+      '.nctr .m b{display:block;font-size:.82rem;margin-bottom:2px;overflow-wrap:anywhere}',
+      '.nctr .grid .more{grid-column:1/-1;margin:4px 0 2px;padding:10px 12px;border-radius:10px;cursor:pointer;',
+        'font:700 12px/1.3 inherit;color:var(--nc-cyan,#00F0FF);background:rgba(0,240,255,.08);',
+        'border:1px dashed rgba(0,240,255,.4)}',
+      'html[data-theme="light"] .nctr .grid .more{color:#0B7285;background:rgba(11,114,133,.07);',
+        'border-color:rgba(11,114,133,.4)}',
       '.nctr .m span{display:block;font-size:.71rem;color:var(--nc-dim,#8c96ad);line-height:1.45}',
       '.nctr .new{display:inline-block;margin-left:5px;padding:1px 5px;border-radius:999px;',
         'font-size:9px;font-weight:800;background:rgba(0,240,255,.16);color:#00F0FF;vertical-align:1px}',
@@ -397,7 +402,7 @@
       return;
     }
     var W = 186, H = 104, A = card(0, W, H);
-    ids.forEach(function (id) {
+    pageOut(grid, ids, function (id) {
       var meta = FXCAT[id];
       var tile = document.createElement('button');
       tile.type = 'button';
@@ -427,8 +432,9 @@
       };
       grid.appendChild(tile);
       fxTiles.push({ id: id, g: g, w: W, h: H, A: A, el: tile });
+    }, function () {
+      paintSliced(unpainted(fxTiles), function (t) { t.painted = true; fxStill(t); });
     });
-    paintSliced(fxTiles, fxStill);
     wireFxHover(grid);
   }
 
@@ -469,6 +475,48 @@
      tests all see the state they always did. */
   var SLICE_MS = 6;
   var sliceRaf = 0;
+
+  /* A THOUSAND TILES ARE NOT BUILT TO SHOW SIXTY.
+     The library went from 82 transitions and 71 effects to a thousand of
+     each. Every tile is a canvas with a real painter run on it, so building
+     the whole list on open would be a thousand canvases — about 77MB of
+     pixels — and a thousand painters before anything could be scrolled.
+     So the grid is filled a page at a time. The first page is what fits on
+     a few screens; reaching the bottom, or pressing the line that says how
+     many more there are, adds the next. Search and the category chips cut
+     the list down first, so the page somebody actually wants is usually the
+     first one.
+     This keeps the promise the note above is careful about: every tile that
+     EXISTS is painted. There are simply fewer of them at once. */
+  var PAGE = 60;
+  function pageOut(grid, ids, addOne, after) {
+    var at = 0, foot = null;
+    function more() {
+      if (foot && foot.parentNode) foot.parentNode.removeChild(foot);
+      foot = null;
+      var end = Math.min(ids.length, at + PAGE);
+      for (; at < end; at++) addOne(ids[at]);
+      if (at < ids.length) {
+        foot = document.createElement('button');
+        foot.type = 'button';
+        foot.className = 'more';
+        foot.textContent = 'Showing ' + at + ' of ' + ids.length + ' — show more';
+        foot.onclick = more;
+        grid.appendChild(foot);
+      }
+      after();
+    }
+    grid.onscroll = function () {
+      if (foot && grid.scrollTop + grid.clientHeight > grid.scrollHeight - 260) more();
+    };
+    grid.scrollTop = 0;
+    more();
+  }
+  function unpainted(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) if (!list[i].painted) out.push(list[i]);
+    return out;
+  }
 
   function sliceStop() {
     if (sliceRaf) { cancelAnimationFrame(sliceRaf); sliceRaf = 0; }
@@ -599,7 +647,7 @@
     }
     var W = 186, H = 104;
     var A = card(0, W, H), B = card(1, W, H);
-    ids.forEach(function (id) {
+    pageOut(grid, ids, function (id) {
       var meta = CAT[id];
       var tile = document.createElement('button');
       tile.type = 'button';
@@ -629,8 +677,7 @@
       tile.onclick = function (e) { apply(id, e.shiftKey ? 'in' : 'out'); };
       grid.appendChild(tile);
       tiles.push({ id: id, g: cv.getContext('2d'), w: W, h: H, A: A, B: B, el: tile });
-    });
-    tick();
+    }, function () { tick(); });
   }
 
   /* ==========================================================================
@@ -763,7 +810,7 @@
        that nothing runs until somebody points at something. */
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     stopHot();
-    paintSliced(tiles, still);
+    paintSliced(unpainted(tiles), function (t) { t.painted = true; still(t); });
     wireHover(panel && panel.querySelector('.grid'));
   }
 
@@ -970,7 +1017,8 @@
     document.body.appendChild(b);
   }
 
-  window.NC_TRANS_UI = { version: VERSION, open: open, close: close, cats: CATS, list: CAT, effects: FXCAT };
+  window.NC_TRANS_UI = { version: VERSION, open: open, close: close, cats: CATS, list: CAT, effects: FXCAT,
+                       fxcats: FX_CATS, fxgroup: FXGROUP };
 
   function boot() {
     var tries = 0;

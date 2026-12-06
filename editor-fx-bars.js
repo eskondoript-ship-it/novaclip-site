@@ -219,7 +219,11 @@
       if (!clip || !bars.length) return inner(ctx, clip, parts);
       var own = clip.effects;
       try {
-        clip.effects = gatedEffects(own, now());
+        /* The time of the frame being drawn — see __ncFrameT in
+           editor-fx.js. With the playhead, an export switched every bar on
+           or off for the one moment the playhead had been left at. */
+        clip.effects = gatedEffects(own, typeof window.__ncFrameT === 'number' && isFinite(window.__ncFrameT)
+          ? window.__ncFrameT : now());
         return inner(ctx, clip, parts);
       } finally {
         /* Always, even if the inner hook threw — leaving the substitution in

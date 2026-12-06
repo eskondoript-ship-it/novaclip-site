@@ -3249,7 +3249,23 @@
    stretched sideways (editor.html), light-theme text that was unreadable in
    the editor rail, tool panels overflowing a phone screen (editor-layout.js),
    and the TRIAL pill sitting on top of the coin badge on phones (nova.js). */
-const CACHE = 'novaclip-v243';
+/* v244: TRANSITIONS AND TIMED EFFECTS NOW PLAY IN EXPORTS. The grade hook
+   worked every transition and moving effect out from the store playhead,
+   which does not move during an export — so an export drew them all for the
+   one moment the playhead had been left at. With the playhead at the start,
+   a clip with a transition on its start came out black from end to end (the
+   transition was at "0% arrived" for ever); elsewhere transitions simply did
+   not happen, rain did not fall, and effect bars on the lane switched on or
+   off for the whole video. The bundle's draw now publishes the time of the
+   frame it is drawing (editor.html, __ncFrameT) and editor-fx.js and
+   editor-fx-bars.js read that. Found by exporting a clip with a transition
+   and looking at the frames, which nothing had done before.
+   Also v244: the library is now exactly 1000 effects and 1000 transitions
+   (editor-fx-mega.js, NEW, in SHELL below). Every one was run through the
+   real painters and had to change the picture and differ from every other
+   entry; the ones that failed are listed in the file and left out. The
+   panel pages its grid 60 tiles at a time (editor-trans.js). */
+const CACHE = 'novaclip-v244';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3465,6 +3481,7 @@ const SHELL = [
      where the feature is quietly smaller rather than visibly absent. Goes
      with editor-fx.js and editor-trans.js, whose registries it adds to. */
   '/editor-fx-pack.js',
+  '/editor-fx-mega.js',
   /* The parameter and timing editor. Goes with editor-fx-pack.js: it wraps
      that file's painters to apply easing and parameters, and that file reads
      its values back through NC_FX_EDIT.param(). Either one alone is still
