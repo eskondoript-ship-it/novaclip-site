@@ -118,6 +118,7 @@
      against 352), and at 6s with the retry armed it bought another 2.5s
      wait every six seconds and the export stopped finishing at all. Rare
      and fully armed is the combination that keeps both. */
+  var STALL_FAIL_MS = 40000;    /* this long with no frame made, and the attempt is over */
   var STUCK_MS = 15000;         /* after this a pending seek is presumed dead */
   /* THE REAL CLOCK, KEPT AT LOAD. An export replaces performance.now with a
      clock that advances one frame-time per CAPTURED frame — so asking
@@ -1260,6 +1261,12 @@
     var blob = await (await fetch(src)).blob();
     var info = await readInfo(blob);
     if (!info) return null;
+    if (safeMode) {
+      var soft = {}; for (var sk in info.cfg) soft[sk] = info.cfg[sk];
+      soft.hardwareAcceleration = 'prefer-software';
+      var softOk = await VideoDecoder.isConfigSupported(soft).catch(function () { return null; });
+      if (softOk && softOk.supported) info.cfg = soft;
+    }
     var sup = await VideoDecoder.isConfigSupported(info.cfg);
     if (!sup || !sup.supported) return null;
     var d = new Dec(v, blob, info);
@@ -1269,6 +1276,12 @@
   }
 
   var decStats = { decoded: 0, seeked: 0 };
+  /* SAFE MODE. The second attempt at an export whose first attempt stopped.
+     Nothing here can see WHY a real machine's export stopped — the two things
+     that differ most from one machine to the next are its hardware video
+     encoder and its hardware video decoder, so the second attempt asks for
+     the software ones. They are slower and they are the same everywhere. */
+  var safeMode = false;
 
   function attachDecoder(v) {
     v.__ncDecTried = true;
@@ -1743,10 +1756,14 @@
      THE RECORDER THAT IS NOT A RECORDER
      ========================================================================== */
 
-  function makeOffline(canvas, mime, bps, fps, withAudio, onFail) {
+  function makeOffline(canvas, mime, bps, fps, withAudio, onFail, softEncoder) {
     var M = window.Mp4Muxer;
     var target = new M.ArrayBufferTarget();
     var muxer, encoder, ok = true;
+    /* The first thing that went wrong in the encoder or the muxer, in its own
+       words. Both used to set `ok = false` and say nothing, so an export could
+       run to the end and only then be thrown away, with no reason kept. */
+    var encWhy = '';
 
     var w = canvas.width, h = canvas.height;
     /* H.264 wants even dimensions. An odd canvas is rare but a failed
@@ -1769,16 +1786,19 @@
         muxer = new M.Muxer(cfg);
         encoder = new VideoEncoder({
           output: function (chunk, meta) {
-            try { muxer.addVideoChunk(chunk, meta); } catch (e) { ok = false; }
+            try { muxer.addVideoChunk(chunk, meta); }
+            catch (e) { ok = false; if (!encWhy) encWhy = 'writing the file failed: ' + ((e && e.message) || e); }
           },
-          error: function () { ok = false; }
+          error: function (e) { ok = false; if (!encWhy) encWhy = 'the video encoder stopped: ' + ((e && e.message) || e); }
         });
-        encoder.configure({
+        var ecfg = {
           codec: 'avc1.640028',              /* High @ 4.0 — see export-fix.js */
           width: w, height: h, bitrate: bps, framerate: fps,
           latencyMode: 'quality',
           avc: { format: 'avc' }
-        });
+        };
+        if (softEncoder) ecfg.hardwareAcceleration = 'prefer-software';
+        encoder.configure(ecfg);
         return true;
       } catch (e) { return false; }
     }
@@ -1790,6 +1810,7 @@
     var capped = 0;
     var frames = 0, stopped = false, paused = false, started = 0;
     var rafId = 0;
+    var lastTick = 0, idleMs = 0;
     var warm = { until: 0, draws: 0, done: false };
     var realNow = performance.now;
     var baseReal = realNow.call(performance);
@@ -2106,7 +2127,27 @@
           return;
         }
 
+        /* AN ENCODER THAT HAS STOPPED IS FOUND OUT NOW, NOT AT THE END.
+           It reports through its error callback and closes; everything
+           after that would be drawn and thrown away. Stopping here lets the
+           next attempt start minutes sooner. */
+        if (!ok) { failExport(new Error(encWhy || 'the video encoder stopped')); return; }
+        /* AND AN EXPORT THAT IS GOING NOWHERE IS STOPPED TOO.
+           Every wait in this file has its own limit, and a wait nobody
+           thought of has none: it would sit at the same percentage for ever
+           with the tab doing nothing. Counted in the time this loop was
+           actually running — a gap of more than a second between two turns
+           means the tab was not being served (asleep, or frozen by the
+           browser), and that time is nobody's fault. */
+        var tickAt = REAL_NOW();
+        if (lastTick && tickAt - lastTick < 1000 && !paused) idleMs += tickAt - lastTick;
+        lastTick = tickAt;
+        if (idleMs > STALL_FAIL_MS) {
+          failExport(new Error('no frame could be made for ' + Math.round(STALL_FAIL_MS / 1000) + ' seconds'));
+          return;
+        }
         if (!paused && encoder.encodeQueueSize < 8 && sourcesReady()) {
+          idleMs = 0;
           try {
             var frame = new VideoFrame(canvas, {
               timestamp: Math.round(frames * 1e6 / fps),
@@ -2131,8 +2172,12 @@
       try { performance.now = realNow; } catch (e) {}
       window.__ncOfflineExport = false;
       try { if (encoder && encoder.state !== 'closed') encoder.close(); } catch (e) {}
-      api.__exportError = String(error.message || error);
-      window.NC_EXPORT_OFFLINE.last = { error: api.__exportError };
+      api.__exportError = String((error && error.message) || error);
+      window.NC_EXPORT_OFFLINE.last = { error: api.__exportError, attempt: window.__ncExportAttempt || 0,
+                                        frames: frames, safe: safeMode };
+      try { (window.NC_EXPORT_OFFLINE.problems = window.NC_EXPORT_OFFLINE.problems || []).push(
+        { at: Date.now(), attempt: window.__ncExportAttempt || 0, frames: frames, why: api.__exportError }); } catch (e) {}
+      try { console.warn('[NovaClip] export: the fast path stopped after ' + frames + ' frames — ' + api.__exportError); } catch (e) {}
       try { if (api.onerror) api.onerror({ error: error }); } catch (e) {}
       // The bundle also awaits stop; release it even when no file can be made.
       try { if (api.onstop) api.onstop({}); } catch (e) { console.error(e); }
@@ -2193,8 +2238,7 @@
           if (!finalizing) return;
           finalizing = false;
           if (!ok || !blob || !blob.size) {
-            try { window.NC_EXPORT_OFFLINE.last = { error: 'encoder produced nothing' }; } catch (e) {}
-            failExport(new Error('Encoder produced no valid video')); return;
+            failExport(new Error(encWhy || 'the encoder produced no video')); return;
           }
           try { encoder.close(); } catch (e) {}
           try { if (api.ondataavailable) api.ondataavailable({ data: blob }); } catch (e) { console.error(e); }
@@ -2248,6 +2292,12 @@
       try {
         /* Per export: a project can gain or lose sound between two of them. */
         realAudio = null; decoded = {};
+        /* WHICH ATTEMPT THIS IS. The bundle runs an export up to three
+           times: as normal, then in safe mode, then recorded live. The
+           third is not this file's to make. */
+        var attempt = window.__ncExportAttempt || 0;
+        safeMode = attempt === 1;
+        if (attempt >= 2) return fallback('the fast path stopped twice on this project, so it is being recorded live');
         if (!haveBits()) {
           return fallback('this browser has no VideoEncoder/VideoFrame, or mp4-muxer did not load');
         }
@@ -2282,7 +2332,12 @@
             codec: 'avc1.640028', width: canvas.width, height: canvas.height,
             bitrate: rate, framerate: fps
           }),
-          audioOk
+          audioOk,
+          /* Safe mode only: is there a software H.264 encoder to ask for? */
+          !safeMode ? false : VideoEncoder.isConfigSupported({
+            codec: 'avc1.640028', width: canvas.width, height: canvas.height,
+            bitrate: rate, framerate: fps, hardwareAcceleration: 'prefer-software'
+          }).then(function (r) { return !!(r && r.supported); }, function () { return false; })
         ]).then(function (both) {
           var sup = both[0], canAac = both[1];
           if (!sup || !sup.supported) return fallback('H.264 at this size is not encodable here');
@@ -2291,7 +2346,7 @@
                             ' — a laggy export with audio beats a smooth silent one');
           }
           var rec = makeOffline(canvas, 'video/mp4', rate, fps, wantsAudio && canAac,
-                                function () {});
+                                function () {}, both[2]);
           if (!rec) return fallback('the offline recorder could not be built');
           return { recorder: rec, mime: 'video/mp4;codecs=avc1.640028', ext: 'mp4', offline: true };
         });

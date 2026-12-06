@@ -4889,7 +4889,22 @@ function ncPaintBadge() {
      and published for the bar’s own rule to use. */
   try {
     var w = Math.ceil(b.getBoundingClientRect().width);
-    if (w) document.documentElement.style.setProperty('--nc-badge-res', (w + 26) + 'px');
+    /* WHERE THE BADGE IS, NOT HOW WIDE IT IS.
+       "Width + 26" is the distance from the right edge to the badge's left
+       side only while the badge sits 14px from that edge — which it does on a
+       desktop and does not on a phone, where the menu button has the corner
+       and the badge sits to the left of it. There the trial pill was pinned
+       83px in, straight on top of the coins: measured on a 390px screen, the
+       pill covered x 200-307 and the badge was at 275-327.
+       Asking the badge where its left edge actually is gives the same number
+       as before on a desktop (w + 14 + 12) and the right one everywhere
+       else. */
+    var res = w + 26;
+    try {
+      var br = b.getBoundingClientRect();
+      if (br.width > 0 && br.left > 0) res = Math.max(res, Math.ceil(window.innerWidth - br.left) + 12);
+    } catch (e2) {}
+    if (w) document.documentElement.style.setProperty('--nc-badge-res', res + 'px');
     /* AND THE SECOND BADGE, WHICH NOTHING WAS MEASURING. The trial/plan pill
        is a separate fixed element pinned at a hard-coded right:96px, and
        96px stopped being far enough the moment anything else wanted that
@@ -4900,10 +4915,18 @@ function ncPaintBadge() {
        other corner controls can now sit clear of. */
     var pro = document.getElementById('ncprobadge');
     var pw = pro ? Math.ceil(pro.getBoundingClientRect().width) + 12 : 0;
-    document.documentElement.style.setProperty('--nc-corner-res', ((w || 88) + 26 + pw) + 'px');
+    document.documentElement.style.setProperty('--nc-corner-res', (Math.max((w || 88) + 26, res) + pw) + 'px');
   } catch (e) {}
 }
 window.ncPaintBadge = ncPaintBadge;
+/* The badge moves when the header reflows — a rotated phone, a window dragged
+   narrower, the menu button appearing — and nothing was measuring it again. */
+(function () {
+  var t = 0;
+  function again() { clearTimeout(t); t = setTimeout(function () { try { ncPaintBadge(); } catch (e) {} }, 150); }
+  try { window.addEventListener('resize', again); window.addEventListener('orientationchange', again); } catch (e) {}
+  try { window.addEventListener('load', function () { setTimeout(again, 400); setTimeout(again, 1600); }); } catch (e) {}
+})();
 
 
 /* WHAT COUNTS AS HISTORY.

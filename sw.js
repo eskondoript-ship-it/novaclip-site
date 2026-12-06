@@ -3234,7 +3234,22 @@
    browser recorder writes), fragmented MP4 (Chrome's own MP4 recorder, screen
    recorders) and mirrored tracks. A 3s VP9 WebM went from 11.9s and 39 of 90
    frames exact to 3.9s and 90 of 90. editor-export-offline.js. */
-const CACHE = 'novaclip-v242';
+/* v243: an export can no longer end with "The recorder produced an empty
+   file". That message hid whatever had really stopped the fast export, and
+   left nobody with a video. A fast export that stops is now run again in a
+   safe mode (software encoder and decoder), and if that stops too it is
+   recorded live; each step says why, and the final error carries the real
+   reasons. An encoder that fails is noticed at once instead of at the end,
+   and an export making no frame for 40 seconds is stopped rather than left
+   at one percentage for ever. Tested by making the encoder fail once (safe
+   mode: 120 of 120 frames exact), always (live recording made the file), and
+   the decoder fail four ways. NOT reproduced: the failure on the owner's own
+   laptop that prompted this — the same project shape exports here.
+   Also in this version: a clip narrower than the project is no longer
+   stretched sideways (editor.html), light-theme text that was unreadable in
+   the editor rail, tool panels overflowing a phone screen (editor-layout.js),
+   and the TRIAL pill sitting on top of the coin badge on phones (nova.js). */
+const CACHE = 'novaclip-v243';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

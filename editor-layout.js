@@ -578,7 +578,53 @@
         'max-width:10ch;min-width:0}',
       /* A horizontal scrollbar inside a 56px header eats a third of it. The
          row still scrolls, it just does not advertise it. */
-      'html[data-nclay="classic"] ' + SHELL + ' > header::-webkit-scrollbar{height:0}'
+      'html[data-nclay="classic"] ' + SHELL + ' > header::-webkit-scrollbar{height:0}',
+
+      /* --------------------------------------------------------------------
+         THE STUDIO PALETTE WAS ONLY EVER CHECKED AGAINST THE DARK THEME
+         --------------------------------------------------------------------
+         Every colour above is pinned with !important so the layout looks the
+         same whatever the bundle's own classes say — and "the same" meant
+         pale lilac text, which is right on near-black and unreadable on
+         white. The editor's own light theme already recolours .text-brand-300
+         to a dark blue; the rules above then force it back.
+         Measured in the light theme, as text against what is behind it
+         (4.5:1 is the usual floor for small text, 3:1 for large):
+
+             the open tool's label in the rail   1.09 : 1
+             Beats                               1.13 : 1
+             Wide                                1.21 : 1
+             Layout: Studio                      1.38 : 1
+             Upload, and the open inspector tab  1.45 : 1
+             the FX library's category chips     1.52 : 1
+
+         1.09 is not "low contrast", it is a button with no visible name. The
+         dark theme measured fine on every one of these and is not touched:
+         each rule below is scoped to data-theme="light" and only changes a
+         text colour, to the same hue darkened until it reads. */
+      'html[data-theme="light"][data-ncstudio] .text-brand-300{color:#4C2FC0 !important}',
+      'html[data-theme="light"][data-ncstudio] .text-brand-200{color:#4C2FC0 !important}',
+      'html[data-theme="light"][data-ncstudio] .text-brand-400{color:#5B3FD6 !important}',
+      'html[data-theme="light"][data-ncstudio] ' + LEFT + ' nav button.bg-brand-500,',
+      'html[data-theme="light"][data-ncstudio] ' + LEFT + ' nav button[class*="bg-brand-500"]{color:#4C2FC0 !important}',
+      'html[data-theme="light"] .nclay-btn{color:#3F4A60 !important;background:rgba(15,23,42,.05) !important;',
+        'border-color:rgba(15,23,42,.14) !important}',
+      'html[data-theme="light"] .nclay-btn b{color:#0B7285 !important}',
+      'html[data-theme="light"] .ncbeat-tl{color:#047857 !important;border-color:rgba(4,120,87,.35) !important}',
+      'html[data-theme="light"] .nctr .hd .nc-wide{color:#3F4A60 !important;background:rgba(15,23,42,.06) !important;',
+        'border-color:rgba(15,23,42,.16) !important}',
+      'html[data-theme="light"] .nctr .cat:not(.on){color:#3F4A60 !important;background:rgba(15,23,42,.04) !important;',
+        'border-color:rgba(15,23,42,.16) !important}',
+      ,
+      /* A PANEL WIDER THAN THE PHONE IT IS ON. Beats, Reframe and Director are
+         each pinned 140 or 240px from the left at 320-370px wide, with a
+         max-width of "the window minus 36" that only limits the width — so on
+         a 390px phone they start at 140 and end at 494, a hundred pixels off
+         the right edge with their text cut mid-sentence. Looks and the FX
+         library already had a rule for this; these three never did. */
+      '@media (max-width:640px){',
+        '.ncbeat,.ncrf,.ncdir,.nccap{left:8px !important;right:8px !important;',
+        'width:auto !important;max-width:none !important}}'
     ].join('');
     document.head.appendChild(st);
   }
