@@ -3278,7 +3278,21 @@
    scans with no weekly limit on the owner's device (nova.js, ai-worker.js —
    the worker needs deploying by hand and an OWNER_PASS secret; without them
    nothing changes for anybody). */
-const CACHE = 'novaclip-v245';
+/* v246: 3D ON THE VIDEO (editor-3d.js, NEW) and the editor's tools put in
+   order (editor-tools.js, NEW); both in SHELL, both loaded by editor.html,
+   and editor-rail.js gives 3D its rail entry.
+   3D: twelve built-in shapes or your own .glb/.obj/.stl, added as a clip on
+   top of the video, turning; colour, wireframe, spin, tilt and size from the
+   panel. Drawn with a small triangle renderer on a 2D canvas behind
+   drawImage, timed by __ncFrameT so the export matches the preview. No
+   textures, no skeletal animation. Tested: OBJ, binary and ASCII STL, a
+   two-part GLB with its own colours, an 80,000-triangle model thinned to
+   4,240 in 0.2s, an export with a model turning in it, and a reload (the
+   editor does not restore media; 3D clips now restore their own).
+   Tools: the rail's nineteen tools are grouped under Add / Text / Style /
+   Smart with CSS order (nothing React owns is moved), and an All tools
+   button opens every tool on one screen with a search box. */
+const CACHE = 'novaclip-v246';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3496,6 +3510,8 @@ const SHELL = [
      with editor-fx.js and editor-trans.js, whose registries it adds to. */
   '/editor-fx-pack.js',
   '/editor-fx-mega.js',
+  '/editor-3d.js',
+  '/editor-tools.js',
   /* The parameter and timing editor. Goes with editor-fx-pack.js: it wraps
      that file's painters to apply easing and parameters, and that file reads
      its values back through NC_FX_EDIT.param(). Either one alone is still

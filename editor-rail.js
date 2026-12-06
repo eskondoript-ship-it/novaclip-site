@@ -70,7 +70,11 @@
        sitting on the V2 lane. A rail entry is the home, not a seventh pill
        chased around the window. */
     { sel: '.ncdir-btn', label: 'Director', key: 'ui_rail_director',
-      icon: 'M4 5h16v14H4zM4 9h16M9 5v4M15 5v4' }
+      icon: 'M4 5h16v14H4zM4 9h16M9 5v4M15 5v4' },
+    /* 3D shapes and models on the video. editor-3d.js makes the pill, off
+       screen, for this rail to give it a home. */
+    { sel: '.nc3d-btn', label: '3D', key: 'ui_rail_3d',
+      icon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5' }
   ];
   /* Not rail items: one rides the Transitions entry, one rides the timeline. */
   var FX_SEL = '.nctr-btn';
