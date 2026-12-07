@@ -304,11 +304,89 @@
     try { if (!matchMedia('(pointer: coarse)').matches) q.focus(); } catch (e) {}
   }
 
-  window.NC_TOOLS = { open: open, close: close, apply: apply, info: INFO };
+  /* ==========================================================================
+     ONE PANEL AT A TIME
+     ==========================================================================
+     Found on a bug hunt, by opening the tools in pairs and measuring: Moves,
+     3D, Looks and the effects library each open in the same place, and none
+     of them knew about the others. Open Moves and then 3D and there were two
+     panels, one exactly on top of the other (100% covered); click Media with
+     Moves open and Moves stayed where it was, over the media you had just
+     asked for. On a phone the same, with the whole screen.
+
+     Four files make those panels and each attaches its own opener to its own
+     button, so there is no one place to put "close the others". There is one
+     thing they all do, though: each adds its panel to <body>. So that is what
+     is watched — when one of them arrives, the others are closed — and a
+     click on one of the editor's own rail tools (Media, Text, Audio...) closes
+     the three that float over that column. */
+  var SOLO = [
+    { sel: '.ncmv', shut: function () { if (window.NC_MOVES) window.NC_MOVES.close(); } },
+    { sel: '.nc3d', shut: function () { if (window.NC_3D) window.NC_3D.close(); } },
+    { sel: '.nclk', shut: function () { if (window.NC_LOOKS && window.NC_LOOKS.close) window.NC_LOOKS.close(); } },
+    { sel: '.nctr', shut: function () { if (window.NC_TRANS_UI) window.NC_TRANS_UI.close(); } }
+  ];
+  function isPanel(node, sel) { return node && node.nodeType === 1 && node.matches && node.matches(sel); }
+  function closeAllBut(keep) {
+    SOLO.forEach(function (p) {
+      if (p.sel === keep) return;
+      if (document.querySelector(p.sel)) { try { p.shut(); } catch (e) {} }
+    });
+    try { if (window.NC_RAIL && window.NC_RAIL.mark) window.NC_RAIL.mark(); } catch (e) {}
+  }
+  function watchPanels() {
+    if (!document.body || watchPanels.on) return;
+    watchPanels.on = true;
+    new MutationObserver(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var added = list[i].addedNodes;
+        for (var j = 0; j < added.length; j++) {
+          for (var k = 0; k < SOLO.length; k++) if (isPanel(added[j], SOLO[k].sel)) { closeAllBut(SOLO[k].sel); return; }
+        }
+      }
+    }).observe(document.body, { childList: true });
+    /* The editor's own tools: Media, Text, Audio and the rest. Transitions
+       and Effects open the library themselves, so they are left to it. */
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest && e.target.closest('#root nav button');
+      if (!b || b.getAttribute('data-ncrail') || b.classList.contains('nctool-all')) return;
+      var word = (b.textContent || '').trim();
+      var keep = /^(Transitions|Effects)$/i.test(word) ? '.nctr' : '';
+      closeAllBut(keep);
+    }, true);
+  }
+
+  window.NC_TOOLS = { open: open, close: close, apply: apply, info: INFO, closeAllBut: closeAllBut };
+  if (document.body) watchPanels(); else document.addEventListener('DOMContentLoaded', watchPanels);
 
   /* The rail is filled in by several files on several timers, and rebuilt on
      a language change. A cheap look once a second is enough, and apply()
      does nothing when the rail is as it left it. */
   setInterval(apply, 1000);
+  /* ...AND AT ONCE WHEN THE RAIL IS REDRAWN. Reported as "there is a lag when
+     i switch between quick edit and complex edit". Measured: the editor
+     repaints in about 20ms, and then the rail jumped into its groups 700ms
+     LATER — because the look above was the only thing that ever re-ordered
+     it, and a look once a second is on average half a second late. The rail
+     is now watched: when its buttons change, it is put in order on the very
+     next frame, before the eye has seen the raw one. The once-a-second look
+     stays as the net under it. */
+  (function watchRail() {
+    var seen = null, queued = false, mo = null;
+    function soon() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; apply(); }); }
+    setInterval(function () {
+      var nav = document.querySelector('#root nav');
+      if (!nav || nav === seen) return;
+      seen = nav;
+      try { if (mo) mo.disconnect(); mo = new MutationObserver(soon); mo.observe(nav, { childList: true }); } catch (e) {}
+      soon();
+    }, 400);
+    /* The switch itself: a press on either mode button is as good a signal
+       as the redraw it causes, and comes first. */
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest && e.target.closest('button');
+      if (b && /^(Quick edit|Simple|Complex)$/i.test((b.textContent || '').trim())) { soon(); setTimeout(soon, 30); setTimeout(soon, 90); }
+    }, true);
+  })();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply); else apply();
 })();

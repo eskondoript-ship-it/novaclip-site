@@ -499,7 +499,9 @@
   /* Expose the registry: editor-help.js lists what a panel can do, and a
      later pass that wants to search looks from the Ask card should read this
      rather than keep its own copy. */
-  window.NC_LOOKS = { version: VERSION, looks: LOOKS, cats: CATS };
+  window.NC_LOOKS = { version: VERSION, looks: LOOKS, cats: CATS,
+                      /* for editor-tools.js, which keeps one panel open at a time */
+                      close: function () { close(); }, isOpen: function () { return !!panel; } };
 
   /* ==========================================================================
      THE STORE

@@ -3433,7 +3433,25 @@
      on the clip (editor-looks.js).
    - 61 more 3D models, 117 in all, in four new groups, all built by code:
      no file fetched, no licence, nobody to credit (editor-3d.js). */
-const CACHE = 'novaclip-v254';
+/* v255: a bug hunt in the editor, and three things reported during it.
+   - ONE PANEL AT A TIME. Moves, 3D, Looks and the effects library opened on
+     top of each other (measured: 100% covered) and stayed open over Media
+     when another tool was chosen. Opening one now closes the others
+     (editor-tools.js, editor-looks.js).
+   - "A lag when i switch between quick edit and complex edit": the rail was
+     put back in its groups up to a second after the switch, by a check that
+     ran once a second. It is now re-ordered on the frame it is redrawn
+     (editor-tools.js).
+   - A plain click on the preview no longer adds an Undo step that undoes
+     nothing (editor-move.js).
+   - "The export is very very slow": not reproduced here — the reported files
+     export at the speed they play. Every export now records where its time
+     went (taking frames, waiting for the video, waiting for the encoder) in
+     the note inside the file, and a slow one says so on screen with a Copy
+     button. privacy.html says what the note holds, in the same commit
+     (editor-export-offline.js). Running the export faster than the screen
+     refreshes was tried and NOT shipped: it stalled the decoder. */
+const CACHE = 'novaclip-v255';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

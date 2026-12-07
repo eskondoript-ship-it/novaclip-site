@@ -311,7 +311,6 @@
       var rc = (st.clips || []).filter(function (c) { return c.id === st.selectedClipId; })[0];
       if (!rc) return;
       var rb = boxOf(st, rc, cv);
-      if (typeof st.pushHistory === 'function') st.pushHistory();
       drag = { id: rc.id, resize: true, cx: rb.cx, cy: rb.cy,
                d0: Math.max(6, Math.hypot(e.clientX - rb.cx, e.clientY - rb.cy)),
                fromS: (rc.transform && rc.transform.scale != null) ? rc.transform.scale : 1,
@@ -326,9 +325,11 @@
     var clip = hit(st, cv, e.clientX, e.clientY) || target(st);
     if (!clip) return;
 
-    /* Once, before anything moves, so the whole gesture is a single step back
-       rather than sixty. */
-    if (typeof st.pushHistory === 'function') st.pushHistory();
+    /* History is pushed once, when the clip first actually moves (see
+       onMove) — so the whole gesture is a single step back rather than sixty,
+       and a plain click, which only selects, is not a step at all. Found on
+       a bug hunt: every click on the preview added an Undo that undid
+       nothing. */
     if (clip.id !== st.selectedClipId && typeof st.selectClip === 'function') st.selectClip(clip.id);
 
     drag = {
@@ -362,6 +363,10 @@
     var r = cv.getBoundingClientRect();
     if (!r.width || !r.height) return;
 
+    if (!drag.pushed && (drag.resize || Math.abs(e.clientX - (drag.startX || 0)) + Math.abs(e.clientY - (drag.startY || 0)) > 2)) {
+      drag.pushed = true;
+      try { var hs = s.getState(); if (typeof hs.pushHistory === 'function') hs.pushHistory(); } catch (err) {}
+    }
     if (drag.resize) {
       var f = Math.max(.02, Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) / drag.d0);
       var ns = Math.max(.02, Math.min(20, drag.fromS * f));
@@ -382,6 +387,7 @@
 
     var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
     if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+    if (!drag.moved) return;                 /* a press that has not gone anywhere moves nothing */
 
     /* Shift locks to whichever way the hand committed first, decided once so
        the lock does not flip about mid-drag. */

@@ -1961,6 +1961,13 @@
        has twice now been fixed for, so it is reported rather than kept. */
     var capped = 0;
     var frames = 0, stopped = false, paused = false, started = 0;
+    /* WHERE THE TIME WENT. Reported as "the export is very very slow", on a
+       laptop this cannot be run on, about files that export here at the speed
+       they play. So every export now keeps four totals — the time its turns
+       spent taking a frame, waiting for a video to hand over its picture,
+       waiting for the encoder to catch up, and paused — and they go into the
+       note in the file and, when an export was slow, onto the screen. */
+    var tm = { t0: REAL_NOW(), frame: 0, source: 0, encoder: 0, paused: 0 };
     var rafId = 0;
     var lastTick = 0, idleMs = 0;
     var warm = { until: 0, draws: 0, done: false };
@@ -2258,6 +2265,9 @@
               get audio() { return api.__audio || (audioPack ? { codec: audioPack.codec } : null); },
               /* Filled in as the export runs — read it afterwards. */
               get forcedFrames() { return capped; },
+              get timing() { return { total: Math.round(REAL_NOW() - tm.t0), frame: Math.round(tm.frame), source: Math.round(tm.source),
+                                      encoder: Math.round(tm.encoder), paused: Math.round(tm.paused) }; },
+              size: canvas.width + 'x' + canvas.height,
               /* How many sources were decoded directly and how many had to
                  be seeked — the first thing to look at when an export is
                  slow, because a seeked source is the slow one. */
@@ -2314,13 +2324,17 @@
            means the tab was not being served (asleep, or frozen by the
            browser), and that time is nobody's fault. */
         var tickAt = REAL_NOW();
+        var turnMs = lastTick ? Math.min(1000, tickAt - lastTick) : 0;
         if (lastTick && tickAt - lastTick < 1000 && !paused) idleMs += tickAt - lastTick;
         lastTick = tickAt;
         if (idleMs > STALL_FAIL_MS) {
           failExport(new Error('no frame could be made for ' + Math.round(STALL_FAIL_MS / 1000) + ' seconds'));
           return;
         }
-        if (!paused && encoder.encodeQueueSize < 8 && sourcesReady()) {
+        var encBusy = encoder.encodeQueueSize >= 8;
+        var take = !paused && !encBusy && sourcesReady();
+        if (take) tm.frame += turnMs; else if (paused) tm.paused += turnMs; else if (encBusy) tm.encoder += turnMs; else tm.source += turnMs;
+        if (take) {
           idleMs = 0;
           try {
             var frame = new VideoFrame(canvas, {
@@ -2638,7 +2652,36 @@
      account, no address. The browser and core count go in only on a device
      in owner mode, because that is the one device whose owner is the person
      reading these. privacy.html says the same. */
-  var BUILD = 'v249';
+  var BUILD = 'v255';
+  /* How much there was to draw — counts only, nothing of what it is. */
+  function projectShape() {
+    try {
+      var st = window.__ncStore.getState(), c = st.clips || [];
+      var has = function (f) { return c.filter(f).length; };
+      return { clips: c.length, video: has(function (x) { return x.kind === 'video'; }), text: has(function (x) { return x.kind === 'text'; }),
+               fx: has(function (x) { var e = x.effects || {}; for (var k in e) if (e[k] > 0) return true; return false; }),
+               moves: has(function (x) { var k = x.keyframes || {}; for (var p in k) if (k[p] && k[p].length) return true; return false; }),
+               d3: has(function (x) { return window.NC_PLANE && window.NC_PLANE.has(x); }),
+               speed: has(function (x) { return x.speed && x.speed.rate && x.speed.rate !== 1; }) };
+    } catch (e) { return undefined; }
+  }
+  /* A slow export says so, and says which part was slow, in words that can be
+     copied. "Slow" is more than two and a half times the length of the video
+     and more than half a minute — below that nobody is waiting. */
+  function clock(ms) { var s = Math.round(ms / 1000); return s < 90 ? s + ' seconds' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; }
+  function tellIfSlow(note) {
+    var t = note.ms; if (!t || !note.frames || !note.fps) return;
+    var video = note.frames / note.fps * 1000;
+    if (t.total < 30000 || t.total < video * 2.5) return;
+    var parts = [['taking and drawing the frames', t.frame], ['waiting for the video file to hand over each picture', t.source],
+                 ['waiting for the video encoder', t.encoder]].sort(function (a, b) { return b[1] - a[1]; });
+    var hint = parts[0][1] === t.source ? (note.seeked ? ' The video had to be stepped through the slow way (' + note.seeked + ' file' + (note.seeked > 1 ? 's' : '') + ').' : '')
+             : parts[0][1] === t.encoder ? (note.softEncoder ? ' It was using the software encoder (safe mode).' : '')
+             : (note.made && (note.made.d3 || note.made.fx) ? ' This project has ' + (note.made.fx || 0) + ' clip(s) with effects and ' + (note.made.d3 || 0) + ' in 3D.' : '');
+    window.__ncExportSay('Your video is finished, but that export was slow: ' + clock(t.total) + ' for ' + clock(video) + ' of video. Most of it (' +
+      clock(parts[0][1]) + ') went on ' + parts[0][0] + '.' + hint + ' Press Copy and send this if you want it looked at. [' + JSON.stringify(note) + ']');
+  }
+
   window.__ncStamp = function (blob) {
     try {
       if (!blob || !/mp4/i.test(String(blob.type || ''))) return blob;
@@ -2651,7 +2694,8 @@
         fps: L.fps, asked: L.asked, frames: L.frames, decoded: L.decoded, seeked: L.seeked,
         forced: L.forcedFrames, held: L.held, short: L.short, softEncoder: L.softEncoder,
         audio: L.audio ? (L.audio.codec + (L.audio.packets ? ':' + L.audio.packets : '')) : null,
-        rememberedSafe: rememberedSafe() };
+        rememberedSafe: rememberedSafe(), size: L.size, ms: L.timing || undefined, made: projectShape() };
+      try { tellIfSlow(note); } catch (e) {}
       var owner = false; try { owner = localStorage.getItem('nc_owner') === '1'; } catch (e) {}
       if (owner) { note.cores = navigator.hardwareConcurrency; note.ua = String(navigator.userAgent || '').slice(0, 160); }
       var text = new TextEncoder().encode('NOVACLIP-EXPORT-NOTE ' + JSON.stringify(note));
