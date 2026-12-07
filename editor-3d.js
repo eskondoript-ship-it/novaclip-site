@@ -744,7 +744,67 @@
   })();
   var GROUP_ORDER = ['Basic', 'Things', 'Signs', 'Games and sport', 'Food', 'Places and vehicles', 'Tech and objects'];
   function groupOf(id) { return GROUP[id] || (SHAPES.slice(0, 12).some(function (S) { return S[0] === id; }) ? 'Basic' : 'Things'); }
+  /* ==========================================================================
+     MODELS FROM THE WEB, NOT FROM HERE
+     ==========================================================================
+     Asked for, after two batches of models built in this file: "dont make the
+     3d models yourself make it from the web if they dont have any requirments
+     like license". So the library people now see is other people's work:
+     168 models from Kenney's asset packs (kenney.nl) — Food Kit, Car Kit,
+     Furniture Kit, Space Kit, Nature Kit, Pirate Kit, Castle Kit, Graveyard
+     Kit and Watercraft Kit. (A tenth pack, Blocky Characters, was converted
+     and left out: its people are painted with textures, this renderer shows
+     one flat colour per triangle, and they came out as blotches.) Every pack's own licence file
+     was read before anything was taken from it and says the same thing:
+     Creative Commons Zero — public domain, any use, and crediting the author
+     "is not a requirement".
+
+     THEY ARE NOT STORED AS MODEL FILES. Each was converted, once, into the
+     only things the renderer here uses — points, triangles and one flat
+     colour per triangle (taken from the pack's material colour, or from its
+     colour-map at the middle of the triangle) — and all of them packed into
+     one data file, editor-3d-models.json. It is fetched the first time the 3D
+     panel is opened, or when a project that uses one is restored, and never
+     for anybody who does not use 3D.
+
+     WHAT HAPPENED TO THE ONES BUILT HERE. The plain shapes (Basic) and the
+     flat symbols (Signs) are geometry rather than models and stay. The
+     hand-built objects are no longer offered, but the code that builds them
+     is kept, because a project saved with a hand-built rocket in it must
+     still open with its rocket. */
+  var WEB_URL = 'editor-3d-models.json';
+  var WEB = { state: 'idle', byId: {}, list: [], promise: null };
+  var WEB_GROUPS = ['Characters', 'Food', 'Vehicles', 'Home', 'Space', 'Adventure', 'Nature'];
+  function loadWeb() {
+    if (WEB.promise) return WEB.promise;
+    WEB.state = 'loading';
+    WEB.promise = fetch(WEB_URL).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
+      (j.models || []).forEach(function (m) { if (m && m.id && !WEB.byId[m.id]) { WEB.byId[m.id] = m; WEB.list.push(m); } });
+      WEB.state = 'ready';
+      try { WEB.list.forEach(function (m) { window.NC_3D.shapes.push([m.id, m.n]); }); } catch (e) {}
+      return WEB.list;
+    }, function (e) { WEB.state = 'failed'; WEB.promise = null; throw e; });
+    return WEB.promise;
+  }
+  /* A fresh copy every time: normalise() and the renderer write into it. */
+  function webMesh(id) {
+    var m = WEB.byId[id]; if (!m) return null;
+    if (!m.bin) {
+      var raw = atob(m.d), bin = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+      m.bin = bin; m.d = null;
+      m.rgb = m.p.map(function (h) { return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; });
+    }
+    var dv = new DataView(m.bin.buffer), nv = m.nv, nf = m.nf, o = 0, k;
+    var vs = new Float32Array(nv * 3), fs = new Uint32Array(nf * 3), fc = new Uint8Array(nf * 3);
+    for (k = 0; k < nv * 3; k++, o += 2) vs[k] = dv.getInt16(o, true) / 2047;
+    for (k = 0; k < nf * 3; k++, o += 2) fs[k] = dv.getUint16(o, true);
+    for (k = 0; k < nf; k++, o++) { var c = m.rgb[m.bin[o]] || [200, 200, 205]; fc[k * 3] = c[0]; fc[k * 3 + 1] = c[1]; fc[k * 3 + 2] = c[2]; }
+    return { v: vs, f: fs, fc: fc };
+  }
+  function isWeb(id) { return typeof id === 'string' && id.slice(0, 2) === 'k_'; }
   function builtin(id) {
+    if (isWeb(id)) { var w = webMesh(id); return w ? normalise(w) : null; }
     for (var i = 0; i < SHAPES.length; i++) if (SHAPES[i][0] === id) return normalise(SHAPES[i][2]());
     return null;
   }
@@ -1098,6 +1158,11 @@
         if (a && a.url) { register(id, a.url, M); return; }
         try { state().addAssets([assetFor(id, label, M)]); } catch (e) {}
       };
+      if (rec.shape && isWeb(rec.shape) && WEB.state !== 'ready') {
+        /* A model from the web library, and the library is not here yet. */
+        if (WEB.state !== 'failed') loadWeb().then(function () { restore(); }, function () {});
+        return;
+      }
       if (rec.shape) { finish(builtin(rec.shape)); return; }
       restoring[id] = true;
       meshGet(id).then(function (m) { restoring[id] = false; finish(m); });
@@ -1175,6 +1240,7 @@
     '.nc3d h4 button:hover{background:rgba(255,255,255,.1)}',
     '.nc3d p{margin:0 0 10px;color:#A8B0C6;font-size:12px}',
     '.nc3d .shapes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}',
+    '.nc3d .src{margin:6px 2px 10px;font-size:11px;color:#A8B0C6}',
     '.nc3d .grp{margin:8px 2px 5px;font:800 10px/1 system-ui;letter-spacing:.09em;text-transform:uppercase;color:#A8B0C6}',
     'html[data-theme="light"] .nc3d .grp{color:#4A556B}',
     '.nc3d .shapes button{all:unset;cursor:pointer;border-radius:10px;border:1px solid rgba(255,255,255,.12);padding:4px 2px 5px;',
@@ -1239,24 +1305,57 @@
     panel.appendChild(h);
     panel.appendChild(el('p', '', 'Press a shape and it goes on the video where the playhead is, turning. Then move and resize it like any clip.'));
 
-    GROUP_ORDER.forEach(function (G) {
-      panel.appendChild(el('div', 'grp', G));
-      var grid = el('div', 'shapes');
-      SHAPES.forEach(function (S) {
-        if (groupOf(S[0]) !== G) return;
-        var b = el('button'); b.type = 'button'; b.title = 'Add a ' + S[1].toLowerCase();
-        var c = el('canvas'); c.width = c.height = 104;
+    /* One tile. Its picture is drawn a few at a time, off the first paint:
+       170 models rendered before the panel appeared was a second of nothing. */
+    var toDraw = [];
+    function tile(id, name, grid) {
+      var b = el('button'); b.type = 'button'; b.title = 'Add: ' + name;
+      var c = el('canvas'); c.width = c.height = 104;
+      toDraw.push(function () {
         try {
-          var bm = builtin(S[0]);
+          var bm = builtin(id); if (!bm) return;
           var M = makeModel({ color: '#8B7CFF', style: 'solid', spin: 0, turn: 28, tilt: 20, zoom: 1, own: !!bm.fc }, bm);
           render(M, 0); c.getContext('2d').drawImage(M.canvas, 0, 0, 104, 104);
         } catch (e) {}
-        b.appendChild(c); b.appendChild(document.createTextNode(S[1]));
-        b.onclick = function () { if (add(S[1], builtin(S[0]), S[0])) { say(S[1] + ' added at the playhead.'); paint(); } };
-        grid.appendChild(b);
       });
+      b.appendChild(c); b.appendChild(document.createTextNode(name));
+      b.onclick = function () { var m = builtin(id); if (m && add(name, m, id)) { say(name + ' added at the playhead.'); paint(); } };
+      grid.appendChild(b);
+    }
+    function drawSome() {
+      if (!panel) { toDraw = []; return; }
+      var t0 = Date.now();
+      while (toDraw.length && Date.now() - t0 < 10) toDraw.shift()();
+      if (toDraw.length) setTimeout(drawSome, 16);
+    }
+    ['Basic', 'Signs'].forEach(function (G) {
+      panel.appendChild(el('div', 'grp', G));
+      var grid = el('div', 'shapes');
+      SHAPES.forEach(function (S) { if (groupOf(S[0]) === G) tile(S[0], S[1], grid); });
       panel.appendChild(grid);
     });
+    var webBox = el('div', 'web');
+    panel.appendChild(webBox);
+    function fillWeb() {
+      if (!panel || !webBox.parentNode) return;
+      webBox.textContent = '';
+      WEB_GROUPS.forEach(function (G) {
+        var some = WEB.list.filter(function (m) { return m.g === G; });
+        if (!some.length) return;
+        webBox.appendChild(el('div', 'grp', G));
+        var grid = el('div', 'shapes');
+        some.forEach(function (m) { tile(m.id, m.n, grid); });
+        webBox.appendChild(grid);
+      });
+      webBox.appendChild(el('p', 'src', 'These models are from Kenney (kenney.nl) and are public domain (CC0): free for anything, no credit needed.'));
+      drawSome();
+    }
+    if (WEB.state === 'ready') fillWeb();
+    else {
+      webBox.appendChild(el('p', 'src', 'Loading the model library…'));
+      loadWeb().then(fillWeb, function () { if (webBox.parentNode) { webBox.textContent = ''; webBox.appendChild(el('p', 'src', 'The model library could not be loaded. Check the connection and open this panel again.')); } });
+    }
+    drawSome();
 
     var file = el('label', 'file', 'Use your own model (.glb .obj .stl)');
     var inp = el('input'); inp.type = 'file'; inp.accept = '.glb,.obj,.stl,model/gltf-binary'; inp.style.display = 'none';
@@ -1344,6 +1443,9 @@
   window.NC_3D = {
     open: open, close: close, shapes: SHAPES.map(function (s) { return [s[0], s[1]]; }),
     add: function (shape) { var m = builtin(shape); return m ? !!add(shape, m, shape) : false; },
+    /* the web library: a promise of its list, and its state */
+    library: function () { return loadWeb(); },
+    libraryState: function () { return WEB.state; },
     read: readFile,
     count: function () { return MODELS.size; },
     /* for editor-inspect.js: the selected clip's model, and changing it */

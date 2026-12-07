@@ -175,6 +175,8 @@
     };
   }
 
+  function cinema(name) { return function () { if (!window.NC_CINEMA) return 'Still loading.'; return window.NC_CINEMA.preset(name) ? name + ' is on. The Cinema tool has the sliders.' : ''; }; }
+
   /* ---- text ---------------------------------------------------------------- */
   function T(c) { return (c && c.text) || {}; }
   function setText(patch) { var c = selected(); if (c && c.kind === 'text') state().updateClipText(c.id, patch); }
@@ -220,6 +222,8 @@
            function (c) { return T(c).animation || 'none'; }, function (v) { setText({ animation: v }); });
     actions([['One word at a time', move('words_one')], ['Words build up', move('words_build')], ['Typewriter', move('typewriter')],
              ['Pop in', move('pop')], ['3D flip in', move('flip_in')], ['3D swing', move('swing3')]]);
+    head('Shadow, glow and outline');
+    actions([['Soft shadow', cinema('Soft shadow')], ['Sticker', cinema('Sticker')], ['Neon', cinema('Neon')], ['More…', function () { if (window.NC_CINEMA) { window.NC_CINEMA.close(); window.NC_CINEMA.open(); } }]]);
     panel.appendChild(el('div', 'msg'));
   }
 
@@ -245,6 +249,8 @@
     head('Moves for it');
     actions([['Pop in', move('pop')], ['Drop in', move('drop')], ['Spin in', move('spin')], ['Float', move('float')],
              ['Orbit', move('orbit')], ['Shrink away', move('shrink')]]);
+    head('Shadow and glow');
+    actions([['Soft shadow', cinema('Soft shadow')], ['Floating', cinema('Floating')], ['White glow', cinema('White glow')], ['More…', function () { if (window.NC_CINEMA) { window.NC_CINEMA.close(); window.NC_CINEMA.open(); } }]]);
     head('More');
     actions([['Another model…', function () { if (window.NC_3D) { window.NC_3D.close(); window.NC_3D.open(); } }],
              ['All moves…', function () { if (window.NC_MOVES) { window.NC_MOVES.close(); window.NC_MOVES.open(); } }]]);

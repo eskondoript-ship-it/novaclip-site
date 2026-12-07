@@ -78,7 +78,11 @@
     /* Moves: zooms, shakes, rewinds, speed ramps, words one at a time.
        editor-moves.js makes the pill off screen, the same way. */
     { sel: '.ncmv-btn', label: 'Moves', key: 'ui_rail_moves',
-      icon: 'M4 12h9M10 8l4 4-4 4M17 5v14M20.5 8v8' }
+      icon: 'M4 12h9M10 8l4 4-4 4M17 5v14M20.5 8v8' },
+    /* Cinema: shadow, glow, outline and cinematic finishing. editor-cinema.js
+       makes the pill off screen, the same way. */
+    { sel: '.nccn-btn', label: 'Cinema', key: 'ui_rail_cinema',
+      icon: 'M4 6h16v12H4zM4 9h16M4 15h16M8 6v3M12 6v3M16 6v3M8 15v3M12 15v3M16 15v3' }
   ];
   /* Not rail items: one rides the Transitions entry, one rides the timeline. */
   var FX_SEL = '.nctr-btn';

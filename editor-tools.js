@@ -55,7 +55,7 @@
                 'footage', 'audio', 'memes', 'sfx', 'voice', 'record'];
   /* The ones editor-rail.js adds, by the pill each stands in for. */
   var ADDED = { '.nced-btn': 'edits', '.nclk-btn': 'looks', '.nccap-btn': 'captions',
-                '.ncdir-btn': 'director', '.ncfloat-btn': 'window', '.nc3d-btn': 'model', '.ncmv-btn': 'moves' };
+                '.ncdir-btn': 'director', '.ncfloat-btn': 'window', '.nc3d-btn': 'model', '.ncmv-btn': 'moves', '.nccn-btn': 'cinema' };
 
   var GROUPS = [
     ['add', 'Add', 'What goes on the timeline'],
@@ -81,7 +81,8 @@
     transitions: ['style', '1,000 transitions between clips.', 'fade wipe slide zoom spin cut'],
     looks:       ['style', '71 ready-made looks: a grade, effects and moves in one press.', 'grade colour color filter lut cinematic template preset look edit 3d'],
     edits:       ['style', 'Split-screen comparison layouts.', 'split screen side by side compare'],
-    model:       ['style', '117 3D models and your own, turning on the video.', '3d model cube glb obj stl three chess dice car food robot'],
+    model:       ['style', 'About 200 3D models (public domain) and your own, turning on the video.', '3d model cube glb obj stl three car food character astronaut ghost tree ship furniture'],
+    cinema:      ['style', 'Shadow, glow and outline for any clip, and the finishing a film gets: bars, grain, halation, flares.', 'shadow drop glow outline stroke sticker neon cinematic film letterbox bars grain halation flare bloom vignette pro depth'],
     moves:       ['style', 'Zooms, shakes, rewinds, speed ramps and word-by-word text, one press each.', 'zoom reverse rewind shake punch velocity speed ramp slow motion keyframe animation pop slide typewriter word edit'],
     director:    ['smart', 'Describe the edit in words; it plans it and you approve.', 'ai auto edit plan assistant'],
     voice:       ['smart', 'Change how a voice sounds.', 'voice changer pitch robot'],
@@ -89,7 +90,7 @@
   };
   var ORDER = ['media', 'record', 'footage', 'photos', 'audio', 'sfx', 'memes',
                'text', 'captions', 'emojis', 'stickers',
-               'effects', 'transitions', 'moves', 'looks', 'edits', 'model',
+               'effects', 'transitions', 'moves', 'cinema', 'looks', 'edits', 'model',
                'director', 'voice', 'window'];
 
   var CSS = [
@@ -324,7 +325,8 @@
     { sel: '.ncmv', shut: function () { if (window.NC_MOVES) window.NC_MOVES.close(); } },
     { sel: '.nc3d', shut: function () { if (window.NC_3D) window.NC_3D.close(); } },
     { sel: '.nclk', shut: function () { if (window.NC_LOOKS && window.NC_LOOKS.close) window.NC_LOOKS.close(); } },
-    { sel: '.nctr', shut: function () { if (window.NC_TRANS_UI) window.NC_TRANS_UI.close(); } }
+    { sel: '.nctr', shut: function () { if (window.NC_TRANS_UI) window.NC_TRANS_UI.close(); } },
+    { sel: '.nccn', shut: function () { if (window.NC_CINEMA) window.NC_CINEMA.close(); } }
   ];
   function isPanel(node, sel) { return node && node.nodeType === 1 && node.matches && node.matches(sel); }
   function closeAllBut(keep) {

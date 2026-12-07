@@ -2268,6 +2268,7 @@
               get timing() { return { total: Math.round(REAL_NOW() - tm.t0), frame: Math.round(tm.frame), source: Math.round(tm.source),
                                       encoder: Math.round(tm.encoder), paused: Math.round(tm.paused) }; },
               size: canvas.width + 'x' + canvas.height,
+              get skippedDraws() { return skipped; }, get skippedPreview() { return pvSkipped; },
               /* How many sources were decoded directly and how many had to
                  be seeked — the first thing to look at when an export is
                  slow, because a seeked source is the slow one. */
@@ -2332,8 +2333,17 @@
           return;
         }
         var encBusy = encoder.encodeQueueSize >= 8;
+        /* While the encoder is full nothing can be taken, so nothing needs
+           drawing: __ncSkipDraw (at the end of this file) is told, and stops
+           the bundle redrawing the frame until there is room again. The
+           first turn after that has a stale canvas — `stale` — so it is not
+           taken from; the bundle draws on the next turn and that one is. */
+        encFull = encBusy && !paused;
         var take = !paused && !encBusy && sourcesReady();
-        if (take) tm.frame += turnMs; else if (paused) tm.paused += turnMs; else if (encBusy) tm.encoder += turnMs; else tm.source += turnMs;
+        /* Ready, but the canvas is a skipped one: ask for a real draw (the
+           bundle makes it at the top of the next turn) and take that. */
+        if (take && stale) { forceDraw = true; take = false; }
+        if (take) tm.frame += turnMs; else if (paused) tm.paused += turnMs; else if (encBusy || stale) tm.encoder += turnMs; else tm.source += turnMs;
         if (take) {
           idleMs = 0;
           try {
@@ -2442,6 +2452,7 @@
       onerror: null,
       start: function () {
         known = []; held = 0; // Never inherit detached sources from earlier exports.
+        encFull = stale = forceDraw = false; skipCanvas = null;
         decStats.decoded = 0; decStats.seeked = 0;
         started = realNow.call(performance);
         baseReal = started;
@@ -2652,7 +2663,7 @@
      account, no address. The browser and core count go in only on a device
      in owner mode, because that is the one device whose owner is the person
      reading these. privacy.html says the same. */
-  var BUILD = 'v255';
+  var BUILD = 'v256';
   /* How much there was to draw — counts only, nothing of what it is. */
   function projectShape() {
     try {
@@ -2703,6 +2714,84 @@
       dv.setUint32(0, box.length); box.set([0x66, 0x72, 0x65, 0x65], 4); box.set(text, 8);      /* 'free' */
       return new Blob([blob, box], { type: blob.type });
     } catch (e) { return blob; }
+  };
+
+  /* THE SAME FRAME IS NOT DRAWN TWICE.
+     The bundle redraws the export canvas on every animation frame, whether or
+     not the export has moved on. While the export waits — for a video to hand
+     over its picture, or for the encoder to catch up — that is the SAME
+     frame, at the same moment, drawn again and again. With nothing heavy on
+     the timeline that is waste and no more. With something heavy on it, it is
+     a trap: the redraw takes the whole frame, the decoder and the encoder
+     (whose answers arrive on this same thread) cannot get in, so the wait
+     gets longer, so there are more redraws. Measured, with the time counters
+     above: a title with a long shadow, 27 frames in 63 seconds, 44 of them
+     "waiting for the encoder"; an outlined video, 33 of 44 seconds "waiting
+     for the video". Neither was waiting for anything except this.
+
+     editor.html asks here before it draws, and four answers are "skip it":
+
+       the export's canvas, while the encoder is full. Nothing will be taken
+       from it until there is room, whatever is on it. (`stale` then makes
+       the capture loop wait for one real draw before it takes anything.)
+
+       the export's canvas, at the moment it last drew, with every video
+       still showing the very picture it was showing when that draw began.
+       Each decoded source numbers its pictures, so "the same pictures" is a
+       list of numbers that either matches or does not — and it is this
+       canvas's own list, because the preview draws the same sources and a
+       picture the preview has taken is not one the export has. A source
+       being stepped by seeking cannot say when its picture changed, so with
+       one of those on the timeline this answer is never given — it gets the
+       one below instead.
+
+       the export's canvas, while a seek the export is waiting for has not
+       landed. The frame cannot be taken until it has.
+
+       the preview on the page, during an export, when the project and the
+       playhead are what they were at its last draw. An export does not move
+       the playhead, so the preview was being drawn in full, identically,
+       beside every frame of the export — the same work twice. It is still
+       drawn twice a second, so anything that arrives late (a picture that
+       finishes loading) is on screen within half a second. */
+  var skipCanvas = null, skipTime = NaN, skipSig = '', skipped = 0, encFull = false, stale = false, forceDraw = false;
+  var pvCanvas = null, pvTime = NaN, pvW = 0, pvH = 0, pvClips = null, pvTracks = null, pvSet = null, pvAt = 0, pvSkipped = 0;
+  window.__ncSkipDraw = function (ctx, time) {
+    try {
+      if (!window.__ncOfflineExport) { encFull = stale = forceDraw = false; return false; }
+      var c = ctx && ctx.canvas;
+      if (!c) return false;
+      if (c.isConnected) {
+        var st = window.__ncStore && window.__ncStore.getState(), now = REAL_NOW();
+        if (st && c === pvCanvas && time === pvTime && c.width === pvW && c.height === pvH &&
+            st.clips === pvClips && st.tracks === pvTracks && st.settings === pvSet && now - pvAt < 500) { pvSkipped++; return true; }
+        pvCanvas = c; pvTime = time; pvW = c.width; pvH = c.height; pvAt = now;
+        pvClips = st && st.clips; pvTracks = st && st.tracks; pvSet = st && st.settings;
+        return false;
+      }
+      if (forceDraw) { forceDraw = false; stale = false; skipCanvas = c; skipTime = time; skipSig = '!'; return false; }
+      if (encFull && c === skipCanvas) { stale = true; skipped++; return true; }
+      var all = sources(), sig = '', bySeek = false, seeking = false;
+      for (var i = 0; i < all.length; i++) {
+        var v = all[i], d = v.__ncDec;
+        if (!d) {
+          if (v.__ncPlayed || v.__ncActive || v.__ncSeekAt) { bySeek = true; if (v.seeking && v.__ncSeekAt) seeking = true; }
+          continue;
+        }
+        if (d.dead) { bySeek = true; continue; }
+        sig += (d.shown ? d.gen : 'x') + ',';
+      }
+      if (bySeek) {
+        /* Stepped by seeking: while a seek the export is waiting on is still
+           in the air, this frame cannot be taken and the picture cannot be
+           the right one. Once it lands, every turn draws, as it always did. */
+        if (seeking && c === skipCanvas && time === skipTime) { stale = true; skipped++; return true; }
+        skipCanvas = c; skipTime = time; skipSig = '!'; stale = false; return false;
+      }
+      if (stale || c !== skipCanvas || time !== skipTime || sig !== skipSig) { skipCanvas = c; skipTime = time; skipSig = sig; stale = false; return false; }
+      skipped++;
+      return true;
+    } catch (e) { stale = false; forceDraw = false; return false; }
   };
 
   window.NC_EXPORT_OFFLINE = {

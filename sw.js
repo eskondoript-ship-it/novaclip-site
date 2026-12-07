@@ -3451,7 +3451,30 @@
      button. privacy.html says what the note holds, in the same commit
      (editor-export-offline.js). Running the export faster than the screen
      refreshes was tried and NOT shipped: it stalled the decoder. */
-const CACHE = 'novaclip-v255';
+/* v256: cinema, a 3D library from the web, and exports that used to stop.
+   - CINEMA (editor-cinema.js, NEW, in SHELL; editor-plane.js): a shadow,
+     long shadow, glow or outline on any clip — a title, a picture, a video,
+     a 3D model — following its real shape, with twelve one-press presets,
+     and twelve finishing touches (scope bars, grain, vignette, halation,
+     bloom, flare...) that switch on effects the library already had.
+   - 3D MODELS FROM THE WEB (editor-3d-models.json, NEW, fetched only when
+     the 3D panel is opened, so NOT in SHELL): 168 public-domain (CC0)
+     models from Kenney. They replace the hand-built objects in the panel;
+     old projects that used a hand-built one still draw it (editor-3d.js).
+   - AN EXPORT WITH A STYLED OR TILTED CLIP DID NOT FINISH. Three causes,
+     each measured: an outline drawn as sixteen copies and a long shadow as
+     forty-five (now sums on the pixels, editor-plane.js); one spare canvas
+     shared by every clip in the frame and resized between the preview and
+     the export (now one each); and the editor redrawing the same frame —
+     and the whole preview beside it — on every tick while the export waited
+     (now skipped, editor-export-offline.js with the two lines in
+     editor.html that ask it). A tilted, outlined video next to a title with
+     a long shadow: no file after a minute, now 19 seconds for 3 of video.
+     A plain export is the same speed as before.
+   - The inspector for text and 3D models links to Cinema (editor-inspect.js).
+   editor.html and editor-export-offline.js go together, and so do
+   editor.html and editor-plane.js. */
+const CACHE = 'novaclip-v256';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3673,6 +3696,7 @@ const SHELL = [
   '/editor-moves.js',
   '/editor-plane.js',
   '/editor-inspect.js',
+  '/editor-cinema.js',
   '/editor-tools.js',
   /* The parameter and timing editor. Goes with editor-fx-pack.js: it wraps
      that file's painters to apply easing and parameters, and that file reads

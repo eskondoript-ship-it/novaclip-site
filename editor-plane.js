@@ -54,7 +54,6 @@
   if (window.NC_PLANE) return;
 
   var CAMERA = 1.35;             /* camera distance, in frame-lengths: smaller is a wider lens */
-  var layers = [];               /* spare canvases, by nesting depth (always 0 today) */
   var depth = 0;
   var stats = { frames: 0, last: null };
 
@@ -74,11 +73,39 @@
     return !!((s && (s.rx || s.ry)) || (k && ((k.rotX && k.rotX.length) || (k.rotY && k.rotY.length))));
   }
 
+  /* ONE CANVAS PER CLIP, PER FRAME, PER SIZE — NEVER SHARED.
+     There used to be one spare canvas, used by every clip in turn, and
+     resized whenever the preview (one size) and an export (another) took
+     turns with it. Both were costly in a way that only showed in an export
+     with two such clips on screen: a tilted video beside a title with a long
+     shadow made 18 frames in a minute, where either alone took 20 seconds.
+     A canvas that has been drawn FROM and is then drawn ON again has to be
+     copied first, because the earlier drawing still needs the old picture;
+     and a canvas whose size changes is thrown away and made again. So each
+     clip in a frame gets its own (the first clip drawn takes slot 0, the
+     next slot 1), at each size it is asked for, and they are kept from one
+     frame to the next. The least recently used are let go past POOL_MAX. */
+  var pool = {}, poolTick = 0, POOL_MAX = 24, curSlot = 0, slotDraw = -1, slotNext = 0;
+  function nextSlot() {
+    var n = window.__ncDrawN | 0;
+    if (n !== slotDraw) { slotDraw = n; slotNext = 0; }
+    return slotNext++;
+  }
+  function canvasFor(name, w, h) {
+    var key = name + '.' + curSlot + '@' + w + 'x' + h, c = pool[key];
+    if (!c) {
+      c = pool[key] = document.createElement('canvas'); c.width = w; c.height = h;
+      var keys = Object.keys(pool);
+      if (keys.length > POOL_MAX) {
+        keys.sort(function (x, y) { return (pool[x].__ncUsed || 0) - (pool[y].__ncUsed || 0); });
+        for (var i = 0; i < keys.length - POOL_MAX; i++) { try { pool[keys[i]].width = pool[keys[i]].height = 0; } catch (e) {} delete pool[keys[i]]; }
+      }
+    }
+    c.__ncUsed = ++poolTick;
+    return c;
+  }
   function layer(w, h) {
-    var c = layers[depth];
-    if (!c) c = layers[depth] = document.createElement('canvas');
-    if (c.width !== w) c.width = w;
-    if (c.height !== h) c.height = h;
+    var c = canvasFor('layer' + depth, w, h);
     var g = c.getContext('2d');
     /* A context remembers the last thing drawn through it. Put it back to
        new before every clip, including a painter an effect left armed. */
@@ -183,40 +210,251 @@
 
   /* Called by the wrapper in editor.html before a clip is drawn. Returns
      null for a clip that is not turned. */
+  /* ==========================================================================
+     SHADOW, GLOW, OUTLINE — LAYER STYLES
+     ==========================================================================
+     Asked for: "add cinematic effects like shadows like a pro editor". The
+     effects library had none, and could not have: an effect there paints
+     INSIDE the clip's own picture, and a shadow is by definition outside it.
+     This file already draws a clip into a spare canvas of its own before it
+     goes into the frame, which is exactly the moment a shadow can be cast —
+     so the styles live here, and a clip with one takes the same path as a
+     clip that is tilted.
+
+        clip.ncStyle = {
+          shadow:  { c, a, blur, x, y }      a soft copy of its shape, offset
+          long:    { c, a, len, deg }        the same shape dragged out solid
+          glow:    { c, a, size }            light spilling from its edges
+          outline: { c, w }                  a line round its shape
+        }
+
+     All sizes are in pixels of a 1920-wide project and scaled to the canvas
+     being drawn, so the preview and the export agree. They follow the clip's
+     real outline — the letters of a title, the silhouette of a 3D model — not
+     its box, and when the clip is tilted in 3D they are cast by the tilted
+     shape.
+     ========================================================================== */
+  function styleOf(clip) {
+    var s = clip && clip.ncStyle;
+    if (!s) return null;
+    return (s.shadow || s.long || s.glow || s.outline) ? s : null;
+  }
+  function rgba(hex, a) {
+    var h = String(hex || '#000000').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16) || 0;
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + Math.max(0, Math.min(1, a == null ? 1 : a)) + ')';
+  }
+  /* `read` marks a canvas whose pixels are read back every frame, which the
+     browser then keeps in ordinary memory instead of on the graphics card. */
+  function spare(which, w, h, read) {
+    var c = canvasFor(which, w, h);
+    var g = c.getContext('2d', read ? { willReadFrequently: true } : undefined);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+    g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+    g.clearRect(0, 0, w, h);
+    return c;
+  }
+  /* THE OUTLINE AND THE LONG SHADOW ARE WORKED OUT ON THE PIXELS.
+     Three versions of this were measured and thrown away.
+       1. The outline as sixteen full-size copies of the clip, the long shadow
+          as forty-five. An export of an outlined video did not finish.
+       2. The same on a canvas a quarter of the size. Still did not finish:
+          with the outline's copies switched off one by one the export took
+          19s with none, 15s with four and never ended with sixteen. It is
+          the NUMBER of drawing steps an export cannot afford, not their size.
+       3. The browser's own drop-shadow filter, eight in a row, so the whole
+          outline was one step. One step that took a full second a frame.
+     So the clip's shape is read off a canvas at most 960 wide, once, and the
+     two styles made of copies are done as sums instead:
+       outline      how far is each pixel from the shape? (two sweeps of the
+                    picture) — anything nearer than the line's width is line
+       long shadow  the shape, joined with itself moved one step along, then
+                    that joined with itself two steps along, then four...
+                    sixty-three copies' worth in six sweeps
+     The soft shadow and the glow are one blurred copy each, which the canvas
+     does well. Everything is laid into the frame once and the clip is drawn
+     over it at full sharpness. */
+  var UNDER_W = 960, FAR = 100000;
+  function rgbOf(hex) {
+    var h = String(hex || '#000000').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16) || 0;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  var _buf = {};
+  function buf(name, Type, n) { var b = _buf[name]; if (!b || b.length !== n) b = _buf[name] = new Type(n); return b; }
+  var LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+  /* Paint a one-colour picture whose see-through-ness is `al` (0..255 per pixel). */
+  function paintMask(g, uw, uh, al, rgb, fade) {
+    var key = 'img' + uw + 'x' + uh, img = _buf[key] || (_buf[key] = g.createImageData(uw, uh));
+    var px = new Uint32Array(img.data.buffer), n = uw * uh, i;
+    var base = LITTLE ? (rgb[2] << 16) | (rgb[1] << 8) | rgb[0] : (rgb[0] << 24) | (rgb[1] << 16) | (rgb[2] << 8);
+    if (LITTLE) { if (fade >= 1) for (i = 0; i < n; i++) px[i] = (al[i] << 24) | base; else for (i = 0; i < n; i++) px[i] = (((al[i] * fade) | 0) << 24) | base; }
+    else for (i = 0; i < n; i++) px[i] = base | ((al[i] * fade) | 0);
+    g.putImageData(img, 0, 0);
+  }
+  /* The shape, smeared `len` pixels along an angle. */
+  function smear(A, uw, uh, len, ang) {
+    var n = uw * uh, m = buf('smear', Uint8Array, n); m.set(A);
+    if (len < .75) return m;
+    var steps = Math.max(1, Math.min(9, Math.ceil(Math.log(len / 1.25 + 1) / Math.LN2))), d = len / (Math.pow(2, steps) - 1);
+    var cx = Math.cos(ang), cy = Math.sin(ang), s, x, y, v;
+    for (s = 0; s < steps; s++) {
+      var dx = Math.round(cx * d * Math.pow(2, s)), dy = Math.round(cy * d * Math.pow(2, s));
+      if (!dx && !dy) continue;
+      var x0 = Math.max(0, dx), x1 = Math.min(uw, uw + dx), off = dy * uw + dx;
+      /* in place: walk away from where the copy comes from, so what is read
+         has not been written yet */
+      if (off > 0) {
+        for (y = uh - 1; y >= Math.max(0, dy); y--) for (x = x1 - 1; x >= x0; x--) { v = m[y * uw + x - off]; if (v > m[y * uw + x]) m[y * uw + x] = v; }
+      } else {
+        for (y = 0; y < Math.min(uh, uh + dy); y++) for (x = x0; x < x1; x++) { v = m[y * uw + x - off]; if (v > m[y * uw + x]) m[y * uw + x] = v; }
+      }
+    }
+    return m;
+  }
+  /* A line `ow` pixels wide round the shape: distance from the shape, counted
+     3 for a step sideways and 4 for a step diagonally (which is within a few
+     per cent of the true distance), swept down the picture and back up. */
+  function ring(A, uw, uh, ow) {
+    var n = uw * uh, D = buf('dist', Uint16Array, n), out = buf('ring', Uint8Array, n), i, x, y, v, t, BIG = 60000;
+    for (i = 0; i < n; i++) D[i] = A[i] ? ((255 - A[i]) * 3 / 255) | 0 : BIG;      /* a half-covered edge pixel is half a step away */
+    for (y = 0; y < uh; y++) for (x = 0, i = y * uw; x < uw; x++, i++) {
+      v = D[i]; if (!v) continue;
+      if (x > 0 && (t = D[i - 1] + 3) < v) v = t;
+      if (y > 0) {
+        if ((t = D[i - uw] + 3) < v) v = t;
+        if (x > 0 && (t = D[i - uw - 1] + 4) < v) v = t;
+        if (x < uw - 1 && (t = D[i - uw + 1] + 4) < v) v = t;
+      }
+      D[i] = v;
+    }
+    var lim = ow * 3;
+    for (y = uh - 1; y >= 0; y--) for (x = uw - 1, i = y * uw + x; x >= 0; x--, i--) {
+      v = D[i];
+      if (v) {
+        if (x < uw - 1 && (t = D[i + 1] + 3) < v) v = t;
+        if (y < uh - 1) {
+          if ((t = D[i + uw] + 3) < v) v = t;
+          if (x < uw - 1 && (t = D[i + uw + 1] + 4) < v) v = t;
+          if (x > 0 && (t = D[i + uw - 1] + 4) < v) v = t;
+        }
+        D[i] = v;
+      }
+      t = (lim - v) * 85 + 128;                                                   /* 255 / 3 = 85: one step of distance is one pixel of fade */
+      out[i] = t <= 0 ? 0 : t >= 255 ? 255 : t;
+    }
+    return out;
+  }
+  function styled(ctx, src, w, h, st, K) {
+    var R = Math.min(1, UNDER_W / w), uw = Math.max(2, Math.round(w * R)), uh = Math.max(2, Math.round(h * R)), k = K * R, i;
+    var small = spare('small', uw, uh, true), sg = small.getContext('2d');
+    sg.imageSmoothingEnabled = true;
+    DRAW.call(sg, src, 0, 0, w, h, 0, 0, uw, uh);
+    var under = spare('under', uw, uh), ug = under.getContext('2d');
+    var A = null;
+    if (st.long || st.outline) {
+      try {
+        var d = sg.getImageData(0, 0, uw, uh).data, n = uw * uh;
+        A = buf('alpha', Uint8Array, n);
+        for (i = 0; i < n; i++) A[i] = d[i * 4 + 3];
+      } catch (e) { A = null; }
+    }
+    if (st.long && A) {
+      var L = st.long;
+      /* made solid and faded as a whole — see-through copies on top of each
+         other would be darker where they overlap */
+      paintMask(ug, uw, uh, smear(A, uw, uh, Math.max(0, +L.len || 0) * k, (L.deg == null ? 45 : +L.deg) * Math.PI / 180), rgbOf(L.c), Math.max(0, Math.min(1, L.a == null ? .38 : +L.a)));
+    }
+    /* A shadow WITHOUT the thing casting it: the picture is drawn far off
+       the canvas and its shadow offset back by the same distance. */
+    if (st.shadow) {
+      var S = st.shadow;
+      ug.shadowColor = rgba(S.c, S.a == null ? .55 : S.a);
+      ug.shadowBlur = Math.max(0, +S.blur || 0) * k;
+      ug.shadowOffsetX = (+S.x || 0) * k + FAR; ug.shadowOffsetY = (+S.y || 0) * k;
+      DRAW.call(ug, small, -FAR, 0);
+    }
+    if (st.glow) {
+      var G = st.glow;
+      ug.shadowColor = rgba(G.c || '#ffffff', G.a == null ? .9 : G.a);
+      ug.shadowBlur = Math.max(1, +G.size || 24) * k;
+      ug.shadowOffsetX = FAR; ug.shadowOffsetY = 0;
+      DRAW.call(ug, small, -FAR, 0); DRAW.call(ug, small, -FAR, 0);    /* twice: once is a haze, twice is a glow */
+    }
+    ug.shadowColor = 'transparent'; ug.shadowBlur = 0; ug.shadowOffsetX = 0; ug.shadowOffsetY = 0;
+    if (st.outline && A) {
+      var O = st.outline, line = spare('line', uw, uh, true);
+      paintMask(line.getContext('2d'), uw, uh, ring(A, uw, uh, Math.max(.5, +O.w || 4) * k), rgbOf(O.c || '#ffffff'), 1);
+      DRAW.call(ug, line, 0, 0);
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    ctx.imageSmoothingEnabled = true;
+    DRAW.call(ctx, under, 0, 0, uw, uh, 0, 0, w, h);
+    DRAW.call(ctx, src, 0, 0);                                          /* the clip itself, on top, untouched */
+    ctx.restore();
+  }
+
+  /* Called by the wrapper in editor.html before a clip is drawn. Returns
+     null for a clip that is neither turned nor styled. */
   window.__ncPlane = function (ctx, clip, w, h, time) {
-    if (!has3(clip) || depth > 2) return null;
-    var u = time - (clip.start || 0), p = pose(clip, u);
-    if (Math.abs(p.rx) < .05 && Math.abs(p.ry) < .05) return null;
+    var turned = has3(clip), st = styleOf(clip);
+    if ((!turned && !st) || depth > 2) return null;
+    var u = time - (clip.start || 0), p = turned ? pose(clip, u) : { rx: 0, ry: 0 };
+    var is3 = Math.abs(p.rx) >= .05 || Math.abs(p.ry) >= .05;
+    if (!is3 && !st) return null;
     var cv = ctx.canvas, W = (cv && cv.width) || w, H = (cv && cv.height) || h;
+    var mine = curSlot = nextSlot();
     var lay = layer(W, H), lg = lay.getContext('2d');
     depth++;
     return {
       ctx: lg,
       done: function () {
         depth--;
+        curSlot = mine;
         try {
           var t = clip.transform || {}, k = clip.keyframes || {};
           var posX = k.positionX && k.positionX.length ? valueAt(k.positionX, u, t.positionX || 0) : (t.positionX || 0);
           var posY = k.positionY && k.positionY.length ? valueAt(k.positionY, u, t.positionY || 0) : (t.positionY || 0);
-          /* A surface turned away from the light is a little darker. Painted
-             onto the clip's own pixels only. */
-          var facing = Math.abs(Math.cos(p.ry * Math.PI / 180) * Math.cos(p.rx * Math.PI / 180));
-          var shade = (1 - facing) * .38;
           lg.setTransform(1, 0, 0, 1, 0, 0);
           try { if (Object.prototype.hasOwnProperty.call(lg, 'drawImage')) delete lg.drawImage; } catch (e) {}
           lg.globalAlpha = 1; lg.filter = 'none';
-          if (shade > .01) { lg.globalCompositeOperation = 'source-atop'; lg.fillStyle = 'rgba(0,0,0,' + shade.toFixed(3) + ')'; lg.fillRect(0, 0, W, H); }
+          if (is3) {
+            /* A surface turned away from the light is a little darker. Painted
+               onto the clip's own pixels only. */
+            var facing = Math.abs(Math.cos(p.ry * Math.PI / 180) * Math.cos(p.rx * Math.PI / 180));
+            var shade = (1 - facing) * .38;
+            if (shade > .01) { lg.globalCompositeOperation = 'source-atop'; lg.fillStyle = 'rgba(0,0,0,' + shade.toFixed(3) + ')'; lg.fillRect(0, 0, W, H); }
+          }
           lg.globalCompositeOperation = 'source-over';
           settle(lg);
           var keepA = ctx.globalAlpha, keepF = ctx.filter, keepC = ctx.globalCompositeOperation;
           ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.globalCompositeOperation = 'source-over';
-          warp(ctx, lay, W, H, W / 2 + posX * W / 2, H / 2 + posY * H / 2, p.ry, p.rx);
+          var src = lay;
+          if (is3 && st) {
+            /* Tilted AND styled: stand it up first, then cast the shadow of
+               what is standing. */
+            var flat = spare('flat', W, H), fg = flat.getContext('2d');
+            warp(fg, lay, W, H, W / 2 + posX * W / 2, H / 2 + posY * H / 2, p.ry, p.rx);
+            settle(fg);
+            src = flat;
+          }
+          if (st) {
+            var set = null; try { set = window.__ncStore.getState().settings; } catch (e) {}
+            styled(ctx, src, W, H, st, W / ((set && set.width) || 1920));
+          } else warp(ctx, lay, W, H, W / 2 + posX * W / 2, H / 2 + posY * H / 2, p.ry, p.rx);
           ctx.globalAlpha = keepA; ctx.filter = keepF; ctx.globalCompositeOperation = keepC;
-          stats.frames++; stats.last = { ry: p.ry, rx: p.rx };
+          stats.frames++; stats.last = { ry: p.ry, rx: p.rx, styled: !!st };
         } catch (e) { stats.error = String((e && e.message) || e); }
       }
     };
   };
 
-  window.NC_PLANE = { has: has3, pose: pose, stats: stats, _warp: warp };
+  window.NC_PLANE = { has: has3, pose: pose, stats: stats, _warp: warp, _styled: styled, styleOf: styleOf,
+                      /* has(clip) is 'is it in 3D'; this is 'does it take the spare-canvas path at all' */
+                      uses: function (c) { return has3(c) || !!styleOf(c); } };
 })();
