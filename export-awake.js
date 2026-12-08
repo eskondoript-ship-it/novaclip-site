@@ -216,6 +216,10 @@
   /* ---- knowing when an export is running --------------------------------- */
   function begin() {
     exporting++;
+    /* Read by the draw code in editor.html: while an export runs, the preview
+       stops writing clip volumes onto the media elements (the export's own
+       draw does, at the export's own time). */
+    window.__ncExportOn = true;
     if (exporting === 1) {
       rescued = served = 0;
       lastRafServe = Date.now();   /* assume healthy until shown otherwise */
@@ -229,6 +233,7 @@
     if (!exporting) return;
     exporting--;
     if (exporting > 0) return;
+    window.__ncExportOn = false;
     stopClock();
     stopFallback();
     /* Let anything still queued run through the real rAF rather than stranding

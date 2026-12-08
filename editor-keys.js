@@ -163,29 +163,44 @@
     if (t <= c.start + FRAME() || t >= c.start + c.duration - FRAME()) {
       say('Put the playhead inside the clip'); return;
     }
-    var before = s.clips.map(function (x) { return x.id; });
+    var pastBefore = (s.past || []).length;
     s.splitClip(c.id, t);
-    var after = S().clips;
-    /* The two halves: the original id keeps one side, the new id is the
-       other. Which is which is the bundle's business, so they are found by
-       where they sit rather than by assuming. */
-    var pieces = after.filter(function (x) {
-      return x.trackId === c.trackId &&
-             x.start >= c.start - 0.001 && x.start + x.duration <= c.start + c.duration + 0.001;
+    /* THE TWO HALVES, BY WHO THEY ARE, NOT WHERE THEY ARE. The cut keeps the
+       original id on the first half and selects the new second half. This
+       used to look for them by position — one starting where the clip
+       started, one starting at the playhead — and editor-tidy.js closes the
+       track up after a cut, so on any clip that was not already at the front
+       neither was where it was looked for: the key cut the clip and trimmed
+       nothing. Measured: a clip at 1s, O at 3s, left two clips at 0 and 2. */
+    var st1 = S(), head = null, tail = null;
+    st1.clips.forEach(function (x) {
+      if (x.id === c.id) head = x;
+      else if (x.id === st1.selectedClipId && x.trackId === c.trackId) tail = x;
     });
-    var head = null, tail = null;
-    pieces.forEach(function (x) {
-      if (Math.abs(x.start - c.start) < 0.01) head = x;
-      if (Math.abs(x.start - t) < 0.01) tail = x;
-    });
-    if (!head || !tail) { say('Trimmed'); return; }
+    if (!head || !tail || Math.abs(head.duration - c.duration) < 1e-6) return;   /* the cut did not happen (a locked track says so itself) */
     var drop = side === 'in' ? head : tail;
     var keep = side === 'in' ? tail : head;
+    /* deleteClip, not a quiet removal: that is what closes the hole the
+       dropped half leaves and takes the playhead with it (editor-tidy.js). */
     S().deleteClip(drop.id);
-    S().selectClip(keep.id);
+    /* ONE ACTION, ONE UNDO, AND THE FADE STAYS ON THE END IT WAS ON.
+       A cut and a delete are two Undo steps; the one in between is taken
+       back out. And a cut (editor-core.js) rightly gives the way in to the
+       first half and the way out to the second — but here one half is thrown
+       away, so the half that is kept takes back the fade or transition that
+       was on the edge it has just become. */
+    var edge = side === 'in'
+      ? { transitionIn: c.transitionIn, fadeIn: c.fadeIn || 0 }
+      : { transitionOut: c.transitionOut, fadeOut: c.fadeOut || 0 };
+    if (side === 'in' && c.kind === 'text' && c.text && keep.text) edge.text = Object.assign({}, keep.text, { animation: c.text.animation });
+    var st2 = S(), next = {
+      clips: st2.clips.map(function (x) { return x.id === keep.id ? Object.assign({}, x, edge) : x; }),
+      selectedClipId: keep.id
+    };
+    if ((st2.past || []).length >= pastBefore + 2) next.past = st2.past.slice(0, -1);
+    window.__ncStore.setState(next);
     say(side === 'in' ? 'Trimmed the start to the playhead'
                       : 'Trimmed the end to the playhead');
-    void before;
   }
 
   /* --------------------------------------------------------------- the moves */
@@ -585,25 +600,19 @@
     return out;
   }
 
+  /* THE DRAW LOOP DOES THIS NOW, EXACTLY, AND THIS MUST NOT FIGHT IT.
+     Everything above was the workaround for a loop that never wrote a video
+     element's volume. It does now (editor.html, the same line that does a
+     sound clip's): each clip's own element gets its own level and its fades
+     on every frame it is drawn. Matching by source URL, as this did, would
+     silence every clip cut from the same file four times a second and the
+     loop would un-silence the audible ones a frame later — a crackle. So
+     this only puts back any element it silenced before the change, once. */
   function syncPreview() {
-    patchMedia();
-    var want = mutedSrc(), any = false, i, el, on;
-    for (i = 0; i < seenMedia.length; i++) {
-      el = seenMedia[i];
-      try {
-        if (!el.src) continue;
-        on = !!want[el.src];
-        if (on) { if (el.volume !== 0) el.volume = 0; any = true; }
-        else if (el.__ncMuted) el.volume = 1;   /* only undo what we did */
-        el.__ncMuted = on;
-      } catch (e) { /* an element that has gone away is not a failure */ }
+    if (watch) { clearInterval(watch); watch = null; }
+    for (var i = 0; i < seenMedia.length; i++) {
+      try { if (seenMedia[i].__ncMuted) { seenMedia[i].__ncMuted = false; } } catch (e) {}
     }
-    /* The loop writes nothing to .volume, but elements are created lazily as
-       the playhead reaches each clip, so a muted clip played for the first
-       time needs catching. Cheap, and only while something is muted. */
-    for (var k in want) { if (want.hasOwnProperty(k)) { any = true; break; } }
-    if (any && !watch) watch = setInterval(syncPreview, 250);
-    else if (!any && watch) { clearInterval(watch); watch = null; }
   }
 
   /* --------------------------------------------------------------- the zooms */

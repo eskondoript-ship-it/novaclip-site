@@ -163,7 +163,7 @@
       var K = Math.min(cw / (set.width || 1920), ch / (set.height || 1080)) || 1;
       _mc = _mc || document.createElement('canvas').getContext('2d');
       _mc.font = (x.fontWeight || 700) + ' ' + (x.fontSize || 96) + 'px ' + (x.fontFamily || 'Inter') + ', sans-serif';
-      var lines = String(x.content || '').split('\n'), mw = 0;
+      var lines = String(x.content || '').split(/\\n|\n/), mw = 0;
       for (var i = 0; i < lines.length; i++) mw = Math.max(mw, _mc.measureText(x.uppercase ? lines[i].toUpperCase() : lines[i]).width);
       bw = (mw + (x.fontSize || 96) * .4) * K;
       bh = (x.fontSize || 96) * (x.lineHeight || 1.2) * lines.length * K;
@@ -173,12 +173,21 @@
       var aw = (a && a.width) || cw, ah = (a && a.height) || ch, f = Math.min(cw / aw, ch / ah);
       bw = aw * f; bh = ah * f;
     }
-    var sc = at(clip, st, 'scale', t.scale == null ? 1 : t.scale);
+    var sc = at(clip, st, 'scale', t.scale == null ? 1 : t.scale), rot = at(clip, st, 'rotation', t.rotation || 0);
+    var stx = t.stretchX == null ? 1 : t.stretchX;
+    /* The anchor (editor-shape.js): the clip turns and grows about that
+       point, so its middle is no longer simply its position. */
+    var ax = t.anchorX == null ? .5 : +t.anchorX, ay = t.anchorY == null ? .5 : +t.anchorY, sx = 0, sy = 0;
+    if (Math.abs(ax - .5) > 1e-4 || Math.abs(ay - .5) > 1e-4) {
+      var ox = (ax - .5) * bw, oy = (ay - .5) * bh, a2 = rot * Math.PI / 180;
+      var qx = -ox * sc * stx * (t.flipH ? -1 : 1), qy = -oy * sc * (t.flipV ? -1 : 1);
+      sx = ox + qx * Math.cos(a2) - qy * Math.sin(a2); sy = oy + qx * Math.sin(a2) + qy * Math.cos(a2);
+    }
     return {
-      cx: r.left + (cw / 2 + at(clip, st, 'positionX', t.positionX || 0) * cw / 2) * k,
-      cy: r.top + (ch / 2 + at(clip, st, 'positionY', t.positionY || 0) * ch / 2) * k,
-      w: Math.abs(bw * sc * (t.stretchX == null ? 1 : t.stretchX)) * k, h: Math.abs(bh * sc) * k,
-      rot: at(clip, st, 'rotation', t.rotation || 0)
+      cx: r.left + (cw / 2 + at(clip, st, 'positionX', t.positionX || 0) * cw / 2 + sx) * k,
+      cy: r.top + (ch / 2 + at(clip, st, 'positionY', t.positionY || 0) * ch / 2 + sy) * k,
+      w: Math.abs(bw * sc * stx) * k, h: Math.abs(bh * sc) * k,
+      rot: rot
     };
   }
   function inside(b, x, y) {

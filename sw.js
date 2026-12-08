@@ -3474,7 +3474,39 @@
    - The inspector for text and 3D models links to Cinema (editor-inspect.js).
    editor.html and editor-export-offline.js go together, and so do
    editor.html and editor-plane.js. */
-const CACHE = 'novaclip-v256';
+/* v257: a bug hunt in the editor. Everything here was measured broken first.
+   - UNDO (editor-core.js, NEW, in SHELL). The sliders and fields in the
+     right-hand column never made an Undo step, so Undo skipped them and
+     removed something older; a drag on the timeline made one per mouse
+     movement. A change from a control is now one step, a drag is one step.
+   - THE TIMELINE (editor-core.js). Trimming the left edge slid the clip and
+     cut footage off the END; it now trims the start. A clip could be
+     stretched past the end of its video; it stops there. Cutting a clip
+     that fades gave both halves both fades. Duplicate landed on the next
+     clip. Delete removed a clip on a locked track, and removed the clip
+     when a dropdown had focus.
+   - CONTROLS THAT DID NOTHING (editor-shape.js, NEW, in SHELL; five calls in
+     editor.html; editor-plane.js): Anchor, Skew, Crop, Corner Radius, Blend
+     Mode, Perspective and the whole Green Screen section had no code behind
+     them. They do what they say now, in the preview and the export.
+   - A LINE BREAK IN A TITLE was drawn as one line (editor.html).
+   - A VIDEO CLIP'S VOLUME AND FADES were silent until export: only sound
+     clips got them in the preview (editor.html, export-awake.js;
+     editor-keys.js stops its older workaround so the two do not fight).
+   - THE CODEC BOX wrote H.264 whatever it said. VP9 and AV1 are written
+     where the browser can make them, H.265 too, and a browser that cannot
+     says so and writes H.264. WebM no longer puts H.264 inside a .webm.
+     MOV and MKV, which both wrote an .mp4, are gone from the list
+     (editor-export-offline.js, export-fix.js, editor.html). privacy.html
+     says the note in the file names the video format, in the same commit.
+   - The trim keys (I and O) cut without trimming on any clip not already at
+     the front of its track, and took two Undos (editor-keys.js).
+   - An outline stayed solid while its clip faded (editor-plane.js). The drag
+     box follows the anchor and a two-line title (editor-move.js).
+   GO TOGETHER: editor.html with editor-shape.js, editor-plane.js,
+   editor-core.js, export-awake.js, editor-keys.js and
+   editor-export-offline.js. */
+const CACHE = 'novaclip-v257';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3694,6 +3726,8 @@ const SHELL = [
   '/editor-fx-mega.js',
   '/editor-3d.js',
   '/editor-moves.js',
+  '/editor-core.js',
+  '/editor-shape.js',
   '/editor-plane.js',
   '/editor-inspect.js',
   '/editor-cinema.js',

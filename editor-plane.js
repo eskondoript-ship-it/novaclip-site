@@ -66,11 +66,19 @@
     var k = clip.keyframes || {}, s = clip.nc3 || {};
     var ry = k.rotY && k.rotY.length ? valueAt(k.rotY, u, s.ry || 0) : (s.ry || 0);
     var rx = k.rotX && k.rotX.length ? valueAt(k.rotX, u, s.rx || 0) : (s.rx || 0);
-    return { ry: +ry || 0, rx: +rx || 0 };
+    return { ry: +ry || 0, rx: (+rx || 0) - lean(clip) };          /* minus: the top edge goes away from you */
+  }
+  /* PERSPECTIVE, the slider in the Transform panel (0 to 1), had no code
+     behind it. It leans the clip back, like a page lying on a table seen
+     from the near edge: all the way is LEAN_MAX degrees. */
+  var LEAN_MAX = 55;
+  function lean(clip) {
+    var v = clip && clip.transform && +clip.transform.perspective;
+    return v > 0 && isFinite(v) ? Math.min(1, v) * LEAN_MAX : 0;
   }
   function has3(clip) {
     var k = clip && clip.keyframes, s = clip && clip.nc3;
-    return !!((s && (s.rx || s.ry)) || (k && ((k.rotX && k.rotX.length) || (k.rotY && k.rotY.length))));
+    return !!((s && (s.rx || s.ry)) || (k && ((k.rotX && k.rotX.length) || (k.rotY && k.rotY.length))) || lean(clip));
   }
 
   /* ONE CANVAS PER CLIP, PER FRAME, PER SIZE — NEVER SHARED.
@@ -115,6 +123,9 @@
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
     g.shadowBlur = 0; g.shadowColor = 'transparent';
     g.clearRect(0, 0, w, h);
+    /* editor-shape.js: a clip drawn here is blended when it is laid into the
+       frame, and says where its middle ended up */
+    g.__ncLayer = true; g.__ncCentre = null;
     return c;
   }
 
@@ -347,18 +358,22 @@
     }
     return out;
   }
-  function styled(ctx, src, w, h, st, K) {
+  function styled(ctx, src, w, h, st, K, blend) {
     var R = Math.min(1, UNDER_W / w), uw = Math.max(2, Math.round(w * R)), uh = Math.max(2, Math.round(h * R)), k = K * R, i;
     var small = spare('small', uw, uh, true), sg = small.getContext('2d');
     sg.imageSmoothingEnabled = true;
     DRAW.call(sg, src, 0, 0, w, h, 0, 0, uw, uh);
     var under = spare('under', uw, uh), ug = under.getContext('2d');
-    var A = null;
+    /* `peak` is how solid the clip is at its most solid. A clip at 30%
+       opacity, or half way through fading in, has an outline at 30% or
+       half: measured before this, the line stayed at full strength while
+       the thing it went round faded away inside it. */
+    var A = null, peak = 0;
     if (st.long || st.outline) {
       try {
         var d = sg.getImageData(0, 0, uw, uh).data, n = uw * uh;
         A = buf('alpha', Uint8Array, n);
-        for (i = 0; i < n; i++) A[i] = d[i * 4 + 3];
+        for (i = 0; i < n; i++) { A[i] = d[i * 4 + 3]; if (A[i] > peak) peak = A[i]; }
       } catch (e) { A = null; }
     }
     if (st.long && A) {
@@ -386,7 +401,7 @@
     ug.shadowColor = 'transparent'; ug.shadowBlur = 0; ug.shadowOffsetX = 0; ug.shadowOffsetY = 0;
     if (st.outline && A) {
       var O = st.outline, line = spare('line', uw, uh, true);
-      paintMask(line.getContext('2d'), uw, uh, ring(A, uw, uh, Math.max(.5, +O.w || 4) * k), rgbOf(O.c || '#ffffff'), 1);
+      paintMask(line.getContext('2d'), uw, uh, ring(A, uw, uh, Math.max(.5, +O.w || 4) * k), rgbOf(O.c || '#ffffff'), peak / 255);
       DRAW.call(ug, line, 0, 0);
     }
     ctx.save();
@@ -395,6 +410,7 @@
     ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
     ctx.imageSmoothingEnabled = true;
     DRAW.call(ctx, under, 0, 0, uw, uh, 0, 0, w, h);
+    if (blend) ctx.globalCompositeOperation = blend;
     DRAW.call(ctx, src, 0, 0);                                          /* the clip itself, on top, untouched */
     ctx.restore();
   }
@@ -435,18 +451,31 @@
           var keepA = ctx.globalAlpha, keepF = ctx.filter, keepC = ctx.globalCompositeOperation;
           ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.globalCompositeOperation = 'source-over';
           var src = lay;
-          if (is3 && st) {
+          /* Where the clip's middle is: the draw code says (it knows about
+             the anchor and any movement an effect added); worked out from
+             the position only if it did not. */
+          var mid = lg.__ncCentre || [W / 2 + posX * W / 2, H / 2 + posY * H / 2];
+          var blend = 'source-over';
+          try { if (window.__ncShape) blend = window.__ncShape.blendOf(clip); } catch (e) {}
+          var mixed = blend !== 'source-over';
+          if (is3 && (st || mixed)) {
             /* Tilted AND styled: stand it up first, then cast the shadow of
-               what is standing. */
+               what is standing. Tilted and blended: the same, because the
+               strips a tilt is made of overlap by a hair, and a blend mode
+               would show every overlap as a line. */
             var flat = spare('flat', W, H), fg = flat.getContext('2d');
-            warp(fg, lay, W, H, W / 2 + posX * W / 2, H / 2 + posY * H / 2, p.ry, p.rx);
+            warp(fg, lay, W, H, mid[0], mid[1], p.ry, p.rx);
             settle(fg);
             src = flat;
           }
           if (st) {
             var set = null; try { set = window.__ncStore.getState().settings; } catch (e) {}
-            styled(ctx, src, W, H, st, W / ((set && set.width) || 1920));
-          } else warp(ctx, lay, W, H, W / 2 + posX * W / 2, H / 2 + posY * H / 2, p.ry, p.rx);
+            styled(ctx, src, W, H, st, W / ((set && set.width) || 1920), mixed ? blend : '');
+          } else if (mixed) {
+            ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = blend;
+            DRAW.call(ctx, src, 0, 0);
+            ctx.restore();
+          } else warp(ctx, lay, W, H, mid[0], mid[1], p.ry, p.rx);
           ctx.globalAlpha = keepA; ctx.filter = keepF; ctx.globalCompositeOperation = keepC;
           stats.frames++; stats.last = { ry: p.ry, rx: p.rx, styled: !!st };
         } catch (e) { stats.error = String((e && e.message) || e); }

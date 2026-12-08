@@ -1905,7 +1905,37 @@
     return mbs <= 8704 ? 'avc1.640028' : mbs <= 22080 ? 'avc1.640032' : 'avc1.640033';
   }
 
-  function makeOffline(canvas, mime, bps, fps, audioPack, onFail, softEncoder) {
+  /* THE CODEC BOX, CONNECTED A SECOND TIME.
+     export-fix.js wired the dialog's Codec choice into the real-time
+     recorder. Then this file took over every MP4 export and wrote H.264
+     whatever the box said: measured, H.265, VP9 and AV1 each produced an
+     H.264 file. The muxer here writes all four, so the choice is now asked
+     of this machine's encoder and used if it has it. If it has not — H.265
+     is missing from many browsers — the export is H.264 and says so, rather
+     than failing or quietly ignoring the choice. Safe mode (the second
+     attempt, after an encoder has already failed) is always H.264: it
+     exists to get a file out. */
+  var VIDEO_NAME = { avc: 'H.264', hevc: 'H.265', vp9: 'VP9', av1: 'AV1' };
+  function wantVideo() {
+    var st = state(), c = String((st && st.exportSettings && st.exportSettings.codec) || '').toLowerCase();
+    return /265|hevc/.test(c) ? 'hevc' : /vp9/.test(c) ? 'vp9' : /av1/.test(c) ? 'av1' : 'avc';
+  }
+  function videoCodecFor(kind, w, h, fps) {
+    var px = w * h, big = px > 2228224, huge = px > 3686400, fast = fps > 30;
+    if (kind === 'hevc') return 'hvc1.1.6.L' + (huge ? (fast ? 156 : 153) : big ? 150 : (fast ? 123 : 120)) + '.B0';
+    if (kind === 'vp9') return 'vp09.00.' + (huge ? (fast ? 52 : 51) : big ? 50 : (fast ? 41 : 40)) + '.08';
+    if (kind === 'av1') return 'av01.0.' + (huge ? (fast ? '13' : '12') : big ? '12' : (fast ? '09' : '08')) + 'M.08';
+    return avcFor(w, h);
+  }
+  function encoderConfig(kind, codec, w, h, bps, fps) {
+    var c = { codec: codec, width: w, height: h, bitrate: bps, framerate: fps, latencyMode: 'quality' };
+    if (kind === 'avc') c.avc = { format: 'avc' };
+    if (kind === 'hevc') c.hevc = { format: 'hevc' };
+    return c;
+  }
+
+  function makeOffline(canvas, mime, bps, fps, audioPack, onFail, softEncoder, video) {
+    video = video || { kind: 'avc', codec: '' };
     /* softEncoder: '' for the machine's own choice, or the codec string of a
        software H.264 encoder that this browser said it has. */
     var M = window.Mp4Muxer;
@@ -1930,7 +1960,7 @@
       try {
         var cfg = {
           target: target,
-          video: { codec: 'avc', width: w, height: h, frameRate: fps },
+          video: { codec: softEncoder ? 'avc' : video.kind, width: w, height: h, frameRate: fps },
           fastStart: 'in-memory',            /* the moov atom first, so it plays while downloading */
           firstTimestampBehavior: 'offset'
         };
@@ -1943,12 +1973,9 @@
           },
           error: function (e) { ok = false; if (!encWhy) encWhy = 'the video encoder stopped: ' + ((e && e.message) || e); }
         });
-        var ecfg = {
-          codec: softEncoder || avcFor(w, h), /* High, at the level the size needs */
-          width: w, height: h, bitrate: bps, framerate: fps,
-          latencyMode: 'quality',
-          avc: { format: 'avc' }
-        };
+        var ecfg = softEncoder || video.kind === 'avc' || !video.codec
+          ? encoderConfig('avc', softEncoder || avcFor(w, h), w, h, bps, fps)      /* High, at the level the size needs */
+          : encoderConfig(video.kind, video.codec, w, h, bps, fps);
         if (softEncoder) ecfg.hardwareAcceleration = 'prefer-software';
         encoder.configure(ecfg);
         return true;
@@ -2268,7 +2295,7 @@
               get timing() { return { total: Math.round(REAL_NOW() - tm.t0), frame: Math.round(tm.frame), source: Math.round(tm.source),
                                       encoder: Math.round(tm.encoder), paused: Math.round(tm.paused) }; },
               size: canvas.width + 'x' + canvas.height,
-              get skippedDraws() { return skipped; }, get skippedPreview() { return pvSkipped; },
+              get skippedDraws() { return skipped; }, get skippedPreview() { return pvSkipped; }, get video() { return videoMade; },
               /* How many sources were decoded directly and how many had to
                  be seeked — the first thing to look at when an export is
                  slow, because a seeked source is the slow one. */
@@ -2583,11 +2610,18 @@
         /* The sound itself, encoded now — see prepareAudio. */
         var audioOk = wantsAudio ? prepareAudio() : Promise.resolve({ none: true });
 
+        var cw = canvas.width, chh = canvas.height;
+        var vkind = safeMode ? 'avc' : wantVideo(), vcodec = videoCodecFor(vkind, cw, chh, fps);
+        var h264 = function () {
+          return VideoEncoder.isConfigSupported({ codec: avcFor(cw, chh), width: cw, height: chh, bitrate: rate, framerate: fps })
+            .then(function (r) { return r && r.supported ? { supported: true, kind: 'avc', codec: avcFor(cw, chh), instead: vkind === 'avc' ? '' : vkind } : null; });
+        };
+        var videoOk = vkind === 'avc' ? h264()
+          : VideoEncoder.isConfigSupported(encoderConfig(vkind, vcodec, cw, chh, rate, fps))
+              .then(function (r) { return r && r.supported ? { supported: true, kind: vkind, codec: vcodec, instead: '' } : h264(); },
+                    function () { return h264(); });
         return Promise.all([
-          VideoEncoder.isConfigSupported({
-            codec: avcFor(canvas.width, canvas.height), width: canvas.width, height: canvas.height,
-            bitrate: rate, framerate: fps
-          }),
+          videoOk,
           audioOk,
           /* Safe mode only: WHICH software H.264 encoder is there to ask
              for? Asking for High profile in software and getting "no" used
@@ -2604,9 +2638,13 @@
                             ') — a laggy export with audio beats a smooth silent one');
           }
           var rec = makeOffline(canvas, 'video/mp4', rate, fps, sound.pack || null,
-                                function () {}, both[2]);
+                                function () {}, both[2], { kind: sup.kind, codec: sup.codec });
           if (!rec) return fallback('the offline recorder could not be built');
-          return { recorder: rec, mime: 'video/mp4;codecs=' + avcFor(canvas.width, canvas.height), ext: 'mp4', offline: true };
+          videoMade = both[2] ? 'avc' : sup.kind;
+          if (sup.instead && !safeMode) {
+            try { window.__ncExportSay('This browser cannot make ' + VIDEO_NAME[sup.instead] + ' video, so this export is H.264 instead. H.264 plays everywhere.'); } catch (e) {}
+          }
+          return { recorder: rec, mime: 'video/mp4;codecs=' + (both[2] || sup.codec), ext: 'mp4', offline: true };
         });
         }).catch(function (e) {
           return fallback('checking the encoder threw: ' + ((e && e.message) || e));
@@ -2663,7 +2701,7 @@
      account, no address. The browser and core count go in only on a device
      in owner mode, because that is the one device whose owner is the person
      reading these. privacy.html says the same. */
-  var BUILD = 'v256';
+  var BUILD = 'v257';
   /* How much there was to draw — counts only, nothing of what it is. */
   function projectShape() {
     try {
@@ -2703,7 +2741,7 @@
         stopped: (window.NC_EXPORT_OFFLINE.problems || []).filter(function (p) { return p.at >= since; })
                    .map(function (p) { return { attempt: p.attempt, frames: p.frames, why: p.why }; }),
         fps: L.fps, asked: L.asked, frames: L.frames, decoded: L.decoded, seeked: L.seeked,
-        forced: L.forcedFrames, held: L.held, short: L.short, softEncoder: L.softEncoder,
+        forced: L.forcedFrames, held: L.held, short: L.short, softEncoder: L.softEncoder, video: L.video,
         audio: L.audio ? (L.audio.codec + (L.audio.packets ? ':' + L.audio.packets : '')) : null,
         rememberedSafe: rememberedSafe(), size: L.size, ms: L.timing || undefined, made: projectShape() };
       try { tellIfSlow(note); } catch (e) {}
@@ -2755,6 +2793,7 @@
        drawn twice a second, so anything that arrives late (a picture that
        finishes loading) is on screen within half a second. */
   var skipCanvas = null, skipTime = NaN, skipSig = '', skipped = 0, encFull = false, stale = false, forceDraw = false;
+  var videoMade = 'avc';        /* which codec the last fast export wrote */
   var pvCanvas = null, pvTime = NaN, pvW = 0, pvH = 0, pvClips = null, pvTracks = null, pvSet = null, pvAt = 0, pvSkipped = 0;
   window.__ncSkipDraw = function (ctx, time) {
     try {

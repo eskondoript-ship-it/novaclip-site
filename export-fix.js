@@ -116,6 +116,12 @@
     var inWanted = function (m) { return (m.indexOf('video/mp4') === 0) === wantMp4; };
     var byCodec = BY_CODEC[c] || [];
 
+    /* H.264 INSIDE A .webm IS NOT A WebM. The codec box defaults to H.264, so
+       asking for WebM and touching nothing else put 'video/webm;codecs=h264'
+       first — a file Firefox will not play and most sites will not take.
+       WebM means VP9 or VP8; an H.26x choice is for the MP4 it cannot be
+       here, so for WebM it is passed over. */
+    if (!wantMp4 && /^h\.26/.test(c)) byCodec = [];
     add(byCodec.filter(inWanted));                       // both, ideally
     add(wantMp4 ? MP4_FAMILY : WEBM_FAMILY);             // the container, at least
     add(byCodec.filter(function (m) { return !inWanted(m); }));
