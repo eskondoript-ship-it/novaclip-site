@@ -533,7 +533,9 @@
       'inside <b> tags so they can still be found on screen.\n' +
       'Answer with JSON in exactly this shape and nothing else:\n' +
       '{"title":"","what":"","steps":["",""],"tip":""}\n\n' + JSON.stringify(payload),
-      { maxTokens: 900, temperature: 0.2 }
+      /* shared: this prompt is a built-in card and a language, nothing
+         anybody typed, so the worker keeps one answer for everyone. */
+      { maxTokens: 900, temperature: 0.2, shared: true }
     ).then(function (r) {
       txBusy[code + id] = false; done();
       if (!r || r.err) return;

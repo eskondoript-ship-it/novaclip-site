@@ -70,6 +70,21 @@
         Spotter scans with no weekly limit. Without it nothing changes for
         anybody. See THE OWNER further down. (OWNER_DAY_MAX, a plain
         variable, moves the daily safety limit from its default of 500.)
+     4c. Optional — the settings that keep the bill down. All plain
+        variables except the first, and every one has a default, so none of
+        them has to be set for the worker to run:
+          AI_TOKEN_SECRET     (Secret) the same value as on the accounts
+                              worker. With it, a signed-in person's allowance
+                              follows their ACCOUNT instead of an id their
+                              browser made up. See WHO IS ASKING further down.
+          AI_TOKEN_STRICT     1 = a paid plan counts only when the accounts
+                              worker vouches for it. Read the note before
+                              turning it on.
+          BUDGET_CREDITS      the free monthly allowance (default 120)
+          PAID_IMAGES_MONTH   pictures a paying account may make (default 60)
+          LIGHT_MODEL         the cheaper model small jobs go to, or "off"
+          MAX_OUTPUT_TOKENS   the longest answer any request may ask for
+        /health reports what each is currently doing.
      5. Check it: open https://novaclip-ai.<you>.workers.dev/health in a browser.
         It reports which keys are set, without ever revealing one — and that is
         the first thing to look at when the site says the AI is unreachable.
@@ -554,6 +569,176 @@ const GROUNDED_WEEK_TTL     = 21 * 24 * 60 * 60;   // outlives any week
 const BUDGET_TTL       = 40 * 24 * 60 * 60;   // seconds; outlives any month
 
 /* ---------------------------------------------------------------------------
+   FIVE WAYS THE SAME ANSWERS COST LESS
+   ---------------------------------------------------------------------------
+   Asked for after the costs were written down per person: "is there anything
+   i can do to reduce costs" and then "do all of them". Each of these changes
+   what a request COSTS and none changes what somebody is allowed to ask.
+
+   1. THE ALLOWANCE CAN BE TUNED WITHOUT EDITING THIS FILE. 120 was called a
+      starting point in the note above and then compiled in. BUDGET_CREDITS as
+      a variable on the worker moves it; /health says what real use is.
+
+   2. A PAYING ACCOUNT HAS A PICTURE LIMIT. Paid callers skip the monthly
+      credits, and a picture is the dearest thing most of them can ask for:
+      about 3.6 cents, against EUR 2.99 a month for Premium AI. Eighty-three
+      pictures and that plan is running at a loss, with nothing to stop the
+      eighty-fourth. Sixty a month is two a day, every day.
+
+   3. NO ANSWER IS LONGER THAN THE LONGEST ANYTHING ASKS FOR. Output is
+      billed at five times the price of input. Every caller on the site that
+      names a length asks for 4,000 tokens or fewer; a caller that names none
+      was asking for the model's maximum, which is sixteen times that. A
+      request with no length gets 4,096 and nothing may ask for more — except
+      one that has asked the model to think first, because the thinking is
+      billed to the same number and must not eat the answer.
+
+   4. SMALL JOBS GO TO THE SMALL MODEL. A title, a yes-or-no, a one-line
+      suggestion: the page marks these by asking for 400 tokens or fewer. They
+      were all going to the main model. They go to the lite one now, and if
+      it fails for any reason at all the main model is asked, so the worst
+      case is the answer that would have come anyway, a moment later.
+
+   5. FIXED TEXT IS PAID FOR ONCE. The search cache only ever held grounded
+      scans, because "an ordinary prompt is cheap, often personal, and has no
+      business in a shared store" — which is right, and stays the rule. But
+      some prompts are not personal at all: translating a built-in help card
+      into Portuguese is the same request from everybody, and it was being
+      paid for by each of them. A caller that KNOWS its prompt holds nothing
+      a person typed says so with shared:true, and only those are kept.
+   --------------------------------------------------------------------------- */
+const PAID_IMAGES_DEFAULT = 60;
+const OUT_MAX             = 4096;
+const OUT_MAX_THINKING    = 8192;
+const LIGHT_MODEL_DEFAULT = 'gemini-3.1-flash-lite';
+const LIGHT_MAX_OUT       = 400;                  // asks for this little: a small job
+const LIGHT_MAX_PROMPT    = 6000;                 // characters; a long prompt is not a small job
+const LIGHT_REST_MS       = 10 * 60 * 1000;       // after the lite model refuses, leave it alone this long
+const SHARED_TTL          = 7 * 24 * 60 * 60;     // fixed text does not go stale in a week
+const SHARED_MAX_BYTES    = 100000;
+
+function budgetMax(env) {
+  var n = parseInt(env && env.BUDGET_CREDITS, 10);
+  return n >= 10 && n <= 5000 ? n : BUDGET_CREDITS;
+}
+function paidImages(env) {
+  var n = parseInt(env && env.PAID_IMAGES_MONTH, 10);
+  return n >= 1 && n <= 10000 ? n : PAID_IMAGES_DEFAULT;
+}
+function outMax(env) {
+  var n = parseInt(env && env.MAX_OUTPUT_TOKENS, 10);
+  return n >= 256 && n <= 65536 ? n : OUT_MAX;
+}
+/* The lite model, or '' when it is switched off or is not one this worker is
+   allowed to ask for. */
+var lightRest = 0;
+function lightFor(env) {
+  var m = env && typeof env.LIGHT_MODEL === 'string' ? env.LIGHT_MODEL.trim() : LIGHT_MODEL_DEFAULT;
+  if (!m || /^off$/i.test(m)) return '';
+  if (ALLOWED_MODELS.gemini.indexOf(m) < 0 || /image/i.test(m)) return '';
+  if (Date.now() < lightRest) return '';
+  return m;
+}
+/* The longest answer this request may have. Returns what the caller asked for
+   before the cap was applied (0 when it named nothing), which is how a small
+   job is recognised. */
+function capOutput(env, payload, model) {
+  if (/image/i.test(String(model || ''))) return 0;           /* a picture is not counted in tokens */
+  var gc = payload.generationConfig;
+  if (!gc || typeof gc !== 'object') gc = payload.generationConfig = {};
+  var asked = parseInt(gc.maxOutputTokens, 10) || 0;
+  var thinking = gc.thinkingConfig && gc.thinkingConfig.thinkingBudget !== 0 && gc.thinkingConfig.thinkingBudget != null;
+  var top = thinking ? Math.max(OUT_MAX_THINKING, outMax(env)) : outMax(env);
+  gc.maxOutputTokens = asked > 0 ? Math.min(asked, top) : top;
+  return asked;
+}
+/* Worth keeping for a week? Only a whole answer: one cut off by the length
+   cap, or refused, would otherwise be served to everybody until it expired. */
+function wholeAnswer(text) {
+  try {
+    if (!text || text.length > SHARED_MAX_BYTES) return false;
+    var c = (JSON.parse(text).candidates || [])[0];
+    if (!c || (c.finishReason && c.finishReason !== 'STOP')) return false;
+    return ((c.content && c.content.parts) || []).some(function (p) { return p && typeof p.text === 'string' && p.text.length > 0; });
+  } catch (e) { return false; }
+}
+
+/* ---------------------------------------------------------------------------
+   WHO IS ASKING — AN ACCOUNT, WHEN THERE IS ONE, AND PROVEN
+   ---------------------------------------------------------------------------
+   The allowance is counted against X-NC-Uid, an id the browser makes up. The
+   note on it has always said what that is worth: clear the site's storage
+   and there is a fresh id and a fresh 120 credits. And "I have paid" is a
+   header anybody can type.
+
+   The accounts worker knows who is signed in and what they have bought, and
+   the two workers can share a secret. So the page asks the accounts worker
+   for a token — POST /ai/token there — and sends it here as X-NC-Token:
+
+       v1.<account>.<tier>.<expires>.<signature>
+
+   <account> is not the account's code: it is a keyed hash of it, so this
+   worker can tell two people apart and learns nothing it could sign in with.
+   <tier> is free, trial, family, tools or bundle. The signature is HMAC-SHA256
+   over the other four parts with AI_TOKEN_SECRET, and a token that does not
+   verify, or has expired, is treated as not there at all.
+
+   WHAT A GOOD TOKEN CHANGES
+     the bucket   the month's credits, the week's live scan and the picture
+                  count are kept against the account, on every device, and
+                  clearing storage does not reset them
+     the tier     a paid or trial tier in the token is believed
+
+   WHAT IT DOES NOT CHANGE, UNLESS YOU ASK. Somebody who is not signed in has
+   no token and is counted exactly as before. And the X-NC-Tier header is
+   still believed, because the free trial lives in the browser and a visitor
+   on it has no account for anybody to vouch for.
+
+   AI_TOKEN_STRICT=1 stops believing that header: paid means the accounts
+   worker said so. That closes the forged "I have paid" for good. It also
+   means a trial visitor has to sign in to get the unmetered AI the trial
+   promises — they are otherwise on the ordinary free allowance — so it is a
+   decision about the product, not only about cost, and it is off until
+   somebody makes it. Turn it on only when purchases are reaching the
+   accounts worker (its /entitlement/grant), or people who have paid will be
+   metered.
+
+   With no AI_TOKEN_SECRET none of this exists and every request is treated
+   as it always was.
+   --------------------------------------------------------------------------- */
+var WHO = new WeakMap();
+var tokSeen = new Map();                 /* verified tokens, so a busy isolate signs each once */
+
+async function hmacHexAI(secret, msg) {
+  var k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  var buf = await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg));
+  return Array.prototype.map.call(new Uint8Array(buf), function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+}
+async function identify(env, request) {
+  var who = { acct: '', tier: '', strict: false };
+  try {
+    var secret = env && typeof env.AI_TOKEN_SECRET === 'string' ? env.AI_TOKEN_SECRET : '';
+    if (secret.length >= 16) {
+      who.strict = /^(1|true|yes|on)$/i.test(String(env.AI_TOKEN_STRICT || ''));
+      var raw = String(request.headers.get('X-NC-Token') || '');
+      var m = /^v1\.([0-9a-f]{24})\.(free|trial|family|tools|bundle)\.(\d{13})\.([0-9a-f]{64})$/.exec(raw);
+      if (m && parseInt(m[3], 10) > Date.now()) {
+        var good = tokSeen.get(raw) === true;
+        if (!good) {
+          var want = await hmacHexAI(secret, ['v1', m[1], m[2], m[3]].join('|'));
+          good = sameSecret(want, m[4]);
+          if (good) { if (tokSeen.size > 500) tokSeen.clear(); tokSeen.set(raw, true); }
+        }
+        if (good) { who.acct = m[1]; who.tier = m[2]; }
+      }
+    }
+  } catch (e) { /* a token that cannot be checked is a token that is not there */ }
+  WHO.set(request, who);
+  return who;
+}
+
+/* ---------------------------------------------------------------------------
    THE CEILING NOTHING GETS PAST
    ---------------------------------------------------------------------------
    Both halves of the budget's identity come from the caller and neither is
@@ -797,7 +982,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
   /* X-NC-Uid and X-NC-Tier carry the budget identity. Leaving them out here
      makes the browser's preflight refuse the request before it is ever sent. */
-  'Access-Control-Allow-Headers': 'Content-Type, X-NC-Uid, X-NC-Tier, X-NC-Owner',
+  'Access-Control-Allow-Headers': 'Content-Type, X-NC-Uid, X-NC-Tier, X-NC-Owner, X-NC-Token',
   /* A cross-origin response hides every header the server does not name here,
      so without this the page can see the answer but not who wrote it. It is
      two strings and it is what lets nova.js say "Gemini is out, OpenAI
@@ -968,6 +1153,9 @@ function weekKey(d) {
 }
 
 function uidOf(request, ip) {
+  /* A proven account first — see WHO IS ASKING. */
+  var w = WHO.get(request);
+  if (w && w.acct) return 'acct:' + w.acct;
   var uid = request.headers.get('X-NC-Uid') || '';
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(uid)) uid = 'ip:' + ip;
   return uid;
@@ -986,6 +1174,9 @@ function budgetKey(request, ip) {
    who are paying — which is worse than letting a determined teenager past a
    budget. Signed tokens close this. */
 function claimsPaid(request) {
+  var w = WHO.get(request);
+  if (w && w.acct && /^(trial|tools|family|bundle)$/.test(w.tier)) return true;   /* vouched for */
+  if (w && w.strict) return false;                                                 /* and only vouched for */
   return /^(tools|family|bundle)$/.test(String(request.headers.get('X-NC-Tier') || ''));
 }
 
@@ -1113,7 +1304,20 @@ async function budget(env, request, ip, path, body) {
 
   /* Paid callers are not metered per month — that is the existing bargain and
      it stands. They have still been charged to the ceiling above. */
-  if (claimsPaid(request)) return { allow: true, paid: true, ipLeft: ipLeft, spent: cost0 };
+  if (claimsPaid(request)) {
+    /* ...but they do have a picture limit. See FIVE WAYS, 2. */
+    if (cost0 === COST.image) {
+      var imgCap = paidImages(env), imgKey = 'img:' + monthKey() + ':' + uidOf(request, ip), made = 0;
+      try { made = parseInt((await env.RL.get(imgKey)) || '0', 10) || 0; } catch (e) { made = 0; }
+      if (made >= imgCap) {
+        /* Refused before it reached a model, so the address gets its day back. */
+        try { await env.RL.put(ipKey, String(ipSpent), { expirationTtl: IP_DAY_TTL }); } catch (e) {}
+        return { allow: false, kind: 'images', left: 0, cap: imgCap };
+      }
+      try { await env.RL.put(imgKey, String(made + 1), { expirationTtl: BUDGET_TTL }); } catch (e) {}
+    }
+    return { allow: true, paid: true, ipLeft: ipLeft, spent: cost0 };
+  }
 
   var key = budgetKey(request, ip);
   var rec;
@@ -1179,9 +1383,10 @@ async function budget(env, request, ip, path, body) {
       } catch (e) {}
     }
   }
-  if (rec.c + cost > BUDGET_CREDITS) {
+  var most = budgetMax(env);
+  if (rec.c + cost > most) {
     await unchargeIp();
-    return { allow: false, kind: 'credits', left: Math.max(0, BUDGET_CREDITS - rec.c) };
+    return { allow: false, kind: 'credits', left: Math.max(0, most - rec.c) };
   }
 
   rec.c += cost;
@@ -1193,7 +1398,7 @@ async function budget(env, request, ip, path, body) {
     catch (e) { /* same rule: a failed write never refuses a request */ }
   }
 
-  return { allow: true, left: Math.max(0, BUDGET_CREDITS - rec.c), spent: cost,
+  return { allow: true, left: Math.max(0, most - rec.c), spent: cost,
            ipLeft: ipLeft,
            /* Answered, but from memory rather than from the web. The handler
               turns this into search:false and a header the page can read. */
@@ -1240,7 +1445,7 @@ async function refund(env, request, ip, path, body) {
   }
   try { await env.RL.put(key, JSON.stringify(rec), { expirationTtl: BUDGET_TTL }); }
   catch (e) { return null; }
-  return { left: Math.max(0, BUDGET_CREDITS - rec.c),
+  return { left: Math.max(0, budgetMax(env) - rec.c),
            groundedLeft: Math.max(0, BUDGET_GROUNDED - rec.g) };
 }
 
@@ -1459,7 +1664,7 @@ async function handle(request, env) {
           ? 'set — the owner device gets live scans with no weekly limit'
           : 'not set — nobody is treated as the owner',
         /* A budget with nowhere to keep a month's counter is not a budget. */
-        budget: env.RL ? (BUDGET_CREDITS + ' credits/month, ' + BUDGET_GROUNDED_WEEK +
+        budget: env.RL ? (budgetMax(env) + ' credits/month, ' + BUDGET_GROUNDED_WEEK +
                           ' live scan/week (month backstop ' + BUDGET_GROUNDED + '); ' +
                           'past that a scan is answered from the model\'s own knowledge ' +
                           'at ' + COST.text + ' credit instead of ' + COST.grounded +
@@ -1473,6 +1678,21 @@ async function handle(request, env) {
              : (env.ALERT_PUSHOVER_TOKEN && env.ALERT_PUSHOVER_USER) ? 'pushover, emergency priority'
              : env.ALERT_WEBHOOK ? 'webhook'
              : 'off — set ALERT_PUSHOVER_TOKEN + ALERT_PUSHOVER_USER, or ALERT_WEBHOOK',
+        /* The settings that keep the bill down, as they are right now. */
+        savings: {
+          allowance: budgetMax(env) + ' credits/month' + (budgetMax(env) !== BUDGET_CREDITS ? ' (BUDGET_CREDITS)' : ' (default)'),
+          paid_pictures: paidImages(env) + ' a month per paying account',
+          longest_answer: outMax(env) + ' tokens (' + Math.max(OUT_MAX_THINKING, outMax(env)) + ' when the model is asked to think)',
+          small_jobs: lightFor(env) ? ('sent to ' + lightFor(env) + ' first, when a request asks for ' + LIGHT_MAX_OUT + ' tokens or fewer')
+                    : (Date.now() < lightRest ? 'resting: the lite model refused a request in the last ten minutes'
+                                              : 'off (LIGHT_MODEL)'),
+          shared_cache: env.RL ? ((SHARED_TTL / 86400) + ' days in KV, for requests marked shared') : 'off — no RL KV binding',
+          accounts: (typeof env.AI_TOKEN_SECRET === 'string' && env.AI_TOKEN_SECRET.length >= 16)
+            ? ('on — a signed-in allowance follows the account' +
+               (/^(1|true|yes|on)$/i.test(String(env.AI_TOKEN_STRICT || '')) ? '; STRICT: a paid plan must be vouched for by the accounts worker'
+                                                                             : '; the X-NC-Tier header is still believed (AI_TOKEN_STRICT is off)'))
+            : 'off — set AI_TOKEN_SECRET here and on the accounts worker, the same value, at least 16 characters'
+        },
         models: ALLOWED_MODELS,
         /* The order a request falls through when a vendor runs out, with only
            the vendors this deployment can actually reach. One key configured
@@ -1865,9 +2085,13 @@ async function handle(request, env) {
     /* The monthly allowance. After the rate limit (which is about abuse) and
        after the parse (because what a request costs depends on what is in
        it), before anything is sent to a vendor. */
+    await identify(env, request);
     const bud = await budget(env, request, ip, url.pathname, body);
     if (!bud.allow) {
-      const msg = bud.kind === 'ownerday'
+      const msg = bud.kind === 'images'
+        ? 'That is this month\'s ' + bud.cap + ' pictures made. Everything else on your plan carries on ' +
+          'working, and the picture count starts again on the 1st.'
+        : bud.kind === 'ownerday'
         ? 'Owner mode has reached its safety limit for today. It resets at midnight UTC; ' +
           'raise OWNER_DAY_MAX on the worker if you really need more.'
         : bud.kind === 'grounded'
@@ -1880,7 +2104,7 @@ async function handle(request, env) {
       const r = fail(429, msg);
       try {
         r.headers.set('X-NC-Budget-Left', '0');
-        r.headers.set('X-NC-Budget-Max', String(BUDGET_CREDITS));
+        r.headers.set('X-NC-Budget-Max', String(budgetMax(env)));
         r.headers.set('X-NC-Budget-Kind', bud.kind);
       } catch (e) {}
       return r;
@@ -2052,8 +2276,17 @@ async function handle(request, env) {
 
        Only grounded requests are cached. An ordinary prompt is cheap, often
        personal, and has no business in a shared store. */
-    let cacheK = '';
-    if (search && env.RL) {
+    /* The longest answer this may have — FIVE WAYS, 3. Before the cache key
+       is worked out, so the same request always makes the same key. */
+    const askedOut = capOutput(env, body.payload, model);
+
+    /* Fixed text that the caller says holds nothing anybody typed — FIVE
+       WAYS, 5. Never a picture, a video or a search. */
+    const shared = body.shared === true && !search && !img.count && !hasVideoPart(body.payload) &&
+                   !/image/i.test(model);
+    let cacheK = '', cacheTtl = SEARCH_TTL;
+    if ((search || shared) && env.RL) {
+      if (shared) cacheTtl = SHARED_TTL;
       try {
         /* Every input that changes the ANSWER is in the key. The second
            query and the freshness window were added after this line was
@@ -2080,12 +2313,14 @@ async function handle(request, env) {
             headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS,
                        'X-NovaClip-Cache': 'hit',
                        ...(back ? { 'X-NC-Budget-Left': String(back.left),
-                                    'X-NC-Budget-Max': String(BUDGET_CREDITS),
+                                    'X-NC-Budget-Max': String(budgetMax(env)),
                                     'X-NC-Budget-Grounded-Left': String(back.groundedLeft) } : {}) }
           });
         }
       } catch (e) { cacheK = ''; }   /* a broken cache must never break an answer */
     }
+    /* Kept only when it is a whole answer; a scan is kept as it always was. */
+    const keep = function (out) { return !!cacheK && (!shared || wholeAnswer(out)); };
 
     /* ------------------------------------------------------------------
        GROUNDING: OUR OWN SEARCH WHERE WE HAVE A KEY FOR ONE
@@ -2163,6 +2398,19 @@ async function handle(request, env) {
     let at = provider, atModel = model;
     let upstream = null, text = '', lastStatus = 0, lastReason = '';
 
+    /* A small job goes to the small model first — FIVE WAYS, 4. Small is
+       what the page says it is (light:true), or a request that asked for a
+       short answer to a short prompt; never a search, a picture or a video,
+       never a model the page chose on purpose, and never when the page said
+       light:false. */
+    const lightModel = (provider === 'gemini' && model === DEFAULT_MODEL.gemini && !search && !grounded &&
+                        !img.count && !hasVideoPart(payload) && body.light !== false) ? lightFor(env) : '';
+    let promptSize = 0;
+    try { promptSize = JSON.stringify(payload.contents || '').length; } catch (e) { promptSize = LIGHT_MAX_PROMPT + 1; }
+    const lightUsed = !!lightModel && lightModel !== model &&
+      (body.light === true || (askedOut > 0 && askedOut <= LIGHT_MAX_OUT && promptSize <= LIGHT_MAX_PROMPT));
+    if (lightUsed) atModel = lightModel;
+
     /* Every vendor once, plus the alternative models at whichever vendor turns
        out to have retired the one we asked for, plus the one extra hop that
        dropping the grounding buys. Bounded, and every hop only ever happens on
@@ -2201,6 +2449,18 @@ async function handle(request, env) {
         lastStatus = upstream.status;
         lastReason = '';
         try { lastReason = (JSON.parse(text).error || {}).message || ''; } catch (e) {}
+      }
+
+      /* The lite model did not answer. Whatever the reason, the model the
+         page asked for is asked next, so sending a small job to the small
+         model can never be why somebody got an error. A refusal that is not
+         about being busy (a field it does not take, a name that has gone)
+         will happen again on the next request, so the lite model is left
+         alone for a while rather than failed against every time. */
+      if (lightUsed && at === provider && atModel === lightModel && !triedM.has(at + '/' + model)) {
+        if (lastStatus >= 400 && lastStatus < 500 && lastStatus !== 429) lightRest = Date.now() + LIGHT_REST_MS;
+        atModel = model; upstream = null;
+        continue;
       }
 
       /* The model, not the vendor. Try what else this vendor serves before
@@ -2310,7 +2570,7 @@ async function handle(request, env) {
       ...(bud && bud.owner ? { 'X-NC-Owner-Mode': '1', 'X-NC-Owner-Left': String(bud.ownerLeft) } : {}),
       ...(bud && !bud.off && !bud.paid ? {
         'X-NC-Budget-Left': String(bud.left),
-        'X-NC-Budget-Max': String(BUDGET_CREDITS),
+        'X-NC-Budget-Max': String(budgetMax(env)),
         'X-NC-Budget-Grounded-Left': String(bud.groundedLeft)
       } : {})
     };
@@ -2319,7 +2579,7 @@ async function handle(request, env) {
        back into Gemini's candidates shape so ncAsk reads them the same way. */
     if (at === 'gemini') {
       const out = withSources(text, hits);
-      if (cacheK) { try { await env.RL.put(cacheK, out, { expirationTtl: SEARCH_TTL }); } catch (e) {} }
+      if (keep(out)) { try { await env.RL.put(cacheK, out, { expirationTtl: cacheTtl }); } catch (e) {} }
       return new Response(out, {
         status: 200,
         headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...who,
@@ -2334,7 +2594,7 @@ async function handle(request, env) {
       return fail(502, 'The AI answered in a shape this worker could not read.');
     }
     const shaped = withSources(JSON.stringify(geminiShape), hits);
-    if (cacheK) { try { await env.RL.put(cacheK, shaped, { expirationTtl: SEARCH_TTL }); } catch (e) {} }
+    if (keep(shaped)) { try { await env.RL.put(cacheK, shaped, { expirationTtl: cacheTtl }); } catch (e) {} }
     return new Response(shaped, {
       status: 200,
       headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...who,

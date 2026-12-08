@@ -3506,7 +3506,27 @@
    GO TOGETHER: editor.html with editor-shape.js, editor-plane.js,
    editor-core.js, export-awake.js, editor-keys.js and
    editor-export-offline.js. */
-const CACHE = 'novaclip-v257';
+/* v258: the same AI answers for less money. Asked for as "is there anything i
+   can do to reduce costs" and then "do all of them". Nothing a person is
+   allowed to ask changes; what a request costs does.
+   - ai-worker.js (DEPLOYED BY HAND): small jobs go to the lite model first
+     and fall back to the main one on any failure; no answer may be longer
+     than 4,096 tokens (8,192 when thinking is asked for); a paying account
+     has a picture limit (60 a month); fixed text marked shared is paid for
+     once and kept a week; the free allowance is a variable (BUDGET_CREDITS);
+     and with AI_TOKEN_SECRET a signed-in allowance follows the ACCOUNT, not
+     an id the browser made up. /health reports all of it under "savings".
+   - leaderboard-worker.js (DEPLOYED BY HAND): POST /ai/token signs the pass
+     the AI worker checks. Needs the same AI_TOKEN_SECRET.
+   - nova.js: asks for that pass in the background when signed in, sends it,
+     and drops it alone if an older AI worker refuses the header, so the site
+     keeps working whichever of the three is deployed first.
+   - editor-help.js: a help card's translation is marked shared.
+   - pricing.html says the picture limit; privacy.html says what the pass
+     holds and that a help card's translation is kept — same commit.
+   The two workers can go up in either order and the site before or after
+   them. The account part does nothing until BOTH have the secret. */
+const CACHE = 'novaclip-v258';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

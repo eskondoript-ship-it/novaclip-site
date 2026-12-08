@@ -7582,6 +7582,47 @@ async function ncAsk(prompt, opts) {
       ncAiPlainHeaders = sessionStorage.getItem('nc_ai_plain') === '1';
     } catch (e) {}
 
+    /* ----------------------------------------------------------------------
+       THE ACCOUNT VOUCHES FOR THE ALLOWANCE, WHEN THERE IS ONE
+       ----------------------------------------------------------------------
+       nc_uid is an id this browser made up, so clearing storage is a fresh
+       allowance. Somebody who is signed in has something better: the accounts
+       worker will sign a short token saying "this account, on this plan",
+       and the AI worker counts against that instead (see WHO IS ASKING in
+       ai-worker.js). It holds a scrambled account number and the plan name,
+       and nothing else.
+
+       Asked for in the background and kept for the day it is good for; an AI
+       request never waits for it. No account, a worker that does not issue
+       them yet, or a refusal: the request simply goes without one, as every
+       request did before. And an AI worker older than this page refuses the
+       header at the preflight — the same drift described above — so the
+       first failure drops the token alone and tries again before anything
+       else is given up. */
+    let ncAiNoToken = false, ncAiTokAsked = 0;
+    try { ncAiNoToken = sessionStorage.getItem('nc_ai_notoken') === '1'; } catch (e) {}
+    function ncAiToken() {
+      if (ncAiNoToken) return '';
+      let code = '', key = '';
+      try { code = localStorage.getItem('nc_code') || ''; key = localStorage.getItem('nc_key') || ''; } catch (e) { return ''; }
+      if (!code || !key) return '';
+      let have = null;
+      try { have = JSON.parse(localStorage.getItem('nc_ai_tok') || 'null'); } catch (e) { have = null; }
+      const now = Date.now();
+      const good = !!(have && have.code === code && typeof have.t === 'string' && have.exp - now > 60000);
+      /* Renew with two hours to spare, and ask at most once in five minutes
+         whatever the answer was. */
+      if ((!good || have.exp - now < 2 * 3600000) && now - ncAiTokAsked > 5 * 60000 && ncServer()) {
+        ncAiTokAsked = now;
+        ncApi('/ai/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                             body: JSON.stringify({ code: code, key: key }) })
+          .then(function (r) {
+            if (r && r.token && r.exp) localStorage.setItem('nc_ai_tok', JSON.stringify({ t: r.token, exp: r.exp, code: code, tier: r.tier || '' }));
+          }).catch(function () { /* no tokens on this server: carry on without */ });
+      }
+      return good ? have.t : '';
+    }
+
     function ncAiHeaders() {
       const h = { 'Content-Type': 'application/json' };
       /* Already found out the hard way this session: ask for nothing extra. */
@@ -7596,6 +7637,8 @@ async function ncAsk(prompt, opts) {
         h['X-NC-Uid'] = id;
         const p = window.ncPro && window.ncPro();
         if (p && p.tier) h['X-NC-Tier'] = String(p.tier);
+        const tok = ncAiToken();
+        if (tok) h['X-NC-Token'] = tok;
         /* OWNER MODE, PROVEN RATHER THAN CLAIMED. Only on a device where the
            owner passphrase was typed, and only the salted hash that was kept
            then — see ownerUnlock. The worker checks it against its own
@@ -7656,12 +7699,30 @@ async function ncAsk(prompt, opts) {
          genuinely is. */
       const aiFetch = async function () {
         const hdrs = ncAiHeaders();
-        const payloadJson = JSON.stringify({ provider: route.provider, model: route.model,
+        const asked = { provider: route.provider, model: route.model,
           payload: body, search: opts.search === true,
-          searchQuery: opts.searchQuery || '' });
+          searchQuery: opts.searchQuery || '' };
+        /* Two things a caller can tell the worker about its own request.
+           shared: the prompt is fixed text with nothing anybody typed in it,
+           so one answer can serve everybody who asks the same (a help card
+           being translated). light: true sends it to the small model, false
+           keeps it off it; left out, the worker decides by how short an
+           answer was asked for. */
+        if (opts.shared === true) asked.shared = true;
+        if (opts.light === true || opts.light === false) asked.light = opts.light;
+        const payloadJson = JSON.stringify(asked);
         try {
           return await fetch(NC_AI_WORKER, { method: 'POST', headers: hdrs, body: payloadJson });
         } catch (e) {
+          /* The token first, on its own: it is the newest header and the one
+             an older worker is likeliest not to allow. */
+          if (hdrs['X-NC-Token']) {
+            ncAiNoToken = true;
+            try { sessionStorage.setItem('nc_ai_notoken', '1'); } catch (e3) {}
+            const less = Object.assign({}, hdrs); delete less['X-NC-Token'];
+            try { return await fetch(NC_AI_WORKER, { method: 'POST', headers: less, body: payloadJson }); }
+            catch (e4) { /* not the token, then: the older fallback below */ }
+          }
           if (ncAiPlainHeaders || !hdrs['X-NC-Uid']) throw e;
           ncAiPlainHeaders = true;
           try { sessionStorage.setItem('nc_ai_plain', '1'); } catch (e2) {}

@@ -1187,6 +1187,10 @@ export default {
         ok: !!env.DB,
         worker: 'leaderboard',
         db: env.DB ? 'bound' : 'MISSING — Settings -> Bindings -> Add -> KV namespace, variable name DB',
+        /* Whether this worker will vouch for a signed-in person to the AI
+           worker (POST /ai/token). Off changes nothing for anybody. */
+        ai_tokens: (typeof env.AI_TOKEN_SECRET === 'string' && env.AI_TOKEN_SECRET.length >= 16)
+          ? 'on' : 'off — set AI_TOKEN_SECRET here and on the AI worker, the same value',
         /* Not an error — usernames and passwords work without it. It only
            decides whether the salt handed out for an unregistered username is
            derivable from this file, which is what stops the salt endpoint
@@ -1855,6 +1859,63 @@ export default {
       await env.DB.put('pro:' + code, JSON.stringify(pro));
       await env.DB.put('gsess:' + session, '1', { expirationTtl: 60 * 60 * 24 * 90 });
       return json({ ok: true, granted: true, plans: pro.plans });
+    }
+
+    /* ======================================================================
+       WHO IS ASKING THE AI
+       ======================================================================
+       The AI worker counts a free allowance per person, and the only name it
+       had for a person was an id the browser made up — clear the site's
+       storage and there is a new id and a new allowance. This worker knows
+       who is signed in and what they have paid for, so it vouches: a short
+       token the page carries to the AI worker, signed with a secret the two
+       workers share (AI_TOKEN_SECRET, the same value on both).
+
+       WHAT IS IN IT. Not the account's code. A keyed hash of the code, which
+       tells the AI worker "the same person as last time" and nothing it could
+       sign in with; the tier; and when it stops being good. A day, so a plan
+       bought or cancelled shows up by tomorrow without the page doing
+       anything.
+
+       THE TRIAL. The two free months on the site live in the browser, where
+       nobody can vouch for them. For the AI's purposes an account is on trial
+       for AI_TRIAL_DAYS from the first time it asks for a token, counted
+       here, so it cannot be restarted by clearing storage.
+
+       Same proof as every other account call: the code and its key. With no
+       AI_TOKEN_SECRET it answers 503 and the page carries on without a
+       token, exactly as it did before this existed. */
+    if (path === '/ai/token' && request.method === 'POST') {
+      if (typeof env.AI_TOKEN_SECRET !== 'string' || env.AI_TOKEN_SECRET.length < 16) {
+        return json({ error: 'AI tokens are not switched on',
+          detail: 'set a Worker secret called AI_TOKEN_SECRET (16 characters or more) on this worker '
+                + 'AND on the AI worker, with the same value' }, 503);
+      }
+      const code = cleanCode(body.code || '');
+      const key = String(body.key || '');
+      if (!code || !key) return json({ error: 'sign in first' }, 401);
+      const owner = await env.DB.get('code:' + code);
+      if (!owner || owner !== key) return json({ error: 'that code and key do not match' }, 403);
+      if (await rateLimited(env, 'aitok:' + code, 3000)) return json({ error: 'slow down' }, 429);
+
+      const AI_TOKEN_TTL = 24 * 60 * 60 * 1000;
+      const AI_TRIAL_DAYS = 56;                       /* four fortnights, as the site's own trial */
+      const pro = (await env.DB.get('pro:' + code, 'json')) || null;
+      const plans = (pro && Array.isArray(pro.plans)) ? pro.plans : [];
+      let tier = plans.indexOf('bundle') >= 0 ? 'bundle'
+               : plans.indexOf('tools') >= 0 ? 'tools'
+               : plans.indexOf('family') >= 0 ? 'family' : 'free';
+      let trialLeft = 0;
+      if (tier === 'free') {
+        let first = parseInt((await env.DB.get('aitrial:' + code)) || '0', 10) || 0;
+        if (!first) { first = Date.now(); await env.DB.put('aitrial:' + code, String(first)); }
+        trialLeft = Math.max(0, Math.ceil((first + AI_TRIAL_DAYS * 86400000 - Date.now()) / 86400000));
+        if (trialLeft > 0) tier = 'trial';
+      }
+      const acct = (await hmacHex(env.AI_TOKEN_SECRET, 'acct|' + code)).slice(0, 24);
+      const exp = Date.now() + AI_TOKEN_TTL;
+      const sig = await hmacHex(env.AI_TOKEN_SECRET, ['v1', acct, tier, exp].join('|'));
+      return json({ token: ['v1', acct, tier, exp, sig].join('.'), exp: exp, tier: tier, trialDays: trialLeft });
     }
 
     if (path === '/account/state' && request.method === 'POST') {
