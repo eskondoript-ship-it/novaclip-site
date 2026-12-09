@@ -162,6 +162,17 @@
       took the gesture for a scroll. Touch a clip to select it, drag a
       selected clip; anything else scrolls.
 
+  23. A FILE DROPPED ON THE PREVIEW REPLACED THE EDITOR WITH THE FILE. Only
+      the library and the timeline took a drop; anywhere else the browser
+      opened the dropped video in the tab. A file dropped anywhere is now
+      imported, and a file dropped on the timeline (which swallowed it and
+      did nothing) is too.
+
+  24. A SIDEWAYS SWIPE ON THE TIMELINE COULD LEAVE THE EDITOR. At the start
+      of the timeline, or anywhere that does not scroll, the browser reads a
+      sideways two-finger scroll as "Back". The page no longer passes that
+      gesture on.
+
   16. SMALL THINGS FOUND BY PRESSING EVERYTHING AT RANDOM. A cut a hair from
       the edge of a clip left a sliver too short to ever be drawn; importing
       media recorded an Undo step that undid nothing.
@@ -374,9 +385,113 @@
   try {
     var touchCss = document.createElement('style');
     touchCss.id = 'nc-core-touch';
-    touchCss.textContent = '.cursor-grab.ring-2{touch-action:none}';
+    /* 24. AND A SIDEWAYS SWIPE MUST NOT LEAVE THE EDITOR. Two fingers
+       sideways on a trackpad (or a finger from the screen edge) is "Back" to
+       a browser whenever the thing under it has nothing left to scroll —
+       which is the timeline at its start, and everywhere that is not the
+       timeline. Scrolling back to the beginning of the timeline and going a
+       little too far left the editor altogether. overscroll-behavior tells
+       the browser the page does not hand that gesture on. */
+    touchCss.textContent = '.cursor-grab.ring-2{touch-action:none}' +
+      'html,body{overscroll-behavior:none}' +
+      '.overflow-auto,.overflow-y-auto,.overflow-x-auto{overscroll-behavior:contain}';
     (document.head || document.documentElement).appendChild(touchCss);
   } catch (e) {}
+
+  /* ---- 23. a file dropped anywhere is a file for the editor -------------------
+     Only the Media Library and the timeline listened for a drop. A video
+     dragged from a folder onto the PREVIEW — the biggest thing on the page,
+     and where most people aim — was not theirs, so the browser did what it
+     does with a dropped file: it opened it, in this tab, in place of the
+     editor. Everything since the last save was gone and the Back button
+     brought back an editor with nothing playing.
+
+     A file dropped anywhere on the page is now imported (through the same
+     picker the Upload button uses, so it is measured and checked the same
+     way), and nothing dropped on the page can replace it. A library tile
+     dropped on the preview goes on the timeline at the playhead. */
+  function overField(t) { return !!(t && t.closest && t.closest('input,textarea,[contenteditable="true"]')); }
+  function hasType(dt, type) {
+    try { var ts = dt && dt.types; if (!ts) return false; for (var i = 0; i < ts.length; i++) if (ts[i] === type) return true; } catch (e) {}
+    return false;
+  }
+  function inLibraryZone(t) {
+    try {
+      var z = t && t.closest && t.closest('.overflow-y-auto');
+      if (!z) return false;
+      var panel = z.parentElement, h = panel && panel.querySelector('h2');
+      return !!(h && /Media Library/i.test(h.textContent || ''));
+    } catch (e) { return false; }
+  }
+  function importDropped(files) {
+    if (!files || !files.length) return;
+    var st = state();
+    function give(tries) {
+      var inp = document.querySelector('input[type="file"][multiple][accept*="video"]');
+      if (!inp) {
+        if (tries > 20) { say('Open the Media panel and drop the file there.'); return; }
+        try { if (tries === 0 && st.setActivePanel) st.setActivePanel('media'); } catch (e) {}
+        return setTimeout(function () { give(tries + 1); }, 60);
+      }
+      try {
+        var dt = new DataTransfer();
+        for (var i = 0; i < files.length; i++) dt.items.add(files[i]);
+        inp.files = dt.files;
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        say(files.length === 1 ? 'Adding "' + String(files[0].name).slice(0, 40) + '" to your library…' : 'Adding ' + files.length + ' files to your library…');
+      } catch (e) { say('That could not be added. Use the Upload button in the Media panel.'); }
+    }
+    give(0);
+  }
+  window.addEventListener('dragover', function (e) {
+    /* text dragged into a text box is the box's business; a FILE never is */
+    if (e.defaultPrevented || (overField(e.target) && !hasType(e.dataTransfer, 'Files'))) return;
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = hasType(e.dataTransfer, 'Files') || hasType(e.dataTransfer, 'application/x-asset') ? 'copy' : 'none'; } catch (err) {}
+  });
+  window.addEventListener('drop', function (e) {
+    if (overField(e.target) && !hasType(e.dataTransfer, 'Files')) return;
+    var dt = e.dataTransfer, files = [];
+    try { if (dt && dt.files) for (var i = 0; i < dt.files.length; i++) files.push(dt.files[i]); } catch (err) {}
+    if (files.length) {
+      var theirs = e.defaultPrevented && inLibraryZone(e.target);     /* the library imports its own drops */
+      e.preventDefault();
+      if (!theirs) importDropped(files);
+      return;
+    }
+    if (e.defaultPrevented) return;                                   /* a lane took it */
+    e.preventDefault();
+    try {
+      var id = dt && dt.getData && dt.getData('application/x-asset'), a = id ? assetOf(id) : null;
+      if (a && e.target && e.target.closest && e.target.closest('canvas')) {
+        var st = state(), want = a.kind === 'audio' ? 'audio' : 'video', tk = null;
+        for (var k = 0; k < st.tracks.length; k++) if (st.tracks[k].kind === want && !st.tracks[k].locked) { tk = st.tracks[k]; break; }
+        st.addClipFromAsset(id, tk ? tk.id : '', st.playhead);
+      }
+    } catch (err) {}
+  });
+
+  /* 24, the half that does the work. The style rule above is the polite way
+     to say it and some browsers do not listen (measured: with it in place,
+     scrolling sideways over the preview and then over the timeline still
+     went Back). A sideways scroll that nothing under the pointer can still
+     use is taken here, so there is nothing left over for the browser to
+     turn into a page change. Up-and-down scrolling, pinch zoom and a
+     sideways scroll that the timeline CAN use are not touched. */
+  window.addEventListener('wheel', function (e) {
+    try {
+      if (e.ctrlKey || e.defaultPrevented) return;
+      var dx = e.deltaX;
+      if (!dx || Math.abs(dx) <= Math.abs(e.deltaY)) return;
+      for (var n = e.target; n && n.nodeType === 1 && n !== document.documentElement; n = n.parentElement) {
+        if (n.scrollWidth > n.clientWidth + 1) {
+          var ox = getComputedStyle(n).overflowX;
+          if ((ox === 'auto' || ox === 'scroll') && (dx < 0 ? n.scrollLeft > 0 : n.scrollLeft + n.clientWidth < n.scrollWidth - 1)) return;
+        }
+      }
+      e.preventDefault();
+    } catch (err) {}
+  }, { passive: false });
 
   /* ---- 15. is this file something the editor can play? ----------------------
      The import measures a file and, when that fails, adds it anyway with no
@@ -416,7 +531,11 @@
     if (!/^(blob:|data:)/.test(a.url)) return;
     if (a.kind === 'image' || a.kind === 'gif') {
       var im = new Image();
-      im.onerror = function () { dropAsset(a, 'could not be opened as a picture.'); };
+      im.onerror = function () {
+        dropAsset(a, /\.(heic|heif)$/i.test(a.name || '')
+          ? 'is an iPhone HEIC photo, which this browser cannot open. Save it as JPG or PNG first.'
+          : 'could not be opened as a picture.');
+      };
       im.src = a.url;
       return;
     }
@@ -425,7 +544,14 @@
     var el = document.createElement(a.kind === 'video' ? 'video' : 'audio'), done = false, timer = 0;
     function end() { done = true; clearTimeout(timer); try { el.removeAttribute('src'); el.load(); } catch (e) {} }
     el.preload = 'metadata'; el.muted = true;
-    el.onerror = function () { if (done) return; end(); dropAsset(a, 'could not be read. Try an MP4, MOV, WebM or MP3 file.'); };
+    el.onerror = function () {
+      if (done) return; end();
+      /* the commonest real case: an iPhone .mov in HEVC, on a browser
+         without that decoder. "Try a MOV" would be no help to them. */
+      dropAsset(a, /\.(mov|hevc|m4v)$/i.test(a.name || '')
+        ? 'cannot be played by this browser. If it came from an iPhone, export or convert it to MP4 (H.264) and add that.'
+        : 'could not be read. Try an MP4, WebM or MP3 file.');
+    };
     el.onloadedmetadata = function () {
       if (done) return;
       var d = el.duration;
@@ -879,6 +1005,20 @@
           if (x.start < a1 - 1e-6 && x.start + x.duration > a0 + 1e-6) hit = true;
         }
         if (hit) store().setState({ clips: s2.clips.map(function (x) { return x.id === made.id ? Object.assign({}, x, { start: +end.toFixed(5) }) : x; }) });
+        else {
+          /* ...and not a hair after one either. The playhead "at the end"
+             of the last clip is usually a frame or two past it, and a clip
+             added there left that sliver of black before it. */
+          var prevEnd = -1;
+          for (i = 0; i < s2.clips.length; i++) {
+            var y = s2.clips[i];
+            if (y.id === made.id || y.trackId !== made.trackId) continue;
+            var ye = y.start + y.duration;
+            if (ye <= made.start + 1e-6 && ye > prevEnd) prevEnd = ye;
+          }
+          if (prevEnd >= 0 && made.start - prevEnd > 1e-6 && made.start - prevEnd <= .2)
+            store().setState({ clips: s2.clips.map(function (x) { return x.id === made.id ? Object.assign({}, x, { start: +prevEnd.toFixed(5) }) : x; }) });
+        }
       } catch (e) {}
       return r;
     }; });

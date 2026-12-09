@@ -3574,7 +3574,25 @@
      no longer leaves a deleted clip selected; smaller undo fixes.
    GO TOGETHER: editor.html with editor-core.js, editor-tidy.js,
    editor-lanes.js, editor-keys.js and editor-ai.js. */
-const CACHE = 'novaclip-v260';
+/* v261: sixth editor bug hunt, second round — found by clicking, dragging
+   and typing at random on the real interface ("monkey" runs), desktop and
+   phone.
+   - A file dropped on the PREVIEW (or anywhere that was not the library or
+     the timeline) replaced the editor with the file: the browser opened it
+     in the tab. A file dropped anywhere is now imported (editor-core.js).
+   - A sideways two-finger scroll with nothing left to scroll made the
+     browser go Back and leave the editor. The editor keeps that gesture.
+   - The Position X / Y boxes could not be typed a minus sign into
+     (editor.html).
+   - A file dropped on the timeline, or added with + a frame or two after
+     the last clip, joins that clip instead of leaving a sliver of black.
+   - Clearer line when an iPhone HEVC video or HEIC photo cannot be opened.
+   - A NEW PROJECT started with the last project's tracks as they were:
+     locked, muted, hidden (a title added to a hidden lane never showed) and
+     with every extra lane. It starts with the ordinary four, all open; the
+     frame size is kept on purpose (editor.html).
+   GO TOGETHER: editor.html with editor-core.js. */
+const CACHE = 'novaclip-v261';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
