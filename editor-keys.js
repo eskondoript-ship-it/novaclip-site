@@ -231,9 +231,22 @@
     s.duplicateClip(src);
     var made = S().clips.filter(function (x) { return had.indexOf(x.id) === -1; })[0];
     if (!made) { say('Could not paste'); return; }
-    S().moveClip(made.id, S().playhead);
+    /* Not on top of what is already there: with the playhead inside the clip
+       that was copied, "at the playhead on its own lane" is exactly on top of
+       it. editor-core.js finds the lane that is free, or the first place
+       after whatever is in the way. */
+    var at = S().playhead, lane = made.trackId, where = 'at the playhead';
+    try {
+      if (window.NC_CORE && NC_CORE.place) {
+        var spot = NC_CORE.place(made.trackId, at, made.duration, made.id);
+        if (spot.trackId !== lane) where = 'at the playhead, on a free lane';
+        else if (Math.abs(spot.start - at) > 1e-3) where = 'after the clip that was in the way';
+        at = spot.start; lane = spot.trackId;
+      }
+    } catch (e) {}
+    S().moveClip(made.id, at, lane);
     S().selectClip(made.id);
-    say('Pasted at the playhead');
+    say('Pasted ' + where);
   }
   function duplicate() {
     var c = needClip();

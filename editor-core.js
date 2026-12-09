@@ -96,6 +96,76 @@
       is not added. A clip is also no longer moved to a track that does not
       exist (it vanished from the timeline but stayed in the project).
 
+  13. UNDO LEFT A CLIP SELECTED THAT WAS NO LONGER THERE. Add a title, press
+      Undo: the title is gone but still "selected", so Delete then deleted
+      nothing — and that nothing was recorded as an edit, which threw away
+      everything Redo could have brought back. After Undo or Redo a selection
+      that no longer exists is cleared, deleting nothing is not a step, and
+      taking a marker off can be undone like putting one on.
+
+  14. TRIMMING THE FRONT OF A CLIP LEFT ITS ANIMATION BEHIND. A zoom timed to
+      the moment something happens, three seconds in; trim one second off the
+      front and the moment is now two seconds in — the zoom was still at
+      three. Keyframes now move with the footage when the left edge is
+      trimmed. (Titles and pictures have no footage, so theirs stay put: an
+      entrance still happens at the start.) Taking a keyframe off also cost
+      two Undos, the first of which did nothing; it is one now.
+
+  15. A FILE THAT COULD NOT BE PLAYED WAS ADDED ANYWAY. An empty or cut-off
+      video became a library tile with no picture and went on the timeline as
+      five seconds of black; a voice recording went on as five seconds
+      however long it was. A file that cannot be opened is now taken back out
+      with a line saying so, and a recording is given its real length.
+
+  17. WITH SNAP ON, TWO CLIPS COULD NOT BE JOINED BY HAND. A dragged clip
+      landed on the nearest half second only, so up against a clip ending at
+      3.37s it left an eighth of a second of black or sat on top of it. Snap
+      now sticks to the other clips' edges, the playhead, the markers and the
+      start first, and the trim handles stick to them too. (The patch is in
+      editor.html; the rule is here.)
+
+  18. PASTE PUT THE COPY ON TOP OF THE ORIGINAL, AND COULD BREAK THE EDITOR.
+      With the playhead inside the clip that was copied, the copy landed on
+      the same lane at the same place: two pictures, two soundtracks. A copy
+      now goes to a lane of its kind that is free there, or straight after
+      whatever is in the way. And a clip pasted from another tab — a track
+      and a file this project does not have — was added anyway, invisible,
+      or took the editor off the page; it is now refused with a line saying
+      why, and a clip with a missing number can no longer break the panel.
+
+  19. DRAGGING A FILE ONTO THE TIMELINE ADDED IT TWICE, AND ON ANY LANE. The
+      drop was handled by the lane and then again by the timeline behind it,
+      so one file became two clips, the second on the first video lane —
+      until rule 10, exactly on top of the first where nobody could see it,
+      with its sound playing twice. (That patch is in editor.html.) And a
+      file went on whatever lane it was dropped on: a picture on the sound
+      lane is drawn underneath every video, where it is usually hidden, and
+      a sound on a video lane has none of a sound lane's controls.
+      A sound now goes on a sound lane and a picture or video on a drawn
+      one, with a line saying where it went; nothing is added to a locked
+      lane.
+
+  20. CAPTIONS, SILENCE CUTS AND SCENE CUTS LANDED IN THE WRONG PLACE ON ANY
+      CLIP THAT HAD BEEN TRIMMED, CUT OR SPED UP. The three tools measure the
+      file and placed their results as if the clip started at the file's
+      first frame at normal speed. They now use the part of the file the clip
+      actually shows; caption cards are as long as the phrase instead of all
+      four seconds (they overlapped); and one press is one Undo. "Auto Speed
+      Ramp" also went round rule 11 and is sent through it.
+
+  21. TWO TITLES ADDED AT THE SAME MOMENT SAT ON TOP OF EACH OTHER in the
+      lane, so only one could be seen or clicked there. The second goes on a
+      free text lane, made for it if there is none.
+
+  22. ON A TOUCH SCREEN, SCROLLING THE TIMELINE MOVED CLIPS, and dragging one
+      stopped a few pixels in: the clip started to move and then the browser
+      took the gesture for a scroll. Touch a clip to select it, drag a
+      selected clip; anything else scrolls.
+
+  16. SMALL THINGS FOUND BY PRESSING EVERYTHING AT RANDOM. A cut a hair from
+      the edge of a clip left a sliver too short to ever be drawn; importing
+      media recorded an Undo step that undid nothing.
+
    HOW IT ATTACHES. The store's actions are replaced with versions that do the
    above and then call the original — the same way editor-moves.js corrects
    the cut for sped-up clips, and this waits for that to be in place so the
@@ -162,7 +232,9 @@
   var recent = {}, stats = { steps: 0, merged: 0, edits: 0, last: [] };
   function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
 
+  var quiet = false;                       /* an action whose step would undo nothing */
   function push() {
+    if (quiet) return;
     if (pushCtx) {
       /* from inside a timeline drag: the first movement makes the step */
       if (down && pushCtx === lastCtx && gesture === lastCtxGesture) { stats.merged++; return; }
@@ -194,6 +266,180 @@
     if (t - lastPushAt < 250) return;                      /* whoever started this already made the step */
     stats.edits++;
     try { state().pushHistory(); } catch (e) {}
+  }
+
+  /* ---- 17. Snap sticks to what is on the timeline ----------------------------
+     With Snap on, a dragged clip landed on the nearest half second and
+     nowhere else. A cut is almost never on a half second, so a clip dragged
+     up against one that ends at 3.37s stopped at 3.5 (an eighth of a second
+     of black between them) or at 3.0 (one on top of the other). There was no
+     way to join two clips by hand without turning Snap off and being exact
+     to the pixel.
+
+     Now the edges of the other clips, the playhead, the markers and the very
+     start pull first, for either end of the clip being dragged, from ten
+     pixels away. Only when none of those is near does the half-second grid
+     apply, as before. The trim handles get the same pull (and no grid: a
+     trim was always free), so an edge can be dragged to the playhead or up
+     to the next clip and stop there.
+       mode 'move': t is where the clip would start
+       mode 'l'   : t is where its left edge would be
+       mode 'r'   : t is where its right edge would be */
+  window.__ncSnap = function (clip, t, pps, mode) {
+    try {
+      var st = state(), near = 10 / Math.max(1, +pps || 80), dur = +clip.duration || 0;
+      var edges = [0], i;
+      if (isFinite(st.playhead)) edges.push(st.playhead);
+      for (i = 0; i < st.clips.length; i++) {
+        var o = st.clips[i];
+        if (o.id === clip.id) continue;
+        edges.push(o.start, o.start + o.duration);
+      }
+      for (i = 0; i < (st.markers || []).length; i++) if (isFinite(st.markers[i].time)) edges.push(st.markers[i].time);
+      var best = null, bestD = near;
+      for (i = 0; i < edges.length; i++) {
+        var e = edges[i], d = Math.abs(t - e);
+        if (d < bestD) { bestD = d; best = e; }
+        if (mode === 'move' && e - dur >= 0) { d = Math.abs(t + dur - e); if (d < bestD) { bestD = d; best = e - dur; } }
+      }
+      if (best !== null) return Math.max(0, best);
+    } catch (e) {}
+    return mode === 'move' ? Math.round(t * 2) / 2 : t;
+  };
+
+  /* ---- 20. the file's time is not the clip's time ---------------------------
+     Time the Captions, Cut the Silence and Find the Scenes listen to (or
+     look at) the whole FILE, and then put what they found on the timeline at
+     "clip start + time in the file". That is only right for a clip that
+     starts at the beginning of its file and plays at normal speed. Trim two
+     seconds off the front and every caption was two seconds late; use the
+     second half of a cut and the cuts landed in the wrong half or outside
+     the clip altogether; at 2x everything was twice too far along.
+       __ncSrcToTl(clip, t, margin)  file time -> timeline time, or null when
+                                     that moment is not in the clip (or is
+                                     within `margin` seconds of its edges)
+       __ncSpans(clip, list, margin) [{start,end}] in file time -> [{at, end,
+                                     len, whole}] on the timeline, cut to the
+                                     clip, in order, none running into the
+                                     next
+       __ncOneStep(fn)               everything fn does is one Undo, not one
+                                     per cut (a dozen scene cuts was two
+                                     dozen presses) */
+  function srcWindow(clip) {
+    var r = rateOf(clip), from = +clip.sourceStart || 0;
+    return { rate: r, from: from, to: from + clip.duration * r };
+  }
+  window.__ncSrcToTl = function (clip, t, margin) {
+    try {
+      var w = srcWindow(clip), m = (+margin || 0) * w.rate;
+      if (!(t > w.from + m) || !(t < w.to - m)) return null;
+      return +(clip.start + (t - w.from) / w.rate).toFixed(4);
+    } catch (e) { return null; }
+  };
+  window.__ncSpans = function (clip, list, margin) {
+    var out = [];
+    try {
+      var w = srcWindow(clip), m = (+margin || 0) * w.rate;
+      (list || []).slice().sort(function (a, b) { return a.start - b.start; }).forEach(function (s) {
+        var a = Math.max(s.start, w.from), b = Math.min(s.end, w.to);
+        if (!(b - a > .05 * w.rate)) return;
+        out.push({ at: +(clip.start + (a - w.from) / w.rate).toFixed(4), end: +(clip.start + (b - w.from) / w.rate).toFixed(4),
+                   whole: s.start > w.from + m && s.end < w.to - m });
+      });
+      for (var i = 0; i < out.length; i++) {
+        var stop = i + 1 < out.length ? Math.min(out[i].end, out[i + 1].at) : out[i].end;
+        out[i].len = Math.max(.2, +(stop - out[i].at).toFixed(4));
+      }
+    } catch (e) {}
+    return out;
+  };
+  window.__ncOneStep = function (fn) {
+    try { state().pushHistory(); } catch (e) {}
+    quiet = true; window.__ncNoTidy = true;      /* editor-tidy.js: do not slide the lane between the cuts */
+    try { return fn(); } finally { quiet = false; window.__ncNoTidy = false; }
+  };
+
+  /* ---- 22. a finger on the timeline ------------------------------------------
+     On a phone or a tablet, a finger put on a clip started moving the clip
+     AND, a moment later, the browser decided the gesture was a scroll and
+     took it away. So scrolling the timeline nudged whatever clip the swipe
+     began on (and snapped it somewhere), and a real drag stopped a few
+     pixels in. Trimming an edge did the same.
+
+     The rule phone editors use: touch a clip to select it; drag a clip that
+     is selected. A clip that is not selected lets the timeline scroll under
+     the finger. The half of that which is the editor's own drag handler is
+     patched in editor.html; this is the half that tells the browser a
+     selected clip (the one wearing the ring) is not for scrolling. */
+  try {
+    var touchCss = document.createElement('style');
+    touchCss.id = 'nc-core-touch';
+    touchCss.textContent = '.cursor-grab.ring-2{touch-action:none}';
+    (document.head || document.documentElement).appendChild(touchCss);
+  } catch (e) {}
+
+  /* ---- 15. is this file something the editor can play? ----------------------
+     The import measures a file and, when that fails, adds it anyway with no
+     length: an empty or cut-off video became a tile with no picture that
+     went on the timeline as five seconds of black. And a voice recording is
+     added with no length at all, so it too went on as five seconds however
+     long was said. Each new video, sound or picture is opened once more
+     here, quietly: one that cannot be opened is taken back out with a line
+     saying so, and one that opens but had no length is given its real one.
+     A file that is only slow to open is left alone. */
+  function dropAsset(a, why) {
+    try {
+      var st = state();
+      if (!st.assets.some(function (x) { return x.id === a.id; })) return;
+      store().setState({
+        assets: st.assets.filter(function (x) { return x.id !== a.id; }),
+        clips: st.clips.filter(function (x) { return x.assetId !== a.id; }),
+        selectedClipId: st.clips.some(function (x) { return x.id === st.selectedClipId && x.assetId === a.id; }) ? null : st.selectedClipId
+      });
+      say('"' + String(a.name || 'That file').slice(0, 60) + '" ' + why);
+    } catch (e) {}
+  }
+  function setLength(a, d) {
+    try {
+      var st = state();
+      store().setState({
+        assets: st.assets.map(function (x) { return x.id === a.id && !(x.duration > 0) ? Object.assign({}, x, { duration: +d.toFixed(3) }) : x; }),
+        /* a clip already made from it while it had no length got five seconds */
+        clips: st.clips.map(function (x) { return x.assetId === a.id && (x.sourceStart || 0) + x.duration * rateOf(x) > d + .01 ? Object.assign({}, x, { duration: Math.max(.1, +((d - (x.sourceStart || 0)) / rateOf(x)).toFixed(3)) }) : x; })
+      });
+    } catch (e) {}
+  }
+  function verify(a) {
+    if (!a || !a.url || typeof a.url !== 'string') return;
+    /* only files from this device: a picture from the web that is slow or
+       offline is not a broken file */
+    if (!/^(blob:|data:)/.test(a.url)) return;
+    if (a.kind === 'image' || a.kind === 'gif') {
+      var im = new Image();
+      im.onerror = function () { dropAsset(a, 'could not be opened as a picture.'); };
+      im.src = a.url;
+      return;
+    }
+    if (a.kind !== 'video' && a.kind !== 'audio') return;
+    if (a.duration > 0 && isFinite(a.duration)) return;          /* it was measured: it plays */
+    var el = document.createElement(a.kind === 'video' ? 'video' : 'audio'), done = false, timer = 0;
+    function end() { done = true; clearTimeout(timer); try { el.removeAttribute('src'); el.load(); } catch (e) {} }
+    el.preload = 'metadata'; el.muted = true;
+    el.onerror = function () { if (done) return; end(); dropAsset(a, 'could not be read. Try an MP4, MOV, WebM or MP3 file.'); };
+    el.onloadedmetadata = function () {
+      if (done) return;
+      var d = el.duration;
+      if (d > 0 && isFinite(d)) { end(); setLength(a, d); return; }
+      /* a recording has no length written at the front: go to the end to learn it */
+      el.ontimeupdate = el.ondurationchange = function () {
+        if (done) return;
+        var d2 = el.duration;
+        if (d2 > 0 && isFinite(d2)) { end(); setLength(a, d2); }
+      };
+      try { el.currentTime = 1e7; } catch (e) {}
+    };
+    timer = setTimeout(function () { if (!done) end(); }, 20000);
+    el.src = a.url;
   }
 
   /* ---- 8. a frame survives a clip that throws -------------------------------
@@ -293,7 +539,47 @@
     if (bad) set('keyframes', nk);
     if (!(c.duration > 0) || !isFinite(c.duration)) set('duration', 1);
     if (!(c.start >= 0) || !isFinite(c.start)) set('start', 0);
+    /* 18. the clip panel prints these with toFixed: one that is missing took
+       the whole editor off the page the moment the clip was selected */
+    if (typeof c.sourceStart !== 'number' || !isFinite(c.sourceStart) || c.sourceStart < 0) set('sourceStart', 0);
+    if (typeof c.name !== 'string') set('name', c.name == null ? 'Clip' : String(c.name));
+    if (c.volume != null && (typeof c.volume !== 'number' || !isFinite(c.volume) || c.volume < 0)) set('volume', 1);
+    ['fadeIn', 'fadeOut'].forEach(function (f) { if (c[f] != null && (typeof c[f] !== 'number' || !isFinite(c[f]) || c[f] < 0)) set(f, 0); });
     return out || c;
+  }
+
+  /* ---- 18. where a pasted clip can go ----------------------------------------
+     Paste put the copy at the playhead on the lane it came from — which, with
+     the playhead inside the clip that was copied, is on top of it: one
+     picture hidden under the other and both soundtracks playing. A copy now
+     goes on the first lane of its kind that is free at the playhead (its own
+     lane first), and if none is, on its own lane straight after whatever is
+     in the way. */
+  function lanesFor(trackId) {
+    var st = state(), own = trackOf(trackId), out = [];
+    if (!own) return out;
+    out.push(own);
+    for (var i = 0; i < st.tracks.length; i++) { var t = st.tracks[i]; if (t.id !== own.id && t.kind === own.kind && !t.locked) out.push(t); }
+    return out;
+  }
+  function freeAt(trackId, from, dur, notId) {
+    var st = state();
+    for (var i = 0; i < st.clips.length; i++) {
+      var x = st.clips[i];
+      if (x.trackId !== trackId || x.id === notId) continue;
+      if (x.start < from + dur - 1e-3 && from < x.start + x.duration - 1e-3) return false;
+    }
+    return true;
+  }
+  function place(trackId, start, dur, notId) {
+    start = Math.max(0, +start || 0); dur = Math.max(.1, +dur || .1);
+    var lanes = lanesFor(trackId), i;
+    for (i = 0; i < lanes.length; i++) if (freeAt(lanes[i].id, start, dur, notId)) return { trackId: lanes[i].id, start: start };
+    if (!lanes.length) return { trackId: trackId, start: start };
+    var st = state(), on = st.clips.filter(function (x) { return x.trackId === trackId && x.id !== notId; })
+                                     .sort(function (a, b) { return a.start - b.start; }), at = start;
+    for (i = 0; i < on.length; i++) if (on[i].start < at + dur - 1e-3 && at < on[i].start + on[i].duration - 1e-3) at = on[i].start + on[i].duration;
+    return { trackId: trackId, start: +at.toFixed(5) };
   }
   var mending = false, mended = 0;
   function mendAll(st) {
@@ -329,6 +615,17 @@
       }
       pushCtx = 'move:' + id;
       try { return orig.call(this, id, start, trackId); } finally { pushCtx = ''; }
+    }; });
+
+    /* 13. taking a marker off can be undone, like putting one on */
+    wrap('removeMarker', function (orig) { return function (id) {
+      try {
+        var ms = state().markers || [], has = false;
+        for (var i = 0; i < ms.length; i++) if (ms[i].id === id) has = true;
+        if (!has) return;
+        state().pushHistory();
+      } catch (e) {}
+      return orig.apply(this, arguments);
     }; });
 
     /* 12. one marker to a frame */
@@ -367,14 +664,39 @@
       pushCtx = 'resize:' + id;
       try { orig.call(this, id, start, dur); } finally { pushCtx = ''; }
       if (Math.abs(newSrc - src) > 1e-9) {
-        var s2 = state();
-        store().setState({ clips: s2.clips.map(function (x) { return x.id === id ? Object.assign({}, x, { sourceStart: +newSrc.toFixed(5) }) : x; }) });
+        var s2 = state(), by = start - c.start;
+        store().setState({ clips: s2.clips.map(function (x) {
+          if (x.id !== id) return x;
+          var y = Object.assign({}, x, { sourceStart: +newSrc.toFixed(5) });
+          /* 14. the animation belongs to the footage: what is cut off the
+             front takes that much of the animation's time with it. Nothing
+             is thrown away — a keyframe before the new start still shapes
+             the first moments, and dragging the edge back out restores it. */
+          if (Math.abs(by) > 1e-9 && x.keyframes && typeof x.keyframes === 'object' && !Array.isArray(x.keyframes)) {
+            var kf = {}, any = false;
+            Object.keys(x.keyframes).forEach(function (p) {
+              var list = x.keyframes[p];
+              kf[p] = Array.isArray(list) ? list.map(function (f) {
+                if (!f || typeof f.time !== 'number' || !isFinite(f.time)) return f;
+                any = true; return Object.assign({}, f, { time: +(f.time - by).toFixed(4) });
+              }) : list;
+            });
+            if (any) y.keyframes = kf;
+          }
+          return y;
+        }) });
       }
     }; });
 
     wrap('splitClip', function (orig) { return function (id, at) {
       var before = clipOf(id);
       if (refuseIfLocked(before)) return;
+      /* 16. a cut a hair from the edge left a piece shorter than a frame or
+         two: on the timeline, in the project, and never once on screen */
+      if (before && at > before.start && at < before.start + before.duration &&
+          (at - before.start < .05 || before.start + before.duration - at < .05)) {
+        say('That is too close to the edge of the clip to cut.'); return;
+      }
       var r = orig.apply(this, arguments);
       try {
         var s2 = state();
@@ -435,15 +757,115 @@
           }
           if (back.length) store().setState({ assets: s2.assets.concat(back) });
         } catch (e) {}
+        /* 13. the step that was undone may have been the one that made the
+           selected clip: nothing is selected then, rather than a clip that
+           is not there */
+        try {
+          var s3 = state(), fix = null;
+          if (s3.selectedClipId && !clipOf(s3.selectedClipId)) (fix = fix || {}).selectedClipId = null;
+          if (s3.selectedTrackId && !trackOf(s3.selectedTrackId)) (fix = fix || {}).selectedTrackId = null;
+          if (fix) store().setState(fix);
+        } catch (e) {}
         return r;
       }; });
     });
 
+    /* 15. a file that cannot be played does not stay in the library */
+    wrap('addAssets', function (orig) { return function (list) {
+      /* The library is not part of what Undo keeps, so the step the bundle
+         records here undid nothing: one wasted press after every import. */
+      var r; quiet = true;
+      try { r = orig.apply(this, arguments); } finally { quiet = false; }
+      try { (Array.isArray(list) ? list : []).forEach(verify); } catch (e) {}
+      return r;
+    }; });
+
+    /* 18. Ctrl+V: only something that is a clip, on a track and with a file
+       this project has, and not on top of what is already there */
+    wrap('addClip', function (orig) { return function (clip) {
+      if (!isObj(clip) || ['video', 'audio', 'text', 'effect'].indexOf(clip.kind) === -1) { say('That is not a clip that can be pasted here.'); return; }
+      var st = state(), a = clip.assetId ? assetOf(clip.assetId) : null;
+      if ((clip.kind === 'audio' || (clip.kind === 'video' && clip.assetId)) && !a) { say('That clip\'s file is not in this project. Add the file first, then paste.'); return; }
+      var n = Object.assign({}, clip);
+      if (!trackOf(n.trackId)) {
+        var want = n.kind === 'audio' ? 'audio' : (n.kind === 'text' ? 'text' : 'video'), t = null;
+        for (var i = 0; i < st.tracks.length; i++) if (st.tracks[i].kind === want && !st.tracks[i].locked) { t = st.tracks[i]; break; }
+        if (!t) { say('There is no ' + want + ' track to paste onto.'); return; }
+        n.trackId = t.id;
+      }
+      if (locked(n.trackId)) { say('That track is locked. Unlock it to change its clips.'); return; }
+      n = mend(n);
+      if (n === clip) n = Object.assign({}, clip);
+      var spot = place(n.trackId, n.start, n.duration, n.id);
+      n.trackId = spot.trackId; n.start = spot.start;
+      return orig.call(this, n);
+    }; });
+
+    /* 21. a second title does not land on the first. "Add Text" (and an
+       emoji, and a preset) put the title at the playhead on the first text
+       lane — so pressing it twice left two titles in one place on the lane,
+       one hidden under the other, where only the top one could be clicked.
+       A title pressed into a busy spot goes on a text lane that is free
+       there, and if there is none a new one is made for it — one Undo for
+       the pair. Only for a title somebody presses for: a tool that lays out
+       many (captions) has done its own arithmetic. */
+    wrap('addTextClip', function (orig) { return function (trackId, start, content) {
+      var tk = trackOf(trackId), i;
+      if (!inEvent || !tk) return orig.apply(this, arguments);
+      var at = Math.max(0, +start || 0), ts = state().tracks, to = null;
+      if (!tk.locked && freeAt(tk.id, at, 4)) return orig.apply(this, arguments);
+      for (i = 0; i < ts.length; i++) if (ts[i].kind === 'text' && !ts[i].locked && freeAt(ts[i].id, at, 4)) { to = ts[i]; break; }
+      if (to) return orig.call(this, to.id, start, content);
+      var self = this, r;
+      try { state().pushHistory(); } catch (e) {}
+      quiet = true;
+      try {
+        state().addTrack('text');
+        ts = state().tracks;
+        for (i = ts.length - 1; i >= 0; i--) if (ts[i].kind === 'text' && !ts[i].locked && freeAt(ts[i].id, at, 4)) { to = ts[i]; break; }
+        r = orig.call(self, to ? to.id : trackId, start, content);
+      } finally { quiet = false; }
+      if (to) say('That spot already had a title, so this one is on its own lane (' + to.name + ').');
+      return r;
+    }; });
+
     /* 10. a video does not land on a video */
     wrap('addClipFromAsset', function (orig) { return function (assetId, trackId, start) {
       var before = {}, i;
+      /* 19. a sound goes on a sound lane, a picture or a video on one that is
+         drawn, and nothing is added to a lane that is locked */
+      try {
+        var a0 = assetOf(assetId), tk = trackOf(trackId);
+        if (a0) {
+          var sound = a0.kind === 'audio';
+          var wrong = !tk || (sound ? tk.kind !== 'audio' : tk.kind === 'audio');
+          if (wrong || tk.locked) {
+            var ts = state().tracks, to = null;
+            for (i = 0; i < ts.length; i++) if (!ts[i].locked && (sound ? ts[i].kind === 'audio' : ts[i].kind === 'video')) { to = ts[i]; break; }
+            if (!to) {
+              var kindWanted = sound ? 'audio' : 'video', anyOfKind = false;
+              for (i = 0; i < ts.length; i++) if (ts[i].kind === kindWanted) anyOfKind = true;
+              if (anyOfKind) {
+                say(!wrong ? 'That track is locked. Unlock it to add to it.'
+                           : (sound ? 'Every sound track is locked. Unlock one to add a sound.'
+                                    : 'Every video track is locked. Unlock one to add to it.'));
+                return;
+              }
+              /* the lane was removed: make one rather than do nothing */
+              state().addTrack(kindWanted);
+              ts = state().tracks;
+              for (i = 0; i < ts.length; i++) if (!ts[i].locked && ts[i].kind === kindWanted) { to = ts[i]; break; }
+              if (!to) return;
+              tk = null;
+            }
+            if (wrong && tk) say(sound ? 'Sounds go on a sound lane, so it is on ' + to.name + '.' : 'That lane is for sound, so it is on ' + to.name + '.');
+            else if (!wrong) say(tk.name + ' is locked, so it is on ' + to.name + '.');
+            trackId = to.id;
+          }
+        }
+      } catch (e) {}
       try { (state().clips || []).forEach(function (c) { before[c.id] = 1; }); } catch (e) {}
-      var r = orig.apply(this, arguments);
+      var r = orig.call(this, assetId, trackId, start);
       try {
         var s2 = state(), made = null, asset = assetOf(assetId);
         if (!asset || asset.kind !== 'video') return r;
@@ -463,7 +885,9 @@
 
     ['deleteClip', 'rippleDelete'].forEach(function (name) {
       wrap(name, function (orig) { return function (id) {
-        if (refuseIfLocked(clipOf(id))) return;
+        var c = clipOf(id);
+        if (!c) return;                    /* 13. nothing to delete is not an undo step */
+        if (refuseIfLocked(c)) return;
         return orig.apply(this, arguments);
       }; });
     });
@@ -547,7 +971,11 @@
       try { var ks = patch && typeof patch === 'object' ? Object.keys(patch) : []; if (!(ks.length === 1 && ks[0] === 'name')) step('settings', 'project', patch, state().settings || {}); } catch (e) {}
       return orig.apply(this, arguments);
     }; });
-    ['updateKeyframe', 'removeKeyframe', 'removeMarker'].forEach(function (name) {
+    /* Only the one that makes no step of its own. removeKeyframe already
+       pushes history in the bundle — wrapped here as well, taking a keyframe
+       off cost two Undos, the first of which did nothing — and removeMarker
+       has its own rule above (13). */
+    ['updateKeyframe'].forEach(function (name) {
       wrap(name, function (orig) { return function (a, b, c) {
         try { step(name, String(a) + ':' + String(b) + ':' + (typeof c === 'string' ? c : ''), name, null); } catch (e) {}
         return orig.apply(this, arguments);
@@ -578,5 +1006,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
-  window.NC_CORE = { say: say, stats: stats, locked: locked, draw: drawStats, mend: mend, mended: function () { return mended; }, installed: function () { var st = state(); return !!(st && st.pushHistory && st.pushHistory.__ncCore); } };
+  window.NC_CORE = { place: place, say: say, stats: stats, locked: locked, draw: drawStats, mend: mend, mended: function () { return mended; }, installed: function () { var st = state(); return !!(st && st.pushHistory && st.pushHistory.__ncCore); } };
 })();

@@ -3546,7 +3546,35 @@
      small x beside the export percentage says it cancels; one marker to a
      frame; the language picker has a label (nova.js).
    GO TOGETHER: editor.html with editor-core.js and editor-plane.js. */
-const CACHE = 'novaclip-v259';
+/* v260: sixth editor bug hunt ("find editor bugs do not stop until u cannot
+   find more bugs"). Found by pressing everything at random with the state
+   checked after every press, and by reading the editor's own code.
+   - A LOCKED track no longer freezes in the preview (its picture stopped and
+     its sound went silent while everything else played), nor in a WebM
+     export (editor.html).
+   - Clicking the ruler on a timeline that has been scrolled sideways puts
+     the playhead where the click was; the scroll distance was counted twice.
+   - Dragging a file from the library onto the timeline adds it once, not
+     twice, and on a lane of the right kind.
+   - Snap sticks to clip edges, the playhead and markers, so two clips can
+     be joined by hand; the trim handles stick too.
+   - On a touch screen, scrolling the timeline no longer moves clips: touch
+     a clip to select it, drag a selected one (editor.html, editor-core.js,
+     editor-lanes.js).
+   - Time the Captions, Cut the Silence and Find the Scenes use the clip's
+     own time (they were wrong on any trimmed, cut or sped-up clip), and one
+     press is one Undo (editor.html, editor-ai.js).
+   - Paste goes to a free lane instead of on top of the original; a clip
+     pasted from another project is refused instead of breaking the editor.
+   - Files that cannot be played are refused with a line saying so; a voice
+     recording gets its real length; picking the same file twice works.
+   - A project name typed before the first file is kept.
+   - Keyframes follow the footage when the front of a clip is trimmed; a
+     title or a sound that is cut stays where it is (editor-tidy.js); Undo
+     no longer leaves a deleted clip selected; smaller undo fixes.
+   GO TOGETHER: editor.html with editor-core.js, editor-tidy.js,
+   editor-lanes.js, editor-keys.js and editor-ai.js. */
+const CACHE = 'novaclip-v260';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

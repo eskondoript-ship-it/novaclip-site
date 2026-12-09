@@ -254,7 +254,9 @@
        offset by however far in it was trimmed. Both fall out of scanning the
        window the clip actually shows. */
     var from = Math.max(0, (clip.sourceStart || 0) + (clip.trimIn || 0));
-    var span = clip.duration || 0;
+    /* how much of the FILE the clip shows: at 2x that is twice its length
+       on the timeline, and the scan stopped half way through it */
+    var span = (clip.duration || 0) * Math.max(.01, +(clip.speed && clip.speed.rate) || 1);
 
     var cancelled = false;
     var ui = runBar((tr('ts_ai_scanning') || 'Scanning') + ' · ' + (asset.name || 'clip'));
@@ -317,11 +319,23 @@
                       : 'No hard cuts found — it looks like one continuous shot.');
       } else {
         var s2 = store();
-        if (s2.pushHistory) s2.pushHistory();
-        /* Back to front, because splitting renumbers everything after the
-           cut and a forward pass would split the pieces it had just made. */
-        at.slice().reverse().forEach(function (o) { s2.splitClip(clip.id, clip.start + o); });
-        at.forEach(function (o) { s2.addMarker(clip.start + o, 'scene'); });
+        /* `o` is seconds of the FILE past the clip's first frame; a clip at
+           2x covers them in half the time. Without the rate every cut on a
+           sped-up or slowed clip was in the wrong place. */
+        var rate = Math.max(.01, +(clip.speed && clip.speed.rate) || 1);
+        var where = at.map(function (o) { return +(clip.start + o / rate).toFixed(4); });
+        var cut = function () {
+          /* Back to front, because splitting renumbers everything after the
+             cut and a forward pass would split the pieces it had just made. */
+          where.slice().reverse().forEach(function (t) { s2.splitClip(clip.id, t); });
+          where.forEach(function (t) { s2.addMarker(t, 'scene'); });
+        };
+        /* One Undo for the whole scan, and the lane must not slide between
+           the cuts (editor-core.js, rule 20): it used to be one press per
+           cut and one per marker, and a clip that was not at the very start
+           had every cut after the first land outside it. */
+        if (window.__ncOneStep) window.__ncOneStep(cut);
+        else { if (s2.pushHistory) s2.pushHistory(); cut(); }
         say(at.length + ' scene change' + (at.length === 1 ? '' : 's') +
             ' found and split' + (cancelled ? ' (stopped early).' : '.'));
       }

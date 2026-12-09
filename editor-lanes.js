@@ -275,6 +275,12 @@
     var clipEl = e.target.closest(CLIP);
     if (!clipEl) return;
     if (e.target.closest(TRIM)) return;          /* trimming an edge, not moving */
+    /* A FINGER ON A CLIP THAT IS NOT SELECTED IS A SCROLL, NOT A DRAG. The
+       editor now only selects it (see the note in editor-core.js, rule 22),
+       so there is no drag for this file to steer between lanes — and steering
+       one anyway moved the clip to another lane while the timeline scrolled
+       under the finger. A selected clip wears the ring. */
+    if (e.pointerType === 'touch' && !/\bring-2\b/.test(clipEl.className || '')) return;
     var s = store();
     if (!s || !s.getState || !s.setState) return;
 

@@ -249,11 +249,28 @@
           if (before.clips[i].id === id) clip = before.clips[i];
         }
         var track = clip ? clip.trackId : null;
+        var had = before && before.clips ? before.clips.length : -1;
         var out = origSplit.apply(this, arguments);
         /* A split makes no hole of its own. This is here for the half of the
            request about a clip that was already adrift: cut it, and the track
-           it is on closes up to the front. */
-        if (track) tidyAfterSplit(track);
+           it is on closes up to the front.
+
+           TWO THINGS IT MUST NOT DO. (1) Move anything when no cut happened:
+           a cut that is refused (the playhead is not over the clip, the
+           track is locked, it is a hair from the edge) used to slide the
+           lane to the front anyway, and with no Undo step to take it back.
+           (2) Pull a TITLE or a SOUND to the start. "Goes to the start if no
+           video is behind it" was asked for about video; a title placed at
+           twelve seconds is at twelve seconds because of what is on screen
+           then, and cutting it in two must not send it to zero. */
+        var now = state(), kind = '';
+        if (now && now.tracks) for (var k = 0; k < now.tracks.length; k++) if (now.tracks[k].id === track) kind = now.tracks[k].kind;
+        /* (3) Not while a tool is making several cuts in one go (Find the
+           Scenes, Cut the Silence): it has worked out where every cut goes,
+           and sliding the lane after the first one put the rest in the
+           wrong place or outside the clip. */
+        if (window.__ncNoTidy) return out;
+        if (track && kind === 'video' && now && now.clips && now.clips.length > had && had >= 0) tidyAfterSplit(track);
         return out;
       };
     }
