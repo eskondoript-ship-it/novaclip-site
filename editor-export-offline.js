@@ -205,7 +205,11 @@
       var c = st.clips[i];
       if (c.kind !== 'video' && c.kind !== 'audio') continue;
       var tr = trackById(c.trackId);
-      if (tr && tr.muted) continue;
+      /* A HIDDEN TRACK IS SILENT TOO. The preview does not play a clip on a
+         hidden track at all, and the real-time export leaves it out; this
+         only checked muted, so hiding a track took its picture out of the
+         file and left its sound in. */
+      if (tr && (tr.muted || tr.hidden)) continue;
       /* A CLIP THE PERSON MUTED IS LEFT OUT, not mixed at a gain of zero.
          Both come out silent, but only this one lets a project whose clips
          are all muted finish with no audio track at all — which is what
@@ -2701,7 +2705,7 @@
      account, no address. The browser and core count go in only on a device
      in owner mode, because that is the one device whose owner is the person
      reading these. privacy.html says the same. */
-  var BUILD = 'v257';
+  var BUILD = 'v259';
   /* How much there was to draw — counts only, nothing of what it is. */
   function projectShape() {
     try {

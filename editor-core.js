@@ -45,6 +45,57 @@
    7. DELETE AND SPACE WITH A DROPDOWN FOCUSED went to the editor instead of
       the dropdown: Delete removed the selected clip. (Lower down.)
 
+   8. ONE BAD FRAME FROZE THE PREVIEW FOR GOOD. The preview draws a frame and
+      then asks for the next one — in that order, on one line. So anything
+      that threw while drawing (a colour a browser will not parse, a clip
+      with a part of its data missing, an effect on a bad day) meant the next
+      frame was never asked for: the picture stopped and stayed stopped until
+      the page was reloaded. And a clip that threw took every clip drawn
+      after it with it, and left the canvas turned, faded or masked the way
+      it was at the moment it failed.
+        - editor.html now asks for the next frame whatever happened to this
+          one;
+        - each clip is drawn inside __ncSafeClip (below): if it throws, the
+          canvas is put back exactly as it was before that clip and the
+          rest of the frame is drawn as if the clip were not there;
+        - a clip whose data is missing a part (no transform, no text, no
+          speed...) is given the ordinary one before the screen sees it —
+          three of those did not just blank the preview, they took the whole
+          editor off the page.
+
+   9. UNDO AFTER REMOVING A VIDEO FROM THE LIBRARY BROUGHT BACK HALF OF IT.
+      Remove on a library tile deletes the file's entry and every clip cut
+      from it, in one press and without asking. Undo put the clips back —
+      Undo only knows about tracks, clips, markers and settings — and not the
+      file, so the timeline filled with clips that drew nothing and could not
+      be repaired. A removed entry is now remembered, and when an Undo (or a
+      Redo) leaves a clip pointing at one, it is put back in the library.
+
+  10. TWO VIDEOS ADDED FROM THE LIBRARY LANDED ON TOP OF EACH OTHER. The +
+      on a library tile puts the clip at the playhead on the first video
+      track — so the second video somebody adds sits exactly on the first:
+      one picture hidden under the other, both soundtracks playing. A video
+      file that would land on another video file on the same track is put
+      after the last one instead. Pictures, stickers, titles and sounds are
+      left where they are asked for, because laying those over a video is
+      the point of them.
+
+  11. SPEED CHANGED WHAT WAS IN THE CLIP INSTEAD OF HOW LONG IT WAS. A
+      10-second clip slowed to half speed stayed 10 seconds and showed only
+      its first five; made 2x, it was cut to fit the file and stayed cut when
+      the speed went back — so sliding the Speed control too far and back
+      again threw away part of the clip. A clip now keeps the same stretch of
+      its file at any speed: twice as fast is half as long, half as fast is
+      twice as long, and back again restores it. Keyframes keep their place
+      in the picture, and the clips after it on the same lane move along with
+      its end (only that lane, the rule editor-tidy.js uses for a cut).
+
+  12. THE SAME MARKER TWICE. Pressing the marker key twice without moving
+      left two markers on one spot, one hidden under the other, and two
+      Undos to clear what looked like one. A second marker on the same frame
+      is not added. A clip is also no longer moved to a track that does not
+      exist (it vanished from the timeline but stayed in the project).
+
    HOW IT ATTACHES. The store's actions are replaced with versions that do the
    above and then call the original — the same way editor-moves.js corrects
    the cut for sped-up clips, and this waits for that to be in place so the
@@ -145,6 +196,114 @@
     try { state().pushHistory(); } catch (e) {}
   }
 
+  /* ---- 8. a frame survives a clip that throws -------------------------------
+     A canvas keeps a stack of saved states, and a draw that throws half way
+     leaves its own on it: the next clip is drawn rotated, see-through or
+     clipped to the last one's shape. The stack cannot be asked how deep it
+     is, so save and restore are counted on each context the first time it is
+     seen, and a failed clip is unwound to where it started. */
+  var gone = {};                           /* library entries removed this session, by id */
+  var drawStats = { failed: 0, last: '', clips: {} };
+  function counted(ctx) {
+    if (ctx.__ncCounted) return ctx;
+    try {
+      var proto = Object.getPrototypeOf(ctx), save = proto.save, restore = proto.restore;
+      ctx.__ncDepth = 0;
+      ctx.save = function () { this.__ncDepth++; return save.call(this); };
+      ctx.restore = function () { if (this.__ncDepth > 0) this.__ncDepth--; return restore.call(this); };
+      ctx.__ncCounted = true;
+    } catch (e) {}
+    return ctx;
+  }
+  function unwind(ctx, to) {
+    var guard = 0;
+    while (ctx.__ncCounted && ctx.__ncDepth > to && guard++ < 64) ctx.restore();
+  }
+  window.__ncCountCtx = counted;
+  window.__ncUnwind = unwind;
+  window.__ncSafeClip = function (ctx, clip, draw) {
+    counted(ctx);
+    var at = ctx.__ncDepth | 0;
+    try { draw(); return true; }
+    catch (e) {
+      unwind(ctx, at);
+      drawStats.failed++;
+      drawStats.last = String((e && e.message) || e).slice(0, 200);
+      var id = (clip && clip.id) || '?';
+      if (!drawStats.clips[id]) {                            /* said once per clip, not sixty times a second */
+        drawStats.clips[id] = drawStats.last;
+        try { console.warn('[NovaClip] a clip could not be drawn and was left out of the frame:', clip && clip.name, '—', drawStats.last); } catch (x) {}
+      }
+      return false;
+    }
+  };
+
+  /* ---- 8. a clip with a part missing gets the ordinary one ------------------
+     The same shapes the editor gives a new clip. Only what is MISSING or of
+     the wrong kind is filled in; a value that is there is never changed. */
+  var PARTS = {
+    transform: { positionX: 0, positionY: 0, scale: 1, stretchX: 1, rotation: 0, opacity: 1, anchorX: .5, anchorY: .5, flipH: false, flipV: false,
+                 crop: { top: 0, right: 0, bottom: 0, left: 0 }, cornerRadius: 0, skewX: 0, skewY: 0, perspective: 0, blendMode: 'normal' },
+    color: { exposure: 0, gamma: 0, lift: 0, gain: 0, temperature: 0, tint: 0, vibrance: 0, saturation: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, brightness: 0, contrast: 0, hue: 0 },
+    effects: {},
+    speed: { rate: 1, reverse: false, freezeFrame: false, freezeAt: 0 },
+    text: { content: 'Your Text Here', fontFamily: 'Inter', fontSize: 96, fontWeight: 700, color: '#ffffff', align: 'center', letterSpacing: 0, lineHeight: 1.2,
+            stroke: 0, strokeColor: '#000000', shadow: false, shadowColor: '#000000', shadowBlur: 8, glow: false, glowColor: '#3b82f6',
+            gradient: false, gradientFrom: '#60a5fa', gradientTo: '#a855f7', animation: 'fade', background: false, backgroundColor: '#000000',
+            backgroundOpacity: 0.5, uppercase: false },
+    chromaKey: { enabled: false, keyColor: '#00ff00', tolerance: 0.4, softness: 0.1, edgeFeather: 0.5, spillSuppression: 0 },
+    keyframes: {}
+  };
+  function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  /* Asked of the canvas itself, so anything it can read (a name, rgb(), hsl(),
+     a hex of any length) is left alone, and only what it cannot is replaced. */
+  var colourSeen = {}, colourCtx = null;
+  function okColour(v) {
+    if (typeof v !== 'string' || !v) return false;
+    if (v in colourSeen) return colourSeen[v];
+    var good = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v);
+    if (!good) {
+      try {
+        colourCtx = colourCtx || document.createElement('canvas').getContext('2d');
+        colourCtx.fillStyle = '#010203'; colourCtx.fillStyle = v;
+        var a = colourCtx.fillStyle;
+        colourCtx.fillStyle = '#040506'; colourCtx.fillStyle = v;
+        good = a === colourCtx.fillStyle;                    /* unreadable: the canvas keeps whatever it had */
+      } catch (e) { good = false; }
+    }
+    colourSeen[v] = good;
+    return good;
+  }
+  function mend(c) {
+    if (!isObj(c)) return c;
+    var out = null, k;
+    function set(key, val) { if (!out) out = Object.assign({}, c); out[key] = val; }
+    for (k in PARTS) if (!isObj(c[k])) set(k, JSON.parse(JSON.stringify(PARTS[k])));
+    var tr = (out || c).transform;
+    if (!isObj(tr.crop)) set('transform', Object.assign({}, tr, { crop: { top: 0, right: 0, bottom: 0, left: 0 } }));
+    var tx = (out || c).text, fix = null;
+    if (typeof tx.content !== 'string') (fix = fix || {}).content = tx.content == null ? '' : String(tx.content);
+    /* a colour the canvas cannot read throws in the middle of drawing a title */
+    ['color', 'strokeColor', 'shadowColor', 'glowColor', 'gradientFrom', 'gradientTo', 'backgroundColor'].forEach(function (f) {
+      if (!okColour(tx[f])) (fix = fix || {})[f] = PARTS.text[f];
+    });
+    if (fix) set('text', Object.assign({}, tx, fix));
+    var kf = (out || c).keyframes, bad = false, nk = {};
+    for (k in kf) { if (Array.isArray(kf[k])) nk[k] = kf[k]; else bad = true; }
+    if (bad) set('keyframes', nk);
+    if (!(c.duration > 0) || !isFinite(c.duration)) set('duration', 1);
+    if (!(c.start >= 0) || !isFinite(c.start)) set('start', 0);
+    return out || c;
+  }
+  var mending = false, mended = 0;
+  function mendAll(st) {
+    if (mending || !st || !Array.isArray(st.clips)) return;
+    var changed = false, next = st.clips.map(function (c) { var m = mend(c); if (m !== c) changed = true; return m; });
+    if (!changed) return;
+    mending = true; mended++;
+    try { store().setState({ clips: next }); } finally { mending = false; }
+  }
+
   /* ---- the replacements ---------------------------------------------------- */
   function install() {
     var st = state();
@@ -163,8 +322,25 @@
     wrap('moveClip', function (orig) { return function (id, start, trackId) {
       var c = clipOf(id);
       if (refuseIfLocked(c, trackId)) return;
+      /* 12. only to a track that exists, and only to a time that is a time */
+      if (c) {
+        if (trackId != null && !trackOf(trackId)) trackId = c.trackId;
+        start = +start; if (!isFinite(start)) start = c.start;
+      }
       pushCtx = 'move:' + id;
-      try { return orig.apply(this, arguments); } finally { pushCtx = ''; }
+      try { return orig.call(this, id, start, trackId); } finally { pushCtx = ''; }
+    }; });
+
+    /* 12. one marker to a frame */
+    wrap('addMarker', function (orig) { return function (time) {
+      var t = +time, rest = Array.prototype.slice.call(arguments, 1);
+      if (!isFinite(t)) return;
+      t = Math.max(0, t);
+      try {
+        var ms = state().markers || [];
+        for (var i = 0; i < ms.length; i++) if (Math.abs((+ms[i].time || 0) - t) < 1 / 60) { say('There is already a marker here'); return; }
+      } catch (e) {}
+      return orig.apply(this, [t].concat(rest));
     }; });
 
     wrap('resizeClip', function (orig) { return function (id, start, dur) {
@@ -242,6 +418,49 @@
       return r;
     }; });
 
+    /* 9. what was removed from the library, in case Undo wants it back */
+    wrap('removeAsset', function (orig) { return function (id) {
+      try { var a = assetOf(id); if (a) gone[id] = a; } catch (e) {}
+      return orig.apply(this, arguments);
+    }; });
+    ['undo', 'redo'].forEach(function (name) {
+      wrap(name, function (orig) { return function () {
+        var r = orig.apply(this, arguments);
+        try {
+          var s2 = state(), have = {}, back = [], i;
+          for (i = 0; i < s2.assets.length; i++) have[s2.assets[i].id] = 1;
+          for (i = 0; i < s2.clips.length; i++) {
+            var aid = s2.clips[i].assetId;
+            if (aid && !have[aid] && gone[aid]) { have[aid] = 1; back.push(gone[aid]); }
+          }
+          if (back.length) store().setState({ assets: s2.assets.concat(back) });
+        } catch (e) {}
+        return r;
+      }; });
+    });
+
+    /* 10. a video does not land on a video */
+    wrap('addClipFromAsset', function (orig) { return function (assetId, trackId, start) {
+      var before = {}, i;
+      try { (state().clips || []).forEach(function (c) { before[c.id] = 1; }); } catch (e) {}
+      var r = orig.apply(this, arguments);
+      try {
+        var s2 = state(), made = null, asset = assetOf(assetId);
+        if (!asset || asset.kind !== 'video') return r;
+        for (i = 0; i < s2.clips.length; i++) if (!before[s2.clips[i].id] && s2.clips[i].assetId === assetId) made = s2.clips[i];
+        if (!made) return r;
+        var end = 0, hit = false, a0 = made.start, a1 = made.start + made.duration;
+        for (i = 0; i < s2.clips.length; i++) {
+          var x = s2.clips[i], xa = x.assetId ? assetOf(x.assetId) : null;
+          if (x.id === made.id || x.trackId !== made.trackId || !xa || xa.kind !== 'video') continue;
+          end = Math.max(end, x.start + x.duration);
+          if (x.start < a1 - 1e-6 && x.start + x.duration > a0 + 1e-6) hit = true;
+        }
+        if (hit) store().setState({ clips: s2.clips.map(function (x) { return x.id === made.id ? Object.assign({}, x, { start: +end.toFixed(5) }) : x; }) });
+      } catch (e) {}
+      return r;
+    }; });
+
     ['deleteClip', 'rippleDelete'].forEach(function (name) {
       wrap(name, function (orig) { return function (id) {
         if (refuseIfLocked(clipOf(id))) return;
@@ -258,20 +477,58 @@
         return orig.apply(this, arguments);
       }; });
     });
-    /* Faster uses the file up sooner: a clip made 2x must not be left longer
-       than half of what remains of its video (see 3 at the top). */
+    /* 11. SPEED CHANGES THE LENGTH, NOT THE CONTENT (see 11 at the top).
+       The same stretch of the file before and after: twice as fast is half
+       as long, half as fast is twice as long. Keyframes keep their place in
+       the picture, and whatever follows on the same lane moves along so the
+       clip neither runs into its neighbour nor leaves a hole behind it. */
     var speedInner = next.updateClipSpeed;
     if (speedInner) {
       var speed = function (id, patch) {
-        var r = speedInner.apply(this, arguments);
+        var before = clipOf(id), r0 = rateOf(before);
+        if (patch && 'rate' in patch) {
+          var want = +patch.rate;
+          if (!(want > 0) || !isFinite(want)) { patch = Object.assign({}, patch); delete patch.rate; }
+          else if (want < .1 || want > 10) patch = Object.assign({}, patch, { rate: Math.min(10, Math.max(.1, want)) });
+        }
+        var r = speedInner.call(this, id, patch);
         try {
           var c = clipOf(id), a = c && c.assetId ? assetOf(c.assetId) : null;
-          if (c && a && (c.kind === 'video' || c.kind === 'audio') && (a.kind === 'video' || a.kind === 'audio') &&
-              a.duration > 0 && isFinite(a.duration) && !(c.speed && c.speed.freezeFrame)) {
-            var most = (a.duration - (+c.sourceStart || 0)) / rateOf(c);
-            if (most > .1 && c.duration > most + 1e-6) {
-              var s2 = state();
-              store().setState({ clips: s2.clips.map(function (x) { return x.id === id ? Object.assign({}, x, { duration: +most.toFixed(5) }) : x; }) });
+          var media = c && a && (c.kind === 'video' || c.kind === 'audio') && (a.kind === 'video' || a.kind === 'audio');
+          var frozen = !!(c && c.speed && c.speed.freezeFrame) || !!(before && before.speed && before.speed.freezeFrame);
+          if (media && !frozen) {
+            var r1 = rateOf(c), dur = c.duration, k = 1;
+            if (Math.abs(r1 - r0) > 1e-9) { k = r0 / r1; dur = Math.max(.1, c.duration * k); }
+            if (a.duration > 0 && isFinite(a.duration)) {
+              var most = (a.duration - (+c.sourceStart || 0)) / r1;
+              if (most > .1 && dur > most + 1e-6) dur = most;
+            }
+            var by = dur - c.duration;
+            if (Math.abs(by) > 1e-6) {
+              var s2 = state(), end = c.start + c.duration, kk = dur / c.duration;
+              store().setState({ clips: s2.clips.map(function (x) {
+                if (x.id === id) {
+                  var y = Object.assign({}, x, { duration: +dur.toFixed(5) });
+                  if (x.keyframes && typeof x.keyframes === 'object' && !Array.isArray(x.keyframes)) {
+                    var kf = {}, any = false;
+                    Object.keys(x.keyframes).forEach(function (p) {
+                      var list = x.keyframes[p];
+                      kf[p] = Array.isArray(list) ? list.map(function (f) {
+                        if (!f || typeof f.time !== 'number') return f;
+                        any = true; return Object.assign({}, f, { time: +Math.min(dur, Math.max(0, f.time * kk)).toFixed(4) });
+                      }) : list;
+                    });
+                    if (any) y.keyframes = kf;
+                  } else if (Array.isArray(x.keyframes) && x.keyframes.length) {
+                    y.keyframes = x.keyframes.map(function (f) {
+                      return f && typeof f.time === 'number' ? Object.assign({}, f, { time: +Math.min(dur, Math.max(0, f.time * kk)).toFixed(4) }) : f;
+                    });
+                  }
+                  return y;
+                }
+                if (x.trackId === c.trackId && x.start >= end - 1e-4) return Object.assign({}, x, { start: +Math.max(0, x.start + by).toFixed(5) });
+                return x;
+              }) });
             }
           }
         } catch (e) {}
@@ -308,11 +565,18 @@
       if (st && st.splitClip && (st.splitClip.__ncFixed || tries > 30)) {
         clearInterval(iv);
         install();
-        s.subscribe(function (n) { if (n.pushHistory && !n.pushHistory.__ncCore || n.splitClip && !n.splitClip.__ncCore) install(); });
+        var seenClips = null;
+        try { mendAll(st); } catch (e) {}
+        s.subscribe(function (n) {
+          if (n.pushHistory && !n.pushHistory.__ncCore || n.splitClip && !n.splitClip.__ncCore) install();
+          /* before the screen sees them: a subscriber runs as the store
+             changes, the screen is redrawn after */
+          if (n.clips !== seenClips) { seenClips = n.clips; try { mendAll(n); } catch (e) {} }
+        });
       } else if (++tries > 300) clearInterval(iv);
     }, 100);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
-  window.NC_CORE = { say: say, stats: stats, locked: locked, installed: function () { var st = state(); return !!(st && st.pushHistory && st.pushHistory.__ncCore); } };
+  window.NC_CORE = { say: say, stats: stats, locked: locked, draw: drawStats, mend: mend, mended: function () { return mended; }, installed: function () { var st = state(); return !!(st && st.pushHistory && st.pushHistory.__ncCore); } };
 })();

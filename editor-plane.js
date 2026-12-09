@@ -115,6 +115,9 @@
   function layer(w, h) {
     var c = canvasFor('layer' + depth, w, h);
     var g = c.getContext('2d');
+    /* A clip that threw while it was being drawn here left its saved states
+       behind (editor-core.js, 8). Counted, so they can be let go. */
+    try { if (window.__ncCountCtx) { window.__ncCountCtx(g); window.__ncUnwind(g, 0); } } catch (e) {}
     /* A context remembers the last thing drawn through it. Put it back to
        new before every clip, including a painter an effect left armed. */
     try { if (Object.prototype.hasOwnProperty.call(g, 'drawImage')) delete g.drawImage; } catch (e) {}

@@ -3701,10 +3701,14 @@ function ncCountUp() {
    way to switch language on them at all. */
 function ncEnsureLangPick() {
   if (NC_EMBED) return;
-  if (document.getElementById('langpick')) return;
-  if (document.getElementById('ncLangPick')) return;
+  /* The picker shows a language's name and nothing that says what the box
+     is for, so a screen reader read out "English, combo box". Named here for
+     the one a page carries in its own markup and the one made below. */
+  const have = document.getElementById('langpick') || document.getElementById('ncLangPick');
+  if (have) { if (!have.getAttribute('aria-label')) have.setAttribute('aria-label', 'Language'); return; }
   const pick = document.createElement('select');
   pick.id = 'ncLangPick';
+  pick.setAttribute('aria-label', 'Language');
   for (const c in LANGS) { const o = document.createElement('option'); o.value = c; o.textContent = LANGS[c]; pick.appendChild(o); }
   pick.value = lang();
   pick.onchange = () => { ncLangChosen(); applyLang(pick.value); };

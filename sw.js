@@ -3526,7 +3526,27 @@
      holds and that a help card's translation is kept — same commit.
    The two workers can go up in either order and the site before or after
    them. The account part does nothing until BOTH have the secret. */
-const CACHE = 'novaclip-v258';
+/* v259: fifth editor bug hunt ("now fix moreeeeeeee editor bugs plssssss").
+   - The preview can no longer freeze for good. One frame that failed to draw
+     used to end the preview loop until the page was reloaded; now the frame
+     is skipped and the next one is drawn (editor.html), one clip that fails
+     is left out while the rest of the frame is drawn, and the canvas is put
+     back the way it was found (editor-core.js, editor-plane.js).
+   - A clip with a missing part (no transform, text, speed...) is repaired
+     before the screen sees it; three of those took the whole editor down.
+   - A hidden track's sound is left out of the export, as its picture is
+     (editor-export-offline.js).
+   - Undo after removing a video from the library brings the file back too.
+   - The + on a second video puts it after the first, not on top of it.
+   - Speed changes how long the clip is, not what is in it: 2x is half as
+     long, 0.5x twice as long, and back again restores it. Clips after it on
+     the same lane move with its end; keyframes keep their place.
+   - Keyframe time and value boxes can be typed into; every control in the
+     export dialog and the clip panel has a name for a screen reader; the
+     small x beside the export percentage says it cancels; one marker to a
+     frame; the language picker has a label (nova.js).
+   GO TOGETHER: editor.html with editor-core.js and editor-plane.js. */
+const CACHE = 'novaclip-v259';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
