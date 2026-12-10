@@ -215,12 +215,22 @@
     return out;
   }
 
+  /* ONE UNDO FOR ONE PRESS. Forty beats used to be forty presses of Undo to
+     take back — and for the cuts, the lane was closed up after the first one
+     (editor-tidy.js pulls an adrift lane to the start), which moved every
+     clip while the remaining beat times stayed where they were. Both go
+     through editor-core.js's one-step wrapper when it is there. */
+  function oneStep(fn) { return window.__ncOneStep ? window.__ncOneStep(fn) : fn(); }
+
   function mark(times) {
     var s = store();
     var made = 0;
-    times.forEach(function (t) {
-      s.getState().addMarker(+t.toFixed(3), 'Beat');
-      made++;
+    oneStep(function () {
+      times.forEach(function (t) {
+        var before = (s.getState().markers || []).length;
+        s.getState().addMarker(+t.toFixed(3), 'Beat');
+        if ((s.getState().markers || []).length > before) made++;
+      });
     });
     return made;
   }
@@ -231,15 +241,18 @@
   function cut(times, clip) {
     var s = store();
     var id = clip.id, made = 0;
-    times.forEach(function (at) {
-      var st = s.getState();
-      var target = st.clips.filter(function (c) {
-        return (c.id === id || c.assetId === clip.assetId) &&
-               at > c.start + 0.08 && at < c.start + c.duration - 0.08;
-      })[0];
-      if (!target) return;
-      s.getState().splitClip(target.id, +at.toFixed(3));
-      made++;
+    oneStep(function () {
+      times.forEach(function (at) {
+        var st = s.getState();
+        var target = st.clips.filter(function (c) {
+          return (c.id === id || c.assetId === clip.assetId) && c.trackId === clip.trackId &&
+                 at > c.start + 0.08 && at < c.start + c.duration - 0.08;
+        })[0];
+        if (!target) return;
+        var before = st.clips.length;
+        s.getState().splitClip(target.id, +at.toFixed(3));
+        if (s.getState().clips.length > before) made++;
+      });
     });
     return made;
   }
@@ -321,7 +334,7 @@
     panel.querySelector('.clear').onclick = function () {
       var st = store().getState();
       var n = (st.markers || []).length;
-      (st.markers || []).slice().forEach(function (m) { store().getState().removeMarker(m.id); });
+      oneStep(function () { (st.markers || []).slice().forEach(function (m) { store().getState().removeMarker(m.id); }); });
       say(n + ' markers cleared.', 'ok');
     };
 

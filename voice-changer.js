@@ -592,9 +592,16 @@
     var id = 'asset-voice-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
     /* An asset RECORD, not the Blob. Handing this action a raw file is what
        blanked the editor once already. */
+    /* ITS OWN ADDRESS, NOT THE PREVIEW'S. The player in this panel and the
+       clip on the timeline shared one blob address, and making another voice
+       cancels the panel's (revokeObjectURL, a few lines up in go()). So
+       adding a voice and then trying a second one left the first clip on the
+       timeline silent, and it was not saved with the project either — the
+       file behind it no longer existed. */
+    var assetUrl = URL.createObjectURL(outBlob);
     s.addAssets([{
       id: id, name: name + ' — ' + srcName.replace(/\.[a-z0-9]+$/i, ''),
-      kind: 'audio', url: outUrl,
+      kind: 'audio', url: assetUrl,
       duration: srcBuf ? Math.min(srcBuf.duration, V.limits.maxSeconds) : 0,
       width: 0, height: 0, thumbnail: '', createdAt: Date.now()
     }]);
@@ -603,7 +610,10 @@
     try {
       var st = window.__ncStore.getState();
       var track = (st.tracks || []).filter(function (t) { return t.kind === 'audio'; })[0];
-      if (track && st.addClipFromAsset) st.addClipFromAsset(id, track.id, st.playhead || 0);
+      /* No sound track (it was removed)? editor-core.js makes one, rather
+         than this saying "On the timeline" about a clip that was never put
+         there. */
+      if (st.addClipFromAsset) st.addClipFromAsset(id, track ? track.id : '', st.playhead || 0);
     } catch (e) {}
     say('ok', '<b>On the timeline.</b> It is on the audio track at the playhead.');
   }

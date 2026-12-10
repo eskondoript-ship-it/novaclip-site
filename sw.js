@@ -3592,7 +3592,30 @@
      with every extra lane. It starts with the ordinary four, all open; the
      frame size is kept on purpose (editor.html).
    GO TOGETHER: editor.html with editor-core.js. */
-const CACHE = 'novaclip-v261';
+/* v262: sixth editor bug hunt, third round — the tools around the editor.
+   - Voice changer: a changed voice added to the timeline went SILENT, and
+     was not saved, as soon as a second voice was made: the clip and the
+     panel's player shared one file address and making another voice cancels
+     it. The clip gets its own (voice-changer.js).
+   - One press, one Undo: cutting on every beat, marking the beats, clearing
+     the markers (beats.js), script captions (captions.js), the split-screen
+     layout (editor-edits.js) and an AI edit plan (ai-edit.js) each took one
+     Undo per cut, marker, caption or setting. Each is one step now, through
+     editor-core.js; a tool that changes nothing records nothing.
+   - Cutting on every beat no longer slides the lane after the first cut
+     (the rest of the cuts then landed in the wrong places).
+   - With every track removed, Add Text and the emoji panel did nothing and
+     said nothing; they make a text lane (editor.html).
+   - Record Voiceover with the microphone blocked now says so (editor.html).
+   - ACCOUNT SYNC STOPPED FOR GOOD ONCE A PROJECT HAD ABOUT TWENTY CLIPS.
+     Saved projects ride along in the account save, the server takes 64 KB,
+     and one larger project made it refuse the whole save (413) from then
+     on: points, streak and plan no longer synced and nothing said so.
+     Account data goes in first; projects are added newest first while
+     there is room (nova.js). No worker change is needed.
+   GO TOGETHER: editor-core.js with beats.js, captions.js, editor-edits.js
+   and ai-edit.js (each still works alone, with the old step counts). */
+const CACHE = 'novaclip-v262';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

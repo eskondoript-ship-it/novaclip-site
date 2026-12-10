@@ -5205,14 +5205,48 @@ function ncCollect() {
     if (k === 'nc_lang' && localStorage.getItem('nc_lang_auto') === '1') return;
     const v = localStorage.getItem(k); if (v !== null) data[k] = v;
   });
-  /* The projects, by shape rather than by name, with the frames taken out. */
+  /* The projects, by shape rather than by name, with the frames taken out.
+
+     AND ONLY AS MANY AS FIT. The server takes 64 KB for the whole save and
+     answers 413 to anything bigger — all of it, not just the part that was
+     too much. A clip is two or three thousand characters of settings, so one
+     project of about twenty clips was enough: from then on every push was
+     refused and NOTHING synced any more, points, streak and plan included,
+     and nothing said so. What the account is for goes in first (it is
+     small); projects are added newest first while there is room, and the
+     ones that do not fit stay on this device, which is where their video is
+     anyway. */
   try {
+    const BUDGET = 58000;                       /* under the server's 64 KB, with room for the wrapper */
+    const size = function () { return JSON.stringify(data).length; };
+    const keys = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (!k || !NC_PROJECT_KEY.test(k) || data[k] !== undefined) continue;
-      const v = localStorage.getItem(k);
-      if (v !== null) data[k] = ncStripFrames(v);
+      if (k && NC_PROJECT_KEY.test(k) && data[k] === undefined) keys.push(k);
     }
+    /* newest first: the list knows when each was last touched */
+    const when = {};
+    try {
+      (JSON.parse(localStorage.getItem('novaclip_projects') || '[]') || []).forEach(function (p) {
+        if (p && p.id) when[String(p.id)] = +p.at || 0;
+      });
+    } catch (e) {}
+    const rank = function (k) {
+      if (k === 'novaclip_project_current') return Infinity;       /* which one is open */
+      if (k === 'novaclip_projects') return 1e18;                  /* the list itself */
+      const id = k.replace(/^novaclip_project:?/, '');
+      return when[id] || 0;
+    };
+    keys.sort(function (a, b) { return rank(b) - rank(a); });
+    let used = size();
+    keys.forEach(function (k) {
+      const v = localStorage.getItem(k);
+      if (v === null) return;
+      const lean = ncStripFrames(v);
+      const cost = JSON.stringify(k).length + JSON.stringify(lean).length + 2;
+      if (used + cost > BUDGET) return;
+      data[k] = lean; used += cost;
+    });
   } catch (e) {}
   /* 'announce' is a note to THIS browser that it still owes somebody a banner,
      not account state. It was being pushed because the trial pushes the moment

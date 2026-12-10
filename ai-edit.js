@@ -331,6 +331,11 @@
 
     var before = JSON.parse(JSON.stringify(st.getState ? st.clips : st.clips));
     var results = [];
+    /* ONE UNDO FOR THE WHOLE PLAN. Every step used to be its own entry (a
+       cut, a title and its three settings were five), so the editor's Undo
+       took a plan back a sliver at a time. The panel's own "put it back"
+       still works; this makes Ctrl+Z agree with it. */
+    var all = function () {
     steps.forEach(function (step) {
       var t = secs(step.at);
       var tool = String(step.tool || '').toLowerCase().trim();
@@ -351,6 +356,8 @@
         tab: hand ? hand[1] : null
       });
     });
+    };
+    if (window.__ncOneStep) window.__ncOneStep(all); else all();
     return { results: results, before: before };
   }
 

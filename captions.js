@@ -299,6 +299,8 @@
     var y = place === 'middle' ? 0 : 0.52;
 
     var made = 0;
+    /* one Undo for the whole set of captions, not one per line */
+    (window.__ncOneStep || function (fn) { return fn(); })(function () {
     rows.forEach(function (row) {
       var before = s.getState().clips.length;
       s.getState().addTextClip(track.id, +(offset + row.start).toFixed(3), row.text);
@@ -311,6 +313,7 @@
       s.getState().updateClipText(clip.id, patch);
       s.getState().updateClipTransform(clip.id, { positionY: y });
       made++;
+    });
     });
     return made;
   }

@@ -85,14 +85,29 @@
 
   /* --------------------------------------------------------------- the work */
 
+  /* ONE UNDO FOR THE WHOLE LAYOUT. This recorded a step of its own and then
+     every move, resize and caption inside it recorded another: taking a
+     split screen back was four or five presses, the first few of which
+     looked like nothing had happened. editor-core.js's one-step wrapper
+     makes the whole thing one press; without it the old single step is kept. */
   function build(opts) {
+    var st = state();
+    if (!st) return { ok: false, why: 'The editor is not ready yet.' };
+    var p0 = pair(st);
+    if (!p0) return { ok: false, why: 'Put two clips on the timeline first — one for each half.' };
+    if (p0.top.id === p0.bottom.id) return { ok: false, why: 'That needs two different clips.' };
+    if (window.__ncOneStep) return window.__ncOneStep(function () { return buildNow(opts, true); });
+    return buildNow(opts, false);
+  }
+
+  function buildNow(opts, stepMade) {
     var st = state();
     if (!st) return { ok: false, why: 'The editor is not ready yet.' };
     var p = pair(st);
     if (!p) return { ok: false, why: 'Put two clips on the timeline first — one for each half.' };
     if (p.top.id === p.bottom.id) return { ok: false, why: 'That needs two different clips.' };
 
-    try { if (typeof st.pushHistory === 'function') st.pushHistory(); } catch (e) {}
+    if (!stepMade) { try { if (typeof st.pushHistory === 'function') st.pushHistory(); } catch (e) {} }
 
     /* Two tracks, because one track is a sequence and both halves have to be
        on screen together. */

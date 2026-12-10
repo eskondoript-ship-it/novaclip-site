@@ -365,9 +365,20 @@
     return out;
   };
   window.__ncOneStep = function (fn) {
-    try { state().pushHistory(); } catch (e) {}
+    var st0 = state(), n0 = st0.past.length, future0 = st0.future;
+    try { st0.pushHistory(); } catch (e) {}
     quiet = true; window.__ncNoTidy = true;      /* editor-tidy.js: do not slide the lane between the cuts */
-    try { return fn(); } finally { quiet = false; window.__ncNoTidy = false; }
+    try { return fn(); }
+    finally {
+      quiet = false; window.__ncNoTidy = false;
+      /* a tool that found nothing to do has not earned an Undo step (nor
+         the right to throw away what Redo was holding) */
+      try {
+        var st1 = state();
+        if (st1.clips === st0.clips && st1.tracks === st0.tracks && st1.markers === st0.markers && st1.settings === st0.settings && st1.past.length === n0 + 1)
+          store().setState({ past: st1.past.slice(0, -1), future: future0 });
+      } catch (e) {}
+    }
   };
 
   /* ---- 22. a finger on the timeline ------------------------------------------
