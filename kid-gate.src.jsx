@@ -190,25 +190,38 @@ function Watch({ onStatus }) {
   return null;
 }
 
-function Gate({ age, quiet, onClose }) {
+function Gate({ age, onClose }) {
   const [round, setRound] = useState(0);
-  const [show, setShow] = useState(!quiet);
+  /* THE COVER STARTS OUT OF SIGHT, for everybody. While k-ID is only working
+     out the answer the widget draws nothing, and a cover with nothing on it
+     is a black screen: that is what the first run on the live site looked
+     like, for a couple of seconds, before it let the person in. So the cover
+     waits until there is something on the card to read. */
+  const [show, setShow] = useState(false);
   const timer = useRef(0);
-  const again = () => { set('nc_kid_challenge', ''); set('nc_kid_session', ''); setShow(true); setRound((r) => r + 1); };
+  const card = useRef(null);
+  useEffect(() => {
+    if (show) return undefined;
+    const id = setInterval(() => {
+      const el = card.current;
+      if (el && el.offsetHeight > 12 && (el.innerText || '').trim()) setShow(true);
+    }, 150);
+    return () => clearInterval(id);
+  }, [show, round]);
+  const again = () => { set('nc_kid_challenge', ''); set('nc_kid_session', ''); setRound((r) => r + 1); };
 
   const onStatus = (status) => {
     clearTimeout(timer.current);
     if (status === 'pass') return;
     if (status !== 'running') { setShow(true); announce(status); return; }
-    /* Still "running" after a few seconds means the widget is waiting for an
-       answer from the person, not from the network. */
-    timer.current = setTimeout(() => setShow(true), 3500);
+    /* Nothing to do while it is still working: the watcher above brings the
+       cover up the moment the widget draws a question. */
   };
   useEffect(() => () => clearTimeout(timer.current), []);
 
   return (
     <div className="nckid-cover" style={show ? undefined : { opacity: 0, pointerEvents: 'none' }} aria-hidden={show ? undefined : 'true'}>
-      <div className="nckid-card" role="dialog" aria-modal="true" aria-label="Age check">
+      <div className="nckid-card" ref={card} role="dialog" aria-modal="true" aria-label="Age check">
         <KidCoreProvider publishableKey={CONFIG.publishableKey} baseUrl={CONFIG.baseUrl}
                          declare={CONFIG.declare} appearance={LOOK} localization={locale()}>
           <KidSessionProvider key={round} jurisdiction="auto"
@@ -308,10 +321,7 @@ window.ncKidGate = function (opts) {
     try { gateHost.remove(); } catch (e) {}
     gateRoot = null; gateHost = null;
   };
-  /* Somebody who passed before is not shown the cover again unless the
-     answer has changed. */
-  const quiet = !!get('nc_kid_session') && !get('nc_kid_challenge');
-  gateRoot.render(<Gate age={opts.age || 0} quiet={quiet} onClose={close} />);
+  gateRoot.render(<Gate age={opts.age || 0} onClose={close} />);
 };
 
 let setRoot = null, setHost = null;

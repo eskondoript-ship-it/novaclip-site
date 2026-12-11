@@ -9209,15 +9209,18 @@ window.addEventListener('DOMContentLoaded', () => {
       b.id = 'nckidmenu';
       b.type = 'button';
       b.textContent = 'Permissions';
-      b.style.cssText = 'display:block;width:100%;margin-bottom:14px;padding:9px 12px;border-radius:10px;cursor:pointer;' +
-        'font:inherit;font-weight:700;text-align:left;color:inherit;' +
+      /* Small, and not stretched. The first version was a full-width block,
+         and .themewrap on the home page is the top bar itself, so it drew a
+         bar reading "Permissions" across the whole top of the page. */
+      b.style.cssText = 'flex:0 0 auto;width:auto;margin:0 0 0 8px;padding:7px 12px;border-radius:10px;cursor:pointer;' +
+        'font:inherit;font-size:.82rem;font-weight:700;white-space:nowrap;color:inherit;' +
         'background:var(--nc-card,rgba(255,255,255,0.05));border:1px solid var(--nc-line2,rgba(255,255,255,0.15))';
       b.onclick = function () {
         if (window.ncKidSettings && window.ncKidSettings()) return;
         b.textContent = 'Finish the age check first';
         setTimeout(function () { b.textContent = 'Permissions'; }, 2200);
       };
-      wrap.insertBefore(b, wrap.firstChild);
+      wrap.appendChild(b);
     })();
   }
 

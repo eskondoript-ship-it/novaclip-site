@@ -3653,7 +3653,15 @@
      sends and to whom.
    GO TOGETHER: nova.js with every editor script named above (they call
    window.ncEn, which nova.js now provides), and nova.js with kid-gate.js. */
-const CACHE = 'novaclip-v263';
+/* v264 — the k-ID check's first run on the live site showed a black screen
+   for a couple of seconds and then the page. Nothing was wrong: k-ID was
+   working out the answer, the widget draws nothing while it does, and the
+   cover was already up with nothing on it. The cover now stays out of sight
+   until the widget has a question on it (kid-gate.js, kid-gate.src.jsx).
+   And the Permissions button was a full-width block inside what is, on the
+   home page, the top bar itself; it is a small button at the end of it now
+   (nova.js). Still off unless switched on with ?kid=1. */
+const CACHE = 'novaclip-v264';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
