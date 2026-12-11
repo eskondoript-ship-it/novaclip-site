@@ -3661,7 +3661,23 @@
    And the Permissions button was a full-width block inside what is, on the
    home page, the top bar itself; it is a small button at the end of it now
    (nova.js). Still off unless switched on with ?kid=1. */
-const CACHE = 'novaclip-v264';
+/* v265 — the k-ID Permissions screen, the button that opens it, and the
+   list finally meaning something. Still off unless switched on with ?kid=1.
+   - THE SCREEN. It was k-ID's widget wearing the home page's clothes: k-ID
+     keeps its styles in a CSS layer so a page can override them, and the
+     page's loose rules ("section{padding}", "[class*=card]", minimum button
+     sizes) did so without being asked. It now has its own scoped styles: a
+     heading, rows, "Ask" as a real button, on/off as a switch.
+   - THE BUTTON read "Perr": it had been put inside the scrolling strip of
+     theme controls and was what fell off the end. It is a child of the bar
+     now, beside Ask Nova, and shows on a phone too (nova.js).
+   - A PERMISSION THAT IS OFF NOW LOCKS THE FEATURE. A 14-year-old was let in
+     with most of the list reading "Ask" and everything still worked. The AI
+     tools, buying, Community and Socials are dimmed where they are, pressing
+     one opens the Permissions screen, and typing the page's address meets
+     the same question. Browser side only; the server step is still to come.
+   kid-gate.js and kid-gate.src.jsx go together with nova.js. */
+const CACHE = 'novaclip-v265';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

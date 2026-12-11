@@ -120,8 +120,122 @@ function applyPermissions() {
       else if (el.getAttribute('data-kid-off')) { el.removeAttribute('data-kid-off'); el.style.removeProperty('display'); }
     });
   } catch (e) {}
+  applyLocks();
+  if (document.body) applyWall();
 }
 window.ncKidCan = can;
+
+/* ---- A PERMISSION THAT IS OFF HAS TO MEAN SOMETHING -------------------------
+   The first real run let a 14-year-old in with most of the list reading "Ask",
+   and then every one of those features simply worked, because nothing on the
+   site was reading the list. This is the part that reads it.
+
+   A locked thing is not hidden. Hidden is confusing ("where did the AI go?")
+   and gives nobody a way to ask. It stays where it is, dimmed, and pressing it
+   opens the Permissions sheet, which is where asking a parent happens.
+
+   Each rule names the ways in to a feature (the links and buttons) and the
+   pages that ARE the feature, so typing the address does not walk round it.
+   Only features with one clear way in are here. The editor's camera button,
+   publishing a lesson and the public profile are not locked yet.
+
+   THIS IS THE BROWSER'S SIDE ONLY. It stops the honest case. Somebody who
+   edits their own storage can walk past it, which is what the server step
+   (the claim, with the secret key) is for. */
+const LOCKS = [
+  { need: ['ai-chat'], what: 'The AI tools',
+    sel: '#ncaskbtn,#nchq-btn,a[href$="ai.html"],a[href$="studio-ai.html"]',
+    page: /(^|\/)(ai|studio-ai)\.html$/i },
+  { need: ['in-game-purchases'], what: 'Buying things',
+    sel: 'a[href$="pricing.html"],a[href$="pro.html"]',
+    page: /(^|\/)(pricing|pro)\.html$/i },
+  /* Community is three things at once; it is shut only when all three are. */
+  { need: ['text-chat-public', 'join-groups', 'send-accept-friend-requests'], allOff: true, what: 'Community',
+    sel: 'a[href$="community.html"]',
+    page: /(^|\/)community\.html$/i },
+  { need: ['share-to-social-media'], what: 'Sharing to social media',
+    sel: 'a[href$="socials.html"]',
+    page: /(^|\/)socials\.html$/i }
+];
+function locked(rule) {
+  if (!state.permissions) return false;
+  return rule.allOff ? rule.need.every((n) => !can(n)) : rule.need.some((n) => !can(n));
+}
+function applyLocks() {
+  try {
+    LOCKS.forEach((rule) => {
+      const on = locked(rule);
+      document.querySelectorAll(rule.sel).forEach((el) => {
+        /* never the Permissions button or anything inside this file's own sheets */
+        if (el.closest('#nckid,#nckid-settings,#nckid-wall') || el.id === 'nckidmenu') return;
+        if (on && !el.hasAttribute('data-kid-locked')) {
+          el.setAttribute('data-kid-locked', rule.what);
+          el.setAttribute('aria-disabled', 'true');
+          if (!el.hasAttribute('data-kid-title')) el.setAttribute('data-kid-title', el.getAttribute('title') || '');
+          el.setAttribute('title', rule.what + ' need a parent or guardian to say yes. Press to ask.');
+        } else if (!on && el.hasAttribute('data-kid-locked')) {
+          el.removeAttribute('data-kid-locked'); el.removeAttribute('aria-disabled');
+          const was = el.getAttribute('data-kid-title');
+          if (was) el.setAttribute('title', was); else el.removeAttribute('title');
+          el.removeAttribute('data-kid-title');
+        }
+      });
+    });
+  } catch (e) {}
+}
+/* Pressing a locked thing asks, instead of doing. Capture phase, so the
+   site's own handler on the same button never hears about it. */
+function onLockedPress(e) {
+  const el = e.target && e.target.closest && e.target.closest('[data-kid-locked]');
+  if (!el) return;
+  e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+  if (e.type === 'click' || (e.type === 'keydown' && (e.key === 'Enter' || e.key === ' '))) {
+    if (window.ncKidSettings) window.ncKidSettings();
+  }
+}
+['click', 'auxclick'].forEach((t) => document.addEventListener(t, onLockedPress, true));
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') onLockedPress(e); }, true);
+/* The sidebar and the top bar are built after the page loads, and rebuilt
+   when the language changes, so the marks are put back whenever they move. */
+let lockTimer = 0;
+try {
+  new MutationObserver(() => { clearTimeout(lockTimer); lockTimer = setTimeout(applyLocks, 120); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+} catch (e) {}
+
+/* The page itself is the locked feature: say so, and offer the way to ask. */
+function Wall({ what }) {
+  return (
+    <div className="nckid-cover">
+      <div className="nckid-box" role="dialog" aria-modal="true" aria-label="Needs permission">
+        <Note title="This needs a grown-up to say yes">
+          <p>{what} are switched off for you for now. You can ask your parent or guardian to turn them on.</p>
+          <div className="nckid-row">
+            <button type="button" className="nckid-btn" onClick={() => window.ncKidSettings && window.ncKidSettings()}>Ask a parent</button>
+            <a className="nckid-btn ghost" href="index.html" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>Back to home</a>
+          </div>
+        </Note>
+      </div>
+    </div>
+  );
+}
+let wallRoot = null, wallHost = null;
+function applyWall() {
+  try {
+    const rule = LOCKS.filter((r) => r.page.test(location.pathname) && locked(r))[0];
+    if (rule && !wallRoot) {
+      css();
+      wallHost = document.createElement('div'); wallHost.id = 'nckid-wall';
+      document.body.appendChild(wallHost);
+      wallRoot = createRoot(wallHost);
+      wallRoot.render(<Wall what={rule.what} />);
+    } else if (!rule && wallRoot) {
+      try { wallRoot.unmount(); } catch (e) {}
+      try { wallHost.remove(); } catch (e) {}
+      wallRoot = null; wallHost = null;
+    }
+  } catch (e) {}
+}
 
 function locale() {
   let lang = '';
@@ -152,7 +266,16 @@ function Passed({ onPass }) {
     set('nc_kid_challenge', '');
     announce('pass', { sessionId: s.sessionId });
     onPass();
-  }, [s && s.isLoaded, s && s.sessionId]);
+  }, [s && s.isLoaded, s && s.sessionId, JSON.stringify((s && s.permissions) || {})]);
+  /* A parent may have said yes since this page opened: ask again whenever the
+     Permissions sheet is closed, and when the tab is looked at again. */
+  useEffect(() => {
+    const again = () => { try { if (s && s.refresh) Promise.resolve(s.refresh()).catch(() => {}); } catch (e) {} };
+    const seen = () => { if (!document.hidden) again(); };
+    window.addEventListener('nc-kid-refresh', again);
+    document.addEventListener('visibilitychange', seen);
+    return () => { window.removeEventListener('nc-kid-refresh', again); document.removeEventListener('visibilitychange', seen); };
+  }, [s && s.refresh]);
   return null;
 }
 
@@ -221,7 +344,7 @@ function Gate({ age, onClose }) {
 
   return (
     <div className="nckid-cover" style={show ? undefined : { opacity: 0, pointerEvents: 'none' }} aria-hidden={show ? undefined : 'true'}>
-      <div className="nckid-card" ref={card} role="dialog" aria-modal="true" aria-label="Age check">
+      <div className="nckid-box" ref={card} role="dialog" aria-modal="true" aria-label="Age check">
         <KidCoreProvider publishableKey={CONFIG.publishableKey} baseUrl={CONFIG.baseUrl}
                          declare={CONFIG.declare} appearance={LOOK} localization={locale()}>
           <KidSessionProvider key={round} jurisdiction="auto"
@@ -263,10 +386,20 @@ function Gate({ age, onClose }) {
 }
 
 function Settings({ sessionId, onClose }) {
+  /* Escape closes it, like every other sheet on the site. */
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
   return (
     <div className="nckid-cover" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="nckid-card" role="dialog" aria-modal="true" aria-label="Permissions">
-        <button type="button" className="nckid-x" aria-label="Close" onClick={onClose}>×</button>
+      <div className="nckid-box" role="dialog" aria-modal="true" aria-labelledby="nckid-settings-title">
+        <div className="nckid-head">
+          <b id="nckid-settings-title">Permissions</b>
+          <button type="button" className="nckid-x" aria-label="Close" onClick={onClose}>×</button>
+        </div>
+        <p className="nckid-sub">What you can do on NovaClip. "Ask" sends a request to your parent or guardian.</p>
         <KidCoreProvider publishableKey={CONFIG.publishableKey} baseUrl={CONFIG.baseUrl}
                          declare={CONFIG.declare} appearance={LOOK} localization={locale()}>
           <KidSettingsProvider sessionId={sessionId}
@@ -285,21 +418,100 @@ function css() {
   if (document.getElementById('nckid-css')) return;
   const s = document.createElement('style');
   s.id = 'nckid-css';
+  /* EVERYTHING HERE IS SCOPED TO #nckid / #nckid-settings AND MARKED
+     !important, and that is deliberate. k-ID ships its own styles inside a CSS
+     layer so that a page can override them, which also means every loose rule
+     the page already has wins over them without being asked. NovaClip has
+     several: "section{padding:...}" on the home page (the settings menu IS a
+     <section>, which is where its hundred pixels of empty space came from),
+     "[class*=card]" hover and light-theme rules (k-ID's box is .kid-card),
+     and minimum sizes on every button. The first version of this screen was
+     k-ID's widget wearing the home page's clothes.
+
+     The wrapper is called "box", not "card", for the same reason. */
+  const R = '#nckid,#nckid-settings';
+  const IN = (sel) => sel.split(',').map((x) => '#nckid ' + x + ',#nckid-settings ' + x).join(',');
   s.textContent =
-    '.nckid-cover{position:fixed;inset:0;z-index:99997;display:flex;align-items:center;justify-content:center;' +
-      'padding:20px;background:rgba(5,6,10,.96);color:#EAF2FF;overflow:auto;transition:opacity .2s;' +
-      'font-family:Geist,Inter,system-ui,sans-serif}' +
-    '.nckid-card{position:relative;width:100%;max-width:440px;margin:auto}' +
-    '.nckid-note{padding:22px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);text-align:center}' +
-    '.nckid-note h2{margin:0 0 10px;font-size:1.3rem}' +
-    '.nckid-note p{margin:0 0 12px;line-height:1.5;color:rgba(234,242,255,.82)}' +
+    R + '{--kc:#00F0FF;--kc2:#7c5cff;--kt:#F2F6FF;--km:rgba(242,246,255,.72);--kl:rgba(255,255,255,.14)}' +
+    '.nckid-cover{position:fixed;inset:0;z-index:99997;display:flex;align-items:flex-start;justify-content:center;' +
+      'padding:max(24px,6vh) 16px 24px;background:rgba(4,6,14,.82);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);' +
+      'color:#F2F6FF;overflow:auto;transition:opacity .2s;font-family:Geist,Inter,system-ui,sans-serif;font-size:16px;line-height:1.4}' +
+    '#nckid-settings .nckid-cover{z-index:99999}#nckid-wall .nckid-cover{z-index:99996}' +
+    /* A locked way in: still there, plainly not available, and pressable. */
+    '[data-kid-locked]{opacity:.55!important;cursor:help!important;filter:saturate(.4)!important;position:relative}' +
+    '[data-kid-locked]::after{content:"";display:inline-block;flex:0 0 auto;width:13px;height:13px;margin-left:6px;vertical-align:-1px;' +
+      'background:currentColor;-webkit-mask:var(--nckid-lock) center/contain no-repeat;mask:var(--nckid-lock) center/contain no-repeat}' +
+    ':root{--nckid-lock:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M17 9V7A5 5 0 0 0 7 7v2H5v12h14V9h-2zm-8 0V7a3 3 0 0 1 6 0v2H9z%27/%3E%3C/svg%3E")}' +
+    '.nckid-box{position:relative;width:100%;max-width:460px;margin:auto;border-radius:22px;overflow:hidden;' +
+      'background:#0f1322;border:1px solid rgba(255,255,255,.16);box-shadow:0 24px 70px rgba(0,0,0,.6),0 0 0 1px rgba(0,240,255,.08)}' +
+    '.nckid-box::before{content:"";display:block;height:4px;background:linear-gradient(90deg,#00F0FF,#7c5cff,#ff4fa3)}' +
+    '.nckid-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 4px 20px}' +
+    '.nckid-head b{font-size:1.2rem;font-weight:800;color:#F2F6FF;letter-spacing:.01em}' +
+    '.nckid-sub{margin:0;padding:2px 20px 10px;font-size:.86rem;color:rgba(242,246,255,.72)}' +
+    '.nckid-x{flex:0 0 auto;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border-radius:50%;cursor:pointer;' +
+      'border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#F2F6FF;font-size:20px;line-height:1}' +
+    '.nckid-x:hover{background:rgba(255,255,255,.14)}' +
+    '.nckid-note{padding:22px 22px 24px;text-align:center}' +
+    '.nckid-note h2{margin:0 0 10px;font-size:1.3rem;font-weight:800;color:#F2F6FF}' +
+    '.nckid-note p{margin:0 0 12px;line-height:1.5;color:rgba(242,246,255,.84)}' +
     '.nckid-small{font-size:.8rem;opacity:.7}' +
     '.nckid-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}' +
-    '.nckid-btn{padding:11px 18px;border:0;border-radius:30px;font:800 .92rem/1 inherit;cursor:pointer;' +
+    '.nckid-btn{min-height:44px;padding:11px 20px;border:0;border-radius:30px;font:800 .92rem/1 inherit;cursor:pointer;' +
       'background:linear-gradient(90deg,#00F0FF,#7c5cff);color:#04121a}' +
-    '.nckid-btn.ghost{background:transparent;color:#EAF2FF;border:1px solid rgba(255,255,255,.28)}' +
-    '.nckid-x{position:absolute;right:-6px;top:-40px;width:34px;height:34px;border-radius:50%;cursor:pointer;' +
-      'border:1px solid rgba(255,255,255,.28);background:rgba(12,14,24,.9);color:#EAF2FF;font-size:20px;line-height:1}';
+    '.nckid-btn.ghost{background:transparent;color:#F2F6FF;border:1px solid rgba(255,255,255,.3)}' +
+
+    /* ---- k-ID's own pieces, made to belong here ------------------------- */
+    IN('.kid-card') + '{display:flex!important;flex-direction:column!important;gap:8px!important;width:100%!important;max-width:none!important;' +
+      'margin:0!important;padding:10px 16px 18px!important;box-sizing:border-box!important;background:transparent!important;' +
+      'border:0!important;border-radius:0!important;box-shadow:none!important;transform:none!important;color:var(--kt)!important;' +
+      'min-height:0!important;text-align:left!important}' +
+    IN('.kid-card:hover') + '{transform:none!important;box-shadow:none!important}' +
+    /* The menu's own heading repeats the one above it. */
+    '#nckid-settings .kid-settings>.kid-title{display:none!important}' +
+    IN('.kid-title') + '{margin:4px 4px 6px!important;padding:0!important;font-size:1.15rem!important;font-weight:800!important;color:var(--kt)!important;text-align:left!important}' +
+    IN('.kid-row') + '{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;' +
+      'min-height:52px!important;margin:0!important;padding:8px 10px 8px 14px!important;box-sizing:border-box!important;' +
+      'border:1px solid var(--kl)!important;border-radius:14px!important;background:rgba(255,255,255,.045)!important}' +
+    IN('.kid-label') + '{font-size:.97rem!important;font-weight:650!important;color:var(--kt)!important;line-height:1.25!important;text-align:left!important}' +
+    IN('.kid-muted') + '{margin:0!important;font-size:.86rem!important;color:var(--km)!important;line-height:1.4!important}' +
+    IN('.kid-danger') + '{margin:0!important;font-size:.84rem!important;color:#ff8d9d!important}' +
+    IN('.kid-controlColumn') + '{display:flex!important;flex-direction:column!important;align-items:flex-end!important;gap:4px!important;flex:0 0 auto!important}' +
+    /* "Ask" was a word with a hairline round it. It is a button, so it looks like one. */
+    IN('.kid-pill') + '{min-width:74px!important;min-height:36px!important;padding:7px 16px!important;border-radius:999px!important;' +
+      'font:inherit!important;font-size:.86rem!important;font-weight:800!important;line-height:1!important;cursor:pointer!important;' +
+      'transition:background .15s,transform .1s!important;box-shadow:none!important}' +
+    IN('.kid-pillAsk') + '{border:1.5px solid var(--kc)!important;background:rgba(0,240,255,.10)!important;color:var(--kc)!important}' +
+    IN('.kid-pillAsk:hover') + '{background:rgba(0,240,255,.22)!important}' +
+    IN('.kid-pillAdded') + '{border:1.5px solid transparent!important;background:linear-gradient(90deg,#00F0FF,#7c5cff)!important;color:#04121a!important}' +
+    IN('.kid-pill:active') + '{transform:scale(.96)!important}' +
+    IN('.kid-pill:disabled,.kid-button:disabled') + '{opacity:.5!important;cursor:default!important}' +
+    /* The on/off tick box becomes a switch, with its word beside it. */
+    IN('.kid-row label.kid-muted') + '{display:inline-flex!important;align-items:center!important;gap:9px!important;cursor:pointer!important;' +
+      'font-weight:700!important;color:var(--kt)!important;min-width:74px!important;justify-content:flex-end!important}' +
+    IN('.kid-row input[type=checkbox]') + '{-webkit-appearance:none!important;appearance:none!important;position:relative!important;flex:0 0 auto!important;' +
+      'width:44px!important;height:26px!important;min-width:44px!important;min-height:26px!important;margin:0!important;padding:0!important;' +
+      'border-radius:999px!important;border:1px solid rgba(255,255,255,.28)!important;background:rgba(255,255,255,.14)!important;' +
+      'cursor:pointer!important;transition:background .15s!important;outline-offset:3px!important}' +
+    IN('.kid-row input[type=checkbox]::after') + '{content:""!important;position:absolute!important;top:2px!important;left:2px!important;width:20px!important;' +
+      'height:20px!important;border-radius:50%!important;background:#fff!important;transition:transform .15s!important}' +
+    IN('.kid-row input[type=checkbox]:checked') + '{background:var(--kc)!important;border-color:var(--kc)!important}' +
+    IN('.kid-row input[type=checkbox]:checked::after') + '{transform:translateX(18px)!important;background:#04121a!important}' +
+    IN('.kid-row input[type=checkbox]:disabled') + '{opacity:.5!important;cursor:default!important}' +
+    /* Asking a grown-up, and every other form the widget draws. */
+    IN('.kid-askForm') + '{display:flex!important;flex-direction:column!important;gap:10px!important;margin:8px 0 0!important;padding:14px!important;' +
+      'border:1px solid rgba(0,240,255,.35)!important;border-radius:14px!important;background:rgba(0,240,255,.06)!important}' +
+    IN('.kid-input,select') + '{width:100%!important;min-height:46px!important;box-sizing:border-box!important;padding:11px 13px!important;' +
+      'border-radius:12px!important;border:1px solid rgba(255,255,255,.26)!important;background:rgba(0,0,0,.35)!important;' +
+      'color:var(--kt)!important;font:inherit!important;font-size:1rem!important}' +
+    IN('.kid-input:focus,select:focus') + '{outline:2px solid var(--kc)!important;outline-offset:1px!important;border-color:var(--kc)!important}' +
+    IN('.kid-input::placeholder') + '{color:rgba(242,246,255,.5)!important}' +
+    IN('.kid-button') + '{width:100%!important;min-height:46px!important;padding:12px 18px!important;border:0!important;border-radius:30px!important;' +
+      'background:linear-gradient(90deg,#00F0FF,#7c5cff)!important;color:#04121a!important;font:inherit!important;font-weight:800!important;' +
+      'font-size:.95rem!important;cursor:pointer!important;box-shadow:none!important}' +
+    /* The age gate's own cards get the roomier padding a first screen wants. */
+    '#nckid .kid-card{padding:20px 20px 22px!important;gap:12px!important}' +
+    '@media (max-width:420px){' + IN('.kid-row') + '{padding:8px 8px 8px 12px!important}' + IN('.kid-label') + '{font-size:.92rem!important}}' +
+    '@media (prefers-reduced-motion:reduce){.nckid-cover,' + IN('.kid-pill,.kid-row input[type=checkbox],.kid-row input[type=checkbox]::after') + '{transition:none!important}}';
   document.head.appendChild(s);
 }
 
@@ -337,10 +549,12 @@ window.ncKidSettings = function () {
     try { setRoot.unmount(); } catch (e) {}
     try { setHost.remove(); } catch (e) {}
     setRoot = null; setHost = null;
+    try { window.dispatchEvent(new Event('nc-kid-refresh')); } catch (e) {}
   };
   setRoot.render(<Settings sessionId={sessionId} onClose={close} />);
   return true;
 };
 
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyPermissions);
-else applyPermissions();
+function start() { css(); applyPermissions(); }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else start();

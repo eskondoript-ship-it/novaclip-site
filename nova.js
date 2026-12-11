@@ -9203,24 +9203,35 @@ window.addEventListener('DOMContentLoaded', () => {
     let tries = 0;
     (function place() {
       if (document.getElementById('nckidmenu')) return;
-      const wrap = document.querySelector('.themewrap');
-      if (!wrap) { if (++tries < 40) setTimeout(place, 50); return; }
+      /* A CHILD OF THE BAR ITSELF, just before Ask Nova. It was first put
+         inside .themewrap, which is the strip of theme and language controls:
+         that strip scrolls sideways when it runs out of room, so the button
+         was the thing that fell off the end of it and read "Perr". The bar's
+         own children are never clipped, and the bar is what a phone keeps. */
+      const bar = document.getElementById('ncbar');
+      if (!bar) { if (++tries < 40) setTimeout(place, 50); return; }
       const b = document.createElement('button');
       b.id = 'nckidmenu';
       b.type = 'button';
-      b.textContent = 'Permissions';
-      /* Small, and not stretched. The first version was a full-width block,
-         and .themewrap on the home page is the top bar itself, so it drew a
-         bar reading "Permissions" across the whole top of the page. */
-      b.style.cssText = 'flex:0 0 auto;width:auto;margin:0 0 0 8px;padding:7px 12px;border-radius:10px;cursor:pointer;' +
-        'font:inherit;font-size:.82rem;font-weight:700;white-space:nowrap;color:inherit;' +
-        'background:var(--nc-card,rgba(255,255,255,0.05));border:1px solid var(--nc-line2,rgba(255,255,255,0.15))';
+      b.title = 'What you are allowed to do here, and asking a parent for more';
+      b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.4-3 7.7-7 9-4-1.3-7-4.6-7-9V6l7-3z"/>' +
+        '<path d="M9 12l2 2 4-4"/></svg><span>Permissions</span>';
+      b.style.cssText = 'flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;height:40px;min-height:40px;padding:0 14px;' +
+        'margin:0;border-radius:999px;cursor:pointer;font:inherit;font-size:.86rem;font-weight:800;white-space:nowrap;' +
+        'color:#04121a;background:linear-gradient(90deg,#00F0FF,#7c5cff);border:0;box-shadow:0 2px 10px rgba(0,240,255,.28)';
+      const label = b.lastChild;
       b.onclick = function () {
         if (window.ncKidSettings && window.ncKidSettings()) return;
-        b.textContent = 'Finish the age check first';
-        setTimeout(function () { b.textContent = 'Permissions'; }, 2200);
+        label.textContent = 'Finish the age check first';
+        setTimeout(function () { label.textContent = 'Permissions'; }, 2200);
       };
-      wrap.appendChild(b);
+      const ask = document.getElementById('ncaskbtn');
+      const burger = document.getElementById('ncburger');
+      /* Where Ask Nova is on show, beside it. On a phone Ask Nova is put
+         away, so it sits just before the menu button instead. */
+      const anchor = (ask && ask.offsetParent !== null) ? ask : (burger || ask);
+      if (anchor && anchor.parentElement === bar) bar.insertBefore(b, anchor); else bar.appendChild(b);
     })();
   }
 
