@@ -3615,7 +3615,45 @@
      there is room (nova.js). No worker change is needed.
    GO TOGETHER: editor-core.js with beats.js, captions.js, editor-edits.js
    and ai-edit.js (each still works alone, with the old step counts). */
-const CACHE = 'novaclip-v262';
+
+/* v263 — seventh editor bug hunt: other languages, blocked storage, offline,
+   two tabs. And k-ID's age check, off unless switched on by hand.
+   - IN PORTUGUESE THE EDITOR WAS LAID OUT WRONG. The add-ons found things by
+     the English words on screen, which the translation had replaced: the play
+     controls stayed in the top bar, the effects library would not open from
+     the rail, the frame-size control was not placed over the preview, two
+     add-track buttons stayed visible, and Reverse ("Inverter") was given the
+     Invert effect's thumbnail. The translator now remembers the English it
+     replaced (data-en, data-en-title) and window.ncEn() reads it back.
+     Checked against English in pt, es, fr and de (nova.js, editor.html,
+     editor-layout.js, editor-phone.js, editor-rail.js, editor-dock.js,
+     editor-timelines.js, editor-ai.js, editor-help.js, editor-fx.js,
+     editor-fx-auto.js, editor-fx-pack.js, editor-quickedit.js,
+     ai-edit-panel.js, studio-kit.js, editor-core.js).
+   - A BROWSER THAT REFUSES STORAGE SKIPPED THE AGE GATE. Touching
+     localStorage throws there, the first unguarded read stopped the start-up
+     line, and the age gate was the next call on it. Such a browser now gets
+     storage that lives in memory, and the start-up checks no longer share
+     one line (nova.js).
+   - A SAVE THAT COULD NOT BE KEPT SAID NOTHING. Storage full, the media store
+     unavailable, storage blocked: each now tells the person once
+     (editor.html, editor-core.js).
+   - THE SAME PROJECT OPEN IN TWO TABS. Closing the older tab wrote its copy
+     over the newer one. Each tab now keeps its own current project, an
+     untouched tab does not re-save, a tab that has fallen behind leaves the
+     newer copy alone, and one that has been edited as well carries on as its
+     own copy (editor.html).
+   - OFFLINE AFTER ONE VISIT. editor.html and three scripts nova.js loads
+     (editor-move.js, voice-changer.js, selfie-studio.js) were not in SHELL.
+   - k-ID AGE CHECK, TEST KEY, OFF BY DEFAULT. kid-gate.js (NEW) is k-ID's
+     widget built into one file; kid-gate.src.jsx (NEW) is its source and is
+     not loaded by anything. nova.js fetches kid-gate.js only in a browser
+     where a page was opened with ?kid=1. Not in SHELL on purpose: half a
+     megabyte nobody needs unless it is switched on. privacy.html says what it
+     sends and to whom.
+   GO TOGETHER: nova.js with every editor script named above (they call
+   window.ncEn, which nova.js now provides), and nova.js with kid-gate.js. */
+const CACHE = 'novaclip-v263';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -9171,6 +9171,77 @@ window.addEventListener('DOMContentLoaded', () => {
   window.ncRulesApply = ncRulesApply;
   window.ncGuardSync = ncGuardSync;
 
+  /* ==========================================================================
+     k-ID's AGE CHECK, SWITCHED ON BY HAND
+     --------------------------------------------------------------------------
+     kid-gate.js is k-ID's age and parent-consent widget. It runs AFTER the
+     question above, not instead of it: NovaClip still asks the age and still
+     refuses under-13s itself, then hands that age to k-ID, which works out
+     from the country whether a parent has to agree first.
+
+     OFF FOR EVERYBODY UNLESS ASKED FOR. The key in kid-gate.js is a test key
+     talking to k-ID's test service, so it is not a real check yet and must not
+     be what visitors meet. Opening any page with ?kid=1 switches it on in that
+     browser, and ?kid=0 switches it off again. When the live key goes in, this
+     switch is the one line that changes.
+
+     Half a megabyte, so it is fetched only when switched on, and never on the
+     pages a parent or a regulator has to be able to read without a gate. */
+  function ncKidOn() {
+    try {
+      const q = new URLSearchParams(location.search).get('kid');
+      if (q === '1') localStorage.setItem('nc_kid_gate', '1');
+      if (q === '0') ['nc_kid_gate', 'nc_kid_session', 'nc_kid_challenge', 'nc_kid_perms', 'nc_kid_settings_challenge']
+        .forEach(function (k) { localStorage.removeItem(k); });
+      return localStorage.getItem('nc_kid_gate') === '1';
+    } catch (e) { return false; }
+  }
+  /* k-ID's own list of what this person may do, where they can switch things
+     off and ask a grown-up for more. It goes in the settings menu the theme
+     and language already live in, and only while the check is switched on. */
+  function ncKidMenu() {
+    let tries = 0;
+    (function place() {
+      if (document.getElementById('nckidmenu')) return;
+      const wrap = document.querySelector('.themewrap');
+      if (!wrap) { if (++tries < 40) setTimeout(place, 50); return; }
+      const b = document.createElement('button');
+      b.id = 'nckidmenu';
+      b.type = 'button';
+      b.textContent = 'Permissions';
+      b.style.cssText = 'display:block;width:100%;margin-bottom:14px;padding:9px 12px;border-radius:10px;cursor:pointer;' +
+        'font:inherit;font-weight:700;text-align:left;color:inherit;' +
+        'background:var(--nc-card,rgba(255,255,255,0.05));border:1px solid var(--nc-line2,rgba(255,255,255,0.15))';
+      b.onclick = function () {
+        if (window.ncKidSettings && window.ncKidSettings()) return;
+        b.textContent = 'Finish the age check first';
+        setTimeout(function () { b.textContent = 'Permissions'; }, 2200);
+      };
+      wrap.insertBefore(b, wrap.firstChild);
+    })();
+  }
+
+  function ncKidBoot() {
+    if (!ncKidOn() || window.NC_EMBED || document.getElementById('nckidjs')) return;
+    let tries = 0;
+    (function wait() {
+      const age = ncAge();
+      /* Nothing to check until the age question has been answered, and
+         nothing to do for somebody the site has already turned away. */
+      if (!age) { if (++tries < 600) setTimeout(wait, 500); return; }
+      if (age < NC_MIN_AGE) return;
+      const s = document.createElement('script');
+      s.id = 'nckidjs';
+      s.src = 'kid-gate.js';
+      s.onload = function () {
+        try { if (window.ncKidGate) window.ncKidGate({ age: age }); } catch (e) { console.warn('k-ID age check failed to start:', e); }
+        ncKidMenu();
+      };
+      s.onerror = function () { console.warn('kid-gate.js is not on the server yet, so the k-ID age check did not run.'); };
+      document.body.appendChild(s);
+    })();
+  }
+
   function ncAgeBoot() {
     /* The rules the account carries are applied from the cache first, so a
        locked page is locked before the network answers, and then refreshed. */
@@ -9178,6 +9249,7 @@ window.addEventListener('DOMContentLoaded', () => {
     ncGuardSync();
     if (NC_AGE_EXEMPT.test(location.pathname)) return;
     if (window.ncAgeGate) ncAgeGate();
+    ncKidBoot();
     /* THE FIRST FIVE MINUTES ARE LEFT ALONE. See ncSignupSchedule. */
     ncSignupSchedule();
   }
