@@ -498,7 +498,10 @@
       /* leaf: no descendant carries text of its own */
       var kid = n.querySelector('*');
       if (kid && (kid.textContent || '').trim()) continue;
-      var label = (n.getAttribute('data-filter') || n.textContent || '').trim();
+      /* The English it started as, when the page has been translated: in
+         Portuguese the Reverse button reads "Inverter", which begins with the
+         name of the Invert effect, and it was handed that effect's thumbnail. */
+      var label = (n.getAttribute('data-filter') || (window.ncEn ? window.ncEn(n) : n.textContent) || '').trim();
       if (!label || label.length > 26) continue;
       var tile = tileFor(label);
       if (!tile) continue;

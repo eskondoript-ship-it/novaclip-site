@@ -73,7 +73,7 @@
     for (var i = 0; i < bs.length; i++) {
       var b = bs[i];
       if (!TAB_SIG.test(b.className || '')) continue;
-      if ((b.textContent || '').trim() !== 'Effects') continue;
+      if ((window.ncEn ? window.ncEn(b) : (b.textContent || '')).trim() !== 'Effects') continue;
       if (b.style.display === 'none') continue;
       b.style.display = 'none';
     }

@@ -233,7 +233,7 @@
          :has() is what tells the two identical "flex items-center gap-1"
          groups apart — one holds Undo/Redo/Save, the other holds the
          transport, and they are indistinguishable by class alone. */
-      'html[data-nclay="wide"] ' + SHELL + ' > header > div:has(> button[title^="Play/Pause"]){',
+      'html[data-nclay="wide"] ' + SHELL + ' > header > div:has(> :is(button[title^="Play/Pause"],button[data-en-title^="Play/Pause"])){',
         'position:fixed;z-index:60;left:calc(352px + (100vw - 352px) / 2);',
         'transform:translateX(-50%);',
         'bottom:calc(min(42vh,340px) + 58px);',
@@ -385,11 +385,11 @@
          rail and the panel and ends before the properties. --ncinsp is no
          longer part of the sum: the inspector is beside the picture rather
          than under it, so it takes nothing off the bottom. */
-      'html[data-ncstudio] ' + SHELL + ' > header > div:has(> button[title^="Play/Pause"]),',
+      'html[data-ncstudio] ' + SHELL + ' > header > div:has(> :is(button[title^="Play/Pause"],button[data-en-title^="Play/Pause"])),',
       'html[data-ncstudio] ' + SHELL + ' > header > div[class*="font-mono"]{',
         'left:calc(var(--ncrail) + var(--ncpanel) + ',
         '(100vw - var(--ncrail) - var(--ncpanel) - var(--ncprops)) / 2)}',
-      'html[data-ncstudio] ' + SHELL + ' > header > div:has(> button[title^="Play/Pause"]){',
+      'html[data-ncstudio] ' + SHELL + ' > header > div:has(> :is(button[title^="Play/Pause"],button[data-en-title^="Play/Pause"])){',
         'bottom:calc(min(42vh,340px) + 52px)}',
       'html[data-ncstudio] ' + SHELL + ' > header > div[class*="font-mono"]{',
         'bottom:calc(min(42vh,340px) + 16px)}',

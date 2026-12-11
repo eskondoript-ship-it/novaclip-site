@@ -391,7 +391,7 @@
     while (e && hops++ < 6) {
       var bs = e.querySelectorAll('button');
       for (var i = 0; i < bs.length; i++) {
-        if ((bs[i].textContent || '').trim() === 'Snap') {
+        if ((window.ncEn ? window.ncEn(bs[i]) : (bs[i].textContent || '')).trim() === 'Snap') {
           return e.getBoundingClientRect();
         }
       }

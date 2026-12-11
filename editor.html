@@ -1150,7 +1150,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
            the top right of the window, where it sat on top of the Export
            button. The preview panel is already position:relative. */
         var label = [].slice.call(document.querySelectorAll('span'))
-          .filter(function (e) { return /^preview$/i.test((e.textContent || '').trim()); })[0];
+          .filter(function (e) { return /^preview$/i.test((e.getAttribute('data-en') || e.textContent || '').trim()); })[0];
         var host = null;
         for (var n = label; n; n = n.parentElement) {
           if (getComputedStyle(n).position === 'relative') { host = n; break; }
@@ -1232,12 +1232,46 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       function writeList(v) {
         try { localStorage.setItem(LIST, JSON.stringify(v)); } catch (e) {}
       }
+      /* ---- WHICH PROJECT THIS TAB IS ON ---------------------------------
+         "The current project" used to be read out of localStorage every time
+         it was needed, and localStorage is shared by every tab. So with the
+         editor open twice, opening a different project in one tab changed the
+         answer for the other, and that tab's next save wrote its timeline into
+         the wrong project.
+
+         Each tab now decides once and keeps its own answer. The stored value
+         is only where a newly opened editor starts from.
+
+         seenAt is the timestamp of the copy of that project this tab last
+         read or wrote, and dirty says whether anything has changed here since.
+         save() uses the pair to notice that another tab got there first. */
+      var tabId = null, seenAt = 0, dirty = false, viewDirty = false, watching = false;
       function currentId() {
-        try { return localStorage.getItem(CUR) || ''; } catch (e) { return ''; }
+        if (tabId !== null) return tabId;
+        try { tabId = localStorage.getItem(CUR) || ''; } catch (e) { tabId = ''; }
+        return tabId;
       }
       function setCurrent(id) {
+        id = id || '';
+        if (id !== currentId()) { seenAt = 0; dirty = false; viewDirty = false; }
+        tabId = id;
         try { id ? localStorage.setItem(CUR, id) : localStorage.removeItem(CUR); } catch (e) {}
       }
+      (function watchForEdits() {
+        var st = window.__ncStore;
+        if (!st || !st.subscribe) { setTimeout(watchForEdits, 300); return; }
+        st.subscribe(function (s, p) {
+          if (!p || s.clips !== p.clips || s.tracks !== p.tracks || s.markers !== p.markers ||
+              s.settings !== p.settings || s.assets !== p.assets) dirty = true;
+          /* Where you are standing rather than what the film is: worth
+             keeping, but not a new version of the project. */
+          else if (s.playhead !== p.playhead || s.pixelsPerSecond !== p.pixelsPerSecond || s.mode !== p.mode ||
+                   s.selectedClipId !== p.selectedClipId || s.exportSettings !== p.exportSettings) viewDirty = true;
+        });
+        watching = true;
+      })();
+      /* For the checks that open the editor twice. */
+      window.__ncTabState = function () { return { id: tabId, seenAt: seenAt, dirty: dirty, viewDirty: viewDirty, watching: watching }; };
       function snapKey(id) { return PRE + id; }
       function readSnap(id) {
         try { return JSON.parse(localStorage.getItem(snapKey(id)) || 'null'); } catch (e) { return null; }
@@ -1258,9 +1292,36 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       }
       function idbPut(id, blob) {
         return tx('readwrite').then(function (st) {
-          return new Promise(function (res) { var q = st.put(blob, id); q.onsuccess = q.onerror = function () { res(); }; });
+          /* Answers whether the file was really kept. It used to resolve the
+             same way on success and on error, and a full disk does not even
+             fail the request: it aborts the transaction afterwards. */
+          return new Promise(function (res) {
+            var done = false, fin = function (ok) { if (!done) { done = true; res(ok); } };
+            try {
+              var t = st.transaction;
+              t.oncomplete = function () { fin(true); };
+              t.onabort = t.onerror = function () { fin(false); };
+              var q = st.put(blob, id);
+              q.onerror = function () { fin(false); };
+            } catch (e) { fin(false); }
+          });
         });
       }
+
+      /* ---- when the browser will not keep it ----------------------------
+         Every failure below used to be swallowed: a project that did not fit
+         looked exactly like one that had been saved, until it was reopened.
+         One message per kind, not one every eight seconds. */
+      var toldAt = {};
+      function tell(kind, text) {
+        var now = Date.now();
+        if (toldAt[kind] && now - toldAt[kind] < 180000) return;
+        toldAt[kind] = now;
+        try { if (window.NC_CORE && window.NC_CORE.say) window.NC_CORE.say(text, 9000); } catch (e) {}
+      }
+      var MSG_FULL = 'Not saved: this browser has no room left for NovaClip projects. Export your video now, or delete an old project from the project list to make room.';
+      var MSG_MEDIA = 'The edit is saved, but this browser could not keep your video files. Keep the originals: the project will need them again when it is reopened.';
+      var MSG_OFF = 'This browser is blocking storage for this site, so this project will be gone when the page closes. Export before you leave.';
       function idbGet(id) {
         return tx('readonly').then(function (st) {
           return new Promise(function (res) { var q = st.get(id); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; });
@@ -1297,7 +1358,8 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           }).map(function (a) {
             return fetch(a.url).then(function (r) { return r.blob(); })
               .then(function (b) { return idbPut(assetId(a), b); })
-              .catch(function () {});
+              .then(function (ok) { if (ok === false) tell('media', MSG_MEDIA); })
+              .catch(function () { tell('media', MSG_MEDIA); });
           });
           /* Anything NO PROJECT mentions is gone for good — otherwise every
              clip ever imported stays on disk forever.
@@ -1316,7 +1378,11 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           });
           have.forEach(function (k) { if (!live[String(k)]) jobs.push(idbDel(k)); });
           return Promise.all(jobs);
-        }).then(function () { savingMedia = false; }, function () { savingMedia = false; });
+        }).then(function () { savingMedia = false; }, function () {
+          savingMedia = false;
+          /* The media store would not open at all. */
+          if (assets.some(function (a) { return a && a.url && /^blob:/.test(a.url); })) tell('media', MSG_MEDIA);
+        });
       }
 
       /* The store's own limits on the timeline zoom, repeated here because a
@@ -1411,9 +1477,45 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           try { typed = String((store().getState().settings || {}).name || '').trim().slice(0, 60); } catch (e) {}
           touchIndex(id, { name: (typed && !/^Untitled Project( \d+)?$/.test(typed)) ? typed : freshName(), at: Date.now(), clips: 0, thumb: '' });
         }
+        /* THE SAME PROJECT, OPEN TWICE. Measured: three titles added in one
+           tab, then an older tab of the same project closed, and its closing
+           save put the project back to one title without a word.
+
+           If the stored copy is not the one this tab last read or wrote,
+           another tab has saved since. A tab with nothing new of its own
+           leaves that newer copy alone. A tab that has been edited as well
+           stops sharing the project and carries on as a copy of its own, so
+           neither tab can write over the other again. */
+        if (hasWork) {
+          var theirs = readSnap(id);
+          /* Nothing changed here since the stored copy was read or written, so
+             there is nothing to write. This matters for the check below as
+             well as for thrift: a tab that re-saves an untouched project every
+             time it is hidden puts a new timestamp on it, and the tab that IS
+             being edited then reads that as somebody else's work. Only the
+             view moving (playhead, zoom, selection) is written without a new
+             timestamp, for the same reason. */
+          if (watching && theirs && theirs.at && theirs.at === seenAt) {
+            if (!dirty && !viewDirty) { saveMedia((store().getState().assets) || []); paintBtn(); return; }
+            if (!dirty) snap.at = seenAt;
+          }
+          if (theirs && theirs.at && theirs.at !== seenAt) {
+            if (watching && !dirty) {
+              tell('tabs', 'This project was changed in another tab. Nothing here was saved over it: reload this tab to get the newer version.');
+              paintBtn();
+              return;
+            }
+            var was = readList().filter(function (p) { return p.id === id; })[0];
+            var copyName = String((was && was.name) || 'Untitled Project').slice(0, 44) + ' (second tab)';
+            id = uid(); setCurrent(id);
+            touchIndex(id, { name: copyName, at: Date.now(), clips: 0, thumb: '' });
+            tell('tabs', 'This project is also open in another tab with different changes, so this tab now saves as its own copy: "' + copyName + '".');
+          }
+        }
         try {
           if (hasWork) {
             localStorage.setItem(snapKey(id), JSON.stringify(snap));
+            seenAt = snap.at; dirty = false; viewDirty = false;
             var patch = { at: snap.at, clips: (snap.clips || []).length, thumb: thumb() };
             var auto = autoName(snap);
             if (auto) patch.name = auto;
@@ -1431,8 +1533,10 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             l.forEach(function (p) { p.thumb = ''; });
             writeList(l);
             localStorage.setItem(snapKey(id), JSON.stringify(snap));
-          } catch (e2) {}
+            seenAt = snap.at; dirty = false; viewDirty = false;
+          } catch (e2) { tell('full', MSG_FULL); }
         }
+        if (hasWork && window.__ncNoStorage) tell('off', MSG_OFF);
         var s = store().getState();
         if (hasWork) saveMedia(s.assets || []);
         paintBtn();
@@ -1571,6 +1675,8 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         if (!id) { var first = readList()[0]; id = first && first.id; }
         if (!id) return;
         var snap = readSnap(id);
+        /* What this tab has seen of the project, for the two-tab check. */
+        if (id === currentId()) seenAt = (snap && snap.at) || 0;
         if (!snap || !((snap.clips && snap.clips.length) || (snap.assets && snap.assets.length))) return;
 
         var st = store();
@@ -1582,6 +1688,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
            caller has already saved and cleared, and says so. */
         if (!explicitId && cur.clips && cur.clips.length) return;
         setCurrent(id);
+        seenAt = snap.at || 0;
 
         var assets = snap.assets || [];
         Promise.all(assets.map(function (a) {
@@ -1630,6 +1737,10 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             isPlaying: false,
             exportSettings: Object.assign({}, cur.exportSettings, view.exportSettings || {})
           });
+          /* Loading a project is not editing it. The short wait covers the
+             add-ons that tidy a timeline just after it arrives. */
+          dirty = false; viewDirty = false;
+          setTimeout(function () { if (currentId() === id) { dirty = false; viewDirty = false; } }, 600);
 
           var dropped = (snap.clips || []).length - clips.length;
           if (window.toast) {

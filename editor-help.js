@@ -380,7 +380,7 @@
   function findRightCol() {
     var tab = null, btns = document.querySelectorAll('button');
     for (var i = 0; i < btns.length; i++) {
-      if ((btns[i].textContent || '').trim() === 'Transform' &&
+      if ((window.ncEn ? window.ncEn(btns[i]) : (btns[i].textContent || '')).trim() === 'Transform' &&
           btns[i].getBoundingClientRect().left > innerWidth - 470) { tab = btns[i]; break; }
     }
     if (!tab) return null;

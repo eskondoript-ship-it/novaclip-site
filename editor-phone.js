@@ -88,7 +88,7 @@
     '  #root > div > header > input { display: none; }',
     /* Simple vs Complex changes one tab out of fourteen; 180px of a 390px
        row for that. It stays on a laptop, where the row is free. */
-    '  #root > div > header > div:has(> button[title^="Simple mode"]) { display: none; }',
+    '  #root > div > header > div:has(> :is(button[title^="Simple mode"],button[data-en-title^="Simple mode"])) { display: none; }',
     /* 00:00:00:00/00:00:00:00 — 218px to say what the playhead already shows. */
     '  #root > div > header > div[class*="font-mono"] { display: none; }',
     '  #root > div > header {',

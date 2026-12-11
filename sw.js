@@ -3836,6 +3836,17 @@ const SHELL = [
   '/editor-3d.js',
   '/editor-moves.js',
   '/editor-core.js',
+  /* v263: loaded by nova.js on every editor visit and never listed here, so
+     a first visit that went offline before they were fetched had no drag on
+     the preview, no voice changer and no camera. */
+  '/editor-move.js',
+  '/voice-changer.js',
+  '/selfie-studio.js',
+  /* v263: every script the editor runs was already in this list, and the page
+     that runs them was not. It was only kept once it had been opened a second
+     time, so opening the editor once and then losing the connection got the
+     "You are offline" page with forty editor scripts sitting in the cache. */
+  '/editor.html',
   '/editor-shape.js',
   '/editor-plane.js',
   '/editor-inspect.js',

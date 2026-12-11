@@ -2570,7 +2570,7 @@
       if (!panel) return;
       var tabs = panel.querySelectorAll('.cats .cat');
       for (var i = 0; i < tabs.length; i++) {
-        if (tabs[i].textContent !== 'Effects') continue;
+        if ((window.ncEn ? window.ncEn(tabs[i]) : tabs[i].textContent) !== 'Effects') continue;
         if (tabs[i].className.indexOf('on') < 0) tabs[i].click();
         break;
       }

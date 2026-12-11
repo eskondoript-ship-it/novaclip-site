@@ -1,4 +1,39 @@
 /* ============================================================================
+   A BROWSER THAT REFUSES STORAGE
+   ============================================================================
+   With cookies blocked (and in some in-app browsers and managed school
+   laptops) merely touching localStorage THROWS. This file reads it in about a
+   hundred and fifty places and most of them are not in a try, so the first
+   unguarded one stopped whatever was running: measured, the start-up line
+   "check suspension, show the age gate, forget the lock" died on its first
+   call and the age gate never appeared at all.
+
+   So where storage is refused, the page gets one that lives in memory. Nothing
+   survives leaving the page, which is all such a browser allows anyway, but
+   every reader below works and nothing has to know. __ncNoStorage is there so
+   the editor can say that a project will not be kept.
+   ============================================================================ */
+(function () {
+  function Mem() {}
+  var own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+  Object.defineProperties(Mem.prototype, {
+    getItem:    { value: function (k) { k = String(k); return own(this, k) ? this[k] : null; } },
+    setItem:    { value: function (k, v) { this[String(k)] = String(v); } },
+    removeItem: { value: function (k) { delete this[String(k)]; } },
+    clear:      { value: function () { for (var k in this) if (own(this, k)) delete this[k]; } },
+    key:        { value: function (i) { var ks = Object.keys(this); return i < ks.length ? ks[i] : null; } },
+    length:     { get: function () { return Object.keys(this).length; } }
+  });
+  ['localStorage', 'sessionStorage'].forEach(function (name) {
+    try { var s = window[name]; if (s) { s.getItem('nc_probe'); return; } } catch (e) {}
+    try {
+      Object.defineProperty(window, name, { configurable: true, enumerable: true, value: new Mem() });
+      window.__ncNoStorage = true;
+    } catch (e) {}
+  });
+})();
+
+/* ============================================================================
    A PAGE INSIDE A MINI WINDOW STANDS ITS FURNITURE DOWN — nc-float.js
    ============================================================================
    Reported as "the banner lagging", with the top of a floated Trend Spotter
@@ -3863,6 +3898,25 @@ function ncPhrase() {
       const lead = (raw.match(/^\s*/) || [''])[0];
       const tail = (raw.match(/\s*$/) || [''])[0];
       n.nodeValue = lead + val + tail;
+      /* REMEMBER WHAT IT SAID IN ENGLISH. Several editor add-ons find the
+         thing they attach to by its label ("Snap", "Effects", "Transform",
+         "Export"), and the layouts find the transport bar by a tooltip
+         ("Play/Pause"). Rewriting the words left them looking for a label
+         that was no longer on the page: in Portuguese the Play button stayed
+         in the top bar instead of moving under the preview, and the old
+         Effects tab that the new library replaces was never hidden. The
+         element keeps its English in data-en (data-en-title and so on for
+         attributes) and the add-ons read that first. */
+      try {
+        if (p.nodeType === 1 && p.childNodes.length <= 3) {
+          let texts = 0;
+          for (let c = p.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && (c.nodeValue || '').trim()) texts++;
+          if (texts === 1) { p.setAttribute('data-en', key); p.setAttribute('data-en-as', val); }
+        }
+      } catch (e) {}
+    } else if (p.nodeType === 1 && p.hasAttribute && p.hasAttribute('data-en') && p.getAttribute('data-en-as') !== key) {
+      /* the page has since put different words here: the note is stale */
+      try { p.removeAttribute('data-en'); p.removeAttribute('data-en-as'); } catch (e) {}
     }
   }
   /* A LABEL IS NOT ALWAYS A TEXT NODE.
@@ -3883,7 +3937,7 @@ function ncPhrase() {
          on exact matches alone left them English while the visible text beside
          them had already turned over. */
       const val = (ph && ph[cur]) || ncPatternPhrase(key, cur);
-      if (val) el.setAttribute(a, val);
+      if (val) { el.setAttribute('data-en-' + a, key); el.setAttribute(a, val); }
     });
   }
 }
@@ -3892,6 +3946,20 @@ function ncPhrase() {
    its first pass by then. Running the pass twice costs one tree walk and
    changes nothing the second time — a phrase that has been translated no
    longer matches its English key. */
+/* What an element said before it was translated: its own note, or the note of
+   the one translated piece of text inside it (a label in a <span> inside a
+   button). Anything that was never translated just reads as itself. */
+window.ncEn = function (el) {
+  try {
+    if (!el || !el.getAttribute) return '';
+    const own = el.getAttribute('data-en');
+    if (own) return own;
+    const text = (el.textContent || '').trim().replace(/\s+/g, ' ');
+    const inner = el.querySelectorAll ? el.querySelectorAll('[data-en]') : [];
+    if (inner.length === 1 && (inner[0].getAttribute('data-en-as') || '') === text) return inner[0].getAttribute('data-en');
+    return text;
+  } catch (e) { return ''; }
+};
 window.ncRephrase = function () {
   try { ncPhrase(); } catch (e) {}
   /* Gen Z mode reads the same table's `genz` column, so it needs waking when
@@ -5797,7 +5865,7 @@ window.ncPayEstimate = ncPayEstimate;
 window.NC_YPP = NC_YPP;
 
 function ncScreenTime() {
-  const get = (k, d) => { const v = +localStorage.getItem(k); return isFinite(v) && v ? v : d; };
+  const get = (k, d) => { let v = 0; try { v = +localStorage.getItem(k); } catch (e) {} return isFinite(v) && v ? v : d; };
   const set = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) {} };
 
   let lastTouch = Date.now();
@@ -8636,7 +8704,12 @@ window.addEventListener('DOMContentLoaded', () => {
     return { suspended: false, strikes: n };
   };
   window.ncSuspendedFor = function () {
-    const until = parseInt(localStorage.getItem('nc_suspended_until') || '0');
+    /* Reading storage THROWS where the browser has it switched off (blocked
+       cookies, some in-app browsers, some managed school laptops). This is the
+       first thing the page runs on load, so an uncaught throw here took the
+       age gate down with it: it is the next call on the same line. */
+    let until = 0;
+    try { until = parseInt(localStorage.getItem('nc_suspended_until') || '0') || 0; } catch (e) {}
     return until > now() ? until - now() : 0;
   };
   window.ncCheckSuspension = function () {
@@ -9851,8 +9924,16 @@ window.addEventListener('DOMContentLoaded', () => {
     } catch (e) {}
   }
 
-  document.addEventListener('DOMContentLoaded', function () { ncCheckSuspension(); ncAgeBoot(); ncForgetLock(); });
-  if (document.readyState !== 'loading') { ncCheckSuspension(); ncAgeBoot(); ncForgetLock(); }
+  /* Each on its own. They used to be three calls on one line, so whichever
+     threw first silently cancelled the ones after it — and the age gate was
+     the second. */
+  function ncBootChecks() {
+    [ncCheckSuspension, ncAgeBoot, ncForgetLock].forEach(function (f) {
+      try { f(); } catch (e) { try { console.warn('NovaClip start-up check failed:', e); } catch (e2) {} }
+    });
+  }
+  document.addEventListener('DOMContentLoaded', ncBootChecks);
+  if (document.readyState !== 'loading') ncBootChecks();
 })();
 
 /* ============================================================================

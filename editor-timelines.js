@@ -307,7 +307,7 @@
     var snap = null;
     var all = document.querySelectorAll('button');
     for (var i = 0; i < all.length; i++) {
-      if (/^snap$/i.test((all[i].textContent || '').trim())) { snap = all[i]; break; }
+      if (/^snap$/i.test((window.ncEn ? window.ncEn(all[i]) : (all[i].textContent || '')).trim())) { snap = all[i]; break; }
     }
     if (!snap) return null;
     var bar = snap.parentElement;

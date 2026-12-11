@@ -2058,7 +2058,7 @@
      ========================================================================== */
   function panelTitled(word) {
     var h = [...document.querySelectorAll('h2')].filter(function (x) {
-      return (x.textContent || '').trim() === word;
+      return (window.ncEn ? window.ncEn(x) : (x.textContent || '')).trim() === word;
     })[0];
     return h ? h.closest('div.flex.h-full.flex-col') || h.parentElement.parentElement : null;
   }

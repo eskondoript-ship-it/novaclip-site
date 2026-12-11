@@ -247,7 +247,7 @@
     if (ex) ex.onclick = function () {
       var btn = null;
       document.querySelectorAll('button').forEach(function (b) {
-        if (!btn && (b.textContent || '').trim() === 'Export') btn = b;
+        if (!btn && (window.ncEn ? window.ncEn(b) : (b.textContent || '')).trim() === 'Export') btn = b;
       });
       if (btn) { close(); btn.click(); }
       else {

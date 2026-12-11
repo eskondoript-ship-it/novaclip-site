@@ -197,7 +197,7 @@
 
   /* ---- a line of text for the person, when something is refused ----------- */
   var toast = null, toastT = 0;
-  function say(text) {
+  function say(text, ms) {
     try {
       if (!toast) {
         toast = document.createElement('div');
@@ -209,7 +209,7 @@
         document.body.appendChild(toast);
       }
       toast.textContent = text; toast.style.display = 'block';
-      clearTimeout(toastT); toastT = setTimeout(function () { if (toast) toast.style.display = 'none'; }, 2600);
+      clearTimeout(toastT); toastT = setTimeout(function () { if (toast) toast.style.display = 'none'; }, ms > 0 ? ms : 2600);
     } catch (e) {}
   }
   function locked(trackId) { var t = trackOf(trackId); return !!(t && t.locked); }
@@ -430,8 +430,11 @@
     try {
       var z = t && t.closest && t.closest('.overflow-y-auto');
       if (!z) return false;
-      var panel = z.parentElement, h = panel && panel.querySelector('h2');
-      return !!(h && /Media Library/i.test(h.textContent || ''));
+      /* by what is in it, not by its heading: the heading is translated
+         ("Biblioteca de medios"), and matching the English left every file
+         dropped on the library imported twice in every other language */
+      var panel = z.parentElement;
+      return !!(panel && panel.querySelector('input[type="file"][multiple][accept*="video"]'));
     } catch (e) { return false; }
   }
   function importDropped(files) {

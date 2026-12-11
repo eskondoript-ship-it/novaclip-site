@@ -127,7 +127,7 @@
   function tagPanel() {
     var heads = document.querySelectorAll('h2');
     for (var i = 0; i < heads.length; i++) {
-      if ((heads[i].textContent || '').trim() !== 'AI Tools') continue;
+      if ((window.ncEn ? window.ncEn(heads[i]) : (heads[i].textContent || '')).trim() !== 'AI Tools') continue;
       var root = heads[i].closest('div.flex-col') || heads[i].parentElement;
       while (root && !root.querySelector('button p')) root = root.parentElement;
       if (root && !root.classList.contains('ncai')) root.classList.add('ncai');

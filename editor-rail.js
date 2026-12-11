@@ -169,7 +169,7 @@
     for (var i = 0; i < b.length; i++) {
       var el = b[i];
       if (el.getAttribute('data-ncrail-gone')) continue;
-      if (!/^\+?\s*(Video|Audio|Text)$/i.test((el.textContent || '').trim())) continue;
+      if (!/^\+?\s*(Video|Audio|Text)$/i.test((window.ncEn ? window.ncEn(el) : (el.textContent || '')).trim())) continue;
       el.setAttribute('data-ncrail-gone', '1');
       el.style.setProperty('display', 'none', 'important');
     }
@@ -206,7 +206,7 @@
       if (!panel) return;
       var tabs = panel.querySelectorAll('.cats .cat');
       for (var i = 0; i < tabs.length; i++) {
-        if (tabs[i].textContent !== tab) continue;
+        if ((window.ncEn ? window.ncEn(tabs[i]) : tabs[i].textContent) !== tab) continue;
         if (tabs[i].className.indexOf('on') < 0) tabs[i].click();
         break;
       }
@@ -221,9 +221,11 @@
       if (b.classList.contains('ncrail-i')) continue;
       if (b.getAttribute('data-ncfx-bound')) { bound++; continue; }
       var txt = (b.textContent || '').trim();
+      /* What it said in English, for when the rail has been translated. */
+      var was = window.ncEn ? window.ncEn(b).trim() : txt;
       for (var j = 0; j < BIND.length; j++) {
         var spec = BIND[j];
-        if (txt !== spec.word && txt !== phrase(spec.key, spec.word)) continue;
+        if (txt !== spec.word && was !== spec.word && txt !== phrase(spec.key, spec.word)) continue;
         b.setAttribute('data-ncfx-bound', spec.tab);
         b.title = spec.title;
         (function (tab) {
@@ -252,7 +254,7 @@
     if (gone) host = gone.parentElement;
     if (!host) {
       var snap = [].slice.call(document.querySelectorAll('button'))
-        .filter(function (b) { return (b.textContent || '').trim() === 'Snap'; })[0];
+        .filter(function (b) { return (window.ncEn ? window.ncEn(b) : (b.textContent || '')).trim() === 'Snap'; })[0];
       if (snap) host = snap.parentElement;
     }
     if (!host) return false;

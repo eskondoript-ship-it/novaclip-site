@@ -85,12 +85,17 @@
       /* The label is a bare text node beside an icon, so the button's own
          text is checked rather than its innerHTML — which would match the
          icon's markup too and is how a relabel starts eating svg. */
-      if (b.textContent.trim() !== FROM) continue;
+      /* In another language the button no longer says "Simple", so ask what
+         it said before it was translated, and swap whichever wording it
+         shows now. */
+      var was = window.ncEn ? window.ncEn(b) : b.textContent.trim();
+      if (was.trim() !== FROM) continue;
+      var shown = b.textContent.trim();
       for (var j = 0; j < b.childNodes.length; j++) {
         var n = b.childNodes[j];
-        if (n.nodeType === 3 && n.nodeValue.trim() === FROM) n.nodeValue = to;
+        if (n.nodeType === 3 && (n.nodeValue.trim() === FROM || n.nodeValue.trim() === shown)) n.nodeValue = to;
       }
-      if (TITLE_FROM.test(b.title || '')) {
+      if (TITLE_FROM.test(b.getAttribute('data-en-title') || b.title || '')) {
         b.title = to + ' — the fast way through, with the fiddly bits put away';
       }
     }
