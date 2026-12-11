@@ -1243,9 +1243,25 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
          is only where a newly opened editor starts from.
 
          seenAt is the timestamp of the copy of that project this tab last
-         read or wrote, and dirty says whether anything has changed here since.
-         save() uses the pair to notice that another tab got there first. */
-      var tabId = null, seenAt = 0, dirty = false, viewDirty = false, watching = false;
+         read or wrote, and baseBody is what the project looked like then, so
+         isDirty() can say whether anything has really changed here since.
+         save() uses the pair to notice that another tab got there first.
+
+         Compared by content, not by "did the store fire": loading a project,
+         naming it and drawing its thumbnails all touch the store, and a tab
+         that had done nothing but open was being counted as edited. */
+      var tabId = null, seenAt = 0, baseBody = null, viewDirty = false, watching = false;
+      function bodyOf(s) {
+        try {
+          return JSON.stringify([s.tracks, s.clips, s.markers, s.settings,
+                                 (s.assets || []).map(function (a) { return a && a.id; })]);
+        } catch (e) { return ''; }
+      }
+      function isDirty() {
+        var st = window.__ncStore;
+        if (!st || baseBody === null) return true;      /* unknown counts as edited */
+        return bodyOf(st.getState()) !== baseBody;
+      }
       function currentId() {
         if (tabId !== null) return tabId;
         try { tabId = localStorage.getItem(CUR) || ''; } catch (e) { tabId = ''; }
@@ -1253,7 +1269,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       }
       function setCurrent(id) {
         id = id || '';
-        if (id !== currentId()) { seenAt = 0; dirty = false; viewDirty = false; }
+        if (id !== currentId()) { seenAt = 0; baseBody = null; viewDirty = false; }
         tabId = id;
         try { id ? localStorage.setItem(CUR, id) : localStorage.removeItem(CUR); } catch (e) {}
       }
@@ -1261,17 +1277,15 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         var st = window.__ncStore;
         if (!st || !st.subscribe) { setTimeout(watchForEdits, 300); return; }
         st.subscribe(function (s, p) {
-          if (!p || s.clips !== p.clips || s.tracks !== p.tracks || s.markers !== p.markers ||
-              s.settings !== p.settings || s.assets !== p.assets) dirty = true;
           /* Where you are standing rather than what the film is: worth
              keeping, but not a new version of the project. */
-          else if (s.playhead !== p.playhead || s.pixelsPerSecond !== p.pixelsPerSecond || s.mode !== p.mode ||
-                   s.selectedClipId !== p.selectedClipId || s.exportSettings !== p.exportSettings) viewDirty = true;
+          if (!p || s.playhead !== p.playhead || s.pixelsPerSecond !== p.pixelsPerSecond || s.mode !== p.mode ||
+              s.selectedClipId !== p.selectedClipId || s.exportSettings !== p.exportSettings) viewDirty = true;
         });
         watching = true;
       })();
       /* For the checks that open the editor twice. */
-      window.__ncTabState = function () { return { id: tabId, seenAt: seenAt, dirty: dirty, viewDirty: viewDirty, watching: watching }; };
+      window.__ncTabState = function () { return { id: tabId, seenAt: seenAt, dirty: isDirty(), viewDirty: viewDirty, watching: watching }; };
       function snapKey(id) { return PRE + id; }
       function readSnap(id) {
         try { return JSON.parse(localStorage.getItem(snapKey(id)) || 'null'); } catch (e) { return null; }
@@ -1486,7 +1500,9 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
            leaves that newer copy alone. A tab that has been edited as well
            stops sharing the project and carries on as a copy of its own, so
            neither tab can write over the other again. */
+        var dirty = true;
         if (hasWork) {
+          dirty = isDirty();
           var theirs = readSnap(id);
           /* Nothing changed here since the stored copy was read or written, so
              there is nothing to write. This matters for the check below as
@@ -1495,12 +1511,12 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
              being edited then reads that as somebody else's work. Only the
              view moving (playhead, zoom, selection) is written without a new
              timestamp, for the same reason. */
-          if (watching && theirs && theirs.at && theirs.at === seenAt) {
-            if (!dirty && !viewDirty) { saveMedia((store().getState().assets) || []); paintBtn(); return; }
+          if (theirs && theirs.at && theirs.at === seenAt) {
+            if (!dirty && watching && !viewDirty) { saveMedia((store().getState().assets) || []); paintBtn(); return; }
             if (!dirty) snap.at = seenAt;
           }
           if (theirs && theirs.at && theirs.at !== seenAt) {
-            if (watching && !dirty) {
+            if (!dirty) {
               tell('tabs', 'This project was changed in another tab. Nothing here was saved over it: reload this tab to get the newer version.');
               paintBtn();
               return;
@@ -1515,7 +1531,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         try {
           if (hasWork) {
             localStorage.setItem(snapKey(id), JSON.stringify(snap));
-            seenAt = snap.at; dirty = false; viewDirty = false;
+            seenAt = snap.at; baseBody = bodyOf(snap); viewDirty = false;
             var patch = { at: snap.at, clips: (snap.clips || []).length, thumb: thumb() };
             var auto = autoName(snap);
             if (auto) patch.name = auto;
@@ -1533,7 +1549,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             l.forEach(function (p) { p.thumb = ''; });
             writeList(l);
             localStorage.setItem(snapKey(id), JSON.stringify(snap));
-            seenAt = snap.at; dirty = false; viewDirty = false;
+            seenAt = snap.at; baseBody = bodyOf(snap); viewDirty = false;
           } catch (e2) { tell('full', MSG_FULL); }
         }
         if (hasWork && window.__ncNoStorage) tell('off', MSG_OFF);
@@ -1739,8 +1755,8 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           });
           /* Loading a project is not editing it. The short wait covers the
              add-ons that tidy a timeline just after it arrives. */
-          dirty = false; viewDirty = false;
-          setTimeout(function () { if (currentId() === id) { dirty = false; viewDirty = false; } }, 600);
+          baseBody = bodyOf(st.getState()); viewDirty = false;
+          setTimeout(function () { if (currentId() === id) { baseBody = bodyOf(st.getState()); viewDirty = false; } }, 600);
 
           var dropped = (snap.clips || []).length - clips.length;
           if (window.toast) {
