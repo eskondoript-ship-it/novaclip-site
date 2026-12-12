@@ -10688,17 +10688,47 @@ window.ncSlang = function () {
       const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(said));
       hex = [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
     } catch (e) { alert('This browser cannot hash — owner mode needs HTTPS or localhost.'); return; }
+    /* The proof for the AI worker — see OWNER_TOK. Made now, while the phrase
+       is in hand; the phrase itself is never stored and never sent. */
+    let tok = '';
+    try {
+      const buf2 = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('novaclip-owner-live:' + said));
+      tok = [...new Uint8Array(buf2)].map(x => x.toString(16).padStart(2, '0')).join('');
+    } catch (e) {}
+    /* THE WORKER IS ASKED FIRST, BECAUSE THE WORKER HAS THE PASSPHRASE.
+       This used to be decided here alone, against OWNER_HASH above — a hash
+       of whatever the phrase was on the day that line was written. The AI
+       worker holds the real one as OWNER_PASS, and nothing made the two
+       agree: with OWNER_PASS set to a different phrase, typing it here got
+       "No." and typing the old one got owner mode with no unlimited scans.
+       So the worker says who the owner is. The hash is still the answer when
+       the worker cannot be reached or has not been updated to be asked. */
+    let verdict = null, why = '';
+    try {
+      const base = (typeof NC_AI_WORKER === 'string' ? NC_AI_WORKER : '').replace(/\/+$/, '');
+      if (base && tok) {
+        const r = await fetch(base + '/owner/check', { headers: { 'X-NC-Owner': tok } });
+        const j = await r.json().catch(() => null);
+        if (j && typeof j.owner === 'boolean' && typeof j.set === 'boolean') {
+          if (j.wait) { alert('Too many wrong tries. Wait ten minutes and try once more.'); return; }
+          if (j.set) verdict = j.owner;
+          else why = 'The AI worker has no OWNER_PASS secret yet, so it cannot recognise you. ';
+        }
+      }
+    } catch (e) { verdict = null; }
     /* Compared whole. A prefix compare on a secret is how a secret stops
        being one, and the habit is worth keeping even where the stakes are
        only a test switch. */
-    if (hex.length !== OWNER_HASH.length || hex !== OWNER_HASH) { alert('No.'); return; }
+    const local = hex.length === OWNER_HASH.length && hex === OWNER_HASH;
+    if (verdict === false || (verdict === null && !local)) {
+      alert(verdict === false
+        ? 'No. That is not the passphrase set as OWNER_PASS on the AI worker. Check for a space at the end, or a capital letter the keyboard added.'
+        : why ? why + 'No.'
+        : 'No. The AI worker could not be asked whether that is the passphrase — it needs the newest ai-worker.js, or it is not reachable right now — and the phrase is not the older one this page knows.');
+      return;
+    }
     try { localStorage.setItem(OWNER_KEY, '1'); } catch (e) {}
-    /* The proof for the AI worker — see OWNER_TOK. Kept only now, while the
-       phrase is in hand; the phrase itself is never stored. */
-    try {
-      const buf2 = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('novaclip-owner-live:' + said));
-      localStorage.setItem(OWNER_TOK, [...new Uint8Array(buf2)].map(x => x.toString(16).padStart(2, '0')).join(''));
-    } catch (e) {}
+    try { if (tok) localStorage.setItem(OWNER_TOK, tok); } catch (e) {}
     ownerBadge();
     alert('Owner mode on. Everything is unlocked on this device. ncOwnerOff() to stop.');
     location.reload();

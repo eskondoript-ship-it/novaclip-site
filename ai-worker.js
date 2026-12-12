@@ -1555,6 +1555,36 @@ async function handle(request, env) {
 
     const url = new URL(request.url);
 
+    /* IS THIS THE OWNER? ASKED HERE, BECAUSE HERE IS WHERE THE PASSPHRASE IS.
+       The page's owner prompt used to judge a typed passphrase by itself,
+       against a hash printed in nova.js. So there were two copies of the
+       truth — that hash, and the OWNER_PASS secret on this worker — and
+       nothing kept them the same: set OWNER_PASS to anything but the phrase
+       the hash was made from and the prompt says "No." to the right phrase.
+       Reported as exactly that.
+
+       The page now sends the proof it would send with a scan (X-NC-Owner,
+       the salted hash — never the phrase) and this says yes or no. One copy
+       of the truth: whatever OWNER_PASS is, is the passphrase.
+
+       Guessing is what a yes/no endpoint invites, so wrong answers are
+       counted per connecting address and stopped at eight in ten minutes.
+       It costs nothing to call and spends no AI credit. */
+    if (url.pathname === '/owner/check') {
+      const tok = await ownerToken(env);
+      if (!tok) return json({ owner: false, set: false,
+        detail: 'OWNER_PASS is not set on this worker, or is shorter than 8 characters' });
+      const addr = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const key = 'ownchk:' + addr;
+      let wrong = 0;
+      if (env.RL) { try { wrong = parseInt((await env.RL.get(key)) || '0', 10) || 0; } catch (e) { wrong = 0; } }
+      if (wrong >= 8) return json({ owner: false, set: true, wait: true,
+        detail: 'too many wrong tries from this address; wait ten minutes' }, 429);
+      const yes = await isOwner(env, request);
+      if (!yes && env.RL) { try { await env.RL.put(key, String(wrong + 1), { expirationTtl: 600 }); } catch (e) {} }
+      return json({ owner: yes, set: true });
+    }
+
     /* An endpoint you can open in a browser tab. It reports which secrets are
        set without ever revealing one, because "is the key configured" is the
        question you actually have at 11pm when the site says it cannot reach the

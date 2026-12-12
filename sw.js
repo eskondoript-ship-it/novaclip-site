@@ -3753,7 +3753,13 @@
 /* v269 — the default picture beside a name is a game controller, not a
    unicorn: in the profile on every page (nova.js) and in Community
    (teenverse.js). Anybody who chose the unicorn keeps it. */
-const CACHE = 'novaclip-v269';
+/* v270 — the owner prompt asks the AI worker. Typing the passphrase at
+   #nc-owner was judged against a hash written into nova.js, which is only
+   right if OWNER_PASS on the worker is that same phrase; set to another, the
+   right phrase got "No." The worker holds the passphrase, so the worker is
+   asked (ai-worker.js, /owner/check, deployed by hand), and the page says
+   which of the possible reasons a refusal was (nova.js). */
+const CACHE = 'novaclip-v270';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
