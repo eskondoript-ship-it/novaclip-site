@@ -2071,6 +2071,15 @@
     function sourcesReady() {
       var t = REAL_NOW();
       var waiting = false;
+      /* An animated GIF whose frames are still being decoded would go into
+         the file as a still for as long as that took. Held, and capped like
+         every other wait here so a GIF that never decodes cannot hang it. */
+      try {
+        if (window.__ncGifBusy && window.__ncGifBusy()) {
+          if (!sourcesReady.gifFrom) sourcesReady.gifFrom = t;
+          if (t - sourcesReady.gifFrom < 10000) return false;
+        }
+      } catch (e) {}
       try {
         var all = sources();
         for (var i = 0; i < all.length; i++) {

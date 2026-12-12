@@ -61,9 +61,17 @@
   var BAR = 'nc-tl-bar';
 
   function store() { return window.__ncStore; }
+  /* THE PROJECT THIS TAB HAS OPEN, which is not always the one storage names.
+     novaclip_project_current is shared by every tab, so with the editor open
+     twice on two projects this file read the OTHER tab's project out of it:
+     two seconds later it filed this tab's timeline under that project, and
+     that project's next reload was handed this tab's clips. The projects
+     layer keeps each tab's own answer now and this asks it. */
   function proj() {
-    try { return localStorage.getItem('novaclip_project_current') || 'default'; }
-    catch (e) { return 'default'; }
+    try {
+      if (typeof window.__ncProjectId === 'function') return window.__ncProjectId() || 'default';
+      return localStorage.getItem('novaclip_project_current') || 'default';
+    } catch (e) { return 'default'; }
   }
   function uid() { return 'tl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -127,7 +135,9 @@
     var all = readAll(), p = proj();
     var moved = migrate(all, p);
     if (!all[p] || !all[p].list || !all[p].list.length) {
-      var first = capture();
+      /* An entry with nothing in it: see saveActive() for why a lone
+         timeline's clips are not kept here as well. */
+      var first = { tracks: [], clips: [], markers: [] };
       first.id = uid();
       first.name = 'Timeline 1';
       all[p] = { active: first.id, list: [first] };
@@ -165,6 +175,29 @@
     migrate(all, p);
     var b = all[p];
     if (!b) return;
+    /* A PROJECT WITH ONE TIMELINE WAS BEING STORED TWICE. The project's own
+       save holds the timeline you are looking at; this wrote the same clips
+       into nc_timelines again, every two seconds, for every project there
+       has ever been. Measured on a 360-clip edit: 632 KB in the project, 632
+       KB here (and a third copy from the bundle's old autosave), in a drawer
+       that holds five megabytes for the whole site. Three big projects and
+       saving started to fail.
+
+       With a single timeline there is nothing here the project does not
+       already have, so only its name is kept. On the next start the project
+       is restored first and settle() adopts what it brought back.
+
+       With two or more, the one being looked at is still written here. It
+       has to be: after a switch the project's save can be a few seconds
+       behind, and this copy is what says which clips belong to which tab. */
+    if (b.list.length === 1) {
+      var only = b.list[0];
+      if (!(only.clips && only.clips.length) && !(only.tracks && only.tracks.length) &&
+          !(only.markers && only.markers.length)) return;          /* already slim */
+      only.clips = []; only.tracks = []; only.markers = [];
+      writeAll(all);
+      return;
+    }
     stash(b);
     writeAll(all);
   }

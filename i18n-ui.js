@@ -65,6 +65,11 @@
   "Record yourself": ["录下你自己","खुद को रिकॉर्ड करें","Grábate","سجّل نفسك","Enregistre-toi","নিজেকে রেকর্ড করো","Grava-te","Запиши себя","خود کو ریکارڈ کریں","Rekam dirimu","Nimm dich auf","自分を録音する","Kendini kaydet","직접 녹음하기","خودت را ضبط کن","Запиши себе","Registrati","Nagraj siebie","Tự ghi âm"],
   "Simple": ["简单","सरल","Sencillo","بسيط","Simple","সহজ","Simples","Простой","سادہ","Sederhana","Einfach","かんたん","Basit","간단","ساده","Простий","Semplice","Prosty","Đơn giản"],
   "Complex": ["复杂","उन्नत","Avanzado","متقدّم","Avancé","উন্নত","Avançado","Расширенный","پیچیدہ","Lanjutan","Erweitert","詳細","Gelişmiş","고급","پیشرفته","Розширений","Avanzato","Zaawansowany","Nâng cao"],
+  /* The button that says "Simple" in the bundle is relabelled Quick edit by
+     editor-quickedit.js, which asked for a dictionary key that was never
+     added — so it read "Quick edit" in all nineteen languages, beside a
+     translated "Complex". */
+  "Quick edit": ["快速剪辑","त्वरित संपादन","Edición rápida","تحرير سريع","Montage rapide","দ্রুত সম্পাদনা","Edição rápida","Быстрый монтаж","فوری ایڈیٹ","Edit cepat","Schnellschnitt","クイック編集","Hızlı düzenleme","빠른 편집","ویرایش سریع","Швидкий монтаж","Modifica rapida","Szybka edycja","Chỉnh sửa nhanh"],
   "Untitled Project": ["未命名项目","बिना नाम प्रोजेक्ट","Proyecto sin título","مشروع بلا عنوان","Projet sans titre","নামহীন প্রজেক্ট","Projeto sem título","Проект без названия","بے نام پروجیکٹ","Proyek tanpa judul","Unbenanntes Projekt","無題のプロジェクト","Adsız proje","제목 없는 프로젝트","پروژهٔ بی‌نام","Проєкт без назви","Progetto senza titolo","Projekt bez nazwy","Dự án chưa đặt tên"],
   "same media, separate cut": ["同一素材，独立剪辑","वही मीडिया, अलग कट","mismo medio, corte aparte","نفس الوسيط، قَصّ منفصل","même média, coupe distincte","একই মিডিয়া, আলাদা কাট","mesmo ficheiro, corte separado","тот же файл, отдельная нарезка","وہی میڈیا، الگ کٹ","media sama, potongan terpisah","dieselbe Datei, eigener Schnitt","同じ素材、別のカット","aynı medya, ayrı kesim","같은 소스, 별도 컷","همان رسانه، برش جدا","той самий файл, окремий монтаж","stesso media, taglio separato","to samo media, osobne cięcie","cùng media, cắt riêng"],
   "Help": ["帮助","मदद","Ayuda","مساعدة","Aide","সাহায্য","Ajuda","Помощь","مدد","Bantuan","Hilfe","ヘルプ","Yardım","도움말","راهنما","Довідка","Aiuto","Pomoc","Trợ giúp"],

@@ -68,11 +68,15 @@
        relabelled in all nineteen languages rather than pinned to English on
        a site that is not. Falls back to English, which is what it said
        before, so a missing phrase layer costs nothing. */
+    /* IT ASKED FOR A KEY THAT DOES NOT EXIST. tr('ui_qe_quick') was never
+       added to the dictionary, so it came back empty and this fell through
+       to English every time: "Quick edit" beside "Avançado", "Erweitert",
+       "詳細". The phrase table in i18n-ui.js is where a label like this
+       lives, keyed by its English wording, so that is what is asked now. */
     try {
-      if (typeof window.tr === 'function') {
-        var t = window.tr('ui_qe_quick');
-        if (t && t !== 'ui_qe_quick') return t;
-      }
+      var lang = (localStorage.getItem('nc_lang') || document.documentElement.lang || 'en').slice(0, 2);
+      var row = window.NC_PHRASES && window.NC_PHRASES['Quick edit'];
+      if (row && lang !== 'en' && row[lang]) return row[lang];
     } catch (e) {}
     return 'Quick edit';
   }
@@ -89,14 +93,20 @@
          it said before it was translated, and swap whichever wording it
          shows now. */
       var was = window.ncEn ? window.ncEn(b) : b.textContent.trim();
-      if (was.trim() !== FROM) continue;
+      /* Or "Quick edit", when the site's phrase layer got to the label
+         first and translated it from that. */
+      if (was.trim() !== FROM && was.trim() !== 'Quick edit') continue;
       var shown = b.textContent.trim();
-      for (var j = 0; j < b.childNodes.length; j++) {
+      if (shown !== to) for (var j = 0; j < b.childNodes.length; j++) {
         var n = b.childNodes[j];
         if (n.nodeType === 3 && (n.nodeValue.trim() === FROM || n.nodeValue.trim() === shown)) n.nodeValue = to;
       }
-      if (TITLE_FROM.test(b.getAttribute('data-en-title') || b.title || '')) {
-        b.title = to + ' — the fast way through, with the fiddly bits put away';
+      if (TITLE_FROM.test(b.getAttribute('data-en-title') || b.title || '') || /^Quick edit \u2014/.test(b.title || '')) {
+        /* The explanation is English, so it is only added in English; a
+           tooltip that changes language halfway through is worse than a
+           short one. */
+        var tip = to === 'Quick edit' ? to + ' — the fast way through, with the fiddly bits put away' : to;
+        if (b.title !== tip) b.title = tip;
       }
     }
   }

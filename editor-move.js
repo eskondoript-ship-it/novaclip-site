@@ -157,16 +157,24 @@
   function boxOf(st, clip, cv) {
     var r = cv.getBoundingClientRect(), cw = cv.width || 1, ch = cv.height || 1, k = r.width / cw;
     var t = clip.transform || {};
-    var bw, bh;
+    var bw, bh, shift = 0;
     if (clip.kind === 'text') {
       var x = clip.text || {}, set = st.settings || {};
       var K = Math.min(cw / (set.width || 1920), ch / (set.height || 1080)) || 1;
       _mc = _mc || document.createElement('canvas').getContext('2d');
       _mc.font = (x.fontWeight || 700) + ' ' + (x.fontSize || 96) + 'px ' + (x.fontFamily || 'Inter') + ', sans-serif';
       var lines = String(x.content || '').split(/\\n|\n/), mw = 0;
+      /* the same line breaks the picture uses (editor-core.js, rule 25) */
+      if (window.__ncWrapText) lines = window.__ncWrapText(_mc, clip, lines, set.width || 1920);
       for (var i = 0; i < lines.length; i++) mw = Math.max(mw, _mc.measureText(x.uppercase ? lines[i].toUpperCase() : lines[i]).width);
       bw = (mw + (x.fontSize || 96) * .4) * K;
       bh = (x.fontSize || 96) * (x.lineHeight || 1.2) * lines.length * K;
+      /* TEXT SET TO THE LEFT OR RIGHT STARTS AT ITS ANCHOR, it is not centred
+         on it. The frame was always drawn centred, so for a left-aligned
+         title it sat half a title's width to the left of the words: the
+         frame covered empty picture, and clicking the right-hand half of the
+         title missed it. */
+      shift = x.align === 'left' ? mw * K / 2 : x.align === 'right' ? -mw * K / 2 : 0;
     } else {
       var a = null, as = st.assets || [];
       for (var j = 0; j < as.length; j++) if (as[j].id === clip.assetId) { a = as[j]; break; }
@@ -182,6 +190,10 @@
       var ox = (ax - .5) * bw, oy = (ay - .5) * bh, a2 = rot * Math.PI / 180;
       var qx = -ox * sc * stx * (t.flipH ? -1 : 1), qy = -oy * sc * (t.flipV ? -1 : 1);
       sx = ox + qx * Math.cos(a2) - qy * Math.sin(a2); sy = oy + qx * Math.sin(a2) + qy * Math.cos(a2);
+    }
+    if (shift) {
+      var a3 = rot * Math.PI / 180, sh = shift * sc * stx * (t.flipH ? -1 : 1);
+      sx += sh * Math.cos(a3); sy += sh * Math.sin(a3);
     }
     return {
       cx: r.left + (cw / 2 + at(clip, st, 'positionX', t.positionX || 0) * cw / 2 + sx) * k,

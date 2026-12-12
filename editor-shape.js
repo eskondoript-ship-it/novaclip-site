@@ -56,11 +56,15 @@
   function natural(clip, el, cw, ch) {
     if (clip.kind === 'text') {
       var x = clip.text || {}, K = window.__ncK || 1;
-      var key = [x.content, x.fontWeight, x.fontSize, x.fontFamily, x.lineHeight, x.uppercase].join('|');
+      var tr0 = clip.transform || {}, kfx = clip.keyframes && clip.keyframes.positionX;
+      var key = [x.content, x.fontWeight, x.fontSize, x.fontFamily, x.lineHeight, x.uppercase,
+                 tr0.scale, tr0.stretchX, Math.round(cw / K), kfx ? kfx.length : 0].join('|');
       if (textSize.key !== key) {
         mctx = mctx || document.createElement('canvas').getContext('2d');
         mctx.font = (x.fontWeight || 700) + ' ' + (x.fontSize || 96) + 'px ' + (x.fontFamily || 'Inter') + ', sans-serif';
         var lines = String(x.content || '').split(/\\n|\n/), mw = 0;
+        /* the same line breaks the picture uses (editor-core.js, rule 25) */
+        if (window.__ncWrapText) lines = window.__ncWrapText(mctx, clip, lines, cw / K);
         for (var i = 0; i < lines.length; i++) mw = Math.max(mw, mctx.measureText(x.uppercase ? lines[i].toUpperCase() : lines[i]).width);
         textSize = { key: key, w: mw, h: (x.fontSize || 96) * (x.lineHeight || 1.2) * lines.length };
       }

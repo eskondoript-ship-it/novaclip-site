@@ -473,6 +473,37 @@
         'html[data-nclay="wide"] ' + SHELL + ' > header::-webkit-scrollbar{height:0}',
       '}',
 
+      /* ---- AND THE HEADER STILL DID NOT FIT, IT JUST STOPPED SAYING SO ---
+         The block above lets the row scroll sideways with the scrollbar
+         hidden, and lets every group shrink below the width of what is in
+         it. Measured afterwards at 960, 1024, 1100 and 1180: Export is past
+         the right edge at all four (by 65, 51, 34 and 14px) with nothing on
+         screen to say the row scrolls, and the groups that shrank are drawn
+         over each other — the Simple/Complex switch over Undo and Redo, Save
+         over Jump to start. A tablet held sideways is 1024 or 1180 wide, so
+         this is the editor a lot of people actually get.
+
+         A row with 1280px of things in it does not fit in 1024 by squeezing.
+         It fits by carrying less, and three things in it are said somewhere
+         else already: the NovaClip link (the site bar above has the menu and
+         the way out), the project name field (the project button next to it
+         shows the same name and opens the list where renaming is), and under
+         1100 the timecode (the ruler and the playhead say it). The phone
+         layout dropped the same three for the same reason. What is left is
+         1010px wide, or 790 without the timecode, and nothing has to shrink:
+         so the groups are told not to, and if a longer language pushes the
+         row over again it scrolls rather than stacking buttons on each
+         other. */
+      '@media (min-width:901px) and (max-width:1279px){',
+        'html[data-nclay] ' + SHELL + ' > header > a:first-child,',
+        'html[data-nclay] ' + SHELL + ' > header > input{display:none}',
+        'html[data-nclay] ' + SHELL + ' > header > button,',
+        'html[data-nclay] ' + SHELL + ' > header > div:has(button){flex-shrink:0;min-width:auto}',
+      '}',
+      '@media (min-width:901px) and (max-width:1100px){',
+        'html[data-nclay] ' + SHELL + ' > header > div[class*="font-mono"]{display:none}',
+      '}',
+
       /* The phone layout is its own arrangement and wins. It is below the
          gate above anyway, but this is kept explicit: two layout files racing
          over the same elements is how both end up wrong. */

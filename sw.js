@@ -3677,7 +3677,44 @@
      one opens the Permissions screen, and typing the page's address meets
      the same question. Browser side only; the server step is still to come.
    kid-gate.js and kid-gate.src.jsx go together with nova.js. */
-const CACHE = 'novaclip-v265';
+/* v266 — the eighth editor bug hunt: unusual files, switching language,
+   two tabs, tablet-width windows.
+   - A FILE THE EDITOR CANNOT OPEN NOW SAYS SO. One with no extension was
+     dropped without a word, and a broken video got two messages, one of them
+     claiming it had been "placed as a 5 second clip" when it had been removed
+     (editor.html, media-probe.js).
+   - SWITCHING LANGUAGE BACK TO ENGLISH left the labels in the language
+     before. The translator now remembers what it swapped and puts it back
+     (nova.js).
+   - "1,5" IN A NUMBER BOX BECAME 15. Every number box takes a comma as the
+     decimal mark, the way half the world types one (editor.html).
+   - LONG TEXT RAN OFF BOTH EDGES OF THE VIDEO. It wraps to the frame now, in
+     the preview and the export alike, and the selection box follows the
+     words for left- and right-aligned text (editor-core.js, editor-move.js,
+     editor-shape.js, editor.html).
+   - AN ANIMATED GIF WAS A STILL PICTURE, in the preview and in the export.
+     It plays in both (editor-core.js, editor-export-offline.js, editor.html).
+   - CLOSING THE EXPORT WINDOW LEFT THE EXPORT RUNNING where nobody could see
+     it, and a file arrived a minute later. Close asks first and stops it
+     (editor.html).
+   - A CLIP WHOSE FILE THE BROWSER HAD THROWN AWAY VANISHED on the next save.
+     It is kept, named in a message, and comes back when the same file is
+     added again (editor.html, editor-core.js).
+   - THE PROJECT WAS STORED THREE TIMES, which is what filled the browser's
+     storage first. Once now (editor.html, editor-timelines.js).
+   - UNDO after removing a reversed clip's file brought back a clip with no
+     file behind it (editor-core.js).
+   - THE TOP OF THE EDITOR between 761 and 1280 wide: the Editor/Photo switch
+     sat on top of the language picker, the trial pill on Ask Nova, the
+     project button on Export, and Export itself was off the right edge at
+     960-1180. The switch is one of the bar's own controls now, the bar
+     leaves room for both pills, and the editor's header carries less so that
+     what is left fits (nova.js, editor-layout.js, editor.html).
+   - "QUICK EDIT" WAS ENGLISH IN EVERY LANGUAGE (i18n-ui.js,
+     editor-quickedit.js).
+   editor-core.js goes with editor.html, editor-move.js, editor-shape.js and
+   editor-export-offline.js; editor-timelines.js goes with editor.html. */
+const CACHE = 'novaclip-v266';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

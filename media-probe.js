@@ -154,7 +154,13 @@
      nova.js has loaded — which on the editor page it has. The console line
      goes out either way: the toast hides itself after three seconds and this
      is the kind of message somebody may want to read twice. */
+  /* The same file is sometimes measured twice (once early, to save time, and
+     once when the editor asks), and each used to speak. */
+  var lastSaid = '', lastAt = 0;
   function say(msg) {
+    var now = Date.now();
+    if (msg === lastSaid && now - lastAt < 4000) return;
+    lastSaid = msg; lastAt = now;
     try {
       if (typeof window.toast === 'function') window.toast(msg);
       else if (typeof window.ncToast === 'function') window.ncToast(msg);
@@ -190,6 +196,13 @@
       };
 
       if (!out.durationKnown) {
+        /* A FILE THE BROWSER CANNOT OPEN AT ALL IS NOT "PLACED AS A 5 SECOND
+           CLIP". The editor takes it back out of the library a moment later
+           and says why (editor-core.js, rule 15), so this line used to
+           promise a clip, twice, about a file that was then removed. It keeps
+           quiet for those and speaks only for a file that does play but does
+           not say how long it is. */
+        if (/cannot decode|failed to load/.test(m.how) && window.NC_CORE) return out;
         /* Say which file and why, because "it imported short" with no message
            is exactly what made this worth fixing. */
         say((name ? '"' + name + '": ' : '') + 'could not read how long this video is — ' +
@@ -274,7 +287,8 @@
     a.preload = 'metadata';
     a.src = url;
     return measure(a).then(function (m) {
-      if (!ok(m.duration)) {
+      /* as for video: an unreadable file is removed by the editor, which says so */
+      if (!ok(m.duration) && !(/cannot decode|failed to load/.test(m.how) && window.NC_CORE)) {
         say((name ? '"' + name + '": ' : '') + 'could not read how long this audio is — ' +
             m.how + '. It has been placed as a 5 second clip.');
       }

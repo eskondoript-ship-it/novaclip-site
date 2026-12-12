@@ -2592,7 +2592,14 @@ function ncBuildBar() {
        written in their own alphabets. So they are what gives way. Below
        1500px the labels go and the controls stay whole, which is the right
        way round. */
-    '@media (max-width:1500px){#ncbar .themewrap label{display:none}' +
+    /* !important, because two of the three labels are written with an inline
+       display:block and an inline style beats a stylesheet rule that does not
+       insist. So "Vibe" and "Theme" never went, at any width, and the 90px
+       they hold is the difference between the language picker fitting at
+       1024 and being cut through its arrow. The sheet rule further down is
+       also !important and comes later, so the labels still show in the
+       sheet, where they are wanted. */
+    '@media (max-width:1500px){#ncbar .themewrap label{display:none !important}' +
       '#ncbar .themewrap{gap:10px}}' +
     /* And below that, the cyber-theme picker — the one control here that is
        decoration rather than a setting — goes too, rather than letting the
@@ -2662,7 +2669,13 @@ function ncBuildBar() {
        So the sheet covers everything below 1024 and the strip rules keep
        their own 760 block further down. The two were one block until the
        tablet sweep caught this. */
-    '@media (max-width:1023px){#ncbar{padding:0 96px 0 10px;gap:8px}' +
+    /* The right padding was a flat 96px here, which is the coins badge and
+       nothing else. The trial/plan pill sits to the left of the coins, so
+       between 761 and 1023 it was drawn over Ask Nova and the help button —
+       measured at 900: the pill at x 709-817, Ask Nova at 650-760. The
+       desktop rule already reserves both; this one now reads the same
+       measurement. */
+    '@media (max-width:1023px){#ncbar{padding:0 var(--nc-corner-res,96px) 0 10px;gap:8px}' +
       /* Out of the bar's flow and into a panel hanging off it. Positioned
          from the right edge rather than the button, so it cannot be pushed
          off-screen by a page that adds something of its own to the bar. */
@@ -3841,8 +3854,50 @@ function ncPatternPhrase(key, cur) {
   return null;
 }
 
+/* ---- GOING BACK TO ENGLISH, OR ON TO A THIRD LANGUAGE ------------------------
+   The pass below swaps English words for translated ones, and once swapped the
+   English was gone: it is looked up BY the English. So switching the editor to
+   Portuguese and back to English left it in Portuguese ("Avançado",
+   "Exportar", "Multimédia"), and switching on to Spanish left it in Portuguese
+   too, because nothing on the page was an English key any more. Pages that are
+   reloaded on a language change never showed it; the editor is not reloaded,
+   because that would throw the project away.
+
+   So every swap is remembered against the text node itself (and against the
+   element, for tooltips and placeholders), and when the language changes the
+   page is put back into English first. A node the page has since rewritten is
+   left alone: it no longer says what was put there. */
+const ncSwapped = new WeakMap();      /* text node -> { en, as } */
+const ncSwappedAttr = new WeakMap();  /* element   -> { title: { en, as }, ... } */
+let ncPhraseLang = null;              /* the language the swapped words are in */
+function ncUnphrase() {
+  try {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      const was = ncSwapped.get(n);
+      if (!was) continue;
+      const raw = n.nodeValue || '';
+      if (raw.trim().replace(/\s+/g, ' ') === was.as) {
+        n.nodeValue = (raw.match(/^\s*/) || [''])[0] + was.en + (raw.match(/\s*$/) || [''])[0];
+      }
+      ncSwapped.delete(n);
+    }
+    document.querySelectorAll('[data-en]').forEach(el => { el.removeAttribute('data-en'); el.removeAttribute('data-en-as'); });
+    ['placeholder', 'title', 'aria-label'].forEach(a => {
+      document.querySelectorAll('[data-en-' + a + ']').forEach(el => {
+        const all = ncSwappedAttr.get(el), was = all && all[a];
+        if (was && el.getAttribute(a) === was.as) el.setAttribute(a, was.en);
+        if (all) delete all[a];
+        el.removeAttribute('data-en-' + a);
+      });
+    });
+  } catch (e) {}
+}
 function ncPhrase() {
   const cur = lang();
+  if (ncPhraseLang && ncPhraseLang !== cur) ncUnphrase();
+  ncPhraseLang = cur;
   if (cur === 'en') return;
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
@@ -3898,6 +3953,7 @@ function ncPhrase() {
       const lead = (raw.match(/^\s*/) || [''])[0];
       const tail = (raw.match(/\s*$/) || [''])[0];
       n.nodeValue = lead + val + tail;
+      ncSwapped.set(n, { en: key, as: val });
       /* REMEMBER WHAT IT SAID IN ENGLISH. Several editor add-ons find the
          thing they attach to by its label ("Snap", "Effects", "Transform",
          "Export"), and the layouts find the transport bar by a tooltip
@@ -3937,7 +3993,12 @@ function ncPhrase() {
          on exact matches alone left them English while the visible text beside
          them had already turned over. */
       const val = (ph && ph[cur]) || ncPatternPhrase(key, cur);
-      if (val) { el.setAttribute('data-en-' + a, key); el.setAttribute(a, val); }
+      if (val) {
+        el.setAttribute('data-en-' + a, key); el.setAttribute(a, val);
+        const all = ncSwappedAttr.get(el) || {};
+        all[a] = { en: key, as: val };
+        ncSwappedAttr.set(el, all);
+      }
     });
   }
 }
@@ -5027,6 +5088,17 @@ function ncPaintBadge() {
       var br = b.getBoundingClientRect();
       if (br.width > 0 && br.left > 0) res = Math.max(res, Math.ceil(window.innerWidth - br.left) + 12);
     } catch (e2) {}
+    /* AND WHETHER IT IS UP THERE AT ALL. The editor parks the coins in the
+       bottom corner, out of the way of its toolbar, and the bar went on
+       holding 83px of its top-right corner for a badge that was 700px further
+       down the screen — with the plan pill pinned to the left of that empty
+       hole. Space the bar's own controls then had to scroll for. A badge
+       below the bar reserves the page margin and no more. */
+    var parked = false;
+    try {
+      var bt = b.getBoundingClientRect();
+      if (bt.width > 0 && bt.top > NC_BAR_H) { parked = true; res = 14; }
+    } catch (e3) {}
     if (w) document.documentElement.style.setProperty('--nc-badge-res', res + 'px');
     /* AND THE SECOND BADGE, WHICH NOTHING WAS MEASURING. The trial/plan pill
        is a separate fixed element pinned at a hard-coded right:96px, and
@@ -5038,7 +5110,7 @@ function ncPaintBadge() {
        other corner controls can now sit clear of. */
     var pro = document.getElementById('ncprobadge');
     var pw = pro ? Math.ceil(pro.getBoundingClientRect().width) + 12 : 0;
-    document.documentElement.style.setProperty('--nc-corner-res', (Math.max((w || 88) + 26, res) + pw) + 'px');
+    document.documentElement.style.setProperty('--nc-corner-res', ((parked ? res : Math.max((w || 88) + 26, res)) + pw) + 'px');
   } catch (e) {}
 }
 window.ncPaintBadge = ncPaintBadge;
@@ -11321,12 +11393,50 @@ function ncPairTabs() {
     '@media (max-width:760px){' +
       '#ncpairtabs.float{top:calc(' + NC_BAR_H + 'px + 6px);left:8px;transform:none;' +
         'max-width:calc(100vw - 16px)}' +
-      'body:has(#ncpairtabs.float){padding-top:' + (NC_BAR_H + 56) + 'px}}';
+      'body:has(#ncpairtabs.float){padding-top:' + (NC_BAR_H + 56) + 'px}}' +
+    /* IN THE BAR, AS ONE OF ITS CONTROLS, RATHER THAN FLOATING OVER THEM.
+       "The bar has a wide empty middle" stopped being true: the language
+       picker sits in that middle, and a fixed switch pinned at left:50% was
+       drawn straight on top of it — measured covering 25px of the picker at
+       1280 and 153px at 1024, at every desktop width but one. Between 761
+       and 900 the editor moved it down instead, onto its own toolbar, over
+       Play. A thing in the bar's flow cannot land on its neighbours, so
+       above phone width that is where it lives; the row below the bar is
+       still the phone arrangement. */
+    '@media (min-width:761px){' +
+      '#ncbar > #ncpairtabs.float{position:static;transform:none !important;margin:0;flex:none;' +
+        'flex-wrap:nowrap;padding:3px;gap:4px;box-shadow:none;border-radius:12px;max-width:none}' +
+      '#ncbar > #ncpairtabs.float .ncpt{padding:6px 11px;min-height:30px;font-size:.8rem;border-radius:9px}}';
   document.head.appendChild(css);
 
   const host = document.querySelector('.main') || document.querySelector('.shell');
   if (host) host.insertBefore(wrap, host.firstChild);
-  else { wrap.classList.add('float'); document.body.appendChild(wrap); }
+  else {
+    wrap.classList.add('float');
+    document.body.appendChild(wrap);
+    /* Which parent it has is the whole difference between the two
+       arrangements, so it is decided by the same 760 the stylesheet uses and
+       decided again when the window crosses it. In the bar it goes straight
+       after the menu and settings buttons, ahead of the theme strip, which is
+       the part of the bar that gives way when things stop fitting. */
+    var dock = function () {
+      var bar = document.getElementById('ncbar');
+      var wide = !window.matchMedia || !matchMedia('(max-width:760px)').matches;
+      if (bar && wide) {
+        if (wrap.parentElement !== bar) {
+          var after = bar.querySelector('#ncgear') || bar.querySelector('#ncrail') || bar.querySelector('#ncbarbrand');
+          bar.insertBefore(wrap, after ? after.nextSibling : bar.firstChild);
+        }
+      } else if (wrap.parentElement !== document.body) document.body.appendChild(wrap);
+    };
+    dock();
+    try {
+      var mq = matchMedia('(max-width:760px)');
+      if (mq.addEventListener) mq.addEventListener('change', dock); else if (mq.addListener) mq.addListener(dock);
+    } catch (e) {}
+    /* The bar is built by a different handler and may not exist yet. */
+    if (!document.getElementById('ncbar')) { setTimeout(dock, 60); setTimeout(dock, 400); setTimeout(dock, 1500); }
+  }
 }
 
 /* ============================================================================

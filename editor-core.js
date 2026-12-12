@@ -296,6 +296,164 @@
        mode 'move': t is where the clip would start
        mode 'l'   : t is where its left edge would be
        mode 'r'   : t is where its right edge would be */
+  /* ---- 25. a long line of text stays inside the picture ---------------------
+     Text was drawn one line per line typed, however long. At the size a new
+     title starts at, about 35 letters fill the frame, so an ordinary sentence
+     ran off both sides and the ends could not be read or reached. It now
+     wraps at the edge of the frame: between words, and inside a word only
+     when one word is wider than the frame on its own.
+
+     One function, because three things have to agree on where the lines
+     break: the picture (preview and export share the bundle's draw), the
+     selection frame drawn round a title (editor-move.js) and the anchor
+     maths (editor-shape.js).
+
+     The clip's own Scale is allowed for, so a title made twice as big wraps
+     at half as many letters. Keyframed scale is not: the breaks would move
+     while it played. And a title whose Position X is keyframed is left
+     alone, because a ticker is supposed to run off the edge. */
+  var wrapCache = new Map();
+  window.__ncWrapText = function (ctx, clip, lines, frameW) {
+    try {
+      var x = (clip && clip.text) || {}, tr = (clip && clip.transform) || {};
+      var kf = clip && clip.keyframes && clip.keyframes.positionX;
+      if (kf && kf.length > 1) return lines;
+      if (!(frameW > 0)) return lines;
+      var sc = Math.max(.05, Math.abs(tr.scale == null ? 1 : tr.scale) * Math.abs(tr.stretchX == null ? 1 : tr.stretchX));
+      /* Centred text has the whole frame. Text set to the left or the right
+         starts AT its anchor, which sits in the middle of the frame until it
+         is moved, so it only has the half on its own side. */
+      var room = (x.align === 'left' || x.align === 'right') ? .46 : .92;
+      var max = frameW * room / sc;
+      var key = ctx.font + '|' + max.toFixed(1) + '|' + (x.uppercase ? 1 : 0) + '|' + lines.join('\n');
+      var hit = wrapCache.get(key);
+      if (hit) return hit;
+      var wide = function (s) { return ctx.measureText(x.uppercase ? s.toUpperCase() : s).width; };
+      var out = [];
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (wide(line) <= max) { out.push(line); continue; }
+        var words = line.split(' '), cur = '';
+        for (var w = 0; w < words.length; w++) {
+          var word = words[w], both = cur ? cur + ' ' + word : word;
+          if (wide(both) <= max) { cur = both; continue; }
+          if (cur) out.push(cur);
+          /* one word wider than the frame: break it where it stops fitting */
+          while (word.length > 1 && wide(word) > max) {
+            var lo = 1, hi = word.length - 1;
+            while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (wide(word.slice(0, mid)) <= max) lo = mid; else hi = mid - 1; }
+            out.push(word.slice(0, lo));
+            word = word.slice(lo);
+          }
+          cur = word;
+        }
+        if (cur) out.push(cur);
+      }
+      if (wrapCache.size > 80) wrapCache.delete(wrapCache.keys().next().value);
+      wrapCache.set(key, out);
+      return out;
+    } catch (e) { return lines; }
+  };
+
+  /* ---- 26. a GIF moves ------------------------------------------------------
+     An animated GIF was drawn as its first frame, in the preview and in the
+     export: the picture is handed to the canvas as an <img>, and a canvas
+     takes a still from an <img>. The library has had a kind called "gif" all
+     along, and a meme that does not move is not the meme.
+
+     The frames are decoded once, with the browser's own image decoder, and
+     kept as bitmaps; the draw is then handed the frame that belongs to the
+     moment being drawn, so the preview and the export pick the same one. It
+     loops, like a GIF does. Where the browser has no image decoder, or the
+     file is not animated, nothing changes: it is drawn as the still it was.
+
+     Kept inside a memory budget: a big GIF is decoded smaller rather than not
+     at all (it is being drawn into a video frame, not printed), and a very
+     long one stops at 600 frames. */
+  var gifs = new Map();                    /* blob url -> { state, frames, total } */
+  var GIF_PIXELS = 40e6, GIF_FRAMES = 600;
+  function isGif(a) { return !!a && (a.kind === 'gif' || /\.gif$/i.test(a.name || '')); }
+  function gifLoad(url) {
+    var g = gifs.get(url);
+    if (g) return g;
+    g = { state: 'loading', frames: [], total: 0 };
+    gifs.set(url, g);
+    if (typeof ImageDecoder === 'undefined') { g.state = 'still'; return g; }
+    (async function () {
+      try {
+        var blob = await (await fetch(url)).blob();
+        var type = blob.type || 'image/gif';
+        if (!(await ImageDecoder.isTypeSupported(type))) { g.state = 'still'; return; }
+        var dec = new ImageDecoder({ data: await blob.arrayBuffer(), type: type });
+        await dec.tracks.ready;
+        var track = dec.tracks.selectedTrack, n = track ? track.frameCount : 0;
+        if (!track || !track.animated || n < 2) { g.state = 'still'; try { dec.close(); } catch (e) {} return; }
+        n = Math.min(n, GIF_FRAMES);
+        var at = 0, scale = 0, frames = [];
+        for (var i = 0; i < n; i++) {
+          var f = (await dec.decode({ frameIndex: i })).image;
+          var w = f.displayWidth, h = f.displayHeight;
+          if (!scale) scale = Math.min(1, Math.sqrt(GIF_PIXELS / (w * h * n)));
+          /* Onto a canvas of its own. A bitmap made straight from the decoded
+             frame was refused by drawImage here ("not of type..."), and a
+             canvas is the one thing every draw and the chroma key accept. */
+          var bmp = document.createElement('canvas');
+          bmp.width = Math.max(2, Math.round(w * scale)); bmp.height = Math.max(2, Math.round(h * scale));
+          bmp.getContext('2d').drawImage(f, 0, 0, bmp.width, bmp.height);
+          /* a frame time of nothing, or next to nothing, means "the usual":
+             every browser plays those at a tenth of a second */
+          var dur = (f.duration || 0) / 1e6;
+          if (!(dur > .011)) dur = .1;
+          try { f.close(); } catch (e) {}
+          /* So the chroma key (editor-shape.js) can tell one frame from the
+             next: it keys its cache on the source's address. NOT by giving
+             the frame a __ncDec, which is the export's own mark for "this is a
+             video with a decoder": its drawImage then went looking for the
+             decoder's picture, found none, and drew nothing at all. */
+          try { bmp.src = url + '#f' + i; } catch (e) {}
+          frames.push({ img: bmp, at: at, dur: dur });
+          at += dur;
+        }
+        try { dec.close(); } catch (e) {}
+        if (gifs.get(url) !== g) { frames.forEach(function (x) { try { x.img.width = 0; } catch (e) {} }); return; }
+        g.frames = frames; g.total = at; g.state = 'ready';
+      } catch (e) { g.state = 'still'; }
+    })();
+    return g;
+  }
+  function gifDrop(url) {
+    var g = gifs.get(url);
+    if (!g) return;
+    gifs.delete(url);
+    g.frames.forEach(function (x) { try { x.img.width = 0; } catch (e) {} });
+  }
+  /* What to draw for this picture at `u` seconds into its clip. */
+  window.__ncGifFrame = function (el, clip, u) {
+    try {
+      if (!clip || !(el instanceof HTMLImageElement)) return el;
+      var a = assetOf(clip.assetId);
+      if (!isGif(a)) return el;
+      var g = gifLoad(el.src || a.url);
+      if (g.state !== 'ready' || !(g.total > 0)) return el;
+      var t = (((+u || 0) * rateOf(clip) + (+clip.sourceStart || 0)) % g.total + g.total) % g.total;
+      var lo = 0, hi = g.frames.length - 1;
+      while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (g.frames[mid].at <= t) lo = mid; else hi = mid - 1; }
+      return g.frames[lo].img;
+    } catch (e) { return el; }
+  };
+  /* For the export: start decoding every GIF on the timeline, and say whether
+     any is still on its way, so the first frames are not taken as stills. */
+  window.__ncGifBusy = function () {
+    try {
+      var st = state(), busy = false;
+      (st.clips || []).forEach(function (c) {
+        var a = c.assetId && assetOf(c.assetId);
+        if (isGif(a) && a.url && gifLoad(a.url).state === 'loading') busy = true;
+      });
+      return busy;
+    } catch (e) { return false; }
+  };
+
   window.__ncSnap = function (clip, t, pps, mode) {
     try {
       var st = state(), near = 10 / Math.max(1, +pps || 80), dur = +clip.duration || 0;
@@ -883,10 +1041,35 @@
     /* 9. what was removed from the library, in case Undo wants it back */
     wrap('removeAsset', function (orig) { return function (id) {
       try { var a = assetOf(id); if (a) gone[id] = a; } catch (e) {}
+      try { var ag = assetOf(id); if (ag && ag.url) gifDrop(ag.url); } catch (e) {}
       return orig.apply(this, arguments);
     }; });
     ['undo', 'redo'].forEach(function (name) {
       wrap(name, function (orig) { return function () {
+        /* THE FILE HAS TO BE BACK BEFORE THE CLIPS ARE. Undoing "remove this
+           file from the library" brings back the clips that used it, and the
+           file itself was put back just after, below. In between, for one
+           tick, the timeline held clips whose file was missing, and the
+           reverse tool is watching for exactly that: it took them for clips
+           that had lost their reversed copy and put the original footage
+           back. So removing a reversed clip's file and pressing Undo returned
+           the clips the right way round, not reversed. The step that is about
+           to come back is looked at first and its files go in ahead of it. */
+        try {
+          var s0 = state(), had = {}, pre = [], seen = [];
+          for (var q = 0; q < s0.assets.length; q++) had[s0.assets[q].id] = 1;
+          var p0 = s0.past || [], f0 = s0.future || [];
+          /* Undo takes the newest past step; Redo takes the first future one. */
+          [name === 'undo' ? p0[p0.length - 1] : f0[0]].forEach(function (snap) {
+            if (!snap || !snap.clips || seen.indexOf(snap) >= 0) return;
+            seen.push(snap);
+            for (var z = 0; z < snap.clips.length; z++) {
+              var id0 = snap.clips[z].assetId;
+              if (id0 && !had[id0] && gone[id0]) { had[id0] = 1; pre.push(gone[id0]); }
+            }
+          });
+          if (pre.length) store().setState({ assets: s0.assets.concat(pre) });
+        } catch (e) {}
         var r = orig.apply(this, arguments);
         try {
           var s2 = state(), have = {}, back = [], i;
