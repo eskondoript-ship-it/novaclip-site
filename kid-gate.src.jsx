@@ -341,8 +341,51 @@ function Watch({ onStatus }) {
   return null;
 }
 
+/* WHY IT SAID NO, IN WORDS.
+   When k-ID refuses to send the email its own form says "We could not send
+   the request. Check the address and try again" for every kind of refusal —
+   a mistyped address, an address that is not the one the request was first
+   sent to, a request that has already been answered, too many tries. Those
+   need different things done about them and the form does not say which.
+   The SDK does write the real reason to the console; this turns that into
+   a line under the form. */
+function explain(e) {
+  const raw = String((e && e.rawCode) || ''), code = String((e && e.code) || ''), msg = String((e && e.message) || '');
+  let say = '';
+  if (raw === 'INVALID_EMAIL' || /approver/i.test(msg)) {
+    say = 'k-ID did not accept that address. If a request was already sent to a different address, it has to be that same one — or press Start again to make a new request.';
+  } else if (/already resolved|completed challenge/i.test(msg)) {
+    say = 'That request has already been answered, so there is nothing left to send. Press Start again.';
+  } else if (code === 'rate_limited') {
+    say = 'Too many tries in a short time. Wait a minute, then try once.';
+  } else if (code === 'unauthorized') {
+    say = 'k-ID did not recognise this site. That is a set-up problem, not something you typed.';
+  } else if (code === 'not_found') {
+    say = 'That request has run out. Press Start again to make a new one.';
+  } else if (code === 'unavailable') {
+    say = 'k-ID is not answering right now. Try again in a little while.';
+  } else {
+    say = 'k-ID refused the request. Check the address is a real one that can receive email, or press Start again.';
+  }
+  const detail = [msg, raw || code, e && e.status ? 'HTTP ' + e.status : ''].filter(Boolean).join(' · ');
+  return { say, detail };
+}
+
 function Gate({ age, onClose }) {
   const [round, setRound] = useState(0);
+  const [why, setWhy] = useState(null);
+  const [state_, setState_] = useState('running');
+  useEffect(() => {
+    const orig = console.error;
+    console.error = function () {
+      try {
+        const a = arguments[0];
+        if (typeof a === 'string' && a.indexOf('[k-ID]') === 0 && /email|challenge/i.test(a)) setWhy(explain(arguments[1]));
+      } catch (e) {}
+      return orig.apply(console, arguments);
+    };
+    return () => { console.error = orig; };
+  }, []);
   /* THE COVER STARTS OUT OF SIGHT, for everybody. While k-ID is only working
      out the answer the widget draws nothing, and a cover with nothing on it
      is a black screen: that is what the first run on the live site looked
@@ -359,9 +402,11 @@ function Gate({ age, onClose }) {
     }, 150);
     return () => clearInterval(id);
   }, [show, round]);
-  const again = () => { set('nc_kid_challenge', ''); set('nc_kid_session', ''); setRound((r) => r + 1); };
+  const again = () => { set('nc_kid_challenge', ''); set('nc_kid_session', ''); setWhy(null); setRound((r) => r + 1); };
 
   const onStatus = (status) => {
+    setState_(status);
+    if (status === 'pass' || status === 'pending') setWhy(null);
     clearTimeout(timer.current);
     if (status === 'pass') return;
     if (status !== 'running') { setShow(true); announce(status); return; }
@@ -408,6 +453,20 @@ function Gate({ age, onClose }) {
             </KidAgeGate>
           </KidSessionProvider>
         </KidCoreProvider>
+        {why ? (
+          <div className="nckid-why" role="alert">
+            <p>{why.say}</p>
+            {why.detail ? <p className="nckid-small">What k-ID said: {why.detail}</p> : null}
+          </div>
+        ) : null}
+        {/* The form k-ID draws while it waits for an address has no way back
+            out of a request that has gone wrong, and the page remembers the
+            request between visits. This is the way out. */}
+        {show && why && state_ !== 'pass' ? (
+          <div className="nckid-row nckid-startover">
+            <button type="button" className="nckid-btn ghost" onClick={again}>Start again</button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -483,6 +542,10 @@ function css() {
     '.nckid-note h2{margin:0 0 10px;font-size:1.3rem;font-weight:800;color:#F2F6FF}' +
     '.nckid-note p{margin:0 0 12px;line-height:1.5;color:rgba(242,246,255,.84)}' +
     '.nckid-small{font-size:.8rem;opacity:.7}' +
+    '.nckid-why{margin:14px 0 0;padding:12px 14px;border-radius:12px;text-align:left;' +
+      'background:rgba(255,170,60,.12);border:1px solid rgba(255,170,60,.45)}' +
+    '.nckid-why p{margin:0 0 6px;font-size:.9rem;line-height:1.5}.nckid-why p:last-child{margin:0}' +
+    '.nckid-startover{margin-top:12px}' +
     '.nckid-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}' +
     '.nckid-btn{min-height:44px;padding:11px 20px;border:0;border-radius:30px;font:800 .92rem/1 inherit;cursor:pointer;' +
       'background:linear-gradient(90deg,#00F0FF,#7c5cff);color:#04121a}' +

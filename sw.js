@@ -3746,7 +3746,11 @@
      does not exist, a title with no text track to sit on (editor-core.js).
    editor-phone.js, editor.html and editor-layout.js go together, and with
    nova.js. */
-const CACHE = 'novaclip-v267';
+/* v268 — the k-ID email form says why. When k-ID refuses to email a parent
+   its own form says "check the address" for every kind of refusal. The
+   real reason is now printed under it, with a Start again button that
+   makes a fresh request (kid-gate.js, kid-gate.src.jsx). */
+const CACHE = 'novaclip-v268';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
