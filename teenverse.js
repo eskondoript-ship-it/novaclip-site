@@ -45,6 +45,17 @@
   if (!root) return;
 
   var $ = function (id) { return document.getElementById(id); };
+  /* THE PICTURE NEXT TO A NAME, WHEN NOBODY CHOSE ONE. It was a unicorn,
+     written in two places. It is a game controller now, named once. Posts
+     saved while the unicorn was the default carry it in their own record,
+     and nobody picked it — there has never been a chooser — so those show
+     the new default too rather than leaving old posts looking different
+     from new ones by the same person. */
+  var DEFAULT_AVATAR = '🎮', OLD_DEFAULT_AVATAR = '🦄';
+  function avatarOf(p) {
+    var a = p && p.avatar;
+    return !a ? '👤' : a === OLD_DEFAULT_AVATAR ? DEFAULT_AVATAR : a;
+  }
 
   /* ---- icons ------------------------------------------------------------ */
   var S = function (d) {
@@ -183,7 +194,7 @@
             "<button class='tv-iconbtn' id='tvSafe' type='button' aria-label='Safety and help' " +
               "style='color:var(--tv-cyan)'>" + I.shield + '</button>' +
             "<button class='tv-pill' id='tvProfile' type='button'>" +
-              "<span class='av'>🦄</span>" +
+              "<span class='av'>" + DEFAULT_AVATAR + "</span>" +
               "<span class='who'><b>" + esc(name) + '</b>' +
               '<span>' + I.award + '<span>' + myPts() + ' XP</span></span></span></button>' +
             "<button class='tv-iconbtn tv-burger' id='tvBurger' type='button' aria-label='Menu'>" +
@@ -268,7 +279,7 @@
                     "<span class='tv-chip mag'>FEATURED</span></div>" : '') +
         "<div class='body'>" +
           "<div class='top'><div class='who'>" +
-            "<span class='av'>" + (p.avatar || '👤') + '</span>' +
+            "<span class='av'>" + avatarOf(p) + '</span>' +
             "<div><div class='nm'><b>" + esc(p.name || 'Someone') + '</b>' +
               (mine ? "<span class='tv-chip'>YOU</span>" : '') + '</div>' +
               "<div class='meta'><span>" + ago(p.at) + '</span>' +
@@ -751,7 +762,7 @@
     if (!myName()) return toast('Set a name on your profile first.', 'error');
 
     var post = { id: 'p' + Date.now().toString(36), name: myName(), title: title, text: text,
-                 channel: ch, tags: tags, at: Date.now(), up: 0, avatar: '🦄' };
+                 channel: ch, tags: tags, at: Date.now(), up: 0, avatar: DEFAULT_AVATAR };
 
     if (server()) {
       api('/post', { key: myKey(), code: myCode(), name: myName(),

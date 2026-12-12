@@ -3750,7 +3750,10 @@
    its own form says "check the address" for every kind of refusal. The
    real reason is now printed under it, with a Start again button that
    makes a fresh request (kid-gate.js, kid-gate.src.jsx). */
-const CACHE = 'novaclip-v268';
+/* v269 — the default picture beside a name is a game controller, not a
+   unicorn: in the profile on every page (nova.js) and in Community
+   (teenverse.js). Anybody who chose the unicorn keeps it. */
+const CACHE = 'novaclip-v269';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -6113,8 +6113,13 @@ function ncScreenTime() {
    13-18s a display name is the one piece of free text that follows you around,
    and it is worth checking once at the point of entry.
    ============================================================================ */
-const NC_AVATARS = ['\u{1F984}','\u{1F98A}','\u{1F431}','\u{1F438}','\u{1F419}','\u{1F41D}',
-  '\u{1F680}','\u{1F30D}','\u{26A1}','\u{1F525}','\u{1F308}','\u{1F3AE}',
+/* THE FIRST ONE IS THE DEFAULT: an account that has never chosen a face gets
+   NC_AVATARS[0]. That was the unicorn; it is the game controller now, and
+   the unicorn has taken the controller's old place in the list, so all
+   eighteen are still there to pick. Somebody who chose the unicorn keeps
+   it — their choice is stored, and only "never chose" reads this. */
+const NC_AVATARS = ['\u{1F3AE}','\u{1F98A}','\u{1F431}','\u{1F438}','\u{1F419}','\u{1F41D}',
+  '\u{1F680}','\u{1F30D}','\u{26A1}','\u{1F525}','\u{1F308}','\u{1F984}',
   '\u{1F3A7}','\u{1F3AC}','\u{1F4F8}','\u{1F3A8}','\u{2B50}','\u{1F36A}'];
 
 /* ============================================================================
