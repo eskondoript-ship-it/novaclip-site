@@ -1464,8 +1464,15 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         return idbKeys().then(function (have) {
           var known = {};
           have.forEach(function (k) { known[String(k)] = true; });
+          /* blob: AND data:. Only blob: was kept, which is every file somebody
+             brings in and none of the things the editor makes for itself: a
+             3D model's picture is a data: address, so it was never stored,
+             so on the next visit its media "did not come back" and the clip
+             was taken off the timeline with it. Every 3D model in a project
+             was gone after a reload. fetch reads a data: address the same
+             way it reads a blob: one. */
           var jobs = assets.filter(function (a) {
-            return a && a.url && /^blob:/.test(a.url) && !known[assetId(a)];
+            return a && a.url && /^(blob|data):/.test(a.url) && !known[assetId(a)];
           }).map(function (a) {
             return fetch(a.url).then(function (r) { return r.blob(); })
               .then(function (b) { return idbPut(assetId(a), b); })

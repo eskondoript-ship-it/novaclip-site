@@ -238,6 +238,16 @@
     colour('Colour', function () { return spec().color; }, function (v) { set3({ color: v, own: false }); });
     seg('Surface', [['Solid', 'solid'], ['Wire', 'wire']], function () { return spec().style || 'solid'; }, function (v) { set3({ style: v }); });
     seg('Colours', [['Its own', true], ['One colour', false]], function () { return !!spec().own; }, function (v) { set3({ own: v }); });
+    /* Texture: a picture on the surface — the file's own, a pattern, or one
+       of yours. editor-3d.js decides what this model can have; asking for
+       something it has not got is answered there, in words. */
+    select('Texture', [['None', 'none'], ['From the file', 'file'], ['Checks', 'checks'], ['Stripes', 'stripes'], ['Dots', 'dots'], ['Bricks', 'bricks'],
+                       ['Wood', 'wood'], ['Marble', 'marble'], ['Camo', 'camo'], ['Rainbow', 'rainbow'], ['My picture…', 'pic']],
+           function () { return spec().tex || 'none'; }, function (v) { set3({ tex: v }); });
+    seg('Wrap', [['Around', 'around'], ['Front', 'front'], ['Sides', 'box'], ['Its own', 'own']],
+        function () { return (window.NC_3D && window.NC_3D.wrap) ? window.NC_3D.wrap() : (spec().wrap || 'around'); },
+        function (v) { set3({ wrap: v }); });
+    seg('Repeat', [['1×', 1], ['2×', 2], ['4×', 4]], function () { return spec().tile > 1 ? spec().tile : 1; }, function (v) { set3({ tile: v }); });
     range('Size', 30, 130, 1, function () { return Math.round((spec().zoom || 1) * 100); }, function (v) { set3({ zoom: v / 100 }); }, '%');
 
     head('Turning');

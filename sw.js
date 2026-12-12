@@ -3759,7 +3759,21 @@
    right phrase got "No." The worker holds the passphrase, so the worker is
    asked (ai-worker.js, /owner/check, deployed by hand), and the page says
    which of the possible reasons a refusal was (nova.js). */
-const CACHE = 'novaclip-v270';
+/* v271 — textures on 3D models, and 3D models that survive a reload.
+   - A .glb that carries its own colour pictures now shows them, and any
+     model — imported or one of NovaClip's own — can be given a pattern
+     (checks, stripes, dots, bricks, wood, marble, camo, rainbow) or a
+     picture of your own, wrapped round it, laid on from the front or
+     pressed on from each side. In the 3D panel and in the right-hand panel
+     (editor-3d.js, editor-inspect.js).
+   - EVERY 3D MODEL WAS GONE AFTER A RELOAD. The project kept the media of
+     files somebody brought in and not of things the editor makes itself; a
+     model's picture is one of those, so its clip was dropped as "media did
+     not come back" (editor.html).
+   - A flat face no longer has a diagonal line of slightly different light
+     across it (editor-3d.js).
+   editor-3d.js goes with editor-inspect.js. */
+const CACHE = 'novaclip-v271';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -29,9 +29,9 @@
  * milliseconds. Models bigger than FACE_MAX triangles are thinned on import.
  *
  * WHAT IT DOES NOT DO, said here rather than discovered:
- *   - no textures. A model's surface colours (glTF base colours) are kept;
- *     its image maps are not. A textured character comes in as its shape,
- *     in flat colours.
+ *   - textures are the colour picture only (glTF "base colour"). Bump,
+ *     shine and glow maps are not read. See TEXTURES further down for how a
+ *     picture is put on a model, and why that has a renderer of its own.
  *   - no skeletons or animations stored in the file. The model turns; it
  *     does not walk.
  *   - .glb, .obj and .stl. Not .fbx, not .blend, not Draco-compressed .glb
@@ -813,23 +813,38 @@
      READING MODEL FILES
      ========================================================================== */
   function readObj(text) {
-    var vs = [], fs = [], lines = text.split('\n');
+    var vs = [], fs = [], vt = [], uv = [], anyUv = false, lines = text.split('\n');
     for (var i = 0; i < lines.length; i++) {
       var L = lines[i];
       if (L.charCodeAt(0) === 118 && L.charCodeAt(1) === 32) {              /* "v " */
         var p = L.trim().split(/\s+/);
         vs.push(+p[1] || 0, +p[2] || 0, +p[3] || 0);
+      } else if (L.charCodeAt(0) === 118 && L.charCodeAt(1) === 116 && L.charCodeAt(2) === 32) {   /* "vt " */
+        var w = L.trim().split(/\s+/);
+        vt.push(+w[1] || 0, 1 - (+w[2] || 0));         /* .obj counts v from the bottom */
       } else if (L.charCodeAt(0) === 102 && L.charCodeAt(1) === 32) {       /* "f " */
-        var q = L.trim().split(/\s+/), idx = [];
+        var q = L.trim().split(/\s+/), idx = [], tix = [];
         for (var k = 1; k < q.length; k++) {
           var n = parseInt(q[k], 10);
           if (!n) continue;
           idx.push(n < 0 ? vs.length / 3 + n : n - 1);
+          /* "v/vt/vn": the picture coordinate is the second number */
+          var sl = q[k].split('/'), ti = sl.length > 1 ? parseInt(sl[1], 10) : 0;
+          tix.push(!ti ? -1 : ti < 0 ? vt.length / 2 + ti : ti - 1);
         }
-        for (var t = 1; t + 1 < idx.length; t++) fs.push(idx[0], idx[t], idx[t + 1]);   /* a fan */
+        for (var t = 1; t + 1 < idx.length; t++) {                           /* a fan */
+          fs.push(idx[0], idx[t], idx[t + 1]);
+          [0, t, t + 1].forEach(function (c) {
+            var at = tix[c];
+            if (at >= 0 && at * 2 + 1 < vt.length) { uv.push(vt[at * 2], vt[at * 2 + 1]); anyUv = true; }
+            else uv.push(0, 0);
+          });
+        }
       }
     }
-    return mesh(vs, fs);
+    var out = mesh(vs, fs);
+    if (anyUv) out.uv = new Float32Array(uv);
+    return out;
   }
   function readStl(buf) {
     var dv = new DataView(buf), n = buf.byteLength >= 84 ? dv.getUint32(80, true) : 0;
@@ -897,7 +912,43 @@
       }
       return out;
     }
-    var vs = [], fs = [], fc = [], anyColour = false;
+    /* Texture coordinates may be stored as small whole numbers standing for
+       0..1 ("normalized"); accessor() hands those back raw. */
+    function accessorF(i) {
+      var a = json.accessors[i], raw = accessor(i);
+      if (a.componentType === 5126) return raw;
+      var div = !a.normalized ? 1 : a.componentType === 5121 ? 255 : a.componentType === 5123 ? 65535
+              : a.componentType === 5120 ? 127 : a.componentType === 5122 ? 32767 : 1;
+      var out = new Float32Array(raw.length);
+      for (var k = 0; k < raw.length; k++) out[k] = raw[k] / div;
+      return out;
+    }
+    /* The colour pictures this file carries, each read once. -> its slot, or
+       -1 when it is not inside the file or there are too many. */
+    var imgs = [], slotOf = {};
+    function pictureSlot(texIndex, cut) {
+      var t = json.textures && json.textures[texIndex]; if (!t) return -1;
+      var src = t.source;
+      if (src == null && t.extensions && t.extensions.EXT_texture_webp) src = t.extensions.EXT_texture_webp.source;
+      var im = src != null && json.images ? json.images[src] : null; if (!im) return -1;
+      if (slotOf[src] !== undefined) { if (cut && slotOf[src] >= 0) imgs[slotOf[src]].cut = true; return slotOf[src]; }
+      var bytes = null;
+      try {
+        if (im.bufferView != null) {
+          var bv = json.bufferViews[im.bufferView];
+          if (bv && (bv.buffer || 0) === 0) bytes = new Uint8Array(buf.slice(bin.o + (bv.byteOffset || 0), bin.o + (bv.byteOffset || 0) + bv.byteLength));
+        } else if (typeof im.uri === 'string' && im.uri.slice(0, 5) === 'data:') {
+          var raw = atob(im.uri.slice(im.uri.indexOf(',') + 1));
+          bytes = new Uint8Array(raw.length);
+          for (var k = 0; k < raw.length; k++) bytes[k] = raw.charCodeAt(k);
+        }
+      } catch (e) { bytes = null; }
+      if (!bytes || imgs.length >= TEX_SLOTS) { slotOf[src] = -1; return -1; }
+      slotOf[src] = imgs.length;
+      imgs.push({ bytes: bytes, mime: im.mimeType || 'image/png', cut: !!cut });
+      return slotOf[src];
+    }
+    var vs = [], fs = [], fc = [], uvs = [], fts = [], anyColour = false, anyUv = false, anyTex = false;
     function addMesh(mi, M) {
       var prims = (json.meshes[mi] || {}).primitives || [];
       for (var i = 0; i < prims.length; i++) {
@@ -913,10 +964,23 @@
         var mat = pr.material != null && json.materials ? json.materials[pr.material] : null;
         var bc = mat && mat.pbrMetallicRoughness && mat.pbrMetallicRoughness.baseColorFactor;
         if (bc) { anyColour = true; col = [bc[0], bc[1], bc[2]].map(function (c) { return Math.round(Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2) * 255); }); }
+        /* The picture on this part, and where each corner sits on it. */
+        var tc = pr.attributes.TEXCOORD_0 != null ? accessorF(pr.attributes.TEXCOORD_0) : null;
+        var bt = mat && mat.pbrMetallicRoughness && mat.pbrMetallicRoughness.baseColorTexture;
+        var slot = bt && tc && !(bt.texCoord > 0) ? pictureSlot(bt.index, mat.alphaMode === 'MASK' || mat.alphaMode === 'BLEND') : -1;
+        var tt = bt && bt.extensions && bt.extensions.KHR_texture_transform;
+        var su = tt && tt.scale ? +tt.scale[0] || 1 : 1, sv = tt && tt.scale ? +tt.scale[1] || 1 : 1;
+        var ou = tt && tt.offset ? +tt.offset[0] || 0 : 0, ov = tt && tt.offset ? +tt.offset[1] || 0 : 0;
+        if (slot >= 0) { anyTex = true; anyColour = true; if (!bc) col = [255, 255, 255]; }
+        if (tc) anyUv = true;
         var idx = pr.indices != null ? accessor(pr.indices) : null, count = idx ? idx.length : pos.length / 3;
         for (var t = 0; t + 2 < count; t += 3) {
-          fs.push(base + (idx ? idx[t] : t), base + (idx ? idx[t + 1] : t + 1), base + (idx ? idx[t + 2] : t + 2));
+          var i0 = idx ? idx[t] : t, i1 = idx ? idx[t + 1] : t + 1, i2 = idx ? idx[t + 2] : t + 2;
+          fs.push(base + i0, base + i1, base + i2);
           fc.push(col[0], col[1], col[2]);
+          fts.push(slot < 0 ? 255 : slot);
+          if (tc) uvs.push(tc[i0 * 2] * su + ou, tc[i0 * 2 + 1] * sv + ov, tc[i1 * 2] * su + ou, tc[i1 * 2 + 1] * sv + ov, tc[i2 * 2] * su + ou, tc[i2 * 2 + 1] * sv + ov);
+          else uvs.push(0, 0, 0, 0, 0, 0);
         }
       }
     }
@@ -931,7 +995,10 @@
     var scene = json.scenes && json.scenes[json.scene || 0];
     if (scene && scene.nodes) scene.nodes.forEach(function (n) { walk(n, I4); });
     else (json.meshes || []).forEach(function (_, i) { addMesh(i, I4); });
-    return mesh(vs, fs, anyColour ? fc : null);
+    var out = mesh(vs, fs, anyColour ? fc : null);
+    if (anyUv) out.uv = new Float32Array(uvs);
+    if (anyTex) { out.ft = new Uint8Array(fts); out.imgs = imgs; }
+    return out;
   }
 
   /* Too many triangles: snap the corners to a grid and drop what collapses.
@@ -948,14 +1015,21 @@
         if (at === undefined) { at = vs.length / 3; map.set(key, at); vs.push(m.v[i], m.v[i + 1], m.v[i + 2]); }
         remap[i / 3] = at;
       }
-      var fs = [], fc = m.fc ? [] : null;
+      var fs = [], fc = m.fc ? [] : null, uv = m.uv ? [] : null, ft = m.ft ? [] : null;
       for (i = 0; i < m.f.length; i += 3) {
         var a = remap[m.f[i]], b = remap[m.f[i + 1]], c = remap[m.f[i + 2]];
         if (a === b || b === c || a === c) continue;
         fs.push(a, b, c);
         if (fc) fc.push(m.fc[i], m.fc[i + 1], m.fc[i + 2]);
+        /* A triangle that survives keeps its own corners of the picture, so
+           the picture stays where it was even though the shape is coarser. */
+        if (uv) for (var q = 0; q < 6; q++) uv.push(m.uv[i * 2 + q]);
+        if (ft) ft.push(m.ft[i / 3]);
       }
       best = mesh(vs, fs, fc);
+      if (uv) best.uv = new Float32Array(uv);
+      if (ft) best.ft = new Uint8Array(ft);
+      if (m.imgs) best.imgs = m.imgs;
       if (fs.length / 3 <= FACE_MAX) break;
     }
     return best;
@@ -975,14 +1049,332 @@
       var before = m.f.length / 3;
       m = thin(normalise(m));
       m.thinnedFrom = before > m.f.length / 3 ? before : 0;
+      return decodePictures(m);
+    });
+  }
+
+  /* ==========================================================================
+     TEXTURES
+     ==========================================================================
+     Asked for: "make it possible for 3d imported or from novaclip to have
+     textures".
+
+     TWO WAYS A MODEL GETS ONE.
+       - A .glb that carries its own colour pictures keeps them, each on the
+         triangles it was made for. That is "From the file".
+       - ANY model — imported, or one of NovaClip's own — can be given one:
+         a pattern made here from numbers (checks, bricks, wood…), tinted
+         with the model's colour, or a picture of your own.
+     A model with no picture coordinates of its own (every built-in one, and
+     every .stl) is given some: wrapped round it like a label on a ball,
+     laid on from the front like a projector, or pressed on from each side
+     like a stamp on a box.
+
+     WHY A SECOND RENDERER. The one above fills triangles with one colour
+     each, which is all a 2D canvas does quickly. Measured: stretching a
+     picture over 3,000 triangles with the canvas's own tools took 60 to 120
+     milliseconds a frame, which is a preview at ten frames a second. So a
+     textured model is drawn a pixel at a time into a plain array of numbers
+     — for each triangle, each pixel inside it looks up its colour in the
+     picture — and the array is put on the canvas in one go. That is a few
+     milliseconds, the same in every browser, and it brings a depth buffer
+     with it, so surfaces that pass through each other no longer flicker.
+
+     It draws at twice the size and is shrunk, because pixels set one at a
+     time have hard stair-step edges. A machine that cannot keep up with
+     that in the preview drops to once the size there; an export is always
+     drawn at twice.
+
+     WHAT IS READ FROM A FILE: the base colour picture, its repeat, and
+     KHR_texture_transform's offset and scale. Not normal maps, not
+     roughness, not emission — one light and one picture.
+     ========================================================================== */
+  var TEX_MAX = 512;           /* a picture's longest side, in the renderer */
+  var TEX_SLOTS = 16;          /* pictures kept from one file */
+  var PATTERNS = [['checks', 'Checks'], ['stripes', 'Stripes'], ['dots', 'Dots'], ['bricks', 'Bricks'],
+                  ['wood', 'Wood'], ['marble', 'Marble'], ['camo', 'Camo'], ['rainbow', 'Rainbow']];
+  function isPattern(k) { for (var i = 0; i < PATTERNS.length; i++) if (PATTERNS[i][0] === k) return true; return false; }
+
+  /* Sides are powers of two, so "wrap round" is one AND instead of a
+     division for every pixel. The picture is stretched to fit; its
+     coordinates are fractions of its size, so nothing moves. */
+  function pow2(n) { var p = 16; while (p < n && p < TEX_MAX) p *= 2; return p; }
+  function texFrom(src, sw, sh) {
+    var w = pow2(sw || 1), h = pow2(sh || 1);
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(src, 0, 0, w, h);
+    var d = g.getImageData(0, 0, w, h);
+    return { w: w, h: h, px: new Uint32Array(d.data.buffer.slice(0)), cut: false };
+  }
+  function decodeBytes(bytes, mime) {
+    try {
+      var blob = new Blob([bytes], { type: mime || 'image/png' });
+      if (typeof createImageBitmap === 'function') {
+        return createImageBitmap(blob).then(function (bm) {
+          var t = texFrom(bm, bm.width, bm.height);
+          try { bm.close(); } catch (e) {}
+          return t;
+        }, function () { return null; });
+      }
+      return new Promise(function (res) {
+        var url = URL.createObjectURL(blob), im = new Image();
+        im.onload = function () { var t = null; try { t = texFrom(im, im.naturalWidth, im.naturalHeight); } catch (e) {} URL.revokeObjectURL(url); res(t); };
+        im.onerror = function () { URL.revokeObjectURL(url); res(null); };
+        im.src = url;
+      });
+    } catch (e) { return Promise.resolve(null); }
+  }
+  /* After a file is read: turn the pictures it carried into ones the
+     renderer can use. A picture that will not open takes its triangles back
+     to their flat colour rather than taking the model down. */
+  function decodePictures(m) {
+    var imgs = m.imgs; delete m.imgs;
+    if (!imgs || !imgs.length || !m.ft || !m.uv) { m.ft = null; m.tex = null; return Promise.resolve(m); }
+    return Promise.all(imgs.map(function (im) { return decodeBytes(im.bytes, im.mime); })).then(function (list) {
+      var ok = false, nf = m.f.length / 3, i;
+      for (i = 0; i < list.length; i++) if (list[i]) { list[i].cut = !!imgs[i].cut; ok = true; }
+      for (i = 0; i < nf; i++) {
+        var s = m.ft[i];
+        if (s === 255) continue;
+        var t = list[s];
+        if (!t) { m.ft[i] = 255; continue; }
+        /* What the triangle looks like with textures switched off: the
+           colour in the middle of its piece of the picture. */
+        if (m.fc) {
+          var u = (m.uv[i * 6] + m.uv[i * 6 + 2] + m.uv[i * 6 + 4]) / 3, v = (m.uv[i * 6 + 1] + m.uv[i * 6 + 3] + m.uv[i * 6 + 5]) / 3;
+          var px = t.px[((((v + 64) * t.h) | 0) & (t.h - 1)) * t.w + ((((u + 64) * t.w) | 0) & (t.w - 1))];
+          m.fc[i * 3] = px & 255; m.fc[i * 3 + 1] = (px >> 8) & 255; m.fc[i * 3 + 2] = (px >> 16) & 255;
+        }
+      }
+      if (!ok) { m.ft = null; m.tex = null; return m; }
+      m.tex = list;
       return m;
     });
+  }
+
+  /* ---- patterns, made from the model's colour --------------------------- */
+  var patCache = {}, patCount = 0;
+  function mixRgb(a, b, k) { return [Math.round(a[0] + (b[0] - a[0]) * k), Math.round(a[1] + (b[1] - a[1]) * k), Math.round(a[2] + (b[2] - a[2]) * k)]; }
+  function cssRgb(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }
+  function pattern(kind, color) {
+    var key = kind + '|' + color;
+    if (patCache[key]) return patCache[key];
+    var S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+    var g = c.getContext('2d', { willReadFrequently: true });
+    var main = hexRgb(color), light = mixRgb(main, [255, 255, 255], .74), dark = mixRgb(main, [0, 0, 0], .55);
+    var seed = 12345, rnd = function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    var x, y, i;
+    if (kind === 'checks') {
+      for (y = 0; y < 8; y++) for (x = 0; x < 8; x++) { g.fillStyle = cssRgb((x + y) % 2 ? light : main); g.fillRect(x * 32, y * 32, 32, 32); }
+    } else if (kind === 'stripes') {
+      g.fillStyle = cssRgb(light); g.fillRect(0, 0, S, S);
+      g.fillStyle = cssRgb(main); for (x = 0; x < S; x += 64) g.fillRect(x, 0, 32, S);
+    } else if (kind === 'dots') {
+      g.fillStyle = cssRgb(main); g.fillRect(0, 0, S, S);
+      g.fillStyle = cssRgb(light);
+      for (y = 0; y <= 4; y++) for (x = 0; x <= 4; x++) {
+        g.beginPath(); g.arc(x * 64 + (y % 2 ? 32 : 0), y * 64, 15, 0, TAU); g.fill();
+        if (y % 2) { g.beginPath(); g.arc(x * 64 + 32 - S, y * 64, 15, 0, TAU); g.fill(); }
+      }
+    } else if (kind === 'bricks') {
+      g.fillStyle = cssRgb(light); g.fillRect(0, 0, S, S);
+      for (y = 0; y < 8; y++) for (x = -1; x < 4; x++) {
+        g.fillStyle = cssRgb(mixRgb(main, dark, rnd() * .45));
+        var bx = x * 64 + (y % 2 ? 32 : 0);
+        g.fillRect(bx + 2, y * 32 + 2, 60, 28);
+        if (bx + 64 > S) g.fillRect(bx + 2 - S, y * 32 + 2, 60, 28);
+      }
+    } else if (kind === 'wood') {
+      g.fillStyle = cssRgb(mixRgb(main, light, .35)); g.fillRect(0, 0, S, S);
+      for (i = 0; i < 32; i++) {
+        var y0 = i * 8 + rnd() * 3, amp = 2 + rnd() * 5, ph = rnd() * TAU, k = 1 + Math.floor(rnd() * 3);
+        g.strokeStyle = 'rgba(' + dark[0] + ',' + dark[1] + ',' + dark[2] + ',' + (.18 + rnd() * .3).toFixed(2) + ')';
+        g.lineWidth = 1 + rnd() * 2.2; g.beginPath();
+        for (x = 0; x <= S; x += 4) { var yy = y0 + Math.sin(x / S * TAU * k + ph) * amp; if (x) g.lineTo(x, yy); else g.moveTo(x, yy); }
+        g.stroke();
+      }
+    } else if (kind === 'marble' || kind === 'camo') {
+      var img = g.createImageData(S, S), d = img.data;
+      for (y = 0; y < S; y++) for (x = 0; x < S; x++) {
+        /* whole-number frequencies, so the square repeats without a seam */
+        var a = x / S * TAU, b = y / S * TAU;
+        var n = Math.sin(a * 2 + Math.sin(b * 3) * 1.6) + Math.sin(b * 2 + Math.sin(a * 2) * 1.9) * .8 + Math.sin(a * 5 + b * 4) * .35 + Math.sin(b * 7 - a * 3) * .2;
+        var col;
+        if (kind === 'marble') { var v = Math.abs(Math.sin(n * 2.2)); col = mixRgb(light, main, Math.pow(1 - v, 3)); }
+        else col = n > .75 ? dark : n > -.2 ? main : n > -1.05 ? mixRgb(main, light, .55) : mixRgb(dark, main, .35);
+        var o = (y * S + x) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+    } else {                                           /* rainbow */
+      for (x = 0; x < S; x++) { g.fillStyle = 'hsl(' + (x / S * 360).toFixed(1) + ',88%,58%)'; g.fillRect(x, 0, 1, S); }
+    }
+    if (++patCount > 40) { patCache = {}; patCount = 1; }
+    return (patCache[key] = texFrom(c, S, S));
+  }
+
+  /* ---- where each corner sits on a picture the model was not made for ---- */
+  function uvFor(M, wrap) {
+    var m = M.mesh;
+    if (wrap === 'own' && m.uv) return m.uv;
+    if (wrap === 'own') wrap = 'around';
+    if (M.uvw && M.uvw.wrap === wrap) return M.uvw.uv;
+    var f = m.f, v = m.v, nf = f.length / 3, uv = new Float32Array(nf * 6), i, k;
+    for (i = 0; i < nf; i++) {
+      var ia = f[i * 3] * 3, ib = f[i * 3 + 1] * 3, ic = f[i * 3 + 2] * 3, o = i * 6, ids = [ia, ib, ic];
+      if (wrap === 'front') {
+        for (k = 0; k < 3; k++) { uv[o + k * 2] = v[ids[k]] * .5 + .5; uv[o + k * 2 + 1] = .5 - v[ids[k] + 1] * .5; }
+      } else if (wrap === 'box') {
+        var ux = v[ib] - v[ia], uy = v[ib + 1] - v[ia + 1], uz = v[ib + 2] - v[ia + 2], wx = v[ic] - v[ia], wy = v[ic + 1] - v[ia + 1], wz = v[ic + 2] - v[ia + 2];
+        var nx = Math.abs(uy * wz - uz * wy), ny = Math.abs(uz * wx - ux * wz), nz = Math.abs(ux * wy - uy * wx);
+        for (k = 0; k < 3; k++) {
+          var p = ids[k];
+          if (nx >= ny && nx >= nz) { uv[o + k * 2] = v[p + 2] * .5 + .5; uv[o + k * 2 + 1] = .5 - v[p + 1] * .5; }
+          else if (ny >= nz) { uv[o + k * 2] = v[p] * .5 + .5; uv[o + k * 2 + 1] = v[p + 2] * .5 + .5; }
+          else { uv[o + k * 2] = v[p] * .5 + .5; uv[o + k * 2 + 1] = .5 - v[p + 1] * .5; }
+        }
+      } else {                                         /* round it, like a label on a ball */
+        var lo = 9, hi = -9;
+        for (k = 0; k < 3; k++) {
+          var q = ids[k], r = Math.sqrt(v[q] * v[q] + v[q + 1] * v[q + 1] + v[q + 2] * v[q + 2]) || 1;
+          var u = Math.atan2(v[q], v[q + 2]) / TAU + .5;
+          uv[o + k * 2] = u; uv[o + k * 2 + 1] = .5 - Math.asin(Math.max(-1, Math.min(1, v[q + 1] / r))) / Math.PI;
+          if (u < lo) lo = u; if (u > hi) hi = u;
+        }
+        /* A triangle that straddles the back seam has corners at 0.98 and
+           0.02; drawn as given, the whole picture is squeezed backwards
+           across it. Lifting the low ones past 1 lets it carry on round. */
+        if (hi - lo > .5) for (k = 0; k < 3; k++) if (uv[o + k * 2] < .5) uv[o + k * 2] += 1;
+      }
+    }
+    M.uvw = { wrap: wrap, uv: uv };
+    return uv;
+  }
+  /* WHICH WAY, WHEN NOBODY HAS SAID. Round a ball is right for a ball and
+     wrong for a box: on a cube, whose sides are two big triangles each, the
+     curve of "round" is drawn with straight lines across a whole side and
+     the bricks come out bent. So a model made mostly of flat sides that
+     face straight up, down or outwards gets the picture pressed on from
+     each side, and anything rounder has it wrapped. Measured by how much of
+     its surface faces along an axis. */
+  function autoWrap(M) {
+    if (M.auto) return M.auto;
+    var m = M.mesh, f = m.f, v = m.v, nf = f.length / 3, flat = 0, all = 0;
+    for (var i = 0; i < nf; i++) {
+      var a = f[i * 3] * 3, b = f[i * 3 + 1] * 3, c = f[i * 3 + 2] * 3;
+      var ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+      var nx = Math.abs(uy * wz - uz * wy), ny = Math.abs(uz * wx - ux * wz), nz = Math.abs(ux * wy - uy * wx);
+      var len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      all += len;
+      if (Math.max(nx, ny, nz) > len * .96) flat += len;
+    }
+    return (M.auto = all > 0 && flat / all > .6 ? 'box' : 'around');
+  }
+  function wrapOf(M) { var s = M.spec; return s.wrap || (M.mesh.uv ? 'own' : autoWrap(M)); }
+  /* What is to be drawn on this model now, or null for flat colours. */
+  function activeTex(M) {
+    var s = M.spec, m = M.mesh, kind = s.tex || 'none';
+    if (kind === 'none' || s.style === 'wire') return null;
+    if (kind === 'file') {
+      if (!(m.tex && m.tex.length && m.uv && m.ft)) return null;
+      return { list: m.tex, ft: m.ft, uv: m.uv, tile: 1 };
+    }
+    var one = kind === 'pic' ? (M.pic || null) : isPattern(kind) ? pattern(kind, s.color) : null;
+    if (!one) return null;
+    return { list: [one], ft: null, uv: uvFor(M, wrapOf(M)), tile: s.tile > 1 ? s.tile : 1 };
+  }
+
+  /* ---- the pixel renderer ------------------------------------------------ */
+  var SW = {};                 /* scale -> { n, canvas, ctx, img, u32, zb } shared by every model */
+  var ssPreview = 2, slowRuns = 0;
+  function swFor(ss) {
+    if (SW[ss]) return SW[ss];
+    var n = SIZE * ss, c = document.createElement('canvas'); c.width = c.height = n;
+    var g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(n, n);
+    return (SW[ss] = { n: n, canvas: c, ctx: g, img: img, u32: new Uint32Array(img.data.buffer), zb: new Float32Array(n * n) });
+  }
+  function exportingNow() { try { return !!(window.NC_AWAKE && window.NC_AWAKE.exporting()); } catch (e) { return false; } }
+  function renderTex(M, T) {
+    var t0 = (window.performance && performance.now) ? performance.now() : 0;
+    var exp = exportingNow(), ss = exp ? 2 : ssPreview, B = swFor(ss), n = B.n, u32 = B.u32, zb = B.zb;
+    u32.fill(0); zb.fill(-1e9);
+    var m = M.mesh, s = M.spec, f = m.f, tv = M.tv, rv = M.rv, nf = f.length / 3, uv = T.uv, ft = T.ft, list = T.list, tile = T.tile;
+    var base = hexRgb(s.color), own = s.own && m.fc, fc = m.fc;
+    var lx = -.42, ly = .62, lz = .66, EPS = -1e-4;
+    for (var fi = 0; fi < nf; fi++) {
+      var a = f[fi * 3] * 3, b = f[fi * 3 + 1] * 3, c = f[fi * 3 + 2] * 3;
+      var ax = tv[a] * ss, ay = tv[a + 1] * ss, az = tv[a + 2], bx = tv[b] * ss, by = tv[b + 1] * ss, bz = tv[b + 2], cx = tv[c] * ss, cy = tv[c + 1] * ss, cz = tv[c + 2];
+      var area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+      if (area > -1e-7 && area < 1e-7) continue;
+      var minx = Math.max(0, Math.floor(Math.min(ax, bx, cx))), maxx = Math.min(n - 1, Math.ceil(Math.max(ax, bx, cx)));
+      var miny = Math.max(0, Math.floor(Math.min(ay, by, cy))), maxy = Math.min(n - 1, Math.ceil(Math.max(ay, by, cy)));
+      if (minx > maxx || miny > maxy) continue;
+      /* the light, exactly as the flat renderer works it out */
+      var ux = rv[b] - rv[a], uy = rv[b + 1] - rv[a + 1], uz = rv[b + 2] - rv[a + 2], wx = rv[c] - rv[a], wy = rv[c + 1] - rv[a + 1], wz = rv[c + 2] - rv[a + 2];
+      var nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+      var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      var d = Math.abs((nx * lx + ny * ly + nz * lz) / nl), lit = .34 + .66 * d, sh = Math.pow(d, 22) * .3 * 255;
+      var tex = ft ? (ft[fi] === 255 ? null : list[ft[fi]]) : list[0];
+      var inv = 1 / area;
+      /* how much of corner A and corner B a pixel is, and how that changes a
+         pixel to the right */
+      var d0x = (by - cy) * inv, d0y = (cx - bx) * inv, d1x = (cy - ay) * inv, d1y = (ax - cx) * inv;
+      var px0 = minx + .5, py0 = miny + .5;
+      var w0r = ((bx - px0) * (cy - py0) - (cx - px0) * (by - py0)) * inv, w1r = ((cx - px0) * (ay - py0) - (ax - px0) * (cy - py0)) * inv;
+      var x, y, w0, w1, w2, z, at, r, g, bl;
+      if (!tex) {
+        var col = own ? [fc[fi * 3], fc[fi * 3 + 1], fc[fi * 3 + 2]] : base;
+        r = Math.min(255, col[0] * lit + sh) | 0; g = Math.min(255, col[1] * lit + sh) | 0; bl = Math.min(255, col[2] * lit + sh) | 0;
+        var flat = (0xFF000000 | (bl << 16) | (g << 8) | r) >>> 0;
+        for (y = miny; y <= maxy; y++, w0r += d0y, w1r += d1y) {
+          w0 = w0r; w1 = w1r; at = y * n + minx;
+          for (x = minx; x <= maxx; x++, w0 += d0x, w1 += d1x, at++) {
+            w2 = 1 - w0 - w1;
+            if (w0 < EPS || w1 < EPS || w2 < EPS) continue;
+            z = w0 * az + w1 * bz + w2 * cz;
+            if (z <= zb[at]) continue;
+            zb[at] = z; u32[at] = flat;
+          }
+        }
+        continue;
+      }
+      var o = fi * 6, tw = tex.w, th = tex.h, mw = tw - 1, mh = th - 1, tp = tex.px, cut = tex.cut;
+      var u0 = (uv[o] * tile + 64) * tw, v0 = (uv[o + 1] * tile + 64) * th, u1 = (uv[o + 2] * tile + 64) * tw, v1 = (uv[o + 3] * tile + 64) * th, u2 = (uv[o + 4] * tile + 64) * tw, v2 = (uv[o + 5] * tile + 64) * th;
+      for (y = miny; y <= maxy; y++, w0r += d0y, w1r += d1y) {
+        w0 = w0r; w1 = w1r; at = y * n + minx;
+        for (x = minx; x <= maxx; x++, w0 += d0x, w1 += d1x, at++) {
+          w2 = 1 - w0 - w1;
+          if (w0 < EPS || w1 < EPS || w2 < EPS) continue;
+          z = w0 * az + w1 * bz + w2 * cz;
+          if (z <= zb[at]) continue;
+          var t = tp[(((w0 * v0 + w1 * v1 + w2 * v2) | 0) & mh) * tw + (((w0 * u0 + w1 * u1 + w2 * u2) | 0) & mw)];
+          if (cut && (t >>> 24) < 110) continue;        /* a hole in the picture is a hole in the model */
+          r = (t & 255) * lit + sh; g = ((t >> 8) & 255) * lit + sh; bl = ((t >> 16) & 255) * lit + sh;
+          zb[at] = z;
+          u32[at] = (0xFF000000 | ((bl > 255 ? 255 : bl | 0) << 16) | ((g > 255 ? 255 : g | 0) << 8) | (r > 255 ? 255 : r | 0)) >>> 0;
+        }
+      }
+    }
+    var G = M.ctx;
+    G.setTransform(1, 0, 0, 1, 0, 0);
+    G.clearRect(0, 0, SIZE, SIZE);
+    if (ss === 1) G.putImageData(B.img, 0, 0);
+    else {
+      B.ctx.putImageData(B.img, 0, 0);
+      G.imageSmoothingEnabled = true; try { G.imageSmoothingQuality = 'high'; } catch (e) {}
+      G.drawImage(B.canvas, 0, 0, SIZE, SIZE);
+    }
+    /* A preview that cannot keep up at twice the size stops trying to. Three
+       slow frames running, so one hiccup does not decide it. */
+    if (!exp && ss === 2 && t0) {
+      if (performance.now() - t0 > 22) { if (++slowRuns >= 3) ssPreview = 1; } else slowRuns = 0;
+    }
   }
 
   /* ==========================================================================
      DRAWING ONE
      ========================================================================== */
-  var DEF = { color: '#7C5CFF', style: 'solid', spin: 40, tilt: 18, zoom: 1, own: true };
+  var DEF = { color: '#7C5CFF', style: 'solid', spin: 40, tilt: 18, zoom: 1, own: true, tex: 'none', tile: 1 };
 
   function hexRgb(h) {
     var n = parseInt(String(h || '#7C5CFF').replace('#', ''), 16) || 0;
@@ -993,15 +1385,17 @@
     c.width = c.height = SIZE;
     var nf = m.f.length / 3;
     return { spec: spec, mesh: m, canvas: c, ctx: c.getContext('2d'), key: '',
-             tv: new Float32Array(m.v.length), z: new Float32Array(nf), order: new Uint32Array(nf) };
+             tv: new Float32Array(m.v.length), rv: new Float32Array(m.v.length),
+             z: new Float32Array(nf), order: new Uint32Array(nf) };
   }
   function render(M, t) {
     var s = M.spec, m = M.mesh;
     var ry = ((s.spin || 0) * t + (s.turn || 0)) * Math.PI / 180, rx = ((s.tilt || 0) + (s.tumble || 0) * t) * Math.PI / 180;
-    var key = ry.toFixed(3) + '|' + rx.toFixed(3) + '|' + s.color + '|' + s.style + '|' + s.zoom + '|' + (s.own ? 1 : 0);
+    var key = ry.toFixed(3) + '|' + rx.toFixed(3) + '|' + s.color + '|' + s.style + '|' + s.zoom + '|' + (s.own ? 1 : 0) +
+              '|' + (s.tex || 'none') + '|' + (s.wrap || '') + '|' + (s.tile || 1) + '|' + (M.picV || 0) + '|' + (exportingNow() ? 'x' : ssPreview);
     if (key === M.key) return;
     M.key = key;
-    var g = M.ctx, v = m.v, tv = M.tv, f = m.f, nf = f.length / 3, i;
+    var g = M.ctx, v = m.v, tv = M.tv, rv = M.rv, f = m.f, nf = f.length / 3, i;
     var cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
     var cam = 3.4, scale = SIZE * .43 * (s.zoom || 1) * cam / (cam + .001), half = SIZE / 2;
     for (i = 0; i < v.length; i += 3) {
@@ -1009,7 +1403,13 @@
       var y2 = y * cx - z * sx, z2 = y * sx + z * cx;
       var p = cam / (cam - z2);                       /* nearer is bigger */
       tv[i] = half + x * p * scale * .78; tv[i + 1] = half - y2 * p * scale * .78; tv[i + 2] = z2;
+      /* The corner as turned, before "nearer is bigger" is applied — what
+         the light is worked out from. See the note at the normal below. */
+      rv[i] = x; rv[i + 1] = y2; rv[i + 2] = z2;
     }
+    /* A picture on it: the pixel renderer takes it from here (see TEXTURES). */
+    var T = activeTex(M);
+    if (T) { renderTex(M, T); return; }
     for (i = 0; i < nf; i++) { M.z[i] = tv[f[i * 3] * 3 + 2] + tv[f[i * 3 + 1] * 3 + 2] + tv[f[i * 3 + 2] * 3 + 2]; M.order[i] = i; }
     var zz = M.z;
     Array.prototype.sort.call(M.order, function (a, b) { return zz[a] - zz[b]; });   /* far first */
@@ -1025,11 +1425,14 @@
       var fi = M.order[k], a = f[fi * 3] * 3, b = f[fi * 3 + 1] * 3, c = f[fi * 3 + 2] * 3;
       var ax = tv[a], ay = tv[a + 1], bx = tv[b], by = tv[b + 1], qx = tv[c], qy = tv[c + 1];
       if (wire) { g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(qx, qy); g.lineTo(ax, ay); continue; }
-      /* the face's normal, from its corners as they now stand (screen y is
-         down, so it is flipped back) */
-      var ux = bx - ax, uy = -(by - ay), uz = tv[b + 2] - tv[a + 2], wx = qx - ax, wy = -(qy - ay), wz = tv[c + 2] - tv[a + 2];
-      /* x and y are in pixels and z is not, so z is put on the same footing */
-      uz *= scale * .78; wz *= scale * .78;
+      /* THE FACE'S NORMAL, FROM ITS CORNERS AS TURNED — NOT AS DRAWN. It used
+         to be taken from the corners on screen, after nearer-is-bigger had
+         been applied to x and y and not to z. That bends a flat face very
+         slightly, differently for each of its two triangles, so the two
+         halves of a cube's side were lit a shade apart and every square
+         face had a diagonal line across it. Plain to see once there was a
+         picture on the face; it had been there all along. */
+      var ux = rv[b] - rv[a], uy = rv[b + 1] - rv[a + 1], uz = rv[b + 2] - rv[a + 2], wx = rv[c] - rv[a], wy = rv[c + 1] - rv[a + 1], wz = rv[c + 2] - rv[a + 2];
       var nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
       var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
       /* Either side lit: a file's triangles are wound whichever way its
@@ -1093,7 +1496,7 @@
     } catch (e) {}
   }
   function meshDrop(id) {
-    idb().then(function (db) { try { db.transaction('mesh', 'readwrite').objectStore('mesh').delete(id); } catch (e) {} }).catch(function () {});
+    idb().then(function (db) { try { var os = db.transaction('mesh', 'readwrite').objectStore('mesh'); os.delete(id); os.delete(id + '#pic'); } catch (e) {} }).catch(function () {});
   }
   function idb() {
     return new Promise(function (res, rej) {
@@ -1109,7 +1512,10 @@
     return idb().then(function (db) {
       return new Promise(function (res) {
         var tx = db.transaction('mesh', 'readwrite');
-        tx.objectStore('mesh').put({ v: m.v, f: m.f, fc: m.fc }, id);
+        /* The pictures go in as the arrays of pixels the renderer reads, so
+           nothing has to be decoded again when the project is opened. */
+        tx.objectStore('mesh').put({ v: m.v, f: m.f, fc: m.fc, uv: m.uv || null, ft: m.ft || null,
+          tex: m.tex ? m.tex.map(function (t) { return t ? { w: t.w, h: t.h, px: t.px, cut: !!t.cut } : null; }) : null }, id);
         tx.oncomplete = function () { res(true); }; tx.onerror = function () { res(false); };
       });
     }).catch(function () { return false; });
@@ -1118,10 +1524,42 @@
     return idb().then(function (db) {
       return new Promise(function (res) {
         var q = db.transaction('mesh').objectStore('mesh').get(id);
-        q.onsuccess = function () { var x = q.result; res(x ? { v: x.v, f: x.f, fc: x.fc || null } : null); };
+        q.onsuccess = function () {
+          var x = q.result; if (!x || !x.v) { res(null); return; }
+          var m = { v: x.v, f: x.f, fc: x.fc || null };
+          if (x.uv) m.uv = x.uv;
+          if (x.ft && x.tex) { m.ft = x.ft; m.tex = x.tex; }
+          res(m);
+        };
         q.onerror = function () { res(null); };
       });
     }).catch(function () { return null; });
+  }
+  /* A picture somebody put on a model. Kept beside the meshes under the
+     model's id with "#pic" on the end, because a built-in model has no mesh
+     record of its own to carry it. */
+  function picPut(id, t) {
+    return idb().then(function (db) {
+      return new Promise(function (res) {
+        var tx = db.transaction('mesh', 'readwrite');
+        if (t) tx.objectStore('mesh').put({ w: t.w, h: t.h, px: t.px }, id + '#pic');
+        else tx.objectStore('mesh').delete(id + '#pic');
+        tx.oncomplete = function () { res(true); }; tx.onerror = function () { res(false); };
+      });
+    }).catch(function () { return false; });
+  }
+  function picGet(id) {
+    return idb().then(function (db) {
+      return new Promise(function (res) {
+        var q = db.transaction('mesh').objectStore('mesh').get(id + '#pic');
+        q.onsuccess = function () { var x = q.result; res(x && x.px ? { w: x.w, h: x.h, px: x.px, cut: false } : null); };
+        q.onerror = function () { res(null); };
+      });
+    }).catch(function () { return null; });
+  }
+  function picLoad(id, M) {
+    if (!M || (M.spec.tex || 'none') !== 'pic' || M.pic) return;
+    picGet(id).then(function (t) { if (t && BY_ASSET[id] === M) { M.pic = t; M.picV = (M.picV || 0) + 1; poke(); } });
   }
 
   function register(assetId, url, M) {
@@ -1155,8 +1593,9 @@
       var finish = function (m) {
         if (!m || BY_ASSET[id]) return;
         var M = makeModel(rec.spec, m);
-        if (a && a.url) { register(id, a.url, M); return; }
+        if (a && a.url) { register(id, a.url, M); picLoad(id, M); return; }
         try { state().addAssets([assetFor(id, label, M)]); } catch (e) {}
+        picLoad(id, M);
       };
       if (rec.shape && isWeb(rec.shape) && WEB.state !== 'ready') {
         /* A model from the web library, and the library is not here yet. */
@@ -1187,6 +1626,11 @@
     if (!st) { say('The editor is still loading.'); return null; }
     var spec = {}; for (var k in DEF) spec[k] = DEF[k];
     spec.own = !!m.fc;
+    /* A file that brought pictures shows them. Otherwise whatever was last
+       chosen with nothing selected — except "my picture", which belongs to
+       the model it was put on and not to the next one. */
+    spec.tex = (m.tex && m.tex.length) ? 'file' : (isPattern(DEF.tex) ? DEF.tex : 'none');
+    if (spec.wrap === 'own' && !m.uv) delete spec.wrap;
     var M = makeModel(spec, m);
     render(M, 0);
     var url = M.canvas.toDataURL('image/png');
@@ -1216,11 +1660,59 @@
   function change(patch) {
     var cur = current();
     if (!cur) { for (var k in patch) DEF[k] = patch[k]; return; }       /* nothing selected: the next one made */
+    /* Asking for something this model does not have is not a change. */
+    if (patch && patch.tex === 'file' && !(cur.M.mesh.tex && cur.M.mesh.tex.length)) {
+      say('This model did not come with a picture of its own. Pick a pattern, or use your own picture.');
+      poke();                                          /* so a list that was set to it goes back */
+      return;
+    }
+    if (patch && patch.tex === 'pic' && !cur.M.pic) { pickPicture(); poke(); return; }
     for (var j in patch) cur.M.spec[j] = patch[j];
     var rec = saved()[cur.id] || { shape: '', spec: cur.M.spec };
     rec.spec = cur.M.spec; save(cur.id, rec);
     poke();
   }
+  /* ---- a picture of your own on the selected model ----------------------- */
+  function setPicture(file) {
+    var cur = current();
+    if (!cur) { say('Select a 3D clip first, then choose the picture for it.'); return Promise.resolve(false); }
+    if (!file || !/^image\//.test(String(file.type || '')) && !/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(String(file.name || ''))) {
+      say('That is not a picture. Use a PNG, JPG or WebP.'); return Promise.resolve(false);
+    }
+    if (file.size > 30 * 1048576) { say('That picture is bigger than 30 MB.'); return Promise.resolve(false); }
+    var M = cur.M, id = cur.id;
+    return file.arrayBuffer().then(function (buf) { return decodeBytes(new Uint8Array(buf), file.type); }).then(function (t) {
+      if (!t) { say('That picture could not be opened.'); return false; }
+      M.pic = t; M.picV = (M.picV || 0) + 1;
+      picPut(id, t);
+      M.spec.tex = 'pic';
+      var rec = saved()[id] || { shape: '', spec: M.spec };
+      rec.spec = M.spec; save(id, rec);
+      say('Your picture is on the model. Wrap changes how it is laid on.');
+      poke(); paint();
+      return true;
+    }, function () { say('That picture could not be opened.'); return false; });
+  }
+  var picInput = null;
+  function pickPicture() {
+    if (!current()) { say('Select a 3D clip first, then choose the picture for it.'); return; }
+    if (!picInput) {
+      picInput = document.createElement('input'); picInput.type = 'file'; picInput.accept = 'image/*';
+      picInput.style.display = 'none'; picInput.setAttribute('aria-label', 'Picture to put on the 3D model');
+      picInput.onchange = function () { var f = picInput.files && picInput.files[0]; picInput.value = ''; if (f) setPicture(f); };
+      document.body.appendChild(picInput);
+    }
+    picInput.click();
+  }
+  /* What the Texture list offers for the model that is selected. */
+  function textureChoices() {
+    var cur = current(), out = [['None', 'none']];
+    if (cur && cur.M.mesh.tex && cur.M.mesh.tex.length) out.push(['From the file', 'file']);
+    PATTERNS.forEach(function (p) { out.push([p[1], p[0]]); });
+    out.push([cur && cur.M.pic ? 'My picture' : 'My picture…', 'pic']);
+    return out;
+  }
+
   /* The preview only redraws when something in the store changes. */
   function poke() {
     try { var st = state(); st.setPlayhead((st.playhead || 0) + 1e-6); st.setPlayhead(Math.max(0, (st.playhead || 0))); } catch (e) {}
@@ -1258,6 +1750,12 @@
     '.nc3d .seg button{all:unset;cursor:pointer;flex:1;text-align:center;padding:5px 0;border-radius:8px;font:700 11px/1 system-ui;',
       'border:1px solid rgba(255,255,255,.14);color:#C9D0E2}',
     '.nc3d .seg button.on{background:#5B3FD6;border-color:#7C5CFF;color:#fff}',
+    '.nc3d .row select{flex:1;min-width:0;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:600 12px/1 system-ui;padding:0 6px}',
+    '.nc3d .row select option{color:#1B2233}',
+    '.nc3d .row button.pic{all:unset;cursor:pointer;flex:none;padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,.18);font:700 11px/1 system-ui;color:#C9D0E2}',
+    '.nc3d .row button.pic:hover{border-color:#00E5FF}',
+    'html[data-theme="light"] .nc3d .row select{border-color:rgba(15,23,42,.22);background:rgba(15,23,42,.03)}',
+    'html[data-theme="light"] .nc3d .row button.pic{color:#2B3447;border-color:rgba(15,23,42,.22)}',
     '.nc3d .who{margin:10px 0 2px;padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.06);font-size:12px;color:#C9D0E2}',
     '.nc3d .msg{min-height:16px;margin-top:8px;font-size:12px;color:#7DE3F4}',
     'html[data-theme="light"] .nc3d{background:rgba(255,255,255,.98);color:#1B2233;border-color:rgba(15,23,42,.16)}',
@@ -1295,6 +1793,19 @@
     var who = panel.querySelector('.who');
     if (who) who.textContent = cur ? 'Changing the 3D clip you have selected.' : 'These settings are used for the next one you add. Select a 3D clip to change it.';
     if (inputs.ownRow) inputs.ownRow.style.display = cur && cur.M.mesh.fc ? '' : 'none';
+    if (inputs.tex) {
+      var opts = textureChoices(), tv = s.tex || 'none';
+      if (inputs.tex.__sig !== JSON.stringify(opts)) {
+        inputs.tex.textContent = '';
+        opts.forEach(function (o) { var op = el('option', '', o[0]); op.value = o[1]; inputs.tex.appendChild(op); });
+        inputs.tex.__sig = JSON.stringify(opts);
+      }
+      inputs.tex.value = opts.some(function (o) { return o[1] === tv; }) ? tv : 'none';
+      var laid = tv !== 'none' && tv !== 'file';
+      if (inputs.wrapRow) inputs.wrapRow.style.display = laid ? '' : 'none';
+      if (inputs.tileRow) inputs.tileRow.style.display = laid ? '' : 'none';
+      if (inputs.picBtn) inputs.picBtn.style.display = cur && tv === 'pic' ? '' : 'none';
+    }
   }
 
   function open() {
@@ -1367,7 +1878,7 @@
         var name = String(f.name).replace(/\.[^.]+$/, '').slice(0, 30);
         if (add(name, m, '')) {
           say(name + ' added' + (m.thinnedFrom ? ' — simplified from ' + m.thinnedFrom.toLocaleString() + ' to ' + (m.f.length / 3).toLocaleString() + ' triangles so it stays smooth.' : '.') +
-              ' Shape and flat colours only; textures are not shown.');
+              (m.tex && m.tex.length ? ' Its pictures are on it.' : ' It came with no picture of its own — Texture, below, puts one on.'));
           paint();
         }
       }, function (e) { say((e && e.message) || 'That file could not be read.'); });
@@ -1405,6 +1916,24 @@
     inputs.ownRow = el('div', 'row'); inputs.ownRow.appendChild(el('label', '', 'Colours'));
     segs.push(seg(inputs.ownRow, [['The model’s own', true], ['One colour', false]], function (s) { return !!s.own; }, function (v) { change({ own: v }); }));
     panel.appendChild(inputs.ownRow);
+
+    /* Texture: a picture on the surface. See TEXTURES. */
+    var r5 = el('div', 'row'); r5.appendChild(el('label', '', 'Texture'));
+    inputs.tex = el('select'); inputs.tex.setAttribute('aria-label', 'Texture');
+    inputs.tex.onchange = function () { change({ tex: inputs.tex.value }); paint(); };
+    r5.appendChild(inputs.tex);
+    inputs.picBtn = el('button', 'pic', 'Change…'); inputs.picBtn.type = 'button'; inputs.picBtn.title = 'Choose a different picture';
+    inputs.picBtn.onclick = pickPicture;
+    r5.appendChild(inputs.picBtn);
+    panel.appendChild(r5);
+    inputs.wrapRow = el('div', 'row'); inputs.wrapRow.appendChild(el('label', '', 'Wrap'));
+    segs.push(seg(inputs.wrapRow, [['Around', 'around'], ['Front', 'front'], ['Sides', 'box'], ['Its own', 'own']],
+      function (s) { var c = current(); return c ? wrapOf(c.M) : (s.wrap || 'around'); },
+      function (v) { var c = current(); if (v === 'own' && c && !c.M.mesh.uv) { say('This model has no layout of its own, so Around is used.'); v = 'around'; } change({ wrap: v }); }));
+    panel.appendChild(inputs.wrapRow);
+    inputs.tileRow = el('div', 'row'); inputs.tileRow.appendChild(el('label', '', 'Repeat'));
+    segs.push(seg(inputs.tileRow, [['1×', 1], ['2×', 2], ['4×', 4]], function (s) { return s.tile > 1 ? s.tile : 1; }, function (v) { change({ tile: v }); }));
+    panel.appendChild(inputs.tileRow);
 
     panel.appendChild(el('div', 'msg'));
     document.body.appendChild(panel);
@@ -1450,6 +1979,10 @@
     count: function () { return MODELS.size; },
     /* for editor-inspect.js: the selected clip's model, and changing it */
     current: current, change: change,
+    /* textures: what can be chosen for the selected model, a picture of
+       your own (a File), and the chooser for one */
+    textures: textureChoices, setPicture: setPicture, pickPicture: pickPicture,
+    wrap: function () { var c = current(); return c ? wrapOf(c.M) : 'around'; },
     /* for the tests: the model canvas of an asset, and a forced render */
     _model: function (assetId) { return BY_ASSET[assetId] || null; },
     _render: render
