@@ -731,6 +731,15 @@ async function gate(env, body) {
    tell parents plainly rather than pretend away.
    ========================================================================= */
 const MIN_AGE = 13;
+/* ADULTS USE THE TOOLS, NOT THE TEEN SPACES. NovaClip is built for 13-18.
+   Somebody who says they are older is not turned away — the editor and the
+   AI tools are as useful to them as to anybody — but nothing that puts them
+   in contact with a teenager is open to them: posting, friend requests,
+   groups, and the Academy, where teenagers sell lessons to teenagers. The
+   page hides those; this is what holds when the page is edited. */
+const ADULT_AGE = 19;
+const TEEN_ONLY = new Set(['/post', '/friends/add', '/friends/accept', '/groups/create', '/groups/join',
+  '/academy/publish', '/academy/buy', '/academy/free', '/academy/rate', '/academy/profile/save', '/academy/consent']);
 const LOCKABLE = ['ai', 'academy', 'games', 'community', 'editor'];
 
 function cleanRules(v) {
@@ -1441,6 +1450,19 @@ export default {
       try { body = await request.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
     }
 
+    /* ---------- adults stay out of the teen spaces (see ADULT_AGE) ---------- */
+    if (TEEN_ONLY.has(path) && request.method === 'POST') {
+      const tcode = cleanCode(body.code || '');
+      const tkey = String(body.key || '');
+      if (tcode && tkey && (await env.DB.get('code:' + tcode)) === tkey) {
+        const rec = await env.DB.get('minor:' + tcode, 'json');
+        if (rec && rec.age >= ADULT_AGE) {
+          return json({ error: 'adult', why: 'Community, groups, friends and the Academy are for teen creators (13-18). '
+                        + 'The editor and the AI tools are all yours.' }, 403);
+        }
+      }
+    }
+
     /* ---------- age passes ---------- */
     if (path === '/age/pass/mint' && request.method === 'POST') {
       const tok = await ownerTok(env);
@@ -2057,10 +2079,15 @@ export default {
          answer does not lift it: that would be the retry button the age gate
          deliberately does not have, moved to where nobody can see it. */
       if (had && had.blocked) return json({ ok: true, blocked: true, locked: true });
+      /* NOR CAN AN ADULT ACCOUNT ARGUE ITSELF YOUNGER. The same rule the other
+         way round: once an account has said 19 or over, saying 15 later does
+         not open the teen spaces. A real mistake is fixed the way a wrong
+         under-13 is — a report, and a one-time pass from a person. */
+      if (had && had.age >= ADULT_AGE && age < had.age) return json({ ok: true, blocked: false, adult: true, locked: true });
       await env.DB.put('minor:' + code, JSON.stringify({
         age, blocked: age < MIN_AGE, at: Date.now()
       }));
-      return json({ ok: true, blocked: age < MIN_AGE });
+      return json({ ok: true, blocked: age < MIN_AGE, adult: age >= ADULT_AGE });
     }
 
     /* What this account is, everywhere. The page asks on load, so a block or a

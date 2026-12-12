@@ -3803,7 +3803,12 @@
    open these same pages — headless, at localhost, hundreds of times — and
    each was being counted as a visitor. Every page that carries the tag
    (34 of them) now sends nothing from any other address. */
-const CACHE = 'novaclip-v274';
+/* v275 — adults use the tools, not the teen spaces. Somebody who says they
+   are 19 or over is let in, told so on a screen of its own, and kept out of
+   Community, Socials and the Academy: links hidden, pages walled, and the
+   server refuses posting, friends, groups and the Academy for an adult
+   account (nova.js; leaderboard-worker.js deployed by hand; privacy.html). */
+const CACHE = 'novaclip-v275';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -9070,6 +9070,18 @@ window.addEventListener('DOMContentLoaded', () => {
         ncAgeBlocked();
         return;
       }
+      if (a >= NC_ADULT_AGE) {
+        localStorage.setItem('nc_controls_relaxed', '1');
+        outcome('Welcome — the tools are yours',
+          'NovaClip is built for creators aged 13 to 18. You can use everything for making videos — the editor, Studio, ' +
+          'Trend Spotter and the AI tools. Community, Socials and the Academy are kept for teen creators, so they are switched off for you. ' +
+          'If you are a parent, the Family Dashboard is your side of NovaClip.',
+          '<button id="ncAgeDone" style="margin-top:18px;padding:13px 30px;border:none;border-radius:30px;font-weight:800;cursor:pointer;background:linear-gradient(90deg,#00F0FF,#4CC9F0);color:#04121a;font-size:0.98rem">Continue</button>' +
+          '<p style="margin-top:14px"><a href="parent.html" style="color:#7E8AA6;font-size:0.85rem;text-decoration:underline">Family Dashboard</a></p>');
+        const done = document.getElementById('ncAgeDone');
+        if (done) done.onclick = () => { o.remove(); ncAdultApply(); };
+        return;
+      }
       if (a >= 16) {
         localStorage.setItem('nc_controls_relaxed', '1');
         /* Was an alert(), which is a browser dialog on a page that has its own
@@ -9155,7 +9167,38 @@ window.addEventListener('DOMContentLoaded', () => {
     try { document.body.style.overflow = 'hidden'; } catch (e) {}
   }
 
+  /* ADULTS USE THE TOOLS, NOT THE TEEN SPACES.
+     NovaClip is built for 13-18. Somebody who says they are 19 or over is let
+     in — the editor, Studio, Trend Spotter and the AI tools are as much use
+     to them as to anybody — but not into the places where they would meet
+     teenagers: Community, Socials (posts, friends, groups) and the Academy,
+     where teenagers sell lessons to teenagers. Links to those are hidden and
+     the pages themselves answer with a card. The server refuses the same
+     things for an adult account (TEEN_ONLY in leaderboard-worker.js), so
+     editing this page does not open them. */
+  const NC_ADULT_AGE = 19;
+  const NC_TEEN_ONLY = /(^|\/)(academy|socials|community)\.html$/i;
+  function ncAdult() { const a = ncAge(); return !!a && a >= NC_ADULT_AGE; }
+  window.ncAdult = ncAdult;
+  function ncAdultApply() {
+    if (!ncAdult()) return;
+    document.documentElement.classList.add('nc-adult');
+    if (!document.getElementById('ncadultcss')) {
+      const st = document.createElement('style'); st.id = 'ncadultcss';
+      st.textContent = 'html.nc-adult a[href$="academy.html"],html.nc-adult a[href$="socials.html"],' +
+        'html.nc-adult a[href$="community.html"],html.nc-adult a[href*="academy.html?"],' +
+        'html.nc-adult a[href*="socials.html?"],html.nc-adult a[href*="community.html?"]{display:none !important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    if (NC_TEEN_ONLY.test(location.pathname)) {
+      ncRuleWall('This part is for teen creators',
+        'Community, Socials and the Academy are where 13 to 18 year olds post, make friends and teach each other, ' +
+        'so they are not open to adults. Everything else is yours: the editor, Studio, Trend Spotter and the AI tools.');
+    }
+  }
+
   function ncRulesApply() {
+    ncAdultApply();
     const r = ncRules();
     if (!r) return;
     if (NC_AGE_EXEMPT.test(location.pathname)) return;     /* never lock the way to a parent */
@@ -9210,6 +9253,13 @@ window.addEventListener('DOMContentLoaded', () => {
         localStorage.setItem('nc_user_age', String(Math.min(ncAge() || 12, 12)));
         if (!NC_AGE_EXEMPT.test(location.pathname) && window.ncAgeBlocked) ncAgeBlocked();
         return;
+      }
+      /* An account that has said 19 or over stays an adult account in every
+         browser it signs in on — answering 15 in a fresh browser does not
+         open the teen spaces. */
+      if (st.age >= NC_ADULT_AGE && (ncAge() || 0) < st.age) {
+        try { localStorage.setItem('nc_user_age', String(st.age)); } catch (e) {}
+        ncAdultApply();
       }
       if (st.rules) {
         try { localStorage.setItem('nc_rules', JSON.stringify(st.rules)); } catch (e) {}
