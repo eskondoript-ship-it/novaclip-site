@@ -1173,6 +1173,42 @@ async function firstLessonOf(env, sellerCode) {
 }
 
 /* ===========================================================================
+   THE OWNER, AND LETTING SOMEBODY BACK IN
+   ===========================================================================
+   The age gate has no "try again". Somebody who is turned away for being
+   under 13 can only send a report, and a person reads it — that is the
+   design, and it is why a child who answered honestly is not handed a
+   second go. But the person reading had nothing to press. A real mistake
+   (an adult who spun the wheel to 8) could only be fixed by telling them to
+   wipe the site's data from their browser, which is the retry button after
+   all, just longer.
+
+   So the owner can make a PASS: a random code that works once and dies in
+   seven days. It goes in a link, the link goes in a reply to the report,
+   and opening it clears the wrong answer in that browser — and the mark on
+   the account, if they were signed in — and asks the question once more.
+
+   WHO THE OWNER IS. The same proof the AI worker takes: the passphrase is a
+   secret here (OWNER_PASS, the same phrase as on the AI worker), and the
+   browser sends SHA-256("novaclip-owner-live:" + phrase), which it has kept
+   since the phrase was typed at #nc-owner. Never the phrase.
+
+   WHAT A PASS IS NOT. It does not say anybody is any age, and it is not tied
+   to a person: it is permission to answer again, for whoever holds the link.
+   Nothing about the person is stored with it.
+   =========================================================================== */
+const AGE_PASS_DAYS = 7;
+let ownerTokCache = { pass: null, tok: null };
+async function ownerTok(env) {
+  const pass = env && typeof env.OWNER_PASS === 'string' ? env.OWNER_PASS : '';
+  if (pass.length < 8) return null;
+  if (ownerTokCache.pass === pass) return ownerTokCache.tok;
+  const tok = await sha256Hex('novaclip-owner-live:' + pass);
+  ownerTokCache = { pass, tok };
+  return tok;
+}
+
+/* ===========================================================================
    k-ID: THE SERVER'S HALF OF THE AGE CHECK
    ===========================================================================
    The k-ID widget runs in the browser and tells the page "this person passed,
@@ -1330,6 +1366,12 @@ export default {
           : 'not set — add a Worker secret called PEPPER (any long random string) ' +
             'so an unused username cannot be told apart from a taken one, and so ' +
             'the stored visitor tags cannot be walked back to IP addresses',
+        /* One-time passes for somebody who chose the wrong age — see THE
+           OWNER, AND LETTING SOMEBODY BACK IN. */
+        agePasses: (typeof env.OWNER_PASS === 'string' && env.OWNER_PASS.length >= 8)
+          ? 'ready'
+          : 'not set — add a Worker secret called OWNER_PASS here, the same phrase as on the AI worker, '
+            + 'to be able to make an unlock link for somebody who chose the wrong age',
         /* The k-ID age check's server step. Off changes nothing: the page
            then relies on the browser's own answer, as it did before. */
         kid: kidReady(env)
@@ -1397,6 +1439,47 @@ export default {
     let body = {};
     if (request.method === 'POST') {
       try { body = await request.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
+    }
+
+    /* ---------- age passes ---------- */
+    if (path === '/age/pass/mint' && request.method === 'POST') {
+      const tok = await ownerTok(env);
+      if (!tok) {
+        return json({ error: 'the owner passphrase is not set on this server',
+          detail: 'add a Worker secret called OWNER_PASS on this worker, the same phrase as on the AI worker' }, 503);
+      }
+      /* A yes/no on a secret invites guessing: eight wrong tries from one
+         address and it stops answering for ten minutes. */
+      const wrongKey = 'rl:ownchk:' + who;
+      const wrong = parseInt((await env.DB.get(wrongKey)) || '0', 10) || 0;
+      if (wrong >= 8) return json({ error: 'too many wrong tries; wait ten minutes' }, 429);
+      const sent = String(body.owner || '');
+      if (!/^[0-9a-f]{64}$/.test(sent) || !sameSecret(sent, tok)) {
+        await env.DB.put(wrongKey, String(wrong + 1), { expirationTtl: 600 });
+        return json({ error: 'that is not the owner' }, 403);
+      }
+      const pass = randomFrom(CODE_ALPHABET, 20);
+      await env.DB.put('agepass:' + pass, JSON.stringify({ at: Date.now() }), { expirationTtl: AGE_PASS_DAYS * 86400 });
+      return json({ ok: true, pass: pass, days: AGE_PASS_DAYS });
+    }
+
+    if (path === '/age/pass/use' && request.method === 'POST') {
+      if (await rateLimited(env, 'agepass:' + who, 1500)) return json({ ok: false, error: 'slow down' }, 429);
+      const pass = String(body.pass || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (pass.length !== 20) return json({ ok: false, error: 'that is not a pass' }, 400);
+      if (!(await env.DB.get('agepass:' + pass))) return json({ ok: false, error: 'used or expired' }, 404);
+      /* Once. Gone before anything else is done with it. */
+      await env.DB.delete('agepass:' + pass);
+      /* The mark on the account goes too, on proof of the account — without
+         that, signing in would put the block straight back. */
+      let account = false;
+      const code = cleanCode(body.code || '');
+      const key = String(body.key || '');
+      if (code && key) {
+        const owner = await env.DB.get('code:' + code);
+        if (owner && owner === key) { await env.DB.delete('minor:' + code); account = true; }
+      }
+      return json({ ok: true, account: account });
     }
 
     /* ---------- k-ID claim ----------

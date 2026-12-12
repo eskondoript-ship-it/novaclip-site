@@ -8946,6 +8946,9 @@ window.addEventListener('DOMContentLoaded', () => {
        stack two overlays. The block above still applies, so ?embed=1 cannot
        be used to walk past it. */
     if (window.NC_EMBED) return;
+    /* Already on screen: asked twice in one load is two wheels on top of
+       each other. */
+    if (document.getElementById('ncAgeGate')) return;
 
     const o = document.createElement('div');
     o.id = 'ncAgeGate';
@@ -9365,7 +9368,67 @@ window.addEventListener('DOMContentLoaded', () => {
     })();
   }
 
+  /* A ONE-TIME PASS, FROM A PERSON WHO READ THE REPORT.
+     The screen that turns somebody away has no retry, on purpose: its only
+     way out is a report that a person reads. This is what that person sends
+     back when they agree — a link with ?age_pass=<code> on it. The server
+     decides whether the code is real (it works once and dies in a week); if
+     it is, the wrong answer is cleared here and the question is asked again.
+
+     The block goes up first and comes down only on a yes. Had it waited for
+     the answer, adding ?age_pass=anything to an address would have bought a
+     second of the site with no gate on it, every time. */
+  function ncAgePassParam() {
+    try {
+      const p = new URLSearchParams(location.search).get('age_pass') || '';
+      return /^[A-Za-z0-9]{12,40}$/.test(p) ? p : '';
+    } catch (e) { return ''; }
+  }
+  function ncAgePassUse(pass) {
+    /* Off the address bar at once: it is spent the moment it is tried, and a
+       bookmark or a shared screenshot of it should be of nothing. */
+    try {
+      const u = new URL(location.href); u.searchParams.delete('age_pass');
+      history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
+    } catch (e) {}
+    if (!ncServer() || !window.ncApi) return Promise.resolve(false);
+    const body = { pass: pass };
+    try {
+      const code = localStorage.getItem('nc_code') || '', key = localStorage.getItem('nc_key') || '';
+      if (code && key) { body.code = code; body.key = key; }
+    } catch (e) {}
+    return ncApi('/age/pass/use', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (out) {
+        if (!out || !out.ok) return false;
+        try { ['nc_user_age', 'nc_age_sent', 'nc_controls_relaxed'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+        const gate = document.getElementById('ncAgeGate');
+        if (gate) gate.remove();
+        try { document.documentElement.style.overflow = ''; } catch (e) {}
+        try { toast('Your report was read. Choose your age again.'); } catch (e) {}
+        return true;
+      })
+      .catch(function (e) {
+        try {
+          toast(e && e.status === 404 ? 'That link has already been used, or has run out. Send another report if you still need one.'
+                                      : 'That link could not be checked just now. Try it again in a minute.');
+        } catch (x) {}
+        return false;
+      });
+  }
+
   function ncAgeBoot() {
+    const pass = ncAgePassParam();
+    if (pass) {
+      if (!NC_AGE_EXEMPT.test(location.pathname) && window.ncAgeGate) ncAgeGate();
+      /* The account is asked what it is only after the pass has been tried:
+         asked at the same moment, an answer of "barred" written before the
+         server lifted it would put the block straight back. */
+      ncAgePassUse(pass).then(ncAgeBootNow, ncAgeBootNow);
+      return;
+    }
+    ncAgeBootNow();
+  }
+  function ncAgeBootNow() {
     /* The rules the account carries are applied from the cache first, so a
        locked page is locked before the network answers, and then refreshed. */
     ncRulesApply();
@@ -10734,9 +10797,43 @@ window.ncSlang = function () {
     location.reload();
   }
 
+  /* MAKING AN UNLOCK LINK. Add #nc-agepass to any page, in owner mode: the
+     server makes a one-time pass and the link is shown in a box to copy into
+     the reply to the report. See ncAgePassUse, and THE OWNER, AND LETTING
+     SOMEBODY BACK IN in leaderboard-worker.js. */
+  async function ownerAgePass() {
+    if (location.hash !== '#nc-agepass') return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    let tok = '';
+    try { tok = localStorage.getItem(OWNER_TOK) || ''; } catch (e) {}
+    if (!ownerOn() || !/^[0-9a-f]{64}$/.test(tok)) {
+      alert('Owner mode first. Open this page with #nc-owner on the end, type the passphrase, then come back to #nc-agepass.');
+      return;
+    }
+    if (!confirm('Make a one-time unlock link? Whoever opens it is asked their age again, once. It stops working after it is used, or after 7 days.')) return;
+    try {
+      const out = await ncApi('/age/pass/mint', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                  body: JSON.stringify({ owner: tok }) });
+      if (!out || !out.ok || !out.pass) { alert('The server did not make a link.'); return; }
+      const link = 'https://novaclip.org/?age_pass=' + out.pass;
+      window.__ncLastAgePass = link;
+      prompt('Copy this link into your reply. It works once and lasts ' + (out.days || 7) + ' days:', link);
+    } catch (e) {
+      alert(e && e.status === 503 ? 'The server has no OWNER_PASS secret yet. Add one on novaclip-server (the same phrase as on the AI worker), then try again.'
+          : e && e.status === 403 ? 'The server did not recognise this device as the owner. Check OWNER_PASS on novaclip-server is the same phrase as on the AI worker.'
+          : e && e.status === 404 ? 'The server does not know how to make these yet. Paste the newest leaderboard-worker.js into novaclip-server and deploy.'
+          : e && e.status === 429 ? 'Too many wrong tries. Wait ten minutes.'
+          : 'The server could not be reached. Try again in a minute.');
+    }
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { ownerBadge(); ownerUnlock(); });
-  } else { ownerBadge(); ownerUnlock(); }
+    document.addEventListener('DOMContentLoaded', function () { ownerBadge(); ownerUnlock(); ownerAgePass(); });
+  } else { ownerBadge(); ownerUnlock(); ownerAgePass(); }
+  /* Typed onto the end of a page that is already open, the address changes
+     and nothing loads — so both of these looked dead unless the page was
+     reloaded afterwards. */
+  try { window.addEventListener('hashchange', function () { ownerUnlock(); ownerAgePass(); }); } catch (e) {}
 
   window.ncPro = function () {
     /* Owner mode answers before storage, so nothing that rewrites nc_pro —

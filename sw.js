@@ -3773,7 +3773,19 @@
    - A flat face no longer has a diagonal line of slightly different light
      across it (editor-3d.js).
    editor-3d.js goes with editor-inspect.js. */
-const CACHE = 'novaclip-v271';
+/* v272 — a way to let somebody back in after a wrong age, and tax.
+   - THE AGE BLOCK HAD A REPORT AND NOBODY TO ANSWER IT. The owner can now
+     make a one-time link (#nc-agepass, in owner mode) to send in reply.
+     Opening it clears the wrong answer in that browser, and the mark on the
+     account, and asks the question once more. It works once and lasts seven
+     days (nova.js; the server half is leaderboard-worker.js, deployed by
+     hand; privacy.html says so).
+   - #nc-owner and #nc-agepass work when typed onto a page that is already
+     open, not only on a fresh load (nova.js).
+   - pay-worker.js can ask Stripe to work out tax, with the prices treated
+     as including it. Off until the variable STRIPE_TAX is set to on.
+     Deployed by hand; nothing in the site changes. */
+const CACHE = 'novaclip-v272';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -95,6 +95,34 @@
      6  Optional but wise: put the plan table below into Stripe as Products and
         Prices and swap price_data for a price ID. Then prices change in the
         dashboard instead of in a deploy.
+
+     7  TAX (IVA / VAT). Off until you switch it on, because Stripe refuses a
+        checkout that asks for tax on an account where Stripe Tax has not
+        been set up, and a refused checkout is a lost sale.
+
+        In Stripe: Settings -> Tax. Give it your business address, add your
+        tax registration (Portugal), and choose a default product tax
+        category for digital services. Then on THIS worker add a plain
+        variable (not a secret):
+
+            STRIPE_TAX = on
+
+        From then on every checkout asks Stripe to work out the tax for the
+        buyer's country and add it to the receipt.
+
+        THE PRICE STAYS THE PRICE. The amounts in the table below are treated
+        as INCLUDING tax: somebody who is shown 11.00 pays 11.00, and the tax
+        is the part of that 11.00 that is not yours. That is how a price has
+        to be shown to a consumer in the EU. If you would rather the tax were
+        added on top (11.00 becomes 13.53 at 23%), set
+
+            STRIPE_TAX_PRICES = exclusive
+
+        and change the prices on pricing.html to say "plus tax", because a
+        page that advertises 11.00 and charges 13.53 is the fraud the note
+        above the plan table is about.
+
+        /health says which of these is on.
    ========================================================================== */
 
 /* ---------------------------------------------------------------------------
@@ -106,6 +134,10 @@
    These mirror the six plans in pricing.html. If one changes, both change: a
    page that advertises 6.99 and charges 7.99 is fraud, not a bug.
    ------------------------------------------------------------------------- */
+/* Tax — step 7 in DEPLOYING. Two plain variables, read in one place. */
+function taxOn(env) { return /^(on|true|1|yes)$/i.test(String((env && env.STRIPE_TAX) || '')); }
+function taxInclusive(env) { return !/^exclusive$/i.test(String((env && env.STRIPE_TAX_PRICES) || '')); }
+
 const PLANS = {
   family: {
     name: 'NovaClip Family Plus',
@@ -224,6 +256,10 @@ export default {
              : !env.GRANT_URL && !env.GRANT_SECRET ? 'not set — the return page grants on the device only'
              : env.GRANT_URL ? 'HALF SET — GRANT_URL without GRANT_SECRET, so nothing will be granted'
              : 'HALF SET — GRANT_SECRET without GRANT_URL, so nothing will be granted',
+        /* Whether checkouts ask Stripe to work out tax — see step 7. */
+        tax: taxOn(env)
+          ? 'on — prices ' + (taxInclusive(env) ? 'include tax (the buyer pays the price shown)' : 'have tax added on top')
+          : 'off — set the variable STRIPE_TAX = on once Stripe Tax is set up in the dashboard',
         plans: Object.keys(PLANS)
       });
     }
@@ -350,6 +386,7 @@ async function checkout(request, env) {
     form.set(`line_items[${i}][price_data][currency]`, currency);
     form.set(`line_items[${i}][price_data][unit_amount]`, String(a));
     form.set(`line_items[${i}][price_data][product_data][name]`, l.plan.name);
+    if (taxOn(env)) form.set(`line_items[${i}][price_data][tax_behavior]`, taxInclusive(env) ? 'inclusive' : 'exclusive');
     if (l.plan.mode === 'subscription') {
       form.set(`line_items[${i}][price_data][recurring][interval]`, l.plan.interval);
     }
@@ -377,6 +414,7 @@ async function checkout(request, env) {
       form.set(`line_items[${i}][price_data][currency]`, currency);
       form.set(`line_items[${i}][price_data][unit_amount]`, String(amount));
       form.set(`line_items[${i}][price_data][product_data][name]`, tier.name);
+      if (taxOn(env)) form.set(`line_items[${i}][price_data][tax_behavior]`, taxInclusive(env) ? 'inclusive' : 'exclusive');
       form.set(`line_items[${i}][price_data][recurring][interval]`, plan.interval);
       tierCharged = tierId;
     }
@@ -416,6 +454,10 @@ async function checkout(request, env) {
      Google Pay come along automatically wherever the buyer's device offers
      them, which is most of the point of using the hosted page. */
   form.set('billing_address_collection', 'auto');
+  /* Tax, when it has been switched on (step 7). Stripe works it out from
+     where the buyer is; 'auto' above already lets its page ask for as much
+     of an address as that needs. */
+  if (taxOn(env)) form.set('automatic_tax[enabled]', 'true');
 
   const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
     method: 'POST',
