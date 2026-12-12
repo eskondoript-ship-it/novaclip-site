@@ -3808,7 +3808,8 @@
    Community, Socials and the Academy: links hidden, pages walled, and the
    server refuses posting, friends, groups and the Academy for an adult
    account (nova.js; leaderboard-worker.js deployed by hand; privacy.html). */
-const CACHE = 'novaclip-v275';
+/* v276 — the adult screens in Indonesian (nova.js). */
+const CACHE = 'novaclip-v276';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
