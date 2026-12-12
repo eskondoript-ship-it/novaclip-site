@@ -93,6 +93,11 @@ false results, and they should stay:
   unreachable from this sandbox, and left alone every navigation spends its
   timeout on a TLS handshake that cannot succeed. That measures the network,
   not the layout, and on a loaded machine it takes the whole run down.
+- It aborts `googletagmanager.com` and `google-analytics.com`. It seeds
+  `nc_consent=yes`, so without this every run went into the site's real
+  Google Analytics as seven new users and 245 page views. The pages only
+  measure on novaclip.org now, but a test does not lean on that. Any new
+  test helper that opens the site's pages blocks these two as well.
 
 When you add a page to the site, add it to `PAGES` in the sweep in the same
 commit. A page that is not in the list is a page nothing checks — and that is

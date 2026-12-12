@@ -3799,7 +3799,11 @@
      and the worker bills ten months once a year (pricing.html,
      pay-worker.js).
    pricing.html and pay-worker.js go together. */
-const CACHE = 'novaclip-v273';
+/* v274 — Analytics only measures on novaclip.org. Tests and local copies
+   open these same pages — headless, at localhost, hundreds of times — and
+   each was being counted as a visitor. Every page that carries the tag
+   (34 of them) now sends nothing from any other address. */
+const CACHE = 'novaclip-v274';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

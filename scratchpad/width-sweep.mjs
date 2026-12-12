@@ -195,6 +195,10 @@ for (const s of SIZES) {
      sees what a reader with the fonts cached sees. */
   await ctx.route('https://fonts.googleapis.com/**', r => r.abort());
   await ctx.route('https://fonts.gstatic.com/**', r => r.abort());
+  /* And Analytics. The sweep seeds nc_consent=yes, so every run was 7 fresh
+     "users" and 245 page views in the site's real Google Analytics. The pages
+     now only measure on novaclip.org, but a test should not lean on that. */
+  await ctx.route(/googletagmanager\.com|google-analytics\.com/, r => r.abort());
 
   const page = await ctx.newPage();
   const lines = [];
