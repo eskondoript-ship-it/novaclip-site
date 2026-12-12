@@ -1505,7 +1505,8 @@ const OFFER_PRICES = {
   chf: { sym: 'CHF ',   dash: 6.90, tools: 10.90, bundle: 14.90, save: 2.90 },
   cny: { sym: '¥', dash: 49.9, tools: 79.9,  bundle: 109.9, save: 19.9 },
   inr: { sym: '₹', dash: 599,  tools: 949,   bundle: 1299,  save: 249 },
-  bdt: { sym: '৳', dash: 799,  tools: 1249,  bundle: 1699,  save: 349 }
+  bdt: { sym: '৳', dash: 799,  tools: 1249,  bundle: 1699,  save: 349 },
+  idr: { sym: 'Rp ', dash: 119000, tools: 189000, bundle: 259000, save: 49000, group: '.' }
 };
 /* The dashboard's own esc() is a const inside the render function, so it does
    not reach here. Plan names come from nc_pro, which arrives over the sync
@@ -1522,7 +1523,9 @@ function offerCur() {
   return OFFER_PRICES[c] || OFFER_PRICES.eur;
 }
 function offerPrice(cur, amount) {
-  const n = amount % 1 === 0 ? amount : amount.toFixed(2);
+  let n = amount % 1 === 0 ? amount : amount.toFixed(2);
+  /* Rp 189.000, not Rp 189000 */
+  if (cur.group) n = String(Math.round(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, cur.group);
   return '<span class="cost">' + cur.sym + n + '<small> /month</small></span>';
 }
 
@@ -1587,7 +1590,8 @@ function renderOffers() {
   if (!hasFamily && !hasTools) {
     cards.push({
       name: 'Family Bundle', best: true,
-      hook: 'Both of the above together, ' + cur.sym + (cur.save % 1 ? cur.save.toFixed(2) : cur.save) +
+      hook: 'Both of the above together, ' + cur.sym +
+        (cur.group ? String(cur.save).replace(/\B(?=(\d{3})+(?!\d))/g, cur.group) : cur.save % 1 ? cur.save.toFixed(2) : cur.save) +
         ' a month less than buying them separately.',
       cost: cur.bundle
     });

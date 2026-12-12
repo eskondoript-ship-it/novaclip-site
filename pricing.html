@@ -452,6 +452,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
       <option value='chf'>CHF Swiss Franc</option>
       <option value='inr'>₹ Indian Rupee</option>
       <option value='bdt'>৳ Bangladeshi Taka</option>
+      <option value='idr'>Rp Indonesian Rupiah</option>
     </select>
   </div>
 
@@ -483,7 +484,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 <div class='grid'>
     <div class='plan' data-plan='family' data-kind='sub'>
       <h3 data-t='fam_dash'>Family Dashboard</h3>
-      <div class='price' data-eur='7' data-usd='7.99' data-gbp='5.99' data-cny='49.9' data-chf='6.90' data-inr='599' data-bdt='799'><small class='per' data-t='permonth'>/month</small></div>
+      <div class='price' data-eur='7' data-usd='7.99' data-gbp='5.99' data-cny='49.9' data-chf='6.90' data-inr='599' data-bdt='799' data-idr='119000'><small class='per' data-t='permonth'>/month</small></div>
       <ul>
         <li data-t='f1'>Parental controls & PIN access</li>
         <li data-t='f2'>Activity overview of your kid's usage</li>
@@ -505,7 +506,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 
     <div class='plan' data-plan='tools' data-kind='sub'>
       <h3 data-t='creator_tools'>Creator Tools</h3>
-      <div class='price' data-eur='11' data-usd='12.99' data-gbp='9.99' data-cny='79.9' data-chf='10.90' data-inr='949' data-bdt='1249'><small class='per' data-t='permonth'>/month</small></div>
+      <div class='price' data-eur='11' data-usd='12.99' data-gbp='9.99' data-cny='79.9' data-chf='10.90' data-inr='949' data-bdt='1249' data-idr='189000'><small class='per' data-t='permonth'>/month</small></div>
       <ul>
         <!-- THESE ARE THE FIVE THINGS ncProHas('tools') ACTUALLY GATES, which
              is also exactly what pro.html lists. The page only had four: video
@@ -533,7 +534,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
     <div class='plan best' data-plan='bundle' data-kind='sub'>
       <span class='tag' data-t='bestvalue'>BEST VALUE</span>
       <h3 data-t='fam_bundle'>Family Bundle</h3>
-      <div class='price' data-eur='15' data-usd='16.99' data-gbp='12.99' data-cny='109.9' data-chf='14.90' data-inr='1299' data-bdt='1699'><small class='per' data-t='permonth'>/month</small></div>
+      <div class='price' data-eur='15' data-usd='16.99' data-gbp='12.99' data-cny='109.9' data-chf='14.90' data-inr='1299' data-bdt='1699' data-idr='259000'><small class='per' data-t='permonth'>/month</small></div>
       <ul>
         <li data-t='f10'>Family Dashboard included</li>
         <li data-t='f11'>Creator Tools included</li>
@@ -542,9 +543,10 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
              number somebody liked the look of: eur 7 + 11 - 15 = 3, usd 7.99
              + 12.99 - 16.99 = 3.99, gbp 5.99 + 9.99 - 12.99 = 2.99, chf 6.90
              + 10.90 - 14.90 = 2.90, cny 49.9 + 79.9 - 109.9 = 19.9, inr 599 +
-             949 - 1299 = 249, bdt 799 + 1249 - 1699 = 349. Change a plan price
+             949 - 1299 = 249, bdt 799 + 1249 - 1699 = 349, idr 119000 + 189000 -
+             259000 = 49000. Change a plan price
              and this line is wrong until it is changed with it. -->
-        <li id='saveline' data-eur='3' data-usd='3.99' data-gbp='2.99' data-cny='19.9' data-chf='2.90' data-inr='249' data-bdt='349'>Save €3 every month</li>
+        <li id='saveline' data-eur='3' data-usd='3.99' data-gbp='2.99' data-cny='19.9' data-chf='2.90' data-inr='249' data-bdt='349' data-idr='49000'>Save €3 every month</li>
         <li data-t='f12'>Priority support</li>
         <!-- True by construction rather than by a feature flag, which is why
              they can be promised without anything needing to enforce them. -->
@@ -556,7 +558,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 
     <div class='plan' data-plan='basic' data-kind='once'>
       <h3 data-t='cert_basic'>Basic Certificate</h3>
-      <div class='price' data-eur='24.99' data-usd='27.99' data-gbp='21.99' data-cny='199' data-chf='24.90' data-inr='1999' data-bdt='2799'><small class='per once' data-t='peronce'> one-time</small></div>
+      <div class='price' data-eur='24.99' data-usd='27.99' data-gbp='21.99' data-cny='199' data-chf='24.90' data-inr='1999' data-bdt='2799' data-idr='429000'><small class='per once' data-t='peronce'> one-time</small></div>
       <ul>
         <li data-t='f13'>Entry NovaClip Creator Certificate</li>
         <li><b data-t='f14b'>Earned, not bought</b> <span data-t='f14'>— issues at 150 NovaCoins once you have exported 3 videos, run 3 trend scans and used the AI tutors</span></li>
@@ -569,7 +571,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 
     <div class='plan' data-plan='advanced' data-kind='once'>
       <h3 data-t='cert_adv'>Advanced Certificate</h3>
-      <div class='price' data-eur='49.99' data-usd='54.99' data-gbp='44.99' data-cny='399' data-chf='49.90' data-inr='3999' data-bdt='5499'><small class='per once' data-t='peronce'> one-time</small></div>
+      <div class='price' data-eur='49.99' data-usd='54.99' data-gbp='44.99' data-cny='399' data-chf='49.90' data-inr='3999' data-bdt='5499' data-idr='849000'><small class='per once' data-t='peronce'> one-time</small></div>
       <ul>
         <li data-t='f17'>Everything in Basic</li>
         <li><b data-t='f14b'>Earned, not bought</b> <span data-t='f14a'>— issues at 600 NovaCoins once you have exported 10 videos, saved 5 ideas and reviewed your analytics</span></li>
@@ -583,7 +585,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
     <div class='plan best' data-plan='master' data-kind='once'>
       <span class='tag' data-t='toptier'>TOP TIER</span>
       <h3 data-t='cert_master'>Master Certificate</h3>
-      <div class='price' data-eur='99.99' data-usd='109.99' data-gbp='89.99' data-cny='799' data-chf='99.90' data-inr='7999' data-bdt='10999'><small class='per once' data-t='peronce'> one-time</small></div>
+      <div class='price' data-eur='99.99' data-usd='109.99' data-gbp='89.99' data-cny='799' data-chf='99.90' data-inr='7999' data-bdt='10999' data-idr='1699000'><small class='per once' data-t='peronce'> one-time</small></div>
       <ul>
         <li data-t='f20'>Everything in Advanced</li>
         <li><b data-t='f14b'>Earned, not bought</b> <span data-t='f14m'>— issues at 1500 NovaCoins once you have exported 25 videos, run 20 scans and saved 15 ideas</span></li>
@@ -605,12 +607,17 @@ const CUR = {
   cny: { sym: '¥', dec: 1 },
   chf: { sym: 'CHF ', dec: 2 },
   inr: { sym: '₹', dec: 0 },
-  bdt: { sym: '৳', dec: 0 }
+  bdt: { sym: '৳', dec: 0 },
+  /* Rupiah: no decimals, and a dot every three figures, which is how a price
+     is written in Indonesia — Rp 189.000. Most of the people who use this
+     site are there, and until now the nearest thing offered was euros. */
+  idr: { sym: 'Rp ', dec: 0, group: '.' }
 };
+function grouped(n, sep) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, sep); }
 function fmt(cur, val) {
   const c = CUR[cur];
   let n = Number(val);
-  if (c.dec === 0) n = Math.round(n);
+  if (c.dec === 0) { n = Math.round(n); if (c.group) n = grouped(n, c.group); }
   else if (cur === 'cny') n = (n % 1 === 0 ? n : n.toFixed(1));
   /* A whole number keeps no decimals. The monthly plans are now flat euros —
      7, 11, 15 — and toFixed(2) printed them as "€7.00", which reads like a
@@ -625,6 +632,10 @@ function guessCurrency() {
   if (saved) return saved;
   const loc = (navigator.language || 'en').toLowerCase();
   if (loc.includes('gb')) return 'gbp';
+  /* Indonesian, or anything set to Indonesia. Before the India test below,
+     which looks for "in" anywhere and would not match these — but the order
+     says which was thought about. */
+  if (/^id($|[-_])|[-_]id$/.test(loc)) return 'idr';
   if (loc.includes('in') || loc.includes('hi')) return 'inr';
   if (loc.includes('bn') || loc.includes('bd')) return 'bdt';
   if (loc.startsWith('zh')) return 'cny';
@@ -1417,7 +1428,7 @@ const AI_TIERS = [
             'Editor suggestions and the help cards',
             'One live trend scan a week',
             'AI Clipper on videos up to 20 minutes'] },
-  { id: 'premium', name: 'Premium AI', add: 2.99,
+  { id: 'premium', name: 'Premium AI', add: { eur: 2.99, usd: 3.49, gbp: 2.59, cny: 21.29, chf: 2.95, inr: 259, bdt: 349, idr: 49000 },
     blurb: 'The pictures, and the limits come off.',
     feats: ['Everything in Basic',
             'Unlimited trend scans',
@@ -1425,7 +1436,7 @@ const AI_TIERS = [
             'Thumbnail and image generation',
             'Up to 60 pictures a month',
             'Hype Lab retention analysis'] },
-  { id: 'pro', name: 'Pro AI', add: 6.99,
+  { id: 'pro', name: 'Pro AI', add: { eur: 6.99, usd: 7.99, gbp: 5.99, cny: 49.9, chf: 6.90, inr: 599, bdt: 799, idr: 119000 },
     blurb: 'The things that need a graphics card to themselves.',
     feats: ['Everything in Premium',
             'Video generation',
@@ -1440,6 +1451,10 @@ let coTier = 'basic';
    page writes prices in several currencies and this has to survive all of
    them, so it takes the digits and nothing else. */
 function coBasePrice(text) {
+  /* A currency with no decimals is its digits and nothing else: "Rp 189.000"
+     is 189000, and read as a decimal it was 189. */
+  const zc = CUR[coCur()];
+  if (zc && zc.dec === 0) { const z = parseInt(String(text || '').replace(/[^0-9]/g, ''), 10); return isFinite(z) ? z : 0; }
   const m = String(text || '').replace(/[^0-9.,]/g, '').replace(/,(\d{2})$/, '.$1').replace(/,/g, '');
   const n = parseFloat(m);
   return isFinite(n) ? n : 0;
@@ -1449,10 +1464,34 @@ function coCurrencySymbol(text) {
   return m ? m[0] : '\u20ac';
 }
 
+/* THE ADD-ON WAS IN EUROS WHATEVER THE PAGE WAS IN. `add` used to be one
+   number, 2.99 or 6.99, printed after whichever symbol the plan's price
+   carried: "+₹2.99/month" on a plan of ₹949, with a total of ₹951.99 — and
+   then Stripe, which reads the worker's table, charged ₹259 for it. In
+   dollars the page said +$2.99 and the charge was $3.49. Every currency but
+   the euro was shown one figure and charged another, which is the thing the
+   note in pay-worker.js calls by its name.
+   The amounts are per currency now and mirror AI_TIERS in pay-worker.js
+   exactly. If one changes, both change. */
+function coCur() {
+  let c = 'eur';
+  try { c = (localStorage.getItem('nc_currency') || 'eur').toLowerCase(); } catch (e) {}
+  return CUR[c] ? c : 'eur';
+}
+/* An exact price: no rounding to one decimal, which fmt() does for the yuan
+   and would turn 21.29 into 21.3. */
+function coMoney(cur, val) {
+  const c = CUR[cur] || CUR.eur;
+  if (c.dec === 0) { const r = Math.round(val); return c.sym + (c.group ? grouped(r, c.group) : r); }
+  const r = Math.round(val * 100) / 100;
+  return c.sym + (r % 1 === 0 ? String(r) : r.toFixed(2));
+}
 function coTierAdd(id, cycle) {
   const t = AI_TIERS.find(x => x.id === id) || AI_TIERS[0];
+  const cur = coCur();
+  const add = !t.add ? 0 : (typeof t.add === 'number' ? t.add : (t.add[cur] != null ? t.add[cur] : t.add.eur));
   /* Yearly is ten months, like every other price on this page. */
-  return /year/i.test(cycle || '') ? t.add * 10 : t.add;
+  return /year/i.test(cycle || '') ? Math.round(add * 10 * 100) / 100 : add;
 }
 
 function coPaintTiers() {
@@ -1471,7 +1510,7 @@ function coPaintTiers() {
     b.innerHTML =
       '<div class="cotier-top"><b>' + t.name + '</b>' +
       '<span class="cotier-add' + (add ? '' : ' free') + '">' +
-        (add ? '+' + sym + add.toFixed(2) + per : 'included') + '</span></div>' +
+        (add ? '+' + coMoney(coCur(), add) + per : 'included') + '</span></div>' +
       '<div style="font-size:.79rem;color:var(--nc-dim,#7E8AA6);margin-top:3px">' + t.blurb + '</div>' +
       '<ul>' + t.feats.map(f => '<li>' + f + '</li>').join('') + '</ul>';
     b.onclick = function () { coTier = t.id; coPaintTiers(); };
@@ -1486,13 +1525,13 @@ function coPaintTiers() {
     ? ((coCurrent && coCurrent.plan) || 'Plan') + ' + ' +
       (AI_TIERS.find(x => x.id === coTier) || {}).name
     : ((coCurrent && coCurrent.plan) || 'Plan');
-  if (tot) tot.textContent = sym + (base + add).toFixed(2) + per;
+  if (tot) tot.textContent = coMoney(coCur(), base + add) + per;
   /* The headline price at the top of the dialog moves too. Leaving it on the
      plan-only figure while the total underneath says something else is how a
      buyer arrives at Stripe surprised, which is the thing this step exists to
      prevent. */
   const head = document.getElementById('coPrice');
-  if (head) head.textContent = sym + (base + add).toFixed(2) + per;
+  if (head) head.textContent = coMoney(coCur(), base + add) + per;
 }
 
 /* What the worker is told. Sent with the checkout so the amount is decided
@@ -1754,6 +1793,18 @@ async function startStripeCheckout() {
     err.textContent = 'Could not work out which plan this is. Pick one plan at a time for now.';
     return;
   }
+  /* WHICH CYCLE WAS CHOSEN. This was never sent, so the worker made every
+     subscription monthly: the Yearly tab showed a year's price and Stripe
+     then asked for a month's. One checkout bills on one cycle, so a cart
+     with a monthly plan and a yearly one in it is two checkouts. */
+  const subCycles = CART.filter(function (i) { return i.sub; }).map(function (i) { return i.cycle === 'year' ? 'year' : 'month'; });
+  if (subCycles.indexOf('year') >= 0 && subCycles.indexOf('month') >= 0) {
+    err.textContent = 'A monthly plan and a yearly plan cannot go through the same checkout. '
+      + 'Take one out of the cart, buy the other, then put it back.';
+    return;
+  }
+  const payCycle = subCycles.length ? subCycles[0]
+                 : /year/i.test((coCurrent && coCurrent.cycle) || '') ? 'year' : 'month';
 
   if (!NC_PAY) {
     /* Honest, and actionable. The alternative is a button that appears to do
@@ -1812,6 +1863,8 @@ async function startStripeCheckout() {
                                return { plan: i.id || planIdFor(i.name), qty: i.qty || 1 };
                              }).filter(function (i) { return !!i.plan; }),
                              currency: (localStorage.getItem('nc_currency') || 'eur'),
+                             /* month or year — the worker multiplies, the page does not send a price */
+                             cycle: payCycle,
                              /* The tier ID, never the surcharge. The page knows what the
                                 extra costs because it has to print it, but a browser that
                                 sends an amount is a browser that can send 0.01 — the

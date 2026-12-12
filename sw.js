@@ -3785,7 +3785,21 @@
    - pay-worker.js can ask Stripe to work out tax, with the prices treated
      as including it. Off until the variable STRIPE_TAX is set to on.
      Deployed by hand; nothing in the site changes. */
-const CACHE = 'novaclip-v272';
+/* v273 — rupiah, and two places the price shown was not the price charged.
+   - INDONESIAN RUPIAH. Most of the site's visitors are in Indonesia and the
+     nearest currency offered was the euro. Rp prices for every plan and
+     certificate, chosen automatically for an Indonesian browser
+     (pricing.html, parent.html; pay-worker.js, deployed by hand).
+   - THE AI ADD-ON WAS SHOWN IN EURO NUMBERS IN EVERY CURRENCY: "+$2.99" on
+     the page and $3.49 at Stripe, "+₹2.99" against ₹259. The page now
+     carries the same per-currency amounts the worker charges
+     (pricing.html).
+   - YEARLY WAS NEVER SENT TO THE PAYMENT WORKER, so the Yearly tab showed a
+     year's price and Stripe asked for a month's. The page sends the cycle
+     and the worker bills ten months once a year (pricing.html,
+     pay-worker.js).
+   pricing.html and pay-worker.js go together. */
+const CACHE = 'novaclip-v273';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

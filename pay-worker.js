@@ -133,6 +133,11 @@
 
    These mirror the six plans in pricing.html. If one changes, both change: a
    page that advertises 6.99 and charges 7.99 is fraud, not a bug.
+
+   THE RUPIAH HAS TWO DECIMALS HERE EVEN THOUGH NOBODY USES THEM. Stripe
+   counts IDR in hundredths like the euro (its own limit for it is written
+   9,999,999,999.99), so Rp 189.000 is 18900000 below. Dropping the two
+   zeros would charge Rp 1.890.
    ------------------------------------------------------------------------- */
 /* Tax — step 7 in DEPLOYING. Two plain variables, read in one place. */
 function taxOn(env) { return /^(on|true|1|yes)$/i.test(String((env && env.STRIPE_TAX) || '')); }
@@ -143,34 +148,34 @@ const PLANS = {
     name: 'NovaClip Family Plus',
     mode: 'subscription',
     interval: 'month',
-    price: { eur: 700, usd: 799, gbp: 599, cny: 4990, chf: 690, inr: 59900, bdt: 79900 }
+    price: { eur: 700, usd: 799, gbp: 599, cny: 4990, chf: 690, inr: 59900, bdt: 79900, idr: 11900000 }
   },
   tools: {
     name: 'NovaTools Creator',
     mode: 'subscription',
     interval: 'month',
-    price: { eur: 1100, usd: 1299, gbp: 999, cny: 7990, chf: 1090, inr: 94900, bdt: 124900 }
+    price: { eur: 1100, usd: 1299, gbp: 999, cny: 7990, chf: 1090, inr: 94900, bdt: 124900, idr: 18900000 }
   },
   bundle: {
     name: 'NovaClip Bundle',
     mode: 'subscription',
     interval: 'month',
-    price: { eur: 1500, usd: 1699, gbp: 1299, cny: 10990, chf: 1490, inr: 129900, bdt: 169900 }
+    price: { eur: 1500, usd: 1699, gbp: 1299, cny: 10990, chf: 1490, inr: 129900, bdt: 169900, idr: 25900000 }
   },
   basic: {
     name: 'Creator Course — Basic',
     mode: 'payment',
-    price: { eur: 2499, usd: 2799, gbp: 2199, cny: 19900, chf: 2490, inr: 199900, bdt: 279900 }
+    price: { eur: 2499, usd: 2799, gbp: 2199, cny: 19900, chf: 2490, inr: 199900, bdt: 279900, idr: 42900000 }
   },
   advanced: {
     name: 'Creator Course — Advanced',
     mode: 'payment',
-    price: { eur: 4999, usd: 5499, gbp: 4499, cny: 39900, chf: 4990, inr: 399900, bdt: 549900 }
+    price: { eur: 4999, usd: 5499, gbp: 4499, cny: 39900, chf: 4990, inr: 399900, bdt: 549900, idr: 84900000 }
   },
   master: {
     name: 'Creator Course — Master',
     mode: 'payment',
-    price: { eur: 9999, usd: 10999, gbp: 8999, cny: 79900, chf: 9990, inr: 799900, bdt: 1099900 }
+    price: { eur: 9999, usd: 10999, gbp: 8999, cny: 79900, chf: 9990, inr: 799900, bdt: 1099900, idr: 169900000 }
   }
 };
 
@@ -193,16 +198,16 @@ const PLANS = {
 const AI_TIERS = {
   basic:   { name: 'Basic AI', price: null },
   premium: { name: 'Premium AI',
-             price: { eur: 299, usd: 349, gbp: 259, cny: 2129, chf: 295, inr: 25900, bdt: 34900 } },
+             price: { eur: 299, usd: 349, gbp: 259, cny: 2129, chf: 295, inr: 25900, bdt: 34900, idr: 4900000 } },
   pro:     { name: 'Pro AI',
-             price: { eur: 699, usd: 799, gbp: 599, cny: 4990, chf: 690, inr: 59900, bdt: 79900 } }
+             price: { eur: 699, usd: 799, gbp: 599, cny: 4990, chf: 690, inr: 59900, bdt: 79900, idr: 11900000 } }
 };
 
 /* Stripe will not take a subscription in every currency in every account, and
    zero-decimal currencies behave differently again. Keeping the list explicit
    means an unsupported one fails here with a sentence rather than at Stripe
    with a stack trace. */
-const CURRENCIES = ['eur', 'usd', 'gbp', 'cny', 'chf', 'inr', 'bdt'];
+const CURRENCIES = ['eur', 'usd', 'gbp', 'cny', 'chf', 'inr', 'bdt', 'idr'];
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -369,6 +374,17 @@ async function checkout(request, env) {
   const missing = lines.filter((l) => !l.plan.price[currency]).map((l) => l.id);
   if (missing.length) return json({ error: 'no_price_for_currency', detail: missing.join(',') }, 400);
 
+  /* MONTHLY OR YEARLY. The page has a Yearly switch — "2 months free", ten
+     times the monthly figure once a year — and it never told this worker
+     which one had been chosen. Every subscription was created monthly at the
+     monthly price, so somebody who was shown 110.00 a year arrived at Stripe
+     to be asked for 11.00 a month. Stripe's page said so, which is the only
+     reason it was not worse; it was still not what they had picked.
+     The arithmetic is the page's: a year is ten months. Only a subscription
+     has a cycle, and anything but "year" is a month. */
+  const yearly = plan.mode === 'subscription' && String(body.cycle || '').toLowerCase() === 'year';
+  const times = yearly ? 10 : 1;
+
   const origin = env.SITE_ORIGIN || 'https://novaclip.org';
 
   /* Stripe's API is form-encoded, not JSON. The bracket notation is how nested
@@ -381,14 +397,14 @@ async function checkout(request, env) {
      from the table above in every case, so a cart that says 0.01 on the way
      in is still charged the real price. */
   lines.forEach((l, i) => {
-    const a = l.plan.price[currency];
+    const a = l.plan.price[currency] * (l.plan.mode === 'subscription' ? times : 1);
     form.set(`line_items[${i}][quantity]`, String(l.qty));
     form.set(`line_items[${i}][price_data][currency]`, currency);
     form.set(`line_items[${i}][price_data][unit_amount]`, String(a));
     form.set(`line_items[${i}][price_data][product_data][name]`, l.plan.name);
     if (taxOn(env)) form.set(`line_items[${i}][price_data][tax_behavior]`, taxInclusive(env) ? 'inclusive' : 'exclusive');
     if (l.plan.mode === 'subscription') {
-      form.set(`line_items[${i}][price_data][recurring][interval]`, l.plan.interval);
+      form.set(`line_items[${i}][price_data][recurring][interval]`, yearly ? 'year' : l.plan.interval);
     }
   });
 
@@ -412,10 +428,10 @@ async function checkout(request, env) {
       const i = lines.length;
       form.set(`line_items[${i}][quantity]`, '1');
       form.set(`line_items[${i}][price_data][currency]`, currency);
-      form.set(`line_items[${i}][price_data][unit_amount]`, String(amount));
+      form.set(`line_items[${i}][price_data][unit_amount]`, String(amount * times));
       form.set(`line_items[${i}][price_data][product_data][name]`, tier.name);
       if (taxOn(env)) form.set(`line_items[${i}][price_data][tax_behavior]`, taxInclusive(env) ? 'inclusive' : 'exclusive');
-      form.set(`line_items[${i}][price_data][recurring][interval]`, plan.interval);
+      form.set(`line_items[${i}][price_data][recurring][interval]`, yearly ? 'year' : plan.interval);
       tierCharged = tierId;
     }
     /* No amount in this currency: the plan still sells, at basic. Refusing the
@@ -431,6 +447,7 @@ async function checkout(request, env) {
      this currency grants basic — the record says what was paid, which is the
      only thing it is safe to grant from. */
   form.set('metadata[ai_tier]', tierCharged);
+  if (plan.mode === 'subscription') form.set('metadata[cycle]', yearly ? 'year' : 'month');
   if (lines.length > 1) form.set('metadata[plans]', lines.map((l) => l.id).join(','));
   /* THE ONLY THING ABOUT THE BUYER THAT GOES TO STRIPE. A ticket is a random
      string the server worker issued against the account a moment ago; it
