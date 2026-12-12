@@ -51,7 +51,7 @@
      this layers on top of those rules rather than replacing them: loaded
      after, same specificity, so the later rule wins where they overlap. */
   var CSS = [
-    '@media (max-width: 900px) {',
+    '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
 
     /* THERE IS NO PINNED PREVIEW HERE, AND THERE WAS FOR AN HOUR.
 
@@ -192,6 +192,99 @@
        transparent, so this is about reading it, not about reaching it. */
     '  #nctrialbar { bottom: 102px !important; }',
 
+    '}',
+
+    /* ======================================================================
+       A TABLET, OR A SMALL WINDOW, IS NOT A PHONE EITHER
+       ======================================================================
+       30vh for the picture is a phone's number: on a 390px-wide screen a
+       taller box would only be empty, because the picture is as wide as the
+       screen already. At 900x700 the same 30vh is a 210px box with a 56px
+       title row in it, and the picture comes out 215 by 121 in a window
+       with 900px of width to give it — smaller than on the phone. From
+       600px wide the box grows with the window until the picture would be
+       as wide as the screen, and no further. */
+    '@media (min-width: 600px) and (max-width: 900px) and (min-height: 521px) {',
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > :first-child {',
+    '    height: clamp(240px, 46vh, 56.25vw) !important; max-height: none;',
+    '  }',
+    '}',
+
+    /* ======================================================================
+       THE PHONE HELD SIDEWAYS
+       ======================================================================
+       Everything above is a column, which is right for a screen taller than
+       it is wide and wrong for one 390px tall. Measured at 844x390, which is
+       an ordinary phone turned over: the site bar and two rows of header
+       take 148px, the picture gets 180 and is drawn 161px wide in the
+       middle of it, and the timeline starts at y=328 — sixty-two pixels of
+       it on screen, none of them a track. Turning the phone is what people
+       do to get a bigger picture, and it gave them a smaller one and took
+       the timeline away.
+
+       So sideways the two things that matter sit side by side and fill the
+       height that is left: the picture on the left, the timeline on the
+       right. The header becomes one row. Properties and the tools are the
+       next screenful down, also side by side.
+
+       The order of the header changes too, because one row of it is wider
+       than the screen: the project, the transport, undo and the cutting
+       tools and Export come first and are always on screen, and the
+       Quick/Complex switch and the layout button go to the end of the row,
+       a swipe away. */
+    '@media (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
+    '  :root { --ncland-h: calc(100dvh - var(--nc-bar-h, 52px) - 49px); }',
+    '  #root > div > header {',
+    '    flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;',
+    '    padding: 4px 8px; gap: 6px; height: 49px; min-height: 49px;',
+    '    scrollbar-width: none;',
+    '  }',
+    '  #root > div > header::-webkit-scrollbar { display: none; }',
+    '  #root > div > header > * { flex-shrink: 0; }',
+    '  #root > div > header > .ml-auto { margin-left: 0; }',
+    '  #root > div > header > div:has(> :is(button[title^="Quick edit"],button[title^="Simple mode"],button[data-en-title^="Simple mode"],button[data-en-title^="Quick edit"])) { order: 20; }',
+    '  #root > div > header > .nclay-btn { order: 21; }',
+    '  #ncpj-btn { max-width: 104px !important; overflow: hidden; white-space: nowrap; }',
+    '  #ncpj-btn #ncpj-now { overflow: hidden; text-overflow: ellipsis; }',
+
+    '  #root > div > div.flex-1 { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }',
+    /* 1 · the picture */
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > :first-child {',
+    '    order: 1; width: 44% !important; flex: 0 0 44%;',
+    '    height: var(--ncland-h) !important; min-height: 0 !important; max-height: none;',
+    '  }',
+    /* 2 · the timeline, scrolling inside its own box */
+    '  #root > div > div.flex-1 > .flex-col > .shrink-0 {',
+    '    order: 2; width: 56% !important; flex: 0 0 56%;',
+    '    height: var(--ncland-h) !important; min-height: 0; overflow: hidden;',
+    '  }',
+    /* 3 and 4 · properties and tools, the next screenful */
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 {',
+    '    order: 3; width: 44% !important; flex: 0 0 44%;',
+    '    height: calc(100dvh - var(--nc-bar-h, 52px)) !important; min-height: 0; overflow: auto;',
+    '  }',
+    '  #root > div > div.flex-1 > div:first-child {',
+    '    order: 4; width: 56% !important; flex: 0 0 56%;',
+    '    height: calc(100dvh - var(--nc-bar-h, 52px)); min-height: 0;',
+    '  }',
+    /* The timeline's control row wrapped to three lines in a 470px column,
+       which is 110px of a 290px timeline spent on zoom and Snap. One line,
+       and it scrolls. */
+    '  #nc-tl-bar + div, #root .flex.items-center.gap-2.border-b {',
+    '    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;',
+    '  }',
+    '  #nc-tl-bar + div > *, #root .flex.items-center.gap-2.border-b > * { flex-shrink: 0; }',
+    '  #nc-tl-bar + div::-webkit-scrollbar, #root .flex.items-center.gap-2.border-b::-webkit-scrollbar { display: none; }',
+    /* The coins sit in the bottom corner of the editor so they are off the
+       toolbar. Sideways the bottom corner IS the timeline; the bar has the
+       room, so they go back up where every other page has them. Help comes
+       down to the corner and gets smaller. */
+    '  #ncpts { top: 12px !important; bottom: auto !important; }',
+    '  #nchq-btn { bottom: 8px !important; right: 8px !important; transform: scale(.82); transform-origin: right bottom; }',
+    /* The row that says PREVIEW is 56px of a 290px picture. */
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > :first-child > div:first-child > div:first-child:has(button) {',
+    '    height: 34px; min-height: 0; padding-top: 0; padding-bottom: 0;',
+    '  }',
     '}'
   ].join('\n');
 
@@ -211,7 +304,7 @@
 
   /* Nothing below runs on a laptop. */
   var phone = false;
-  try { phone = window.matchMedia('(max-width: 900px)').matches; } catch (e) {}
+  try { phone = window.matchMedia('(max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape)').matches; } catch (e) {}
   if (!phone) return;
 
   /* There was a scroll-to-the-preview here and it has been taken out. With

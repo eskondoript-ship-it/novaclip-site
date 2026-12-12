@@ -507,7 +507,7 @@
       /* The phone layout is its own arrangement and wins. It is below the
          gate above anyway, but this is kept explicit: two layout files racing
          over the same elements is how both end up wrong. */
-      '@media (max-width:900px){',
+      '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape){',
         'html[data-nclay="wide"] .nclk-btn,html[data-nclay="wide"] .nctr-btn,',
         'html[data-nclay="wide"] .nccap-btn,html[data-nclay="wide"] .ncbeat-btn,',
         'html[data-nclay="wide"] .ncrf-btn{bottom:8px}}',

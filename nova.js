@@ -9209,6 +9209,9 @@ window.addEventListener('DOMContentLoaded', () => {
         localStorage.removeItem('nc_rules');
       }
       ncRulesApply();
+      /* The k-ID permissions only apply once a parent is connected, and this
+         is one of the two ways one can be: tell kid-gate.js to look again. */
+      try { window.dispatchEvent(new CustomEvent('nc-kid-parent')); } catch (e) {}
 
       /* WHAT THEY PAID FOR, ON WHATEVER DEVICE THEY ARE ON NOW.
 
@@ -9263,7 +9266,7 @@ window.addEventListener('DOMContentLoaded', () => {
     try {
       const q = new URLSearchParams(location.search).get('kid');
       if (q === '1') localStorage.setItem('nc_kid_gate', '1');
-      if (q === '0') ['nc_kid_gate', 'nc_kid_session', 'nc_kid_challenge', 'nc_kid_perms', 'nc_kid_settings_challenge']
+      if (q === '0') ['nc_kid_gate', 'nc_kid_session', 'nc_kid_challenge', 'nc_kid_perms', 'nc_kid_settings_challenge', 'nc_kid_parent', 'nc_kid_server']
         .forEach(function (k) { localStorage.removeItem(k); });
       return localStorage.getItem('nc_kid_gate') === '1';
     } catch (e) { return false; }
@@ -9306,6 +9309,35 @@ window.addEventListener('DOMContentLoaded', () => {
       if (anchor && anchor.parentElement === bar) bar.insertBefore(b, anchor); else bar.appendChild(b);
     })();
   }
+
+  /* THE CLAIM TOKEN GOES TO THE SERVER, AND NOWHERE ELSE.
+     kid-gate.js calls this the moment k-ID hands the page its one-time
+     token. The server (leaderboard-worker.js, POST /kid/claim) swaps it with
+     k-ID using the secret key, which is the only place that key exists, and
+     ties the result to the signed-in account — that is what lets the server
+     refuse an AI token when a parent has not allowed the AI, instead of the
+     page merely dimming a button.
+
+     The token is not stored and not logged. If the server has no key yet it
+     answers 503 and nothing changes: the widget's own answer stands, as it
+     did before this was written. */
+  window.ncKidClaim = function (token) {
+    try {
+      if (!token || !ncServer()) return;
+      const body = { claimToken: String(token) };
+      const code = localStorage.getItem('nc_code') || '', key = localStorage.getItem('nc_key') || '';
+      if (code && key) { body.code = code; body.key = key; }
+      ncApi('/kid/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (out) {
+          if (!out || !out.ok) return;
+          try { localStorage.setItem('nc_kid_server', JSON.stringify({ at: Date.now(), linked: !!out.linked })); } catch (e) {}
+          /* An AI token minted before the check may say yes where the
+             server would now say no; ask again rather than trust it. */
+          try { localStorage.removeItem('nc_ai_tok'); } catch (e) {}
+        })
+        .catch(function () { /* not switched on, or offline: the browser's answer stands */ });
+    } catch (e) {}
+  };
 
   function ncKidBoot() {
     if (!ncKidOn() || window.NC_EMBED || document.getElementById('nckidjs')) return;
@@ -11390,10 +11422,23 @@ function ncPairTabs() {
        three fixed things in the same 52px strip. Below the bar instead, on a
        row of their own, with the body making room for it so the row is not
        covering the first thing on the page in turn. */
-    '@media (max-width:760px){' +
+    /* ...ON A PHONE HELD UPRIGHT. Sideways the same phone is 667 or 740 wide
+       and 375 tall, still under 760, and a 56px row for two tabs is a
+       seventh of the screen: the editor's picture started at y=204 of 375.
+       There is room for the switch in the bar itself at that width, beside
+       the wordmark, so short-and-wide docks it there like a desktop does and
+       the row is kept for portrait. `body:has(> …)` and not `body:has(…)`:
+       docked, the switch is still inside body, and the loose form went on
+       reserving the row after the thing it was for had left it. */
+    '@media (max-width:760px) and (min-height:521px), (max-width:560px){' +
       '#ncpairtabs.float{top:calc(' + NC_BAR_H + 'px + 6px);left:8px;transform:none;' +
         'max-width:calc(100vw - 16px)}' +
-      'body:has(#ncpairtabs.float){padding-top:' + (NC_BAR_H + 56) + 'px}}' +
+      'body:has(> #ncpairtabs.float){padding-top:' + (NC_BAR_H + 56) + 'px}}' +
+    '@media (min-width:561px) and (max-width:760px) and (max-height:520px){' +
+      '#ncbar > #ncpairtabs.float{position:static;transform:none !important;margin:0 auto 0 0;flex:none;' +
+        'flex-wrap:nowrap;padding:3px;gap:4px;box-shadow:none;border-radius:12px;max-width:none}' +
+      '#ncbar > #ncpairtabs.float .ncpt{padding:6px 11px;min-height:30px;font-size:.8rem;border-radius:9px}' +
+      '#ncbar:has(> #ncpairtabs.float) #ncbarbrand{margin-right:0}}' +
     /* IN THE BAR, AS ONE OF ITS CONTROLS, RATHER THAN FLOATING OVER THEM.
        "The bar has a wide empty middle" stopped being true: the language
        picker sits in that middle, and a fixed switch pinned at left:50% was
@@ -11421,7 +11466,7 @@ function ncPairTabs() {
        the part of the bar that gives way when things stop fitting. */
     var dock = function () {
       var bar = document.getElementById('ncbar');
-      var wide = !window.matchMedia || !matchMedia('(max-width:760px)').matches;
+      var wide = !window.matchMedia || !matchMedia('(max-width:760px) and (min-height:521px), (max-width:560px)').matches;
       if (bar && wide) {
         if (wrap.parentElement !== bar) {
           var after = bar.querySelector('#ncgear') || bar.querySelector('#ncrail') || bar.querySelector('#ncbarbrand');
@@ -11431,7 +11476,7 @@ function ncPairTabs() {
     };
     dock();
     try {
-      var mq = matchMedia('(max-width:760px)');
+      var mq = matchMedia('(max-width:760px) and (min-height:521px), (max-width:560px)');
       if (mq.addEventListener) mq.addEventListener('change', dock); else if (mq.addListener) mq.addListener(dock);
     } catch (e) {}
     /* The bar is built by a different handler and may not exist yet. */

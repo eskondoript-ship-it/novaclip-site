@@ -849,7 +849,13 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
    and the preview row nested two levels inside it. Walking down from #root
    with child combinators is what makes each one mean a single panel.
    ========================================================================= */
-@media (max-width: 900px) {
+/* "A PHONE" IS NOT ONLY "NARROWER THAN 900". A big phone held sideways is 932
+   by 430, which is wider than 900 and so got the laptop arrangement in a
+   430px-tall window: the timeline kept its 300px and the picture was left
+   with a strip 70px high. Short and wide counts as a phone too. The same
+   condition is used by editor-phone.js and editor-layout.js, and they have
+   to match. */
+@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {
   /* h-screen pins the app to exactly one viewport and hides the overflow.
      Stacked panels are taller than that by design, so the page has to be
      allowed to scroll. dvh, not vh: on a phone browser vh includes the
@@ -2181,7 +2187,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         }
         function place() {
           var phone = false;
-          try { phone = matchMedia('(max-width:760px)').matches; } catch (e) {}
+          try { phone = matchMedia('(max-width:760px) and (min-height:521px), (max-width:560px)').matches; } catch (e) {}
           if (phone) {
             if (b.parentElement !== document.body) document.body.appendChild(b);
             b.style.position = ''; b.style.transform = ''; b.style.marginLeft = '';
@@ -2201,7 +2207,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           return false;
         }
         try {
-          var mq = matchMedia('(max-width:760px)');
+          var mq = matchMedia('(max-width:760px) and (min-height:521px), (max-width:560px)');
           var again = function () { place(); };
           if (mq.addEventListener) mq.addEventListener('change', again); else if (mq.addListener) mq.addListener(again);
         } catch (e) {}

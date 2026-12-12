@@ -3714,7 +3714,39 @@
      editor-quickedit.js).
    editor-core.js goes with editor.html, editor-move.js, editor-shape.js and
    editor-export-offline.js; editor-timelines.js goes with editor.html. */
-const CACHE = 'novaclip-v266';
+/* v267 — the things left open after v266, and the timeline scrolling badly.
+   - SCROLLING THE TIMELINE WAS LAGGY, for two reasons. A wheel handler added
+     to stop a sideways swipe going "Back" was registered so that every
+     scroll on the page had to wait for it; it now steps aside while the
+     pointer is over anything that scrolls sideways. And the ruler blurred
+     the tracks passing under it on every frame; it is solid now
+     (editor-core.js).
+   - A PHONE HELD SIDEWAYS got a smaller picture than one held upright and
+     lost the timeline off the bottom. Sideways, the picture and the timeline
+     sit side by side under one row of buttons, and a wide short phone
+     (932x430) is treated as a phone rather than a laptop (editor-phone.js,
+     editor.html, editor-layout.js, editor-looks.js, editor-trans.js,
+     nova.js).
+   - THE PICTURE ON A TABLET OR A SMALL WINDOW was 215 by 121 at 900x700. It
+     grows with the window now (editor-phone.js).
+   - WebM IS RENDERED FRAME BY FRAME LIKE MP4, instead of recorded live at
+     the speed the video plays. The exporter writes the WebM file itself
+     (editor-export-offline.js).
+   - THE k-ID SERVER STEP. The page hands k-ID's one-time token to the
+     server, which confirms it with the secret key and can refuse an AI
+     token when a parent has not allowed the AI (nova.js; the server half is
+     leaderboard-worker.js, deployed by hand; privacy.html says what is
+     kept).
+   - THE k-ID PERMISSIONS ONLY APPLY ONCE A PARENT IS CONNECTED — linked
+     through k-ID, or through the site's own parental control. Before that
+     nothing is locked, because there is nobody who could unlock it
+     (kid-gate.js, kid-gate.src.jsx, nova.js, leaderboard-worker.js).
+   - NONSENSE VALUES ARE REFUSED: a playhead or zoom that is not a number, a
+     keyframe outside its clip, a frame 0 pixels wide, a track of a kind that
+     does not exist, a title with no text track to sit on (editor-core.js).
+   editor-phone.js, editor.html and editor-layout.js go together, and with
+   nova.js. */
+const CACHE = 'novaclip-v267';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

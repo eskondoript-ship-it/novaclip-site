@@ -343,7 +343,7 @@
         'padding:9px 15px;border-radius:999px;font:800 12px/1 Inter,system-ui,sans-serif;',
         'background:linear-gradient(90deg,#7C3AED,#00F0FF);color:#04121a;',
         'box-shadow:0 8px 24px rgba(124,58,237,.4)}',
-      '@media (max-width:900px){.nctr{left:8px;right:8px;width:auto;bottom:96px}',
+      '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape){.nctr{left:8px;right:8px;width:auto;bottom:96px}',
         '.nctr-btn{left:8px;bottom:8px}}'
     ].join('');
     document.head.appendChild(st);

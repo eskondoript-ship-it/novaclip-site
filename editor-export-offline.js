@@ -519,15 +519,17 @@
   }
   /* -> { pack } the sound, ready; { none:true } nothing audible came out of
      the mix; { failed: why } there is sound and no way to write it here. */
-  function prepareAudio() {
+  function prepareAudio(opusOnly) {
     var secs = timelineSeconds();
     if (!(secs > 0)) return Promise.resolve({ none: true });
     return renderAudio(secs).then(function (buf) {
       if (!buf) return { none: true };
-      return packAudio(buf, 'aac').then(function (p) {
+      /* A WebM holds Opus and not AAC, so for one of those AAC is not tried. */
+      return (opusOnly ? Promise.resolve(null) : packAudio(buf, 'aac')).then(function (p) {
         if (p) return { pack: p };
         return packAudio(buf, 'opus').then(function (q) {
-          return q ? { pack: q } : { failed: 'this browser could not encode the sound as AAC or as Opus' };
+          return q ? { pack: q } : { failed: opusOnly ? 'this browser could not encode the sound as Opus'
+                                                      : 'this browser could not encode the sound as AAC or as Opus' };
         });
       });
     }).catch(function (e) { return { failed: 'mixing the sound threw: ' + ((e && e.message) || e) }; });
@@ -1919,7 +1921,7 @@
      than failing or quietly ignoring the choice. Safe mode (the second
      attempt, after an encoder has already failed) is always H.264: it
      exists to get a file out. */
-  var VIDEO_NAME = { avc: 'H.264', hevc: 'H.265', vp9: 'VP9', av1: 'AV1' };
+  var VIDEO_NAME = { avc: 'H.264', hevc: 'H.265', vp9: 'VP9', av1: 'AV1', vp8: 'VP8' };
   function wantVideo() {
     var st = state(), c = String((st && st.exportSettings && st.exportSettings.codec) || '').toLowerCase();
     return /265|hevc/.test(c) ? 'hevc' : /vp9/.test(c) ? 'vp9' : /av1/.test(c) ? 'av1' : 'avc';
@@ -1938,11 +1940,200 @@
     return c;
   }
 
+  /* ---- A WebM WRITER ------------------------------------------------------
+     WebM was the one format still recorded live. The reason given further
+     down was true — "the muxer writes MP4 and nothing else" — and it meant
+     that choosing WebM got the old path with everything this file exists to
+     avoid: an export that takes as long as the video does, and drops frames
+     whenever the machine falls behind.
+
+     A WebM file is not complicated when all of it is known before any of it
+     is written, which here it is: the frames are in memory until the end
+     anyway. So this is the whole container, with the same three calls the
+     MP4 writer is used through — addVideoChunk, addAudioChunkRaw, finalize —
+     so that everything above it does not have to know which one it has.
+
+     What it writes: the EBML header, then one Segment holding Info, Tracks,
+     Cues and the Clusters, in that order. The Cues (the seek index) go in
+     FRONT of the picture rather than after it, which is what lets a player
+     seek in a file it is still downloading; that needs their size before
+     the positions in them are known, so every position is written 8 bytes
+     wide. A new Cluster starts at each video keyframe and at least every
+     five seconds, because a block's time is a signed 16-bit count of
+     milliseconds from its Cluster. VP9 and VP8 video, Opus sound — which is
+     what WebM means. */
+  var WEBM = (function () {
+    function vint(n) {                      /* an EBML size */
+      if (n < 127) return [0x80 | n];
+      if (n < 16383) return [0x40 | (n >> 8), n & 255];
+      if (n < 2097151) return [0x20 | (n >> 16), (n >> 8) & 255, n & 255];
+      if (n < 268435455) return [0x10 | (n >> 24), (n >> 16) & 255, (n >> 8) & 255, n & 255];
+      var hi = Math.floor(n / 4294967296), lo = n >>> 0;
+      return [0x01, (hi >> 16) & 255, (hi >> 8) & 255, hi & 255, lo >>> 24, (lo >> 16) & 255, (lo >> 8) & 255, lo & 255];
+    }
+    function idBytes(id) {
+      var out = [];
+      while (id > 0) { out.unshift(id & 255); id = Math.floor(id / 256); }
+      return out;
+    }
+    function uintBytes(n, width) {
+      var out = [];
+      n = Math.max(0, Math.floor(n));
+      do { out.unshift(n % 256); n = Math.floor(n / 256); } while (n > 0);
+      while (width && out.length < width) out.unshift(0);
+      return out;
+    }
+    function floatBytes(x) {
+      var b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, x);
+      return Array.prototype.slice.call(b);
+    }
+    function strBytes(s) {
+      var out = [];
+      for (var i = 0; i < s.length; i++) out.push(s.charCodeAt(i) & 127);
+      return out;
+    }
+    /* one element: id, size, payload. Payload is an array of byte arrays. */
+    function el(id, payload) {
+      var body = [], i;
+      if (payload instanceof Uint8Array) body = Array.prototype.slice.call(payload);
+      else for (i = 0; i < payload.length; i++) {
+        var p = payload[i];
+        if (typeof p === 'number') body.push(p); else for (var j = 0; j < p.length; j++) body.push(p[j]);
+      }
+      return idBytes(id).concat(vint(body.length), body);
+    }
+    function u(id, n, width) { return el(id, uintBytes(n, width)); }
+
+    function opusHead(channels, rate) {
+      var b = new Uint8Array(19), dv = new DataView(b.buffer);
+      b.set(strBytes('OpusHead'), 0); b[8] = 1; b[9] = channels;
+      dv.setUint16(10, 312, true); dv.setUint32(12, rate, true); dv.setInt16(16, 0, true); b[18] = 0;
+      return b;
+    }
+
+    function Muxer(cfg) {
+      this.v = cfg.video; this.a = cfg.audio || null;
+      this.frames = [];           /* { t: ms, key, data, track } */
+      this.first = null;          /* the first video timestamp, taken off all of them */
+      this.audioPrivate = null;
+      this.parts = null;
+    }
+    Muxer.prototype.addVideoChunk = function (chunk) {
+      var data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      if (this.first === null) this.first = chunk.timestamp;
+      this.frames.push({ t: Math.max(0, Math.round((chunk.timestamp - this.first) / 1000)),
+                         key: chunk.type === 'key', data: data, track: 1 });
+    };
+    /* (data, type, timestamp µs, duration µs, meta) — the MP4 writer's order. */
+    Muxer.prototype.addAudioChunkRaw = function (data, type, ts, dur, meta) {
+      if (!this.a) return;
+      if (meta && meta.decoderConfig && meta.decoderConfig.description && !this.audioPrivate) {
+        var d = meta.decoderConfig.description;
+        this.audioPrivate = d instanceof Uint8Array ? d : new Uint8Array(d.buffer || d, d.byteOffset || 0, d.byteLength);
+      }
+      this.frames.push({ t: Math.max(0, Math.round(ts / 1000)), key: true, data: data, track: 2,
+                         end: Math.round((ts + (dur || 0)) / 1000) });
+    };
+    Muxer.prototype.finalize = function () {
+      var v = this.v, a = this.a, fr = this.frames, i;
+      if (!fr.length) throw new Error('there is nothing to write');
+      /* Picture and sound arrive as two separate runs; a player wants them
+         in the order they are shown. Stable, and video first on a tie. */
+      for (i = 0; i < fr.length; i++) fr[i].n = i;
+      fr.sort(function (x, y) { return x.t - y.t || x.track - y.track || x.n - y.n; });
+
+      var lastV = 0, endA = 0, nv = 0;
+      for (i = 0; i < fr.length; i++) {
+        if (fr[i].track === 1) { lastV = fr[i].t; nv++; }
+        else if (fr[i].end > endA) endA = fr[i].end;
+      }
+      var perFrame = 1000 / (v.frameRate || 30);
+      var duration = Math.max(lastV + perFrame, endA);
+
+      /* Clusters first, as lists of frames, so their sizes are known. */
+      var clusters = [], cur = null;
+      for (i = 0; i < fr.length; i++) {
+        var f = fr[i];
+        if (!cur || (f.track === 1 && f.key && cur.count > 0) || f.t - cur.t > 5000) {
+          cur = { t: f.t, items: [], bytes: 0, count: 0, cue: f.track === 1 && f.key };
+          clusters.push(cur);
+        }
+        var head = [0x80 | f.track, ((f.t - cur.t) >> 8) & 255, (f.t - cur.t) & 255, f.key ? 0x80 : 0x00];
+        var blockHead = [0xA3].concat(vint(head.length + f.data.length), head);
+        cur.items.push(new Uint8Array(blockHead), f.data);
+        cur.bytes += blockHead.length + f.data.length;
+        cur.count++;
+      }
+      for (i = 0; i < clusters.length; i++) {
+        var c = clusters[i];
+        c.time = u(0xE7, c.t);
+        c.head = idBytes(0x1F43B675).concat(vint(c.time.length + c.bytes), c.time);
+        c.size = c.head.length + c.bytes;
+      }
+
+      var info = el(0x1549A966, [
+        u(0x2AD7B1, 1000000),
+        el(0x4D80, strBytes('NovaClip')), el(0x5741, strBytes('NovaClip')),
+        el(0x4489, floatBytes(duration))
+      ]);
+      var tracks = [el(0xAE, [
+        u(0xD7, 1), u(0x73C5, 1), u(0x83, 1), u(0x9C, 0),
+        el(0x86, strBytes(v.codec)),
+        u(0x23E383, Math.round(1e9 / (v.frameRate || 30))),
+        el(0xE0, [u(0xB0, v.width), u(0xBA, v.height)])
+      ])];
+      if (a) {
+        var priv = this.audioPrivate || opusHead(a.numberOfChannels, a.sampleRate);
+        var preSkip = priv.length >= 12 ? (priv[10] | (priv[11] << 8)) : 312;
+        tracks.push(el(0xAE, [
+          u(0xD7, 2), u(0x73C5, 2), u(0x83, 2), u(0x9C, 0),
+          el(0x86, strBytes('A_OPUS')),
+          el(0x63A2, priv),
+          u(0x56AA, Math.round(preSkip * 1e9 / 48000)), u(0x56BB, 80000000),
+          el(0xE1, [el(0xB5, floatBytes(a.sampleRate)), u(0x9F, a.numberOfChannels)])
+        ]));
+      }
+      var trackEl = el(0x1654AE6B, tracks);
+
+      /* The index. Built twice over: once with zeros to learn its size, then
+         with the positions that size implies. */
+      var cueOf = function (posOf) {
+        var pts = [];
+        for (var k = 0; k < clusters.length; k++) {
+          if (!clusters[k].cue) continue;
+          pts.push(el(0xBB, [u(0xB3, clusters[k].t, 8), el(0xB7, [u(0xF7, 1), u(0xF1, posOf(k), 8)])]));
+        }
+        return pts.length ? el(0x1C53BB6B, pts) : [];
+      };
+      var cuesLen = cueOf(function () { return 0; }).length;
+      var at = info.length + trackEl.length + cuesLen, pos = [];
+      for (i = 0; i < clusters.length; i++) { pos.push(at); at += clusters[i].size; }
+      var cues = cueOf(function (k) { return pos[k]; });
+
+      var ebml = el(0x1A45DFA3, [
+        u(0x4286, 1), u(0x42F7, 1), u(0x42F2, 4), u(0x42F3, 8),
+        el(0x4282, strBytes('webm')), u(0x4287, 4), u(0x4285, 2)
+      ]);
+      var segSize = at;                       /* everything inside the Segment */
+      var parts = [new Uint8Array(ebml.concat(idBytes(0x18538067), vint(segSize), info, trackEl, cues))];
+      for (i = 0; i < clusters.length; i++) {
+        parts.push(new Uint8Array(clusters[i].head));
+        for (var j = 0; j < clusters[i].items.length; j++) parts.push(clusters[i].items[j]);
+      }
+      this.parts = parts;
+      this.frames = [];
+    };
+    return { Muxer: Muxer, ArrayBufferTarget: function () {} };
+  })();
+
   function makeOffline(canvas, mime, bps, fps, audioPack, onFail, softEncoder, video) {
     video = video || { kind: 'avc', codec: '' };
     /* softEncoder: '' for the machine's own choice, or the codec string of a
        software H.264 encoder that this browser said it has. */
-    var M = window.Mp4Muxer;
+    /* Which container: decided by the mime it was asked for. */
+    var webm = /webm/i.test(String(mime || ''));
+    var M = webm ? WEBM : window.Mp4Muxer;
     var target = new M.ArrayBufferTarget();
     var muxer, encoder, ok = true;
     /* The first thing that went wrong in the encoder or the muxer, in its own
@@ -1962,7 +2153,10 @@
        machine can sustain. */
     function build() {
       try {
-        var cfg = {
+        var cfg = webm ? {
+          target: target,
+          video: { codec: video.kind === 'vp8' ? 'V_VP8' : 'V_VP9', width: w, height: h, frameRate: fps }
+        } : {
           target: target,
           video: { codec: softEncoder ? 'avc' : video.kind, width: w, height: h, frameRate: fps },
           fastStart: 'in-memory',            /* the moov atom first, so it plays while downloading */
@@ -2479,13 +2673,14 @@
           api.__audio = { codec: audioPack.codec, packets: put };
         }
         muxer.finalize();
-        return new Blob([target.buffer], { type: 'video/mp4' });
+        return webm ? new Blob(muxer.parts, { type: 'video/webm' })
+                    : new Blob([target.buffer], { type: 'video/mp4' });
       });
     }
 
     api = {
       get state() { return stopped ? 'inactive' : (paused ? 'paused' : 'recording'); },
-      mimeType: 'video/mp4;codecs=' + avcFor(w, h),
+      mimeType: webm ? 'video/webm;codecs=' + (video.kind === 'vp8' ? 'vp8' : 'vp9') : 'video/mp4;codecs=' + avcFor(w, h),
       videoBitsPerSecond: bps,
       ondataavailable: null,
       onstop: null,
@@ -2596,11 +2791,18 @@
         if (!haveBits()) {
           return fallback('this browser has no VideoEncoder/VideoFrame, or mp4-muxer did not load');
         }
-        /* MP4 only. The muxer writes MP4 and nothing else, and quietly
-           handing somebody an MP4 when they picked WebM is the exact bug
-           export-fix.js has a long comment about. */
-        if (String(format || '').toLowerCase().indexOf('webm') === 0) {
-          return fallback('WebM was asked for and this path only writes MP4');
+        /* WebM USED TO STOP HERE: "this path only writes MP4", and back to
+           the live recorder it went. It has a writer of its own now (WEBM,
+           above). Two cases still go back. Safe mode is a software H.264
+           encoder, and H.264 inside a .webm is not a WebM. And AV1 needs a
+           codec record this writer does not make. Both are rare, and both
+           still get a file — just the slow way, as before. */
+        var isWebm = String(format || '').toLowerCase().indexOf('webm') === 0;
+        if (isWebm && safeMode) {
+          return fallback('safe mode writes H.264, which a WebM cannot hold, so this one is recorded live');
+        }
+        if (isWebm && wantVideo() === 'av1') {
+          return fallback('AV1 in a WebM is recorded live');
         }
         var canvas = canvasFor.get(stream);
         if (!canvas || !canvas.width || !canvas.height) {
@@ -2621,15 +2823,25 @@
            it does not care either way and gets a video-only file. */
         return hasRealAudio().then(function (wantsAudio) {
         /* The sound itself, encoded now — see prepareAudio. */
-        var audioOk = wantsAudio ? prepareAudio() : Promise.resolve({ none: true });
+        var audioOk = wantsAudio ? prepareAudio(isWebm) : Promise.resolve({ none: true });
 
         var cw = canvas.width, chh = canvas.height;
-        var vkind = safeMode ? 'avc' : wantVideo(), vcodec = videoCodecFor(vkind, cw, chh, fps);
+        var vkind = isWebm ? 'vp9' : safeMode ? 'avc' : wantVideo(), vcodec = videoCodecFor(vkind, cw, chh, fps);
+        /* VP9, and VP8 where there is no VP9 encoder — the same order the
+           live recorder asks in. */
+        var vp8 = function () {
+          return VideoEncoder.isConfigSupported(encoderConfig('vp8', 'vp8', cw, chh, rate, fps))
+            .then(function (r) { return r && r.supported ? { supported: true, kind: 'vp8', codec: 'vp8', instead: '' } : null; },
+                  function () { return null; });
+        };
         var h264 = function () {
           return VideoEncoder.isConfigSupported({ codec: avcFor(cw, chh), width: cw, height: chh, bitrate: rate, framerate: fps })
             .then(function (r) { return r && r.supported ? { supported: true, kind: 'avc', codec: avcFor(cw, chh), instead: vkind === 'avc' ? '' : vkind } : null; });
         };
-        var videoOk = vkind === 'avc' ? h264()
+        var videoOk = isWebm ? VideoEncoder.isConfigSupported(encoderConfig('vp9', vcodec, cw, chh, rate, fps))
+              .then(function (r) { return r && r.supported ? { supported: true, kind: 'vp9', codec: vcodec, instead: '' } : vp8(); },
+                    function () { return vp8(); })
+          : vkind === 'avc' ? h264()
           : VideoEncoder.isConfigSupported(encoderConfig(vkind, vcodec, cw, chh, rate, fps))
               .then(function (r) { return r && r.supported ? { supported: true, kind: vkind, codec: vcodec, instead: '' } : h264(); },
                     function () { return h264(); });
@@ -2645,18 +2857,19 @@
           !safeMode ? '' : softCodecFor(canvas.width, canvas.height, rate, fps)
         ]).then(function (both) {
           var sup = both[0], sound = both[1] || { none: true };
-          if (!sup || !sup.supported) return fallback('H.264 at this size is not encodable here');
+          if (!sup || !sup.supported) return fallback(isWebm ? 'neither VP9 nor VP8 at this size is encodable here' : 'H.264 at this size is not encodable here');
           if (sound.failed) {
             return fallback('the project has sound and it could not be encoded here (' + sound.failed +
                             ') — a laggy export with audio beats a smooth silent one');
           }
-          var rec = makeOffline(canvas, 'video/mp4', rate, fps, sound.pack || null,
+          var rec = makeOffline(canvas, isWebm ? 'video/webm' : 'video/mp4', rate, fps, sound.pack || null,
                                 function () {}, both[2], { kind: sup.kind, codec: sup.codec });
           if (!rec) return fallback('the offline recorder could not be built');
           videoMade = both[2] ? 'avc' : sup.kind;
           if (sup.instead && !safeMode) {
             try { window.__ncExportSay('This browser cannot make ' + VIDEO_NAME[sup.instead] + ' video, so this export is H.264 instead. H.264 plays everywhere.'); } catch (e) {}
           }
+          if (isWebm) return { recorder: rec, mime: 'video/webm;codecs=' + sup.kind + (sound.pack ? ',opus' : ''), ext: 'webm', offline: true };
           return { recorder: rec, mime: 'video/mp4;codecs=' + (both[2] || sup.codec), ext: 'mp4', offline: true };
         });
         }).catch(function (e) {
@@ -2714,7 +2927,7 @@
      account, no address. The browser and core count go in only on a device
      in owner mode, because that is the one device whose owner is the person
      reading these. privacy.html says the same. */
-  var BUILD = 'v259';
+  var BUILD = 'v267';
   /* How much there was to draw — counts only, nothing of what it is. */
   function projectShape() {
     try {

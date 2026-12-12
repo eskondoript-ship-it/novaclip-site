@@ -30,10 +30,12 @@
    is a real age check until the live key replaces it, which is why nova.js
    only loads this file when it has been switched on by hand (?kid=1).
 
-   WHAT IT DOES NOT DO YET. k-ID hands the page a one-time "claim token" and
-   expects the site's server to confirm it using the secret key. That server
-   step is not written: its address and format are only shown inside the Kai
-   dashboard. Until it is, the result below is the browser's word for it.
+   THE SERVER STEP. k-ID hands the page a one-time "claim token" and expects
+   the site's server to confirm it using the secret key. This file passes the
+   token to window.ncKidClaim (nova.js), which posts it to the server
+   (leaderboard-worker.js, /kid/claim). Until the secret key is set on that
+   worker the server answers "not switched on" and the result below is the
+   browser's word for it.
    ============================================================================ */
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -98,6 +100,25 @@ const set = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.remo
 
 const state = (window.NC_KID = window.NC_KID || { status: 'idle', permissions: null });
 try { state.permissions = JSON.parse(get('nc_kid_perms') || 'null'); } catch (e) { state.permissions = null; }
+state.parent = get('nc_kid_parent') === '1';
+
+/* THE PERMISSIONS ONLY BITE ONCE A PARENT IS CONNECTED.
+   k-ID answers "off" for a feature that needs a grown-up's yes, whether or
+   not there is a grown-up to give it. So a fourteen-year-old who had only
+   just arrived met a site with most of it shut and nobody who could open it.
+   A permission is a parent's decision; until there is a parent it is nobody's
+   decision, and nothing is locked.
+
+   "Connected" is either of two things: k-ID says a grown-up is linked to this
+   session (they were emailed and can approve), or the site's own parental
+   control has rules set for this account (nova.js keeps those in nc_rules).
+   The Permissions button is there either way — it is how a parent gets
+   connected in the first place. */
+function parentConnected() {
+  if (state.parent) return true;
+  try { return !!JSON.parse(get('nc_rules') || 'null'); } catch (e) { return false; }
+}
+state.parentConnected = parentConnected;
 
 function announce(status, extra) {
   state.status = status;
@@ -110,8 +131,12 @@ function announce(status, extra) {
    never loses a feature because this file failed to load. */
 function can(name) {
   const p = state.permissions;
+  if (!parentConnected()) return true;
   return !p || !(name in p) || !!p[name];
 }
+/* The site's own parental control answers a moment after the page opens
+   (nova.js asks the account), so the locks are looked at again when it does. */
+try { window.addEventListener('nc-kid-parent', () => applyPermissions()); } catch (e) {}
 function applyPermissions() {
   try {
     document.querySelectorAll('[data-kid-permission]').forEach((el) => {
@@ -263,10 +288,13 @@ function Passed({ onPass }) {
     Object.keys(src).forEach((k) => { map[k] = !!src[k]; });
     state.permissions = map;
     set('nc_kid_perms', JSON.stringify(map));
+    /* Whether a grown-up is linked, as k-ID tells it. */
+    state.parent = !!(s.session && s.session.hasApproverEmail);
+    set('nc_kid_parent', state.parent ? '1' : '');
     set('nc_kid_challenge', '');
     announce('pass', { sessionId: s.sessionId });
     onPass();
-  }, [s && s.isLoaded, s && s.sessionId, JSON.stringify((s && s.permissions) || {})]);
+  }, [s && s.isLoaded, s && s.sessionId, JSON.stringify((s && s.permissions) || {}), !!(s && s.session && s.session.hasApproverEmail)]);
   /* A parent may have said yes since this page opened: ask again whenever the
      Permissions sheet is closed, and when the tab is looked at again. */
   useEffect(() => {

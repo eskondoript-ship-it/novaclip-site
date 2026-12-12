@@ -711,7 +711,7 @@
       '.nclk .say.on{display:block}',
       '.nclk .say.ok{background:rgba(27,200,120,.14);color:#8FE9BE}',
       '.nclk .say.warn{background:rgba(255,122,26,.14);color:#FFC08A}',
-      '@media (max-width:900px){.nclk-btn{left:8px!important;bottom:54px!important}',
+      '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape){.nclk-btn{left:8px!important;bottom:54px!important}',
         '.nclk{left:8px;right:8px;width:auto;bottom:96px;max-height:66vh}',
         '.nclk .grid{grid-template-columns:1fr 1fr}}'
     ].join('');

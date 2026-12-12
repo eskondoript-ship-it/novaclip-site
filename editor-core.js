@@ -563,7 +563,17 @@
        the browser the page does not hand that gesture on. */
     touchCss.textContent = '.cursor-grab.ring-2{touch-action:none}' +
       'html,body{overscroll-behavior:none}' +
-      '.overflow-auto,.overflow-y-auto,.overflow-x-auto{overscroll-behavior:contain}';
+      '.overflow-auto,.overflow-y-auto,.overflow-x-auto{overscroll-behavior:contain}' +
+      /* THE RULER BLURRED WHATEVER WAS BEHIND IT, AND WHAT IS BEHIND IT IS
+         THE TIMELINE SCROLLING. It is a sticky strip across the whole width
+         with backdrop-blur on it, so every frame of a scroll the browser had
+         to take the tracks passing underneath, blur them, and draw the ruler
+         over the result — for a strip that is 80% opaque and 32px tall,
+         where the blur cannot be seen. Measured with it off: frames slower
+         than 25ms during a sideways scroll went from 30 to 10. It is the
+         same colour it was, made solid, and nothing is blurred. */
+      '#root .sticky.top-0.backdrop-blur{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}' +
+      'html:not([data-theme="light"]) #root .sticky.top-0.backdrop-blur{background-color:rgb(11,13,19)}';
     (document.head || document.documentElement).appendChild(touchCss);
   } catch (e) {}
 
@@ -650,20 +660,66 @@
      use is taken here, so there is nothing left over for the browser to
      turn into a page change. Up-and-down scrolling, pinch zoom and a
      sideways scroll that the timeline CAN use are not touched. */
-  window.addEventListener('wheel', function (e) {
+  /* AND IT MADE THE TIMELINE SCROLL BADLY, WHICH IS WORSE THAN WHAT IT FIXED.
+     A wheel listener that may call preventDefault has to be registered as
+     not passive, and a not-passive wheel listener on the window tells the
+     browser one thing about every scroll on the page: wait. It may not move
+     anything until this function has run and said whether it objects. So
+     the timeline — the one thing here that is scrolled all day — could not
+     be scrolled on the browser's own fast path; every tick queued behind
+     whatever the page was doing, and the page is drawing a video. Reported
+     as "when I scroll on the timeline it's a bit laggy".
+
+     The listener is only needed where a sideways scroll has nowhere to go.
+     Over something that scrolls sideways there is nothing to take: the
+     scroller uses it, and at its ends overscroll-behavior (which a real
+     scroller does honour) keeps it from becoming Back. So the listener is
+     taken OFF while the pointer is over a sideways scroller and put back
+     when it leaves — off, the page has no blocking wheel listener at all
+     and the browser scrolls without asking. */
+  function sideScroller(n) {
+    for (; n && n.nodeType === 1 && n !== document.documentElement; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 1) {
+        var ox = getComputedStyle(n).overflowX;
+        if (ox === 'auto' || ox === 'scroll') return n;
+      }
+    }
+    return null;
+  }
+  function guardWheel(e) {
     try {
       if (e.ctrlKey || e.defaultPrevented) return;
+      var sc = sideScroller(e.target);
+      if (sc) { overScroller(sc); return; }          /* it should not have been on: stand down */
       var dx = e.deltaX;
       if (!dx || Math.abs(dx) <= Math.abs(e.deltaY)) return;
-      for (var n = e.target; n && n.nodeType === 1 && n !== document.documentElement; n = n.parentElement) {
-        if (n.scrollWidth > n.clientWidth + 1) {
-          var ox = getComputedStyle(n).overflowX;
-          if ((ox === 'auto' || ox === 'scroll') && (dx < 0 ? n.scrollLeft > 0 : n.scrollLeft + n.clientWidth < n.scrollWidth - 1)) return;
-        }
-      }
       e.preventDefault();
     } catch (err) {}
-  }, { passive: false });
+  }
+  var guardOn = false;
+  function guard(on) {
+    if (on === guardOn) return;
+    guardOn = on;
+    if (on) window.addEventListener('wheel', guardWheel, { passive: false });
+    else window.removeEventListener('wheel', guardWheel, { passive: false });
+  }
+  function overScroller(sc) {
+    try { if (sc.style.overscrollBehaviorX !== 'contain') sc.style.overscrollBehaviorX = 'contain'; } catch (e) {}
+    guard(false);
+  }
+  guard(true);
+  /* Which it is, is asked when the pointer crosses into a different element
+     — not on every move — and the answer for an element is remembered for a
+     couple of seconds, because the timeline is a thousand small elements and
+     walking up from each one is the kind of work this was written to stop. */
+  var seenAt = new WeakMap();
+  document.addEventListener('pointerover', function (e) {
+    try {
+      var t = e.target, now = Date.now(), hit = seenAt.get(t);
+      if (!hit || now - hit.at > 2000) { hit = { at: now, sc: sideScroller(t) }; seenAt.set(t, hit); }
+      if (hit.sc) overScroller(hit.sc); else guard(true);
+    } catch (err) {}
+  }, { passive: true });
 
   /* ---- 15. is this file something the editor can play? ----------------------
      The import measures a file and, when that fails, adds it anyway with no
@@ -938,6 +994,37 @@
       return orig.apply(this, [t].concat(rest));
     }; });
 
+    /* 27. THE ACTIONS THAT TOOK ANYTHING. Each of these wrote what it was
+       handed straight into the project: a playhead of NaN, a zoom of NaN, a
+       keyframe at 99 seconds on a four-second clip or with no number in it,
+       a frame 0 pixels wide at 0 frames a second, a track of a kind that
+       does not exist (named "undefined1"). None of that comes from a button
+       — it comes from a number box mid-edit, an AI edit, a pasted project —
+       and once it is in the project it is saved, and the next thing to
+       divide by it draws nothing. Refused here, where everything passes. */
+    wrap('setPlayhead', function (orig) { return function (t) {
+      t = +t;
+      if (!isFinite(t)) return;
+      return orig.call(this, Math.max(0, t));
+    }; });
+    wrap('setZoom', function (orig) { return function (z) {
+      z = +z;
+      if (!isFinite(z)) return;
+      return orig.call(this, z);
+    }; });
+    wrap('addKeyframe', function (orig) { return function (id, prop, kf) {
+      var c = clipOf(id);
+      if (!c || typeof prop !== 'string' || !prop || !isObj(kf)) return;
+      var t = +kf.time, v = +kf.value;
+      if (!isFinite(t) || !isFinite(v)) return;
+      t = Math.min(Math.max(0, t), +c.duration || 0);
+      return orig.call(this, id, prop, Object.assign({}, kf, { time: t, value: v }));
+    }; });
+    wrap('addTrack', function (orig) { return function (kind) {
+      if (['video', 'audio', 'text', 'effect'].indexOf(kind) === -1) return;
+      return orig.apply(this, arguments);
+    }; });
+
     wrap('resizeClip', function (orig) { return function (id, start, dur) {
       var c = clipOf(id);
       if (!c) return orig.apply(this, arguments);
@@ -1134,6 +1221,21 @@
        many (captions) has done its own arithmetic. */
     wrap('addTextClip', function (orig) { return function (trackId, start, content) {
       var tk = trackOf(trackId), i;
+      /* 27. A TITLE WITH NO LANE. With every text lane deleted, Add Text
+         made a clip that belonged to a track that was not there: in the
+         project, counted, saved, and nowhere on the timeline to click. It
+         goes on a text lane that exists, and if there is none one is made. */
+      if (!tk || tk.kind !== 'text') {
+        var all = state().tracks, alt = null;
+        for (i = 0; i < all.length; i++) if (all[i].kind === 'text') { alt = all[i]; break; }
+        if (!alt) {
+          try { state().addTrack('text'); } catch (e) {}
+          all = state().tracks;
+          for (i = 0; i < all.length; i++) if (all[i].kind === 'text') { alt = all[i]; break; }
+        }
+        if (!alt) return;
+        tk = alt; trackId = alt.id; arguments[0] = alt.id;
+      }
       if (!inEvent || !tk) return orig.apply(this, arguments);
       var at = Math.max(0, +start || 0), ts = state().tracks, to = null;
       if (!tk.locked && freeAt(tk.id, at, 4)) return orig.apply(this, arguments);
@@ -1305,6 +1407,18 @@
     wrap('updateSettings', function (orig) { return function (patch) {
       /* not the name: the bundle sets that by itself, and un-naming a
          project is not something Undo should spend a press on */
+      /* 27. a frame has a size and a rate, and both are numbers */
+      if (isObj(patch) && ('width' in patch || 'height' in patch || 'fps' in patch)) {
+        patch = Object.assign({}, patch);
+        ['width', 'height'].forEach(function (k) {
+          if (!(k in patch)) return;
+          var n = Math.round(+patch[k]);
+          if (!isFinite(n) || n < 1) delete patch[k]; else patch[k] = Math.min(7680, Math.max(16, n));
+        });
+        if ('fps' in patch) { var f = +patch.fps; if (!isFinite(f) || f <= 0) delete patch.fps; else patch.fps = Math.min(120, Math.max(1, f)); }
+        if (!Object.keys(patch).length) return;
+        arguments[0] = patch;
+      }
       try { var ks = patch && typeof patch === 'object' ? Object.keys(patch) : []; if (!(ks.length === 1 && ks[0] === 'name')) step('settings', 'project', patch, state().settings || {}); } catch (e) {}
       return orig.apply(this, arguments);
     }; });

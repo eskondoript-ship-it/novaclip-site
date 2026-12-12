@@ -1172,6 +1172,128 @@ async function firstLessonOf(env, sellerCode) {
   return '';
 }
 
+/* ===========================================================================
+   k-ID: THE SERVER'S HALF OF THE AGE CHECK
+   ===========================================================================
+   The k-ID widget runs in the browser and tells the page "this person passed,
+   and these features are allowed". A browser's word can be edited by the
+   person using it, so k-ID also hands the page a one-time CLAIM TOKEN and
+   expects a server to swap it, using a secret key, for the session it refers
+   to. This is that swap.
+
+   WHAT IS TAKEN FROM k-ID'S OWN DOCUMENTATION (docs.k-id.com), AND WHAT IS NOT
+     - API hosts: https://game-api.test.k-id.com/api/v1 (test) and
+       https://game-api.k-id.com/api/v1 (live), "all URLs are in the form
+       https://{host}/api/v1/{method}".
+     - POST /client/claim, body { claimToken }, Authorization: Bearer <key>,
+       answering { type: "session", status: "PASS", sessionId }.
+     - GET /session/get?sessionId=…, answering the session with a
+       permissions list of { name, enabled, managedBy }.
+     - Webhooks carry X-Signature-Timestamp and X-Signature-Hmac-Sha256, the
+       second being HMAC-SHA256 of timestamp + raw body, lowercase hex.
+     NOT stated there: that /client/claim sits under /api/v1 like the rest
+     (it follows from the general rule, and has not been tried against a real
+     key), and how old a webhook may be. If the claim address turns out to be
+     different, set KID_API_BASE and nothing here needs editing.
+
+   SETTING IT UP — three Worker secrets, none of them ever in a file:
+     KID_SECRET_KEY      the secret API key from k-ID's Compliance Studio
+     KID_ENV             "live" when the key is a live one; anything else, or
+                         unset, means the test service
+     KID_WEBHOOK_SECRET  only if a webhook is pointed at <this worker>/kid/webhook
+   Optional: KID_API_BASE, a full https://….k-id.com/… address, to override
+   the host and path.
+
+   WHAT IS KEPT. The k-ID session number, whether the session is active, the
+   age band k-ID reports ("LEGAL_ADULT" and the like), whether a grown-up is
+   connected, and the on/off list of permissions. NOT the date of birth, and not k-ID's user id — neither is
+   needed to answer "may this account use the AI", which is the only
+   question this worker asks of it.
+   =========================================================================== */
+const KID_TEST = 'https://game-api.test.k-id.com/api/v1';
+const KID_LIVE = 'https://game-api.k-id.com/api/v1';
+const KID_TTL = 400 * 24 * 60 * 60;          /* seconds a stored session is kept */
+
+function kidReady(env) {
+  return typeof env.KID_SECRET_KEY === 'string' && env.KID_SECRET_KEY.length >= 16;
+}
+function kidBase(env) {
+  const set = String(env.KID_API_BASE || '').trim().replace(/\/+$/, '');
+  /* Only ever a k-id.com host: this address is sent the secret key. */
+  if (/^https:\/\/[a-z0-9.-]+\.k-id\.com(\/[A-Za-z0-9/_.-]*)?$/.test(set)) return set;
+  return /^live$/i.test(String(env.KID_ENV || '')) ? KID_LIVE : KID_TEST;
+}
+async function kidCall(env, method, path, body) {
+  try {
+    const r = await fetch(kidBase(env) + path, {
+      method,
+      headers: Object.assign({ 'Authorization': 'Bearer ' + env.KID_SECRET_KEY },
+                             body ? { 'Content-Type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined
+    });
+    let data = null;
+    try { data = await r.json(); } catch (e) { data = null; }
+    return { ok: r.ok, status: r.status, data: data };
+  } catch (e) {
+    return { ok: false, status: 0, data: null };
+  }
+}
+const kidId = (v) => {
+  const s = String(v || '').toLowerCase();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s) ? s : '';
+};
+/* The session as this worker keeps it. See WHAT IS KEPT above. */
+function kidRecord(session) {
+  const perms = {};
+  const list = (session && Array.isArray(session.permissions)) ? session.permissions : [];
+  for (const p of list.slice(0, 80)) {
+    if (p && typeof p.name === 'string' && /^[a-z0-9-]{1,60}$/.test(p.name)) perms[p.name] = !!p.enabled;
+  }
+  return {
+    sessionId: kidId(session && session.sessionId),
+    status: String((session && session.status) || '').slice(0, 24),
+    ageStatus: String((session && session.ageStatus) || '').slice(0, 32),
+    permissions: perms,
+    /* Whether a grown-up is managing this session, as far as k-ID's server
+       API says. The webhook adds to this: an approval that carries an
+       approver is a grown-up who has just connected. */
+    parent: String((session && session.managedBy) || '').toUpperCase() === 'GUARDIAN',
+    at: Date.now()
+  };
+}
+/* Read the session from k-ID and keep it. -> the record, or null. */
+async function kidRefresh(env, sessionId, parentSeen) {
+  const r = await kidCall(env, 'GET', '/session/get?sessionId=' + encodeURIComponent(sessionId));
+  if (!r.ok || !r.data) return null;
+  const rec = kidRecord(Object.assign({ sessionId }, r.data));
+  if (!rec.sessionId) rec.sessionId = sessionId;
+  /* Once connected, connected: a re-read must not forget an approval. */
+  const was = await env.DB.get('kid:s:' + sessionId, 'json');
+  if (parentSeen || (was && was.parent)) rec.parent = true;
+  await env.DB.put('kid:s:' + sessionId, JSON.stringify(rec), { expirationTtl: KID_TTL });
+  return rec;
+}
+/* What k-ID says about an account, if it has ever been through the check.
+   null means "never checked", which is not a refusal. */
+async function kidFor(env, code) {
+  const sid = await env.DB.get('kid:a:' + code);
+  if (!sid) return null;
+  return (await env.DB.get('kid:s:' + sid, 'json')) || null;
+}
+/* IS A PARENT CONNECTED TO THIS ACCOUNT? k-ID answers "off" for anything
+   that needs a grown-up's yes whether or not there is a grown-up to give it,
+   so on its own that answer would shut the AI for every new teenager with
+   nobody able to open it. The permissions are a parent's decision and are
+   only enforced once there is a parent: one linked through k-ID, or one who
+   has set this account up in the site's own parental control (rules, or the
+   parent PIN). */
+async function kidParent(env, code, kid) {
+  if (kid && kid.parent) return true;
+  if (await env.DB.get('rules:' + code)) return true;
+  if (await env.DB.get('rpin:' + code)) return true;
+  return false;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -1208,6 +1330,13 @@ export default {
           : 'not set — add a Worker secret called PEPPER (any long random string) ' +
             'so an unused username cannot be told apart from a taken one, and so ' +
             'the stored visitor tags cannot be walked back to IP addresses',
+        /* The k-ID age check's server step. Off changes nothing: the page
+           then relies on the browser's own answer, as it did before. */
+        kid: kidReady(env)
+          ? 'ready — ' + (/^live$/i.test(String(env.KID_ENV || '')) ? 'live' : 'test') + ' service'
+            + (env.KID_WEBHOOK_SECRET ? ', webhook on' : ', webhook off')
+          : 'not set — add a Worker secret called KID_SECRET_KEY (the secret API key from k-ID). '
+            + 'Until then the age check is the browser\'s word only',
         parentEmail: (env.MAIL_KEY && env.MAIL_FROM)
           ? 'ready — sending through ' + String(env.MAIL_PROVIDER || 'resend')
           : 'not set — add Worker secrets MAIL_KEY (an email provider API key) and MAIL_FROM '
@@ -1226,9 +1355,106 @@ export default {
     /* Hashed once per request. Everything below uses `who`; `ip` survives only
        so nameOwner() can recognise a record written before this change. */
     const who = await visitorHash(env, ip);
+    /* ---------- k-ID webhook ----------
+       Before the JSON parse below, because the signature is over the exact
+       bytes that were sent and a body that has been parsed and written out
+       again is not those bytes.
+
+       k-ID calls this when something about a session changes away from the
+       browser — a parent approving from their own phone is the case that
+       matters. It is told nothing it can use on its own: the event only
+       makes this worker ask k-ID for the session again, with the secret key,
+       and only for a session this worker already claimed. */
+    if (path === '/kid/webhook' && request.method === 'POST') {
+      if (!kidReady(env) || typeof env.KID_WEBHOOK_SECRET !== 'string' || env.KID_WEBHOOK_SECRET.length < 8) {
+        return json({ error: 'k-ID webhooks are not switched on',
+          detail: 'set Worker secrets KID_SECRET_KEY and KID_WEBHOOK_SECRET' }, 503);
+      }
+      const raw = await request.text();
+      if (raw.length > 64 * 1024) return json({ error: 'too large' }, 413);
+      const ts = String(request.headers.get('X-Signature-Timestamp') || '');
+      const sig = String(request.headers.get('X-Signature-Hmac-Sha256') || '').toLowerCase();
+      const want = await hmacHex(env.KID_WEBHOOK_SECRET, ts + raw);
+      if (!/^\d{9,12}$/.test(ts) || !sameSecret(sig, want)) return json({ error: 'bad signature' }, 401);
+      /* k-ID retries within fifteen seconds and no further, so anything much
+         older than that is a recording being played back. Its documentation
+         gives no figure; five minutes allows for a slow clock. */
+      if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) return json({ error: 'stale' }, 401);
+      let ev = null;
+      try { ev = JSON.parse(raw); } catch (e) { return json({ error: 'bad json' }, 400); }
+      const type = String((ev && ev.eventType) || '');
+      const data = (ev && ev.data) || {};
+      const sid = kidId(data.sessionId);
+      if (sid && await env.DB.get('kid:s:' + sid)) {
+        if (type === 'Session.Delete') await env.DB.delete('kid:s:' + sid);
+        /* An approval that names an approver is a grown-up connecting. The
+           address itself is not kept. */
+        else await kidRefresh(env, sid, type === 'Challenge.StateChange' && data.status === 'PASS' && !!data.approverEmail);
+      }
+      return json({ ok: true });
+    }
+
     let body = {};
     if (request.method === 'POST') {
       try { body = await request.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
+    }
+
+    /* ---------- k-ID claim ----------
+       The page posts the one-time claim token here the moment the widget
+       hands it over. This worker swaps it with k-ID for the session it
+       stands for, reads that session, keeps the short record described
+       above, and — when the page says which account is signed in, and proves
+       it with the key — ties the session to that account, which is what
+       /ai/token consults.
+
+       With no KID_SECRET_KEY this answers 503 and the page carries on with
+       the browser's word, exactly as it did before this existed. */
+    if (path === '/kid/claim' && request.method === 'POST') {
+      if (!kidReady(env)) {
+        return json({ error: 'the k-ID server step is not switched on',
+          detail: 'set a Worker secret called KID_SECRET_KEY on this worker' }, 503);
+      }
+      const token = String(body.claimToken || '');
+      if (token.length < 8 || token.length > 600 || /\s/.test(token)) return json({ error: 'no claim token' }, 400);
+      if (await rateLimited(env, 'kidclaim:' + who, 1500)) return json({ error: 'slow down' }, 429);
+      const r = await kidCall(env, 'POST', '/client/claim', { claimToken: token });
+      if (!r.ok) {
+        const kerr = (r.data && typeof r.data.error === 'string') ? r.data.error.slice(0, 60) : '';
+        if (r.status === 401 || r.status === 403) await alarm(env, 'kid-key', 'k-ID refused this worker\'s key (' + r.status + ')');
+        return json({ error: r.status === 400 ? 'that claim token is not valid any more' : 'k-ID could not be reached',
+                      kid: kerr, upstream: r.status }, r.status === 400 ? 400 : 502);
+      }
+      const d = r.data || {};
+      const sid = kidId(d.sessionId);
+      if (d.status !== 'PASS' || !sid) {
+        return json({ ok: false, status: String(d.status || 'UNKNOWN').slice(0, 24) });
+      }
+      const rec = await kidRefresh(env, sid);
+      /* Tied to an account only on proof of the account. */
+      const code = cleanCode(body.code || '');
+      const key = String(body.key || '');
+      let linked = false;
+      if (code && key) {
+        const owner = await env.DB.get('code:' + code);
+        if (owner && owner === key) { await env.DB.put('kid:a:' + code, sid, { expirationTtl: KID_TTL }); linked = true; }
+      }
+      return json({ ok: true, status: 'PASS', sessionId: sid, linked: linked,
+                    sessionStatus: rec ? rec.status : '', ageStatus: rec ? rec.ageStatus : '',
+                    parent: !!(rec && rec.parent),
+                    permissions: rec ? rec.permissions : null });
+    }
+
+    /* Ask again — after a parent has changed something. Only for a session
+       this worker has already claimed, so it cannot be used to look up
+       somebody else's. */
+    if (path === '/kid/session' && request.method === 'POST') {
+      if (!kidReady(env)) return json({ error: 'the k-ID server step is not switched on' }, 503);
+      const sid = kidId(body.sessionId);
+      if (!sid || !(await env.DB.get('kid:s:' + sid))) return json({ error: 'not a session this server knows' }, 404);
+      const fresh = (await rateLimited(env, 'kidsess:' + sid, 8000)) ? null : await kidRefresh(env, sid);
+      const rec = fresh || (await env.DB.get('kid:s:' + sid, 'json'));
+      return json({ ok: true, sessionId: sid, sessionStatus: rec.status, ageStatus: rec.ageStatus,
+                    permissions: rec.permissions, fresh: !!fresh });
     }
 
     // ---------- accounts ----------
@@ -1897,6 +2123,20 @@ export default {
       const owner = await env.DB.get('code:' + code);
       if (!owner || owner !== key) return json({ error: 'that code and key do not match' }, 403);
       if (await rateLimited(env, 'aitok:' + code, 3000)) return json({ error: 'slow down' }, 429);
+
+      /* WHERE THE k-ID ANSWER IS ACTUALLY ENFORCED. The page dims the AI
+         buttons when a parent has not allowed them, and a page can be edited
+         by whoever is looking at it. A token cannot: an account whose k-ID
+         session says "ai-chat: off" is not given one. An account that has
+         never been through the check is not affected — null is "not asked",
+         not "no". */
+      if (kidReady(env)) {
+        const kid = await kidFor(env, code);
+        if (kid && kid.permissions && kid.permissions['ai-chat'] === false && await kidParent(env, code, kid)) {
+          return json({ error: 'the AI tools are switched off for this account',
+            detail: 'a parent or guardian can turn them on from the Permissions screen', kid: 'ai-chat' }, 403);
+        }
+      }
 
       const AI_TOKEN_TTL = 24 * 60 * 60 * 1000;
       const AI_TRIAL_DAYS = 56;                       /* four fortnights, as the site's own trial */
