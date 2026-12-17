@@ -2673,6 +2673,16 @@
           api.__audio = { codec: audioPack.codec, packets: put };
         }
         muxer.finalize();
+        /* KEY EVENTS FOR ANALYTICS. Four moments say whether the site works for
+           people, not just whether they visit: an account made, an export finished,
+           a checkout started, a payment done. gtag only exists on pages that carry the
+           Analytics tag, only measures on novaclip.org, and sends nothing until the
+           visitor has said yes to counting, so this is a no-op everywhere else. */
+        try {
+          if (typeof window.gtag === 'function') window.gtag('event', 'export_done', {
+            format: webm ? 'webm' : 'mp4', video_seconds: Math.round(seconds), height: h
+          });
+        } catch (x) {}
         return webm ? new Blob(muxer.parts, { type: 'video/webm' })
                     : new Blob([target.buffer], { type: 'video/mp4' });
       });

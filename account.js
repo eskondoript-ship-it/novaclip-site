@@ -194,6 +194,12 @@
       code: (typeof window.ncCode === 'function' && window.ncCode()) || undefined
     });
     remember(out, username);
+    /* KEY EVENTS FOR ANALYTICS. Four moments say whether the site works for
+       people, not just whether they visit: an account made, an export finished,
+       a checkout started, a payment done. gtag only exists on pages that carry the
+       Analytics tag, only measures on novaclip.org, and sends nothing until the
+       visitor has said yes to counting, so this is a no-op everywhere else. */
+    try { if (typeof window.gtag === 'function') window.gtag('event', 'sign_up', { method: 'username' }); } catch (e) {}
     return out;
   }
 

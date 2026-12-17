@@ -1006,6 +1006,12 @@ function wireCartPay() {
     const url = stripeLinkFor(first);
     const remaining = CART.filter(it => it !== first);
     localStorage.setItem('nc_cart', JSON.stringify(remaining));
+    try {
+      if (typeof window.gtag === 'function') window.gtag('event', 'begin_checkout', {
+        currency: String(localStorage.getItem('nc_currency') || 'eur').toUpperCase(),
+        items: [{ item_name: String(first.name || first.plan || first.kind || 'NovaClip') }]
+      });
+    } catch (e) {}
     window.location.href = url;
     return;
   }
@@ -1895,6 +1901,17 @@ async function startStripeCheckout() {
         plan: plan, cart: CART.slice(), cycle: coCurrent ? coCurrent.cycle : '',
         price: coCurrent ? coCurrent.price : '', at: Date.now()
       }));
+    } catch (e) {}
+    /* KEY EVENTS FOR ANALYTICS. Four moments say whether the site works for
+       people, not just whether they visit: an account made, an export finished,
+       a checkout started, a payment done. gtag only exists on pages that carry the
+       Analytics tag, only measures on novaclip.org, and sends nothing until the
+       visitor has said yes to counting, so this is a no-op everywhere else. */
+    try {
+      if (typeof window.gtag === 'function') window.gtag('event', 'begin_checkout', {
+        currency: String(localStorage.getItem('nc_currency') || 'eur').toUpperCase(),
+        items: [{ item_name: String(plan || 'NovaClip') }]
+      });
     } catch (e) {}
     location.href = out.url;
   } catch (e) {

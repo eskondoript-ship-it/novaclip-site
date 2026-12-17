@@ -3809,7 +3809,10 @@
    server refuses posting, friends, groups and the Academy for an adult
    account (nova.js; leaderboard-worker.js deployed by hand; privacy.html). */
 /* v276 — the adult screens in Indonesian (nova.js). */
-const CACHE = 'novaclip-v276';
+/* v277 — key events for Analytics: sign_up (account.js), export_done
+   (editor-export-offline.js), begin_checkout (pricing.html) and purchase
+   (pay-return.html, which now carries the Analytics tag); privacy.html says so. */
+const CACHE = 'novaclip-v277';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
