@@ -10003,7 +10003,7 @@ window.addEventListener('DOMContentLoaded', () => {
      should not be asked to register first. Nor on profile.html, which is the
      same thing with more room.
      ========================================================================== */
-  var NC_SIGNUP_SKIP = /(^|\/)(parent|shield|report|privacy|terms|profile|offline)\.html$/i;
+  var NC_SIGNUP_SKIP = /(^|\/)(parent|shield|report|privacy|terms|privacy-id|terms-id|profile|offline)\.html$/i;
 
   function ncSignupGate(must) {
     if (window.NC_EMBED) return;
@@ -11803,7 +11803,8 @@ function ncCookieBanner() {
   /* terms.html too: it is one of the two pages people print, and a cookie
      banner across the bottom of a document somebody is trying to read — or
      save as a PDF — is the wrong thing in the wrong place. */
-  if (/^(report|privacy|terms|offline)\.html$/.test(here)) return;
+  /* The Indonesian copies of the two documents count as the documents. */
+  if (/^(report|privacy|terms|privacy-id|terms-id|offline)\.html$/.test(here)) return;
 
   const css = document.createElement('style');
   css.textContent =

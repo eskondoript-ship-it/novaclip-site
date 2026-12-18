@@ -3816,7 +3816,11 @@
    1,400 lines that i18n-ui.js had in no language), loaded by nova.js only for
    Indonesian; the effect tooltips and longer titles now translate (nova.js);
    offline.html in Indonesian. */
-const CACHE = 'novaclip-v278';
+/* v279 — privacy-id.html and terms-id.html (new): the two documents in
+   Bahasa Indonesia, with the English as the text that applies. privacy.html and
+   terms.html send Indonesian readers there unless ?en=1; nova.js treats the
+   copies like the originals (no cookie banner, no sign-up prompt). */
+const CACHE = 'novaclip-v279';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -18,6 +18,8 @@ const PAGES = ['academy.html', 'index.html', 'tools.html', 'socials.html', 'edit
      they are also the two most likely to be read on a phone by a parent who
      has never opened the site before. */
   'privacy.html', 'terms.html', 'profile.html',
+  /* Their Indonesian copies (v279). Same documents, longer lines. */
+  'privacy-id.html', 'terms-id.html',
   /* THE EIGHT THAT NOTHING WAS CHECKING.
      Every one of these is a page a reader can land on, and none of them was in
      this list — so the sweep has been reporting "all clean" while missing a
