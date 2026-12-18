@@ -3820,7 +3820,11 @@
    Bahasa Indonesia, with the English as the text that applies. privacy.html and
    terms.html send Indonesian readers there unless ?en=1; nova.js treats the
    copies like the originals (no cookie banner, no sign-up prompt). */
-const CACHE = 'novaclip-v279';
+/* v280 — owner mode has no 1 h 30 m break (nova.js), and a proven owner's
+   live Trend Spotter scans are unlimited and always fresh: no daily fuse
+   unless OWNER_DAY_MAX is set, no answer cache, no per-minute limit
+   (ai-worker.js, deployed by hand). */
+const CACHE = 'novaclip-v280';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

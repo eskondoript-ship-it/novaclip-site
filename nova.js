@@ -6048,6 +6048,25 @@ function ncScreenTime() {
       return;
     }
 
+    /* OWNER MODE HAS NO 1 h 30 m BREAK. Asked for in so many words. The
+       minutes are still banked (the streak and the parent charts read them),
+       but no lock is ever set, any lock already running is lifted, and the
+       last-ten-minutes badge never shows. Read straight from storage rather
+       than through ncIsOwner(), which is defined further down this file. */
+    let owner = false;
+    try { owner = localStorage.getItem('nc_owner') === '1'; } catch (e) {}
+    if (owner) {
+      if (get('nc_st_lock', 0)) { set('nc_st_lock', 0); }
+      unlockScreen();
+      badge.style.display = 'none';
+      const on = !document.hidden && ((now - lastTouch) < NC_ST_IDLE || ncMediaPlaying());
+      const d = Math.min(now - last, 10000);
+      last = now;
+      if (on) { ncStLog(d, 0); try { ncStreakCheck(); } catch (e) {} }
+      set('nc_st_used', 0);
+      return;
+    }
+
     const lockUntil = get('nc_st_lock', 0);
 
     if (now < lockUntil) {

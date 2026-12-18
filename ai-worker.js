@@ -1212,11 +1212,17 @@ function claimsPaid(request) {
    the month is spent, or Google's grounding quota is, a scan still comes
    back from memory with the amber note, owner or not.
 
-   THE FUSE. A day's owner scans are counted and stopped at OWNER_DAY_MAX
-   (the env var of that name, else 500). Nobody presses the button 500 times
-   in a day; a leaked token in a script would, and each press is billable.
+   NO DAILY FUSE BY DEFAULT. Asked for again: truly unlimited. There used to
+   be a 500-a-day stop here against a leaked token in a script. It is now
+   off unless OWNER_DAY_MAX is set on the worker — set it (say 500) if the
+   passphrase is ever shared, and the count comes back. The scans are still
+   counted per day either way, so /health-style checks can see the number.
+
+   AND ALWAYS LIVE. A proven owner skips the six-hour answer cache (the
+   answer is still stored for everybody else) and always gets the second
+   search shape, so every press is a fresh scan rather than the one somebody
+   ran an hour ago.
    --------------------------------------------------------------------------- */
-const OWNER_DAY_DEFAULT = 500;
 const OWNER_DAY_TTL = 2 * 24 * 60 * 60;
 var ownerTok = { pass: null, tok: null };
 
@@ -1263,12 +1269,13 @@ async function budget(env, request, ip, path, body) {
      every bucket: none of them is charged, and only the fuse is counted. */
   if (await isOwner(env, request)) {
     var oMax = parseInt(env.OWNER_DAY_MAX, 10);
-    if (!(oMax > 0)) oMax = OWNER_DAY_DEFAULT;
+    var fused = oMax > 0;                         // no OWNER_DAY_MAX: no fuse at all
     var oUsed = 0;
     try { oUsed = parseInt((await env.RL.get(ownerDayKey())) || '0', 10) || 0; } catch (e) { oUsed = 0; }
-    if (oUsed >= oMax) return { allow: false, kind: 'ownerday', left: 0 };
+    if (fused && oUsed >= oMax) return { allow: false, kind: 'ownerday', left: 0 };
     try { await env.RL.put(ownerDayKey(), String(oUsed + 1), { expirationTtl: OWNER_DAY_TTL }); } catch (e) {}
-    return { allow: true, paid: true, owner: true, spent: 0, ownerLeft: Math.max(0, oMax - oUsed - 1) };
+    return { allow: true, paid: true, owner: true, spent: 0,
+             ownerLeft: fused ? Math.max(0, oMax - oUsed - 1) : 'unlimited' };
   }
 
   var cost0 = creditsFor(path, body);
@@ -2093,7 +2100,10 @@ async function handle(request, env) {
     if (request.method !== 'POST') return fail(405, 'Send a POST.');
 
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-    if (await rateLimited(env, ip)) {
+    /* The proven owner is not held to the per-minute connection limit either:
+       "unlimited" that stops at twenty a minute is not unlimited. Only the
+       salted passphrase hash gets this, the same proof budget() checks. */
+    if (!(await isOwner(env, request)) && await rateLimited(env, ip)) {
       return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
     }
 
@@ -2327,7 +2337,7 @@ async function handle(request, env) {
                                  typeof body.searchQuery === 'string' ? body.searchQuery : '',
                                  typeof body.searchQuery2 === 'string' ? body.searchQuery2 : '',
                                  typeof body.freshness === 'string' ? body.freshness : '']);
-        const hit = await env.RL.get(cacheK);
+        const hit = (bud && bud.owner) ? null : await env.RL.get(cacheK);
         if (hit) {
           /* An answer that came out of the cache cost nothing to produce, so
              charging the month's allowance for it would be charging for
@@ -2396,7 +2406,7 @@ async function handle(request, env) {
          does — and worse, it is a different edge depending on whether the
          first search reached the provider. One decision, from one number,
          and a scan is then wholly two-query or wholly one-query. */
-      const asked2 = !!(sq2 && sq2 !== sq) && await secondSearchOk(env);
+      const asked2 = !!(sq2 && sq2 !== sq) && ((bud && bud.owner) || await secondSearchOk(env));
       let found = await webSearch(env, sq, body.freshness);
       if (asked2) {
         const more = await webSearch(env, sq2, body.freshness);
