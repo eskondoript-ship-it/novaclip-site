@@ -3812,7 +3812,11 @@
 /* v277 — key events for Analytics: sign_up (account.js), export_done
    (editor-export-offline.js), begin_checkout (pricing.html) and purchase
    (pay-return.html, which now carries the Analytics tag); privacy.html says so. */
-const CACHE = 'novaclip-v277';
+/* v278 — the rest of the site in Bahasa Indonesia: i18n-id.js (new, about
+   1,400 lines that i18n-ui.js had in no language), loaded by nova.js only for
+   Indonesian; the effect tooltips and longer titles now translate (nova.js);
+   offline.html in Indonesian. */
+const CACHE = 'novaclip-v278';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3837,6 +3841,7 @@ const SHELL = [
      nothing outside the dictionary until it arrives, so an offline launch
      without it comes up in English however the language is set. */
   '/i18n-ui.js',
+  '/i18n-id.js',
   /* The avatar solids. Geometry as text, no assets to fetch, so an avatar
      somebody paid NovaCoins for still draws with the laptop shut. */
   '/avatar3d.js',

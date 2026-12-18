@@ -84,7 +84,7 @@
        already failed them once.
 
        So the four strings live here, keyed by the same nc_lang value nova.js
-       writes. Portuguese is filled in; the other eighteen are not, and the
+       writes. Portuguese and Indonesian are filled in; the other seventeen are not, and the
        lookup leaves anything it has no entry for exactly as the markup has it,
        so adding a language later is adding a line.
        ====================================================================== -->
@@ -95,7 +95,12 @@
            'O NovaClip não conseguiu chegar à rede, por isso esta página não foi carregada.',
            'As páginas que já abriste continuam a funcionar. O que estavas a fazer fica guardado neste aparelho e estará lá quando voltares.',
            'Tentar outra vez',
-           'Ir para a página inicial']
+           'Ir para a página inicial'],
+      id: ['Kamu sedang offline',
+           'NovaClip tidak bisa terhubung ke jaringan, jadi halaman ini belum dimuat.',
+           'Halaman yang sudah kamu buka masih bisa dipakai. Apa pun yang sedang kamu kerjakan tersimpan di perangkat ini dan akan ada saat kamu kembali.',
+           'Coba lagi',
+           'Ke halaman utama']
     };
     var lang = '';
     try { lang = localStorage.getItem('nc_lang') || ''; } catch (e) {}

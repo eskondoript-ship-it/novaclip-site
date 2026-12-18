@@ -3907,6 +3907,13 @@ function ncPhrase() {
   if (ncPhraseLang && ncPhraseLang !== cur) ncUnphrase();
   ncPhraseLang = cur;
   if (cur === 'en') return;
+  /* INDONESIAN HAS A SECOND FILE. i18n-id.js holds about 1,400 lines that
+     i18n-ui.js has in no language at all, filled for Indonesian because that
+     is where 95% of visitors are. Fetched only for Indonesian, and only once
+     NC_PHRASES exists, because it adds to that table rather than building
+     its own; it calls ncRephrase() when it lands, so this pass and that one
+     together leave the page fully turned over. */
+  if (cur === 'id' && window.NC_PHRASES && !window.NC_ID_LOADED) ncSideload('i18n-id.js', 'nc-i18n-id', function () {});
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = w.nextNode())) {
@@ -3992,7 +3999,10 @@ function ncPhrase() {
   for (const a of attrs) {
     document.querySelectorAll('[' + a + ']').forEach(el => {
       const key = (el.getAttribute(a) || '').trim();
-      if (!key || key.length > 120) return;
+      /* 400, like text. The effect and transition tiles carry a description
+         and the click instructions in one tooltip, and at 120 every one of
+         them was skipped before it was looked up. */
+      if (!key || key.length > 400) return;
       const ph = ncLookup(key);
       /* The pattern rules belong here too. The trial pill's tooltip is
          "NovaClip free trial — 14 days left" and the editor's first track is
