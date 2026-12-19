@@ -625,7 +625,12 @@
       /* Above 1 at v=0, so no run qualifies and the painter is a true
          no-op. The old 0.62 sorted the bright half of the frame even with
          the slider at zero. */
-      var thr = 1.02 - v * 0.44;
+      /* The old 1.02 - v*0.44 put the cut at 71% luminance at the default
+         0.7, and ordinary footage has almost nothing that bright, so the
+         preview showed no change at all. This reaches 18% at 0.7, so a
+         whole row of ordinary footage becomes one sorted streak; low values
+         still sort only the highlights. */
+      var thr = 1.02 - v * 1.2;
       for (var y = 0; y < sh; y++) {
         var x = 0;
         while (x < sw) {
@@ -877,7 +882,11 @@
     });
   }());
   PAINT.thermal = function (g, w, h, v) {
-    perPixel(g, w, h, function (d) { applyRamp(d, THERMAL, v); });
+    /* Full false colour from 0.6 up. Blended at the plain 0.7 it was 30%
+       of the original under the ramp, which reads as a muddy tint rather
+       than as a thermal camera. */
+    var k = Math.min(1, v / 0.6);
+    perPixel(g, w, h, function (d) { applyRamp(d, THERMAL, k); });
   };
 
   /* Night vision: green, yes, but the three things that actually sell it are

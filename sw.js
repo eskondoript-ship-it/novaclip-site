@@ -3832,7 +3832,12 @@
    writes a day: rate limits live in memory except for logins, passwords,
    sign-ups, parent emails, certificates, age passes and k-ID claims, and an
    unchanged save writes nothing (leaderboard-worker.js, deployed by hand). */
-const CACHE = 'novaclip-v282';
+/* v283: Thermal and Pixel sort show in the preview at their default strength.
+   Thermal was mixed 70/30 with the original, a muddy tint; it is now full
+   false colour from 0.6 up. Pixel sort only sorted pixels above 71%
+   luminance, which ordinary footage barely has, so nothing changed; the cut
+   is now 18% at 0.7 (editor-fx-pack.js). */
+const CACHE = 'novaclip-v283';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
