@@ -1340,7 +1340,27 @@ async function kidParent(env, code, kid) {
 }
 
 export default {
-  async fetch(request, env) {
+  /* NOTHING CRASHES WITHOUT SAYING WHY.
+     An exception anywhere below used to escape to Cloudflare, which answers
+     its own "error code: 1101" page with no CORS header — so the browser saw
+     a network failure and the site said "the server could not be reached",
+     about a server that was up and had simply thrown. Now every exception
+     comes back as JSON with the message, so the page and /health-style
+     checks can see the real cause (a KV daily write limit, say). */
+  async fetch(request, env, ctx) {
+    try {
+      return await handle(request, env, ctx);
+    } catch (e) {
+      const msg = String((e && e.message) || e || 'unknown error').slice(0, 300);
+      const limit = /limit|quota|exceeded/i.test(msg);
+      return json({ error: limit ? 'the server hit a Cloudflare limit' : 'the server failed',
+                    detail: msg }, limit ? 503 : 500);
+    }
+  }
+};
+
+async function handle(request, env, ctx) {
+  {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
     /* Answered before the DB guard below, so it can report a missing binding

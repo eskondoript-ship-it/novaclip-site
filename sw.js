@@ -3824,7 +3824,11 @@
    live Trend Spotter scans are unlimited and always fresh: no daily fuse
    unless OWNER_DAY_MAX is set, no answer cache, no per-minute limit
    (ai-worker.js, deployed by hand). */
-const CACHE = 'novaclip-v280';
+/* v281 — the server worker answers every exception as JSON with its
+   message instead of crashing into Cloudflare's 1101 page (leaderboard-
+   worker.js, deployed by hand), and the unlock-link prompt shows that
+   message instead of "could not be reached" (nova.js). */
+const CACHE = 'novaclip-v281';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

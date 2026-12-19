@@ -10901,10 +10901,16 @@ window.ncSlang = function () {
       window.__ncLastAgePass = link;
       prompt('Copy this link into your reply. It works once and lasts ' + (out.days || 7) + ' days:', link);
     } catch (e) {
-      alert(e && e.status === 503 ? 'The server has no OWNER_PASS secret yet. Add one on novaclip-server (the same phrase as on the AI worker), then try again.'
+      /* The server now says why it failed (leaderboard-worker.js wraps every
+         exception), so a 503 is no longer assumed to mean a missing secret:
+         a Cloudflare daily limit answers 503 too, with its own words. */
+      const why = e && (e.detail || (e.body && e.body.error)) ? ' (' + (e.detail || e.body.error) + ')' : '';
+      alert(e && e.status === 503 && /limit/i.test(String(e.message) + why) ? 'The server hit a Cloudflare limit, usually the free plan\'s 1,000 saves a day. It resets at midnight UTC; try again after that.' + why
+          : e && e.status === 503 ? 'The server has no OWNER_PASS secret yet. Add one on novaclip-server (the same phrase as on the AI worker), then try again.'
           : e && e.status === 403 ? 'The server did not recognise this device as the owner. Check OWNER_PASS on novaclip-server is the same phrase as on the AI worker.'
           : e && e.status === 404 ? 'The server does not know how to make these yet. Paste the newest leaderboard-worker.js into novaclip-server and deploy.'
           : e && e.status === 429 ? 'Too many wrong tries. Wait ten minutes.'
+          : e && e.status >= 500 ? 'The server failed while making the link' + (why || '.') 
           : 'The server could not be reached. Try again in a minute.');
     }
   }
