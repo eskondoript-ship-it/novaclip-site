@@ -3828,7 +3828,11 @@
    message instead of crashing into Cloudflare's 1101 page (leaderboard-
    worker.js, deployed by hand), and the unlock-link prompt shows that
    message instead of "could not be reached" (nova.js). */
-const CACHE = 'novaclip-v281';
+/* v282 — the server worker spends far fewer of the free plan's 1,000 KV
+   writes a day: rate limits live in memory except for logins, passwords,
+   sign-ups, parent emails, certificates, age passes and k-ID claims, and an
+   unchanged save writes nothing (leaderboard-worker.js, deployed by hand). */
+const CACHE = 'novaclip-v282';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

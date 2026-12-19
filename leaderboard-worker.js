@@ -366,10 +366,36 @@ async function visitorHash(env, ip) {
   return (await sha256Hex(pepper + '|visitor|' + String(ip || 'unknown'))).slice(0, 24);
 }
 
+/* RATE LIMITS COST NOTHING NOW, EXCEPT WHERE THEY GUARD A SECRET.
+   Every check used to write a KV key, so every allowed request spent one of
+   the free plan's 1,000 writes a day before doing its real work — two writes
+   for a save, one for an AI token or an account lookup that stores nothing.
+   The live server ran out of writes on 19 December 2026, and from then until
+   midnight UTC nothing could be saved at all.
+
+   So the timer lives in this isolate's memory. That holds a burst from one
+   connection, which is what these limits are for. It is weaker across
+   Cloudflare's data centres, which is acceptable for a save cooldown and
+   not for a guess at a password: the buckets in RL_STRICT (logins,
+   passwords, sign-ups, parent emails, certificates, age passes, k-ID claims)
+   still go through KV as well, as before. A KV write that fails — the daily
+   limit again — no longer throws out of the check; the memory timer stands. */
+const RL_MEM = new Map();
+const RL_STRICT = /^(login|loginip|pw|reg|acct|pmail|pmailto|cert|agepass|kidclaim):/;
 async function rateLimited(env, bucket, ms) {
-  const seen = await env.DB.get('rl:' + bucket);
-  if (seen && Date.now() - Number(seen) < ms) return true;
-  await env.DB.put('rl:' + bucket, String(Date.now()), { expirationTtl: 120 });
+  const now = Date.now();
+  const last = RL_MEM.get(bucket);
+  if (last && now - last < ms) return true;
+  if (RL_STRICT.test(bucket)) {
+    let seen = null;
+    try { seen = await env.DB.get('rl:' + bucket); } catch (e) {}
+    if (seen && now - Number(seen) < ms) { RL_MEM.set(bucket, Number(seen)); return true; }
+    try { await env.DB.put('rl:' + bucket, String(now), { expirationTtl: 120 }); } catch (e) {}
+  }
+  RL_MEM.set(bucket, now);
+  if (RL_MEM.size > 5000) {
+    for (const [k, t] of RL_MEM) if (now - t > 120000) RL_MEM.delete(k);
+  }
   return false;
 }
 
@@ -1715,6 +1741,12 @@ async function handle(request, env, ctx) {
       const data = (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) ? body.data : {};
       const blob = JSON.stringify({ data, at: Date.now() });
       if (blob.length > SAVE_MAX_BYTES) return json({ error: 'save too big' }, 413);
+      /* Nothing changed, nothing written. A browser re-sending the progress it
+         already sent costs a KV write per press otherwise, out of 1,000 a day. */
+      try {
+        const was = JSON.parse(existing);
+        if (was && JSON.stringify(was.data) === JSON.stringify(data)) return json({ ok: true, at: was.at, same: true });
+      } catch (e) {}
       await env.DB.put('save:' + key, blob);
       return json({ ok: true, at: Date.now() });
     }
