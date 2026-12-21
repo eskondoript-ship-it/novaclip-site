@@ -3837,7 +3837,12 @@
    false colour from 0.6 up. Pixel sort only sorted pixels above 71%
    luminance, which ordinary footage barely has, so nothing changed; the cut
    is now 18% at 0.7 (editor-fx-pack.js). */
-const CACHE = 'novaclip-v283';
+/* v284: GoPay, OVO, DANA, ShopeePay, QRIS and bank transfer through Xendit on
+   pricing.html (shown only for rupiah, once the pay worker has a Xendit key);
+   pay-return.html confirms them; a plan paid this way lasts one month or one
+   year (nova.js honours nc_pro.expires); privacy and terms, both languages,
+   say so. Workers: pay-worker.js and leaderboard-worker.js, deployed by hand. */
+const CACHE = 'novaclip-v284';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -9323,7 +9323,23 @@ window.addEventListener('DOMContentLoaded', () => {
           const have = JSON.parse(localStorage.getItem('nc_pro') || '{}');
           const plans = Array.isArray(have.plans) ? have.plans.slice() : [];
           let added = 0;
-          st.pro.plans.forEach((p) => { if (plans.indexOf(p) < 0) { plans.push(p); added++; } });
+          /* A prepaid plan's end date comes with it (pro.until, ms per plan).
+             An ended one is not added; a live one carries its end date to
+             this device, unless this device already holds the plan with no
+             end date at all, which only a card payment gives. */
+          const until = st.pro.until || {};
+          const now = Date.now();
+          st.pro.plans.forEach((p) => {
+            const u = until[p];
+            if (u && u <= now) return;
+            if (plans.indexOf(p) < 0) { plans.push(p); added++; }
+            if (u) {
+              const fresh = !have.plans || !have.plans.length;
+              if ((fresh || have.expires) && (!have.expires || Date.parse(have.expires) < u)) {
+                have.expires = new Date(u).toISOString(); added++;
+              }
+            } else if (have.expires) { delete have.expires; added++; }
+          });
           if (added) {
             have.plans = plans;
             have.from = 'account';
@@ -10935,6 +10951,10 @@ window.ncSlang = function () {
        this cannot expire somebody who is actually paying — which would be the
        worst possible bug to ship here. */
     if (p.trial && p.until && Date.now() > Date.parse(p.until)) return null;
+    /* A plan paid in advance with GoPay, OVO, DANA and the rest is one
+       payment for one month or one year, so it carries an end date as well.
+       A card plan never has `expires` and is never touched by this. */
+    if (p.expires && Date.now() > Date.parse(p.expires)) return null;
     return p;
   };
   window.ncProHas = function (what) {

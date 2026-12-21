@@ -2206,11 +2206,19 @@ async function handle(request, env, ctx) {
       const session = cleanLine(body.session, 90);
       const ts = parseInt(body.ts, 10) || 0;
       const sig = String(body.sig || '');
+      /* DAYS: a plan paid in advance for a period (the Indonesian wallets,
+         which cannot be charged again on a schedule). Signed with the rest
+         when present, so it cannot be dropped on the way here to make a month
+         permanent. Absent, the grant signs exactly what it always did. */
+      const days = body.days == null ? 0 : (parseInt(body.days, 10) || 0);
+      if (body.days != null && (days < 1 || days > 400)) return json({ error: 'bad days' }, 400);
       if (!ticket || !plan || !session || !ts || !sig) return json({ error: 'incomplete' }, 400);
 
       if (Math.abs(Date.now() - ts) > GRANT_SKEW) return json({ error: 'stale' }, 400);
 
-      const want = await hmacHex(env.GRANT_SECRET, [ticket, plan, session, ts].join('|'));
+      const signed = [ticket, plan, session, ts];
+      if (days) signed.push(days);
+      const want = await hmacHex(env.GRANT_SECRET, signed.join('|'));
       /* Compared whole, not prefix: a length-leaking compare on a signature is
          how a signature stops being one. */
       if (want.length !== sig.length || want !== sig) {
@@ -2242,11 +2250,28 @@ async function handle(request, env, ctx) {
       if (!code) return json({ ok: true, granted: false, reason: 'ticket expired or unknown' });
 
       const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], updated: 0 };
-      if (pro.plans.indexOf(plan) < 0) pro.plans.push(plan);
+      const had = pro.plans.indexOf(plan) >= 0;
+      const until = pro.until || {};
+      if (days) {
+        /* A plan already held with no end date (bought by card) stays as it
+           is: a prepaid month must not put an end date on it. Otherwise the
+           days run on from whichever is later, today or the current end, so
+           paying a few days early loses nothing. */
+        if (!had || until[plan]) {
+          const base = Math.max(Date.now(), until[plan] || 0);
+          until[plan] = base + days * 86400000;
+          pro.until = until;
+        }
+      } else if (until[plan]) {
+        /* Bought outright now, after a prepaid period: no end date any more. */
+        delete until[plan];
+        pro.until = until;
+      }
+      if (!had) pro.plans.push(plan);
       pro.updated = Date.now();
       await env.DB.put('pro:' + code, JSON.stringify(pro));
       await env.DB.put('gsess:' + session, '1', { expirationTtl: 60 * 60 * 24 * 90 });
-      return json({ ok: true, granted: true, plans: pro.plans });
+      return json({ ok: true, granted: true, plans: pro.plans, until: pro.until || null });
     }
 
     /* ======================================================================
@@ -2303,7 +2328,7 @@ async function handle(request, env, ctx) {
       const AI_TOKEN_TTL = 24 * 60 * 60 * 1000;
       const AI_TRIAL_DAYS = 56;                       /* four fortnights, as the site's own trial */
       const pro = (await env.DB.get('pro:' + code, 'json')) || null;
-      const plans = (pro && Array.isArray(pro.plans)) ? pro.plans : [];
+      const plans = livePlans(pro);
       let tier = plans.indexOf('bundle') >= 0 ? 'bundle'
                : plans.indexOf('tools') >= 0 ? 'tools'
                : plans.indexOf('family') >= 0 ? 'family' : 'free';
@@ -3219,3 +3244,13 @@ async function handle(request, env, ctx) {
       '/friends/remove', '/groups', '/groups/create', '/groups/join', '/groups/leave'] }, 404);
   }
 };
+
+/* The plans an account holds right now: a plan paid in advance for a period
+   (pro.until[plan], a time in ms) drops out once that time has passed. Plans
+   with no end date are kept, which is every plan bought by card. */
+function livePlans(pro) {
+  const plans = (pro && Array.isArray(pro.plans)) ? pro.plans : [];
+  const until = (pro && pro.until) || {};
+  const now = Date.now();
+  return plans.filter((p) => !until[p] || until[p] > now);
+}

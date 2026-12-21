@@ -319,6 +319,11 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
    actually get typed, because "Continue to secure payment" without that reads
    like the button is about to ask for them. */
 .costripe { margin: 14px 0 4px; }
+/* The rupiah option (GoPay, OVO, DANA…). A solid button of its own: .cobtn.alt
+   is white text on no background and vanished on this light panel. */
+#coPayLocal { background: #0E7C86; color: #fff; border: 0; margin-top: 10px; }
+#coPayLocal:hover { filter: brightness(1.08); }
+#coPayLocal:disabled { opacity: .6; }
 .costripe-row { display: flex; gap: 12px; align-items: flex-start;
   padding: 14px; border-radius: 14px;
   background: rgba(0,240,255,0.05); border: 1px solid rgba(0,240,255,0.22); }
@@ -1567,6 +1572,7 @@ function openCheckout(planName, priceText, cycle, planId) {
   document.getElementById('coStep1').style.display = 'block';
   document.getElementById('coStep2').style.display = 'none';
   document.getElementById('coErr').textContent = '';
+  refreshLocalPay(true);
 
   /* A subscription has a monthly AI to choose; a certificate does not. The
      cycle is the only thing that tells them apart here, and it is the string
@@ -1632,6 +1638,8 @@ function openLessonCheckout(item) {
   document.getElementById('coStep1').style.display = 'block';
   document.getElementById('coStep2').style.display = 'none';
   document.getElementById('coStep3').style.display = 'none';
+  /* A lesson is paid for through the Academy, not through a plan checkout. */
+  refreshLocalPay(false);
   const payBtn = document.getElementById('coPay');
   if (payBtn) {
     if (!payBtn.dataset.was) payBtn.dataset.was = payBtn.textContent;
@@ -1920,6 +1928,126 @@ async function startStripeCheckout() {
   }
 }
 
+/* ==========================================================================
+   GOPAY, OVO, DANA, SHOPEEPAY, QRIS AND BANK TRANSFER
+   ==========================================================================
+   Most of NovaClip's visitors are in Indonesia, where a card is the least
+   common way to pay. Stripe cannot take these from a Portuguese account, so
+   they go through Xendit, on Xendit's own page — see step 8 of DEPLOYING in
+   pay-worker.js. Same rules as the card path: plan ids go to the worker, never
+   an amount.
+
+   ONE PAYMENT, ONE PERIOD. A wallet cannot be charged again next month the
+   way a card can, so a monthly plan bought here is one month paid in advance
+   (a year on the Yearly tab), with no automatic renewal. Said on the button
+   before anybody pays. */
+let NC_LOCAL_OK = null;
+function payLang() {
+  try { return String(localStorage.getItem('nc_lang') || 'en').slice(0, 2).toLowerCase(); } catch (e) { return 'en'; }
+}
+async function refreshLocalPay(show) {
+  const box = document.getElementById('coLocal');
+  if (!box) return;
+  let cur = 'eur';
+  try { cur = String(localStorage.getItem('nc_currency') || 'eur').toLowerCase(); } catch (e) {}
+  if (!show || cur !== 'idr' || !NC_PAY) { box.style.display = 'none'; return; }
+  if (NC_LOCAL_OK === null) {
+    try {
+      const h = await (await fetch(NC_PAY.replace(/\/$/, '') + '/health')).json();
+      NC_LOCAL_OK = !!(h && h.local);
+    } catch (e) { NC_LOCAL_OK = false; }
+  }
+  if (!NC_LOCAL_OK) { box.style.display = 'none'; return; }
+  const id = payLang() === 'id';
+  const sub = CART.length ? CART.some(function (i) { return i.sub; })
+            : !!(coCurrent && !/one-?time|once|sekali/i.test(String(coCurrent.cycle || '')));
+  const year = CART.some(function (i) { return i.sub && i.cycle === 'year'; })
+            || /year|tahun/i.test(String((coCurrent && coCurrent.cycle) || ''));
+  document.getElementById('coLocalT').textContent = id
+    ? 'Atau bayar dengan GoPay, OVO, DANA, ShopeePay, QRIS atau transfer bank'
+    : 'Or pay with GoPay, OVO, DANA, ShopeePay, QRIS or bank transfer';
+  document.getElementById('coLocalS').textContent = id
+    ? ('Dibayar dalam Rupiah di halaman Xendit. ' + (sub
+        ? (year ? 'Satu pembayaran untuk 1 tahun, tidak diperpanjang otomatis.' : 'Satu pembayaran untuk 1 bulan, tidak diperpanjang otomatis.')
+        : 'Satu kali pembayaran.'))
+    : ('Paid in rupiah on Xendit\'s page. ' + (sub
+        ? (year ? 'One payment for 1 year, not renewed automatically.' : 'One payment for 1 month, not renewed automatically.')
+        : 'A single payment.'));
+  const b = document.getElementById('coPayLocal');
+  b.textContent = id ? 'Bayar dengan e-wallet atau bank' : 'Pay with e-wallet or bank';
+  b.disabled = false;
+  b.onclick = startLocalCheckout;
+  box.style.display = '';
+}
+
+async function startLocalCheckout() {
+  const err = document.getElementById('coErr');
+  const btn = document.getElementById('coPayLocal');
+  const id = payLang() === 'id';
+  err.textContent = '';
+  const plan = (coCurrent && coCurrent.id) || (CART.length && CART[0].id) ||
+               planIdFor(coCurrent && coCurrent.plan) || (CART.length ? planIdFor(CART[0].name) : null);
+  if (mixedCart()) {
+    err.textContent = id ? 'Paket langganan dan pembelian sekali bayar harus dibayar terpisah. Keluarkan satu dari keranjang dulu.'
+                         : 'A plan and a one-time purchase have to be paid for separately. Take one out of the cart first.';
+    return;
+  }
+  if (!plan) { err.textContent = id ? 'Paket ini tidak dikenali. Pilih satu paket.' : 'Could not work out which plan this is.'; return; }
+  const subCycles = CART.filter(function (i) { return i.sub; }).map(function (i) { return i.cycle === 'year' ? 'year' : 'month'; });
+  if (subCycles.indexOf('year') >= 0 && subCycles.indexOf('month') >= 0) {
+    err.textContent = id ? 'Paket bulanan dan tahunan harus dibayar terpisah.' : 'A monthly plan and a yearly plan have to be paid for separately.';
+    return;
+  }
+  const payCycle = subCycles.length ? subCycles[0] : /year/i.test((coCurrent && coCurrent.cycle) || '') ? 'year' : 'month';
+  const was = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = id ? 'Membuka Xendit…' : 'Opening Xendit…';
+  try {
+    let ticket = '';
+    try {
+      const code = localStorage.getItem('nc_code'), key = localStorage.getItem('nc_key');
+      if (code && key && window.ncApi) {
+        const t = await window.ncApi('/entitlement/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: code, key: key }) });
+        ticket = t && t.ticket ? t.ticket : '';
+      }
+    } catch (e) { /* carry on without one, as the card path does */ }
+    const res = await fetch(NC_PAY.replace(/\/$/, '') + '/checkout/local', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan: plan,
+        items: CART.map(function (i) { return { plan: i.id || planIdFor(i.name), qty: i.qty || 1 }; }).filter(function (i) { return !!i.plan; }),
+        cycle: payCycle,
+        aiTier: (typeof window.ncAiTier === 'function' ? window.ncAiTier() : 'basic'),
+        lang: payLang(), ticket: ticket || undefined })
+    });
+    const out = await res.json();
+    if (!res.ok || !out.url) {
+      err.textContent = out.message || out.error || (id ? 'Layanan pembayaran menolak permintaan ini.' : 'The payment service refused the request.');
+      btn.disabled = false; btn.textContent = was;
+      return;
+    }
+    /* The return page needs the session id to ask Xendit whether it was
+       paid; Xendit's return address does not carry one. */
+    try {
+      localStorage.setItem('nc_ai_tier', (typeof window.ncAiTier === 'function' ? window.ncAiTier() : 'basic'));
+      localStorage.setItem('nc_pending_order', JSON.stringify({
+        plan: plan, cart: CART.slice(), cycle: payCycle, price: coCurrent ? coCurrent.price : '',
+        local: out.id, at: Date.now()
+      }));
+    } catch (e) {}
+    try {
+      if (typeof window.gtag === 'function') window.gtag('event', 'begin_checkout', {
+        currency: 'IDR', items: [{ item_name: String(plan || 'NovaClip') }], payment_type: 'local'
+      });
+    } catch (e) {}
+    location.href = out.url;
+  } catch (e) {
+    err.textContent = id ? 'Tidak bisa menghubungi layanan pembayaran. Periksa koneksi lalu coba lagi.'
+                         : 'Could not reach the payment service. Check the connection and try again.';
+    btn.disabled = false; btn.textContent = was;
+  }
+}
+
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initCheckout);
 else initCheckout();
 
@@ -2025,6 +2153,24 @@ else initCheckout();
               page and never touch NovaClip.</span>
           </div>
         </div>
+      </div>
+
+      <!-- GoPay, OVO, DANA, ShopeePay, QRIS and bank transfer, through Xendit's
+           own page. Shown only when the currency is rupiah AND the payment
+           worker reports Xendit is set up (/health: local), so nobody is
+           offered a button that can only fail. Its words are set in
+           refreshLocalPay(), in Indonesian or English. -->
+      <div class='costripe' id='coLocal' style='display:none'>
+        <div class='costripe-row'>
+          <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8'
+               stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>
+            <rect x='2' y='6' width='20' height='14' rx='2'/><path d='M16 13h2M2 10h20'/></svg>
+          <div>
+            <b id='coLocalT'></b>
+            <span id='coLocalS'></span>
+          </div>
+        </div>
+        <button class='cobtn' id='coPayLocal' type='button'></button>
       </div>
 
       <button class='cobtn' id='coPay'>Continue to secure payment</button>

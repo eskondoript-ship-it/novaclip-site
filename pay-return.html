@@ -175,6 +175,17 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
   var HOME = "<a class='b' href='index.html'>Open NovaClip</a>";
   var BACK = "<a class='b alt' href='pricing.html'>Back to pricing</a>";
 
+  /* BACK FROM XENDIT (GoPay, OVO, DANA, ShopeePay, QRIS, bank transfer).
+     Xendit's return address carries no session id, so it is the one the
+     pricing page kept in nc_pending_order. Asked of Xendit through the worker,
+     like the Stripe one — the address bar decides nothing. */
+  var local = qs.get('via') === 'local';
+  var ID = false;
+  try { ID = String(localStorage.getItem('nc_lang') || '').slice(0, 2) === 'id'; } catch (e) {}
+  if (local) {
+    try { var po = JSON.parse(localStorage.getItem('nc_pending_order') || 'null'); sid = (po && po.local) || ''; } catch (e) { sid = ''; }
+  }
+
   if (qs.get('checkout') === 'cancelled' || !sid) {
     return show('no', 'Nothing was paid',
       'The checkout was closed before it finished, so no money moved and nothing has changed. ' +
@@ -190,10 +201,26 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
       '', BACK);
   }
 
-  fetch(NC_PAY.replace(/\/$/, '') + '/verify?session_id=' + encodeURIComponent(sid))
+  fetch(NC_PAY.replace(/\/$/, '') + (local ? '/verify/local?id=' : '/verify?session_id=') + encodeURIComponent(sid))
     .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
     .then(function (res) {
       if (!res.ok) throw new Error(res.j.message || res.j.error || 'The payment service could not answer.');
+      if (!res.j.paid && local && res.j.status === 'ACTIVE') {
+        /* A bank transfer is often paid a few minutes after the page is left,
+           from a banking app. Not a failure yet. */
+        return show('warn', ID ? 'Menunggu pembayaran' : 'Waiting for the payment',
+          ID ? 'Xendit belum menerima pembayaran ini. Kalau kamu membayar lewat transfer bank atau aplikasi, '
+             + 'selesaikan dulu, lalu buka halaman ini lagi. Jangan bayar dua kali.'
+             : 'Xendit has not received this payment yet. If you are paying by bank transfer or in an app, '
+             + 'finish that first, then open this page again. Do not pay twice.',
+          '', "<a class='b' href='javascript:location.reload()'>" + (ID ? 'Periksa lagi' : 'Check again') + '</a>' + BACK);
+      }
+      if (!res.j.paid && local) {
+        return show('no', ID ? 'Pembayaran tidak selesai' : 'That payment did not complete',
+          ID ? 'Xendit mengatakan pembayaran ini tidak selesai, jadi tidak ada uang yang diambil.'
+             : 'Xendit says this payment did not complete, so no money was taken.',
+          '', BACK);
+      }
       if (!res.j.paid) {
         return show('no', 'That payment did not complete',
           'Stripe says this checkout was not paid. If you think it was, check your email for a ' +
@@ -233,19 +260,35 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
           var isFamily = /dashboard|family|parent/.test(lc);
           var isTools  = /tools|kids|upgrade/.test(lc);
           var known = isBundle || isFamily || isTools;
-          localStorage.setItem('nc_pro', JSON.stringify({
+          var rec = {
             tier:   isBundle ? 'bundle' : (isFamily ? 'family' : (isTools ? 'tools' : 'bundle')),
             family: isBundle || isFamily || !known,
             tools:  isBundle || isTools  || !known,
             since:  new Date().toISOString(),
             plans:  planName ? [planName] : []
-          }));
+          };
+          /* PAID IN ADVANCE FOR A PERIOD (the Xendit methods). The record
+             gets an end date, which ncPro() honours. The days run on from the
+             current end if one is still running, so paying early loses
+             nothing; a plan already held with no end date (a card plan) keeps
+             having none. */
+          if (local && res.j.days) {
+            var prev = null;
+            try { prev = JSON.parse(localStorage.getItem('nc_pro') || 'null'); } catch (e) {}
+            var permanent = prev && !prev.trial && !prev.expires && Array.isArray(prev.plans) && prev.plans.length;
+            if (!permanent) {
+              var base = Math.max(Date.now(), prev && prev.expires ? (Date.parse(prev.expires) || 0) : 0);
+              rec.expires = new Date(base + res.j.days * 86400000).toISOString();
+            }
+          }
+          localStorage.setItem('nc_pro', JSON.stringify(rec));
           localStorage.setItem('nc_subscription', JSON.stringify({
             plan: res.j.plan || (order && order.plan) || 'NovaClip',
             price: money(res.j.amount, res.j.currency),
             cycle: (order && order.cycle) || '',
             email: res.j.email || '',
-            method: 'Stripe',
+            method: local ? 'Xendit' : 'Stripe',
+            until: rec.expires || '',
             session: sid,
             started: new Date().toISOString()
           }));
@@ -275,6 +318,19 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
           (res.j.email ? '<div><b>Receipt to</b><span>' + esc(res.j.email) + '</span></div>' : '') +
         '</div>';
 
+      if (local) {
+        var endTxt = '';
+        try {
+          var pr = JSON.parse(localStorage.getItem('nc_pro') || 'null');
+          if (pr && pr.expires) endTxt = new Date(pr.expires).toLocaleDateString(ID ? 'id-ID' : undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+        } catch (e) {}
+        return show('ok', ID ? 'Pembayaran berhasil' : 'Payment confirmed',
+          (ID ? 'Xendit sudah menerima pembayaranmu dan paketnya sudah aktif di perangkat ini.'
+              : 'Xendit has taken the payment and it is unlocked on this device.')
+          + (endTxt ? (ID ? ' Aktif sampai ' + esc(endTxt) + ', dan tidak diperpanjang otomatis.'
+                          : ' It runs until ' + esc(endTxt) + ' and does not renew by itself.') : ''),
+          sum, HOME + "<a class='b alt' href='pricing.html'>" + (ID ? 'Lihat paketmu' : 'See what you have') + '</a>');
+      }
       show('ok', 'Payment confirmed',
         'Stripe has taken the payment and it is unlocked on this device. A receipt is on its way ' +
         'to the email address the checkout was completed with.',

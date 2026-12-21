@@ -6,6 +6,8 @@
      ai-worker.js           Gemini            needs GEMINI_API_KEY
      leaderboard-worker.js  accounts, scores  needs the DB KV binding
      pay-worker.js          THIS ONE          needs STRIPE_SECRET_KEY
+                                              (and XENDIT_SECRET_KEY for
+                                              the Indonesian methods)
 
    Deploying one of these at another one's address is what made every AI
    feature answer 500 last time. Give this its own worker name and its own
@@ -123,6 +125,38 @@
         above the plan table is about.
 
         /health says which of these is on.
+
+     8  INDONESIAN PAYMENT METHODS (GoPay, OVO, DANA, ShopeePay, QRIS, bank
+        virtual accounts) go through XENDIT, not Stripe. Stripe lists QRIS and
+        GoPay only for businesses based in Indonesia, the US or Singapore, and
+        not OVO, DANA or ShopeePay at all, so a Portuguese Stripe account cannot
+        take them. Xendit can, in rupiah. Its own docs say Indonesian channels
+        are not switched on by default for a business registered abroad: ask
+        help@xendit.co to activate them for this account.
+
+          wrangler secret put XENDIT_SECRET_KEY       (Dashboard -> Settings ->
+                                                       API keys; test mode first)
+          wrangler secret put XENDIT_CALLBACK_TOKEN   (Dashboard -> Settings ->
+                                                       Webhooks, the verification
+                                                       token)
+
+        Then in Xendit's webhook settings point "Payment Session" events at
+        https://<this worker>/webhook/xendit.
+
+        These are ONE-TIME payments. Wallets like OVO and DANA cannot be charged
+        again on a schedule the way a card can, so a monthly plan bought this
+        way is paid in advance for one month (or one year on the Yearly tab)
+        and is not renewed automatically. The grant carries how many days it
+        bought; the account server counts them down. The pricing page says so
+        before anybody pays.
+
+        Optional: XENDIT_CHANNELS = OVO,DANA,SHOPEEPAY,QRIS,GOPAY,...  limits
+        the hosted page to those channels. Left unset, Xendit shows every
+        channel switched on for the account, which is the safer default: a
+        channel named here that is not activated makes Xendit refuse the whole
+        checkout.
+
+        /health says whether this half is set up.
    ========================================================================== */
 
 /* ---------------------------------------------------------------------------
@@ -265,6 +299,13 @@ export default {
         tax: taxOn(env)
           ? 'on — prices ' + (taxInclusive(env) ? 'include tax (the buyer pays the price shown)' : 'have tax added on top')
           : 'off — set the variable STRIPE_TAX = on once Stripe Tax is set up in the dashboard',
+        /* The Indonesian half — step 8. Present and shaped like a key, never
+           the key itself. */
+        local: xenditKeyOK(env.XENDIT_SECRET_KEY),
+        localMode: /^xnd_production_/.test(env.XENDIT_SECRET_KEY || '') ? 'live'
+                 : /^xnd_development_/.test(env.XENDIT_SECRET_KEY || '') ? 'test'
+                 : env.XENDIT_SECRET_KEY ? 'unrecognised' : 'unset',
+        localWebhook: !!env.XENDIT_CALLBACK_TOKEN,
         plans: Object.keys(PLANS)
       });
     }
@@ -272,6 +313,9 @@ export default {
     if (url.pathname === '/checkout' && request.method === 'POST') return checkout(request, env);
     if (url.pathname === '/verify' && request.method === 'GET') return verify(url, env);
     if (url.pathname === '/webhook' && request.method === 'POST') return webhook(request, env);
+    if (url.pathname === '/checkout/local' && request.method === 'POST') return checkoutLocal(request, env);
+    if (url.pathname === '/verify/local' && request.method === 'GET') return verifyLocal(url, env);
+    if (url.pathname === '/webhook/xendit' && request.method === 'POST') return webhookXendit(request, env);
 
     return json({ error: 'Not found' }, 404);
   }
@@ -618,4 +662,196 @@ async function verifySignature(payload, header, secret) {
   let diff = 0;
   for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ v1.charCodeAt(i);
   return diff === 0;
+}
+
+/* ============================================================================
+   INDONESIAN METHODS, THROUGH XENDIT — step 8 in DEPLOYING
+   ============================================================================
+   GoPay, OVO, DANA, ShopeePay, QRIS and bank virtual accounts, in rupiah, on
+   Xendit's own hosted page. Same rules as the Stripe half above: the browser
+   sends plan ids and never an amount, and NovaClip never sees how the buyer
+   paid beyond the fact that they did.
+
+   Uses Xendit's Payment Sessions API (POST /sessions, session_type PAY, mode
+   PAYMENT_LINK), which its docs recommend over the older /v2/invoices. */
+const XENDIT_API = 'https://api.xendit.co';
+
+/* Shaped like a key, not merely present: the same lesson as stripeKeyOK. A
+   placeholder with angle brackets in it is non-empty too. */
+const xenditKeyOK = (k) => typeof k === 'string' && k.length >= 20 && /^[A-Za-z0-9_]+$/.test(k);
+
+function xenditAuth(env) {
+  /* HTTP Basic, the secret key as the user name and no password. */
+  return 'Basic ' + btoa(env.XENDIT_SECRET_KEY + ':');
+}
+
+/* How long a plan bought this way lasts. A wallet payment is one payment, so
+   a subscription plan is bought a period at a time. A year is paid at ten
+   months, as on the Yearly tab. */
+function prepaidDays(cycle) { return cycle === 'year' ? 365 : 30; }
+
+async function checkoutLocal(request, env) {
+  if (!xenditKeyOK(env.XENDIT_SECRET_KEY)) {
+    return json({ error: 'not_configured',
+      message: 'Indonesian payment methods are not switched on yet: XENDIT_SECRET_KEY is not set '
+             + 'on the payment worker. See step 8 of DEPLOYING in pay-worker.js.' }, 503);
+  }
+  let body;
+  try { body = await request.json(); } catch (e) { return json({ error: 'bad_json' }, 400); }
+
+  const want = Array.isArray(body.items) && body.items.length ? body.items : [{ plan: body.plan, qty: 1 }];
+  if (want.length > 20) return json({ error: 'too_many_items' }, 400);
+  const lines = [];
+  for (const it of want) {
+    const p = PLANS[String((it && it.plan) || '')];
+    if (!p) return json({ error: 'unknown_plan', detail: String((it && it.plan) || '') }, 400);
+    if (!p.price.idr) return json({ error: 'no_price_for_currency', detail: String(it.plan) }, 400);
+    lines.push({ id: String(it.plan), plan: p, qty: Math.min(Math.max(parseInt(it.qty, 10) || 1, 1), 20) });
+  }
+  /* One payment could carry both kinds, but the grant below names one plan,
+     as the Stripe half does — so the same rule, the same sentence. */
+  if (new Set(lines.map((l) => l.plan.mode)).size > 1) {
+    return json({ error: 'mixed_cart',
+      message: 'A plan and a one-time purchase have to be paid for separately. Buy them one after the other.' }, 400);
+  }
+  const sub = lines[0].plan.mode === 'subscription';
+  const cycle = sub && String(body.cycle || '').toLowerCase() === 'year' ? 'year' : 'month';
+  const times = sub && cycle === 'year' ? 10 : 1;
+
+  /* Rupiah has no smaller unit in use, and Xendit takes whole rupiah. The
+     table above keeps IDR in hundredths for Stripe, so divide by 100 here —
+     forgetting this would charge a hundred times the price. */
+  let amount = 0;
+  const names = [];
+  for (const l of lines) {
+    amount += (l.plan.price.idr / 100) * (sub ? times : 1) * l.qty;
+    names.push(l.plan.name + (l.qty > 1 ? ' x' + l.qty : ''));
+  }
+  const tierId = String(body.aiTier || 'basic').toLowerCase();
+  const tier = AI_TIERS[tierId] || AI_TIERS.basic;
+  let tierCharged = 'basic';
+  if (sub && tier.price && tier.price.idr) {
+    amount += (tier.price.idr / 100) * times;
+    names.push(tier.name);
+    tierCharged = tierId;
+  }
+  amount = Math.round(amount);
+  if (!(amount > 0)) return json({ error: 'bad_amount' }, 400);
+
+  const origin = env.SITE_ORIGIN || 'https://novaclip.org';
+  const rnd = [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const ref = 'nc_' + Date.now().toString(36) + '_' + rnd;
+  const metadata = { plan: lines[0].id, ai_tier: tierCharged };
+  if (sub) { metadata.cycle = cycle; metadata.days = String(prepaidDays(cycle)); }
+  const ticket = String(body.ticket || '');
+  if (/^tkt_[a-z0-9]{20,64}$/.test(ticket)) metadata.nc_ticket = ticket;
+
+  const req = {
+    reference_id: ref,
+    session_type: 'PAY',
+    mode: 'PAYMENT_LINK',
+    amount: amount,
+    currency: 'IDR',
+    country: 'ID',
+    description: (names.join(', ') + (sub ? (cycle === 'year' ? ' — 1 tahun / 1 year' : ' — 1 bulan / 1 month') : '')).slice(0, 1000),
+    locale: String(body.lang || '').toLowerCase() === 'id' ? 'id' : 'en',
+    success_return_url: origin + '/pay-return.html?via=local',
+    cancel_return_url: origin + '/pricing.html?checkout=cancelled',
+    /* Longer than the 30-minute default: a teenager asking a parent to open
+       their banking app can take a while. */
+    expires_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+    metadata: metadata
+  };
+  const ch = String(env.XENDIT_CHANNELS || '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+  if (ch.length) req.allowed_payment_channels = ch;
+
+  const res = await fetch(XENDIT_API + '/sessions', {
+    method: 'POST',
+    headers: { Authorization: xenditAuth(env), 'Content-Type': 'application/json' },
+    body: JSON.stringify(req)
+  });
+  let out = {};
+  try { out = await res.json(); } catch (e) {}
+  if (!res.ok || !out.payment_link_url) {
+    return json({ error: 'xendit', message: out.message || out.error_code || 'Xendit refused the request.' },
+                res.ok ? 502 : res.status);
+  }
+  return json({ url: out.payment_link_url, id: out.payment_session_id });
+}
+
+/* Asks Xendit, never the address bar. The webhook below is the source of
+   truth; this is for the return page's "thank you". */
+async function getSession(env, id) {
+  const r = await fetch(XENDIT_API + '/sessions/' + encodeURIComponent(id), { headers: { Authorization: xenditAuth(env) } });
+  let s = {};
+  try { s = await r.json(); } catch (e) {}
+  return { ok: r.ok, status: r.status, s };
+}
+
+async function verifyLocal(url, env) {
+  if (!xenditKeyOK(env.XENDIT_SECRET_KEY)) return json({ error: 'not_configured' }, 503);
+  const id = url.searchParams.get('id') || '';
+  if (!/^ps-[A-Za-z0-9]{8,60}$/.test(id)) return json({ error: 'bad_session_id' }, 400);
+  const { ok, status, s } = await getSession(env, id);
+  if (!ok) return json({ error: 'xendit', message: s.message || '' }, status);
+  const m = s.metadata || {};
+  return json({
+    paid: s.status === 'COMPLETED',
+    status: s.status || null,
+    plan: m.plan || null,
+    ai_tier: m.ai_tier || 'basic',
+    cycle: m.cycle || null,
+    days: parseInt(m.days, 10) || null,
+    /* In hundredths, like the Stripe half, so the return page formats both
+       the same way. */
+    amount: typeof s.amount === 'number' ? Math.round(s.amount * 100) : null,
+    currency: 'idr'
+  });
+}
+
+/* Xendit sends the verification token from its dashboard in x-callback-token.
+   Compared in constant time, as the Stripe signature is. */
+async function webhookXendit(request, env) {
+  if (!env.XENDIT_CALLBACK_TOKEN || !xenditKeyOK(env.XENDIT_SECRET_KEY)) return json({ error: 'not_configured' }, 503);
+  const got = request.headers.get('x-callback-token') || '';
+  const want = String(env.XENDIT_CALLBACK_TOKEN);
+  let diff = got.length ^ want.length;
+  for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i % (got.length || 1));
+  if (diff !== 0) return json({ error: 'bad_token' }, 401);
+
+  let event;
+  try { event = await request.json(); } catch (e) { return json({ error: 'bad_json' }, 400); }
+  if (!event || event.event !== 'payment_session.completed') return json({ received: true });
+
+  const id = String((event.data && event.data.payment_session_id) || '');
+  if (!/^ps-[A-Za-z0-9]{8,60}$/.test(id)) return json({ received: true });
+  /* The body said it was paid; ask Xendit whether it was, and read the plan
+     from Xendit's copy rather than from the body. */
+  const { ok, s } = await getSession(env, id);
+  if (!ok || s.status !== 'COMPLETED') { console.log('xendit: not completed', id); return json({ received: true }); }
+  const m = s.metadata || {};
+  const ticket = m.nc_ticket || '';
+  const plan = m.plan || '';
+  const days = parseInt(m.days, 10) || 0;
+  if (ticket && plan && env.GRANT_URL && env.GRANT_SECRET) {
+    const ts = Date.now();
+    /* The days are signed with the rest, so nobody can turn a month into a
+       lifetime on the way to the account server. A grant with no days (a
+       course) signs exactly what the Stripe half signs. */
+    const parts = [ticket, plan, id, ts];
+    if (days) parts.push(days);
+    const sig = await hmacHex(env.GRANT_SECRET, parts.join('|'));
+    try {
+      const r = await fetch(String(env.GRANT_URL).replace(/\/+$/, '') + '/entitlement/grant', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(days ? { ticket, plan, session: id, ts, days, sig } : { ticket, plan, session: id, ts, sig })
+      });
+      console.log('grant', id, plan, days, r.status, (await r.text()).slice(0, 120));
+    } catch (e) {
+      console.log('grant failed', id, plan, String(e).slice(0, 120));
+    }
+  } else {
+    console.log('paid, not granted', id, plan, !ticket ? 'no ticket' : 'GRANT_URL or GRANT_SECRET missing');
+  }
+  return json({ received: true });
 }
