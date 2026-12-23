@@ -1,0 +1,31 @@
+# What GitHub Pages leaves OUT of the public website. Everything in the repo is
+# served unless it is named here: the servers' own code, their settings and the
+# notes about how all of it works were all one address away from anybody.
+#
+# This keeps them off novaclip.org. It does not make them private: the repo
+# itself is public, and so is its history.
+#
+# The first five are Jekyll's own list, which this one replaces.
+exclude:
+  - node_modules
+  - vendor/bundle
+  - vendor/cache
+  - vendor/gems
+  - vendor/ruby
+  - CLAUDE.md
+  - INVESTOR_PITCH.md
+  - MICROSOFT-STORE.md
+  - ai-worker.js
+  - leaderboard-worker.js
+  - pay-worker.js
+  - wrangler.ai.toml
+  - wrangler.pay.toml
+  - wrangler.server.toml
+  - push-secrets.sh
+  - websec.mjs
+  - kid-gate.src.jsx
+  - tests
+  - scratchpad
+  - backgrounds/README.md
+  - backgrounds/fetch.mjs
+  - novatools/README.md
