@@ -20,11 +20,27 @@
   table{width:100%;border-collapse:collapse;font-size:.86rem}
   td{padding:6px 0;border-bottom:1px solid var(--line);color:var(--dim)}
   td:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--txt)}
+  label{display:block;font-size:.86rem;color:var(--dim);margin:0 0 10px}
+  input{display:block;width:100%;margin-top:4px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit}
+  button{padding:10px 16px;border:0;border-radius:9px;background:var(--on);color:#04121a;font:inherit;font-weight:700;cursor:pointer}
+  #pinSay{margin-top:10px}
   .empty{color:var(--faint);font-size:.88rem;margin:0}
 </style>
 
 <h1>NovaClip Family Shield</h1>
 <p class="sub">Settings come from the Family Dashboard. This window shows what the shield is doing.</p>
+
+<div class="card" id="pinCard">
+  <h2>Parent PIN</h2>
+  <p class="empty" id="pinWhy" style="margin-bottom:10px"></p>
+  <form id="pinForm">
+    <label id="oldRow" hidden>Current PIN <input id="pinOld" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+    <label>New PIN, 5 to 12 digits <input id="pinNew" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+    <label>Type it again <input id="pinTwo" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+    <button type="submit">Save the PIN</button>
+  </form>
+  <p class="empty" id="pinSay" role="status"></p>
+</div>
 
 <div class="card">
   <h2>Status</h2>
@@ -39,8 +55,8 @@
 
 <div class="card">
   <h2>Not set up?</h2>
-  <p class="empty">Open the <a href="https://novaclip.pt/parent.html" target="_blank" rel="noopener">Family Dashboard</a>,
-  unlock it with the parent PIN, and press <b>Connect the shield</b>. Until then the shield runs the
+  <p class="empty">Open the <a href="https://novaclip.org/parent.html" target="_blank" rel="noopener">Family Dashboard</a>,
+  unlock it, and press <b>Save and send to the shield</b>. It asks for the PIN chosen here. Until then the shield runs the
   default 10-to-13 settings.</p>
 </div>
 

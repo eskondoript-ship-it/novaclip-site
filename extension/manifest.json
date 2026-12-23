@@ -1,12 +1,11 @@
 {
   "manifest_version": 3,
   "name": "NovaClip Family Shield",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Blocks unsuitable content on YouTube, TikTok, Instagram and Twitch, using the rules set in the NovaClip Family Dashboard.",
   "minimum_chrome_version": "102",
   "permissions": [
-    "storage",
-    "webNavigation"
+    "storage"
   ],
   "host_permissions": [
     "*://*.youtube.com/*",
@@ -37,15 +36,12 @@
     },
     {
       "matches": [
-        "https://novaclip.org/*",
-        "https://*.novaclip.org/*",
-        "https://novaclip.pt/*",
-        "https://*.novaclip.pt/*",
-        "https://eskondoript-ship-it.github.io/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
+        "https://novaclip.org/parent*",
+        "https://novaclip.org/shield*"
       ],
-      "js": ["announce.js"],
+      "js": [
+        "announce.js"
+      ],
       "run_at": "document_start",
       "all_frames": false
     }
@@ -57,13 +53,7 @@
   },
   "externally_connectable": {
     "matches": [
-      "https://novaclip.org/*",
-      "https://*.novaclip.org/*",
-      "https://novaclip.pt/*",
-      "https://*.novaclip.pt/*",
-      "https://eskondoript-ship-it.github.io/*",
-      "http://localhost/*",
-      "http://127.0.0.1/*"
+      "https://novaclip.org/*"
     ]
   }
 }

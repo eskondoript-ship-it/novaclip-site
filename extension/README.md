@@ -11,16 +11,20 @@ There is a page that walks a parent through this without a console:
 
 1. `chrome://extensions` → turn on **Developer mode**
 2. **Load unpacked** → choose this folder
-3. Copy the extension ID it shows
-4. Open `shield.html`, paste the ID, press **Pair the shield**
-5. Open the Family Dashboard, unlock with the parent PIN, and press
-   **Save and send to the shield**
+3. The shield opens its own page and asks for a **parent PIN**. Choose one there
+4. Open the Family Dashboard, unlock it, and press **Save and send to the
+   shield**. It asks for the PIN from step 3
 
-`externally_connectable` below is what decides which sites are allowed to send
-settings here, so a site serving the dashboard from a new domain has to be added
-to it or step 5 silently does nothing.
+Until step 4, the shield runs the default 10-to-13 settings.
 
-Until step 5, the shield runs the default 10-to-13 settings.
+## Who can change the rules
+
+Only `https://novaclip.org` may send settings, and every message has to carry
+the PIN, which `background.js` checks against its own salted hash. Five wrong
+PINs lock it for fifteen minutes, doubling after that. There is no localhost or
+preview origin in the manifest on purpose; add one to a private copy to test.
+
+It cannot stop somebody removing the extension. That takes a managed browser.
 
 ## What it does
 

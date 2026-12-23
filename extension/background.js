@@ -36,21 +36,106 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return false;
 });
 
-/* Pairing: the dashboard sends settings, the shield stores them. Only pages on
-   the NovaClip origins may do this — externally_connectable is not used
-   because it cannot be narrowed per-message, so the check is explicit. */
-const ALLOWED = [/^https:\/\/novaclip\.[a-z.]+$/, /^https?:\/\/localhost(:\d+)?$/, /^https?:\/\/127\.0\.0\.1(:\d+)?$/];
+/* ---------------------------------------------------------------------------
+   WHO MAY CHANGE THE RULES
+   ---------------------------------------------------------------------------
+   This used to accept { enabled: false } from any page on novaclip.org, with no
+   PIN. The person the shield is for can open the console on novaclip.org, so
+   one line switched it off.
+
+   Now every change carries the parent's PIN, and it is checked HERE:
+
+     - the PIN is chosen on the shield's own page (options.html), which no
+       website can reach, and kept as PBKDF2 output with a random salt in this
+       extension's storage, which no website can read. It is not the hash the
+       dashboard keeps in the page's storage: that one the child can read, and
+       five digits fall to a loop in a second.
+     - five wrong PINs and nothing is accepted for fifteen minutes, then for
+       longer each time. The count is kept here too.
+     - with no PIN chosen yet, nothing is accepted at all.
+
+   It cannot stop somebody removing the extension from the browser. No
+   extension can; that takes a managed browser or Family Link, and shield.html
+   says so.
+   --------------------------------------------------------------------------- */
+const VERSION = chrome.runtime.getManifest().version;
+const ORIGIN = 'https://novaclip.org';
+const PIN_ROUNDS = 210000;
+const PROFILES = ['young', 'tween', 'teen'];
+
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+async function pinHash(pin, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: PIN_ROUNDS }, k, 256));
+}
+function same(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+/* One at a time, or fifty guesses sent together would all read "no wrong tries
+   yet". */
+let turn = Promise.resolve();
+function checkPin(pin) {
+  const run = turn.then(async () => {
+    const v = await chrome.storage.local.get(['nc_shield_pin', 'nc_shield_tries']);
+    const rec = v.nc_shield_pin, t = v.nc_shield_tries || { n: 0, until: 0 };
+    if (!rec) return { ok: false, error: 'no_pin' };
+    if (t.until > Date.now()) return { ok: false, error: 'locked', minutes: Math.ceil((t.until - Date.now()) / 60000) };
+    if (/^\d{5,12}$/.test(String(pin || '')) && same(rec.hash, await pinHash(pin, rec.salt))) {
+      if (t.n) await chrome.storage.local.set({ nc_shield_tries: { n: 0, until: 0 } });
+      return { ok: true };
+    }
+    const n = t.n + 1, lock = n >= 5 ? 15 * 60000 * Math.pow(2, Math.min(6, n - 5)) : 0;
+    await chrome.storage.local.set({ nc_shield_tries: { n, until: lock ? Date.now() + lock : 0 } });
+    return lock ? { ok: false, error: 'locked', minutes: lock / 60000 } : { ok: false, error: 'wrong_pin', left: 5 - n };
+  });
+  turn = run.catch(() => {});
+  return run;
+}
+
+/* Only the fields the filter knows, in the shapes it knows. */
+function cleanSettings(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const words = (a) => (Array.isArray(a) ? a : []).map((x) => String(x).trim().slice(0, 80)).filter(Boolean).slice(0, 300);
+  const platforms = {};
+  ['youtube', 'tiktok', 'instagram', 'twitch'].forEach((p) => { platforms[p] = !(s.platforms && s.platforms[p] === false); });
+  return { enabled: s.enabled !== false, profile: PROFILES.includes(s.profile) ? s.profile : 'tween',
+    strictness: String(s.strictness || 'normal').slice(0, 20), categories: words(s.categories), allow: words(s.allow),
+    block: words(s.block), platforms };
+}
 
 chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
-  const origin = sender.origin || '';
-  if (!ALLOWED.some(r => r.test(origin))) { reply({ ok: false, error: 'origin not allowed' }); return; }
+  if ((sender.origin || '') !== ORIGIN) { reply({ ok: false, error: 'origin not allowed' }); return; }
   if (!msg || msg.type !== 'ncfs-settings') { reply({ ok: false, error: 'unknown message' }); return; }
-  chrome.storage.local.set({ nc_family_settings: msg.settings }, () => reply({ ok: true, version: '1.0.0' }));
+  checkPin(msg.pin).then(async (r) => {
+    if (r.ok) await chrome.storage.local.set({ nc_family_settings: cleanSettings(msg.settings) });
+    reply({ ...r, version: VERSION });
+  }).catch(() => reply({ ok: false, error: 'failed' }));
   return true;
 });
 
+/* From the shield's own page only: choosing the PIN, or changing it with the
+   old one. */
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || msg.type !== 'ncfs-set-pin') return;
+  if (sender.id !== chrome.runtime.id || !String(sender.url || '').startsWith(chrome.runtime.getURL('options.html'))) return;
+  (async () => {
+    if (!/^\d{5,12}$/.test(String(msg.pin || ''))) return { ok: false, error: 'shape' };
+    const v = await chrome.storage.local.get(['nc_shield_pin']);
+    if (v.nc_shield_pin) { const r = await checkPin(msg.old); if (!r.ok) return r; }
+    const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+    await chrome.storage.local.set({ nc_shield_pin: { salt, hash: await pinHash(msg.pin, salt), at: Date.now() }, nc_shield_tries: { n: 0, until: 0 } });
+    return { ok: true };
+  })().then(reply, () => reply({ ok: false, error: 'failed' }));
+  return true;
+});
+
+/* No PIN means nobody can change the rules, so ask for one straight away:
+   on a new install, and once after the update that brought this in. */
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.storage.local.get(['nc_family_settings'], (v) => {
-    if (!v.nc_family_settings) chrome.runtime.openOptionsPage();
+  chrome.storage.local.get(['nc_shield_pin'], (v) => {
+    if (!v.nc_shield_pin) chrome.runtime.openOptionsPage();
   });
 });

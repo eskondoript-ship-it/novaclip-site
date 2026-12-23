@@ -39,6 +39,33 @@
     }
   });
 
+  /* The PIN. Checked and kept by background.js; this page only asks. */
+  function paintPin() {
+    chrome.storage.local.get(['nc_shield_pin'], function (v) {
+      var has = !!v.nc_shield_pin;
+      $('oldRow').hidden = !has;
+      $('pinWhy').textContent = has
+        ? 'A PIN is set. The Family Dashboard has to send it with every change, so nobody can switch the shield off without it.'
+        : 'Choose a PIN now. Until there is one, the Family Dashboard cannot change these rules. It can be the same PIN you use on the dashboard, but do not let your child see it.';
+    });
+  }
+  $('pinForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = $('pinNew').value.trim(), b = $('pinTwo').value.trim(), say = $('pinSay');
+    if (!/^\d{5,12}$/.test(a)) { say.textContent = 'Use 5 to 12 digits.'; return; }
+    if (/^(\d)\1+$/.test(a) || '01234567890123'.indexOf(a) >= 0) { say.textContent = 'Pick something harder to guess than that.'; return; }
+    if (a !== b) { say.textContent = 'The two do not match.'; return; }
+    chrome.runtime.sendMessage({ type: 'ncfs-set-pin', pin: a, old: $('pinOld').value.trim() }, function (r) {
+      r = r || {};
+      say.textContent = r.ok ? 'Saved. Use this PIN when the dashboard asks for it.'
+        : r.error === 'locked' ? 'Too many wrong tries. Wait ' + r.minutes + ' minutes.'
+        : r.error === 'wrong_pin' ? 'That is not the current PIN. ' + r.left + ' tries left.'
+        : 'That did not save. Close this page, open it again and retry.';
+      if (r.ok) { $('pinNew').value = $('pinTwo').value = $('pinOld').value = ''; paintPin(); }
+    });
+  });
+  paintPin();
+
   function row(label, value, good) {
     return '<div class="row"><span>' + esc(label) + '</span>' +
       '<span class="pill ' + (good ? 'on' : 'off') + '">' + esc(value) + '</span></div>';

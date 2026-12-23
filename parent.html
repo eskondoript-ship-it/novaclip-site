@@ -1244,6 +1244,7 @@ document.getElementById('pinbtn').onclick = async () => {
     localStorage.removeItem('nc_parent_pin');
     clearPending();   // setup is done; the one-time code has no further use
     setLock({ fails: 0, until: 0 });
+    fPin = v;
     msg.textContent = '';
     unlock();
     return;
@@ -1251,7 +1252,7 @@ document.getElementById('pinbtn').onclick = async () => {
 
   // returning user
   if (localStorage.getItem('nc_parent_pin_h') === await hashPin(v)) {
-    setLock({ fails: 0, until: 0 }); msg.textContent = ''; unlock();
+    setLock({ fails: 0, until: 0 }); msg.textContent = ''; fPin = v; unlock();
   } else {
     const fails = ls.fails + 1;
     if (fails >= 3) { setLock({ fails: 0, until: Date.now() + 30000 }); msg.textContent = '3 wrong tries — locked for 30 seconds. Or use "Forgot PIN?"'; }
@@ -2238,6 +2239,10 @@ function fTest() {
     : "<span style='color:#B6FF3C;font-weight:700'>Allowed</span> <small style='color:#8b93a7'>" + v.reason + "</small>";
 }
 
+/* The PIN typed to open this page, kept for as long as the page is open and
+   nowhere else, so a parent who chose the same one for the shield is not asked
+   twice. The shield checks it; this page cannot. */
+var fPin = '';
 function fSaveShield() {
   var s = fCollect();
   localStorage.setItem(FKEY, JSON.stringify(s));
@@ -2248,12 +2253,38 @@ function fSaveShield() {
       'blocked on YouTube, TikTok, Instagram or Twitch yet — install it below and these settings go across.';
     return;
   }
+  fSendShield(s, fPin, false);
+}
+function fAskShieldPin(s, why) {
+  var note = document.getElementById('shieldState');
+  note.innerHTML = '<label for="fShieldPin">' + why + '</label> ' +
+    '<input id="fShieldPin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" style="width:130px"> ' +
+    '<button type="button" id="fShieldGo">Send</button>';
+  var go = function () { fSendShield(s, document.getElementById('fShieldPin').value.trim(), true); };
+  document.getElementById('fShieldGo').onclick = go;
+  document.getElementById('fShieldPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  document.getElementById('fShieldPin').focus();
+}
+function fSendShield(s, pin, typed) {
+  var note = document.getElementById('shieldState');
+  if (!pin) return fAskShieldPin(s, 'Saved here. Type the shield\u2019s PIN to send it across:');
   try {
-    chrome.runtime.sendMessage(EXT_ID, { type: 'ncfs-settings', settings: s }, function (reply) {
-      if (chrome.runtime.lastError || !reply || !reply.ok) {
+    chrome.runtime.sendMessage(EXT_ID, { type: 'ncfs-settings', settings: s, pin: pin }, function (reply) {
+      if (chrome.runtime.lastError || !reply) {
         note.innerHTML = 'Saved here, but the shield did not answer. Open the extension once, then save again.';
+      } else if (reply.ok) {
+        fPin = pin;
+        note.innerHTML = '<b>Shield updated.</b> ' + (s.enabled === false ? 'Filtering is now off.' : 'Blocking is live on every ticked platform.') +
+          (/^1\.0\./.test(String(reply.version || '')) ? ' <b>This is an old version of the shield that anybody using this browser can switch off. ' +
+            '<a href="shield.html">Install the new one</a>.</b>' : '');
+      } else if (reply.error === 'no_pin') {
+        note.innerHTML = 'Saved here, but not sent: the shield has no PIN yet. Click its icon in the browser bar, choose a PIN there, then press save again.';
+      } else if (reply.error === 'locked') {
+        note.innerHTML = 'Saved here, but not sent: too many wrong PINs. The shield will listen again in ' + (parseInt(reply.minutes, 10) || 15) + ' minutes.';
+      } else if (reply.error === 'wrong_pin') {
+        fAskShieldPin(s, typed ? 'That is not the shield\u2019s PIN. Try again:' : 'Saved here. The shield has its own PIN; type that one to send it across:');
       } else {
-        note.innerHTML = '<b>Shield updated.</b> Blocking is live on every ticked platform.';
+        note.innerHTML = 'Saved here, but the shield did not accept it.';
       }
     });
   } catch (e) {
