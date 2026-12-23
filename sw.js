@@ -3852,7 +3852,7 @@
    yes; account codes are no longer shown or accepted for signing in; a plan
    comes from the account and goes when it ends; ?nc_owner=1 is gone. The site
    and the three workers go together: workers first. */
-const CACHE = 'novaclip-v286';
+const CACHE = 'novaclip-v287';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance
@@ -3990,6 +3990,7 @@ const SHELL = [
   /* Checks a dropped clip for fast flashing and blank footage. Pure
      arithmetic on frames already in memory, so it works offline. */
   '/moderate.js',
+  '/moderation-rules.js',
   /* Nova herself, drawn in SVG rather than fetched as an image. She is the
      face on the scanner and on the question nova-ask.js asks, and at a few
      hundred bytes of markup she costs less cached than the one PNG she

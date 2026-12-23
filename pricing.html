@@ -419,6 +419,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 </div>
 <p id='billnote' style='text-align:center;color:#7E8AA6;font-size:0.85rem;margin:-6px auto 22px;max-width:52ch;line-height:1.6'></p>
 
+<p id='ainote' style='text-align:center;color:var(--nc-dim,#9fb0cc);font-size:.88rem;margin:0 auto 18px;max-width:62ch;line-height:1.6'></p>
 <div class='grid'>
     <div class='plan' data-plan='family' data-kind='sub'>
       <h3 data-t='fam_dash'>Family Dashboard</h3>
@@ -628,6 +629,7 @@ function renderPrices(cur) {
       : 'Save ' + fmt(cur, base) + ' every month';
   }
   document.getElementById('curpick').value = cur;
+  try { paintAiNote(); } catch (e) {}
 }
 document.querySelectorAll('.bt').forEach(btn => {
   btn.onclick = () => {
@@ -1338,6 +1340,19 @@ const AI_TIERS = [
 
 let coTier = 'basic';
 
+/* SAID BEFORE THE CART, NOT ONLY INSIDE IT. The two dearer AI choices used to
+   be a surprise in the checkout. */
+function paintAiNote() {
+  const el = document.getElementById('ainote');
+  if (!el) return;
+  const id = String(localStorage.getItem('nc_lang') || '').slice(0, 2) === 'id', per = billCycle === 'year' ? (id ? '/tahun' : '/year') : (id ? '/bulan' : '/month');
+  if (billCycle === 'once') { el.textContent = ''; return; }
+  const a = coMoney(coCur(), coTierAdd('premium', billCycle)) + per, b = coMoney(coCur(), coTierAdd('pro', billCycle)) + per;
+  el.textContent = id ? 'Harga di bawah sudah termasuk AI Basic. Kalau mau, kamu bisa menambah Premium AI (+' + a + ') atau Pro AI (+' + b + ') saat membayar.'
+    : 'The prices below include Basic AI. If you want, you can add Premium AI (+' + a + ') or Pro AI (+' + b + ') when you pay.';
+}
+try { paintAiNote(); } catch (e) {}
+
 /* The plan's own price, as a number, out of whatever the card printed. The
    page writes prices in several currencies and this has to survive all of
    them, so it takes the digits and nothing else. */
@@ -1651,6 +1666,14 @@ function initCheckout() {
   }
 }
 
+/* The PIN's half hour ran out, or it was never typed: ask, and say why. */
+function needsParent(e) {
+  if (!(e && e.body && e.body.needpin)) return false;
+  pinApproved = false; pinPassed = '';
+  requireParent(function () {});
+  document.getElementById('coErr').textContent = 'A parent has to approve this first. Enter the PIN, then press pay again.';
+  return true;
+}
 async function payTicket() {
   const a = await window.ncNeedAccount(true);
   const t = await window.ncApi('/entitlement/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1774,7 +1797,7 @@ async function startStripeCheckout() {
     } catch (e) {}
     location.href = out.url;
   } catch (e) {
-    err.textContent = 'Could not reach the payment service. Check the connection and try again.';
+    if (!needsParent(e)) err.textContent = 'Could not reach the payment service. Check the connection and try again.';
     btn.disabled = false; btn.textContent = was;
   }
 }
@@ -1885,7 +1908,7 @@ async function startLocalCheckout() {
     } catch (e) {}
     location.href = out.url;
   } catch (e) {
-    err.textContent = id ? 'Tidak bisa menghubungi layanan pembayaran. Periksa koneksi lalu coba lagi.'
+    if (!needsParent(e)) err.textContent = id ? 'Tidak bisa menghubungi layanan pembayaran. Periksa koneksi lalu coba lagi.'
                          : 'Could not reach the payment service. Check the connection and try again.';
     btn.disabled = false; btn.textContent = was;
   }
@@ -2170,7 +2193,7 @@ else { initCheckout(); wireManage(); }
         return '<div class="plan" style="padding:16px"><h3 style="margin:0 0 6px">' +
           p.coins.toLocaleString() + '</h3>' +
           '<div style="font-size:1.4rem;font-weight:800;margin-bottom:4px">' + money(p.eur) + '</div>' +
-          '<p style="font-size:.8rem;opacity:.7;margin:0 0 10px">' + per + ' coins per euro</p>' +
+          '<p style="font-size:.8rem;opacity:.7;margin:0 0 10px">' + per + ' coins per euro, charged in euros</p>' +
           '<button class="cta" data-pack="' + p.id + '">Buy</button></div>';
       }).join('');
       [].forEach.call(grid.querySelectorAll('button[data-pack]'), function (b) {
