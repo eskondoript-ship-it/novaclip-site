@@ -152,7 +152,8 @@ a.back { margin-bottom:0; }
       <li>There is <strong>no advertising</strong> on NovaClip, and nothing follows you between websites.</li>
       <li>There <strong>is</strong> one measurement tool — Google Analytics — counting which pages get
           visited. What it sees is set out below, and you can switch it off.</li>
-      <li>An account is <strong>a code</strong>. You can add a username and password if you
+      <li>An account is <strong>a key this browser keeps</strong>, made the first time there is something
+          to save. You can add a username and password if you
           want one — <strong>we still never ask for your name or your email</strong>, and the
           password never leaves your device.</li>
       <li>NovaClip <strong>no longer has face, voice or typing-rhythm sign-in</strong>. Those
@@ -219,9 +220,18 @@ a.back { margin-bottom:0; }
      to restore it from, which is the trade for not holding your information.</p>
 
   <h2>Accounts, and why they have no name on them</h2>
-  <p>Signing in to save progress across devices gives you <strong>a code</strong> — a
-     short string like a link to a shared document. Whoever has the code has the
-     account.</p>
+  <p>An account is made the first time there is something to keep, and not before you have
+     answered the age question. This browser holds its key. To open the account on another
+     device you use a username and password, or a <strong>recovery code</strong> you make on
+     the profile page. The recovery code is shown once; our server keeps only a one-way hash
+     of it, so nobody here can look it up. Whoever has it can open the account.</p>
+  <p>A <strong>friend code</strong> is something else: you can give it to people you know, and
+     all it can do is ask to be friends.</p>
+  <p><strong>What went wrong before December 2026.</strong> There used to be one short code for
+     all of this. We told people to share it with friends, and the community feed gave it out
+     next to every post, so somebody could have used it to open an account that was not theirs.
+     Those codes no longer open anything. Accounts whose code could have been seen were given a
+     new key.</p>
   <p>You can also add a <strong>username and password</strong> on the
      <a href='/profile.html'>profile page</a>, so signing in on a new phone is
      something you remember rather than a code you have to still have. Three
@@ -232,7 +242,7 @@ a.back { margin-bottom:0; }
         through 600,000 rounds of PBKDF2 first and sends only the result. There is
         nowhere on our side it could be logged or leaked from, because it never
         arrives.</li>
-    <li><strong>It is not a stronger lock than the code.</strong> Both open the same
+    <li><strong>It is not a stronger lock than a recovery code.</strong> Both open the same
         account. It is a second door, not a better one.</li>
     <li><strong>There is still no email</strong>, which means <strong>nobody can reset
         it for you</strong>. Forget the password and the recovery code is the way back.</li>
@@ -240,7 +250,7 @@ a.back { margin-bottom:0; }
   <p>We chose this deliberately. Collecting email addresses and passwords from
      under-18s means holding data that can be breached, and it means a password
      a young person has probably reused elsewhere. So we hold neither. What our
-     server stores against your code is the progress you saved and the time you
+     server stores for your account is the progress you saved and the time you
      saved it — no name, no email, nothing you did not type in yourself.</p>
   <p><strong>One correction, because this page used to say something stronger than the
      truth.</strong> It said the server held "nothing that identifies you". Our
@@ -253,7 +263,7 @@ a.back { margin-bottom:0; }
      turned back into an address, and an anonymous claim on a name expires after
      90 days. The addresses stored under the old scheme are replaced the next time
      each player comes back.</p>
-  <p>The cost is real and worth saying: <strong>lose the code and the account cannot
+  <p>The cost is real and worth saying: <strong>lose this browser, the password and the recovery code, and the account cannot
      be recovered</strong>, because there is nothing to prove it was yours.</p>
   <p>On a first visit NovaClip asks you to make a profile. It is a question, not a
      wall — <strong>"have a look round first" is on the same screen</strong>, and
@@ -313,27 +323,33 @@ a.back { margin-bottom:0; }
 
   <h2>What is sent somewhere else, and when</h2>
   <p>Everything on this list happens only when you use the feature it belongs to.
-     The one thing that runs on every page without being asked for is Google
-     Analytics, which has its own section below.</p>
+     Google Analytics is not loaded at all until you say yes to it; it has its own section below.
+     To stop one connection using everybody's share, our servers count requests against a
+     scrambled form of your internet address, which cannot be turned back into it.</p>
   <div class='wrapscroll'>
   <table>
     <tr><th>When you…</th><th>What is sent</th><th>Who receives it</th></tr>
-    <tr><td>Ask the AI anything</td><td>The text you typed</td><td>Our Cloudflare Worker, which passes it to Google's Gemini API, or has it answered by an open AI model running on Cloudflare's own machines. One question can go to both when the first cannot answer. Cloudflare lists the models we use there as keeping nothing</td></tr>
+    <tr><td>Ask the AI anything</td><td>The text you typed</td><td>Our Cloudflare Worker, which passes it to Google's Gemini API, or has it answered by an open AI model running on Cloudflare's own machines. One question can go to both when the first cannot answer. Our worker adds rules for a teenage audience to every question, and an answer from an open model is read by a safety model first. Cloudflare lists the models we use there as keeping nothing</td></tr>
+    <tr><td>Do the first thing that needs an account: earn a coin, save an edit, ask the AI, join the community, buy a plan</td><td>Nothing about you. Our server makes an account number and a key for this browser</td><td>Our Cloudflare Worker. Just reading the site makes no account, and nothing is made before you answer the age question</td></tr>
+    <tr><td>Tell the AI you want to hurt yourself</td><td>Nothing more than the question itself</td><td>Our worker answers straight away with people you can call, without asking an AI. It does not store the message, count it or tell anybody</td></tr>
+    <tr><td>Post, add a friend or start a group</td><td>What you wrote, your display name and your picture. A friend is given a <b>friend code</b>, which can only ask to be friends</td><td>Our Cloudflare Worker. The main feed is public; a group's posts are only sent to its members. Your account number is never shown to anybody</td></tr>
+    <tr><td>Report a post</td><td>Which post, the reason you gave, and a scrambled form of your internet address so one person counts once</td><td>Our moderators see the post and the reason, never who reported it</td></tr>
+    <tr><td>Paying for a plan or a course by card</td><td>Which plan, the currency, monthly or yearly, an email address if you typed one, and a ticket: random characters that let the payment reach your account and can do nothing else. <b>Your card is typed on Stripe's own page and never reaches NovaClip</b></td><td>Our payment worker and <b>Stripe</b>. Stripe tells us when it is paid, renewed, cancelled or refunded, and your plan is switched on or off to match. We keep Stripe's reference numbers for the payment with your account number</td></tr>
     <tr><td>Paint a thumbnail with the AI</td><td>The description you typed</td><td>The same worker, and on to Google's picture model or one on Cloudflare. The one on Cloudflare first has the description read by a safety model, and draws nothing if it does not pass</td></tr>
-    <tr><td>Use the AI while you are signed in</td><td>A short signed pass from our accounts worker: a scrambled number that stands for your account &mdash; not your code, your username or your name &mdash; and the name of your plan</td><td>Our AI worker, so your monthly AI allowance follows your account on every device instead of being counted per browser. The pass is good for a day, and it is not passed on to Google</td></tr>
+    <tr><td>Use the AI</td><td>A short signed pass from our accounts worker: a scrambled number that stands for your account &mdash; not your code, your username or your name &mdash; and the name of your plan</td><td>Our AI worker, so your monthly AI allowance follows your account on every device instead of being counted per browser. The pass is good for a day, and it is not passed on to Google</td></tr>
     <tr><td>Open an editor help card in another language</td><td>The built-in text of that card and the language. Nothing you typed</td><td>The same worker, and on to one of the same two. The translation is the same for everybody, so the worker keeps it for a week and gives the next person the same one instead of asking again</td></tr>
     <tr><td>Press <b>“Ask the AI to look at this clip”</b> in the editor</td><td>Four still frames from that clip, at 512px. Not the video, not the sound, not the filename</td><td>The same worker, and on to Gemini. Off unless you turn it on</td></tr>
     <tr><td>Press <b>“Ask the AI to write the words”</b> in Hype Lab</td><td>Four still frames from that clip, at 512px. Not the video, not the sound, not the filename</td><td>The same worker, and on to Gemini. Nothing is sent unless you press it — measuring the clip, adding the effects and making the music all happen on your device</td></tr>
     <tr><td>Press <b>“Read it”</b> in Text to speech</td><td>Only the words you typed. No audio, no project, no account name</td><td>The same worker, and on to Google’s speech model, which reads them back as a sound file. The worker does not keep the text. Nothing is sent until you press the button — and the Audio editor, where you trim the result, still sends nothing at all</td></tr>
     <tr><td>Check a message with the safety tools</td><td>The text you pasted</td><td>The same worker; card numbers and codes are stripped out before it is sent</td></tr>
-    <tr><td>Save progress with a code</td><td>Your progress and your code</td><td>Our Cloudflare Worker (Cloudflare KV storage)</td></tr>
+    <tr><td>Your progress is saved</td><td>Your progress and your account's key</td><td>Our Cloudflare Worker (Cloudflare KV storage)</td></tr>
     <tr><td>Earn a certificate</td><td>The name that goes on it — your connected channel's name, or your display name if you have no channel — together with which certificate it is and the date</td><td>Our Cloudflare Worker, which signs the certificate and keeps that record so the number on it can be checked later. It is the only way a certificate can be told apart from a document somebody typed themselves</td></tr>
     <tr><td>Answering the age question while signed in</td><td>The age you chose on the wheel</td><td>Our Cloudflare Worker, stored against your account. Under 13 the account is closed to NovaClip wherever it signs in — not just in this browser, which is the point: clearing a browser used to clear the answer. A second, older answer does not reopen it</td></tr>
     <tr><td>A parent saves rules in the Family Dashboard</td><td>The daily limit, the quiet hours, which parts of NovaClip are switched off, and a <b>hash</b> of the Family Dashboard PIN — never the PIN itself</td><td>The same worker, so the rules apply on every device the account signs in on instead of only the one they were typed on. The hash is what the worker checks before letting anyone change them</td></tr>
     <tr><td>Confirming the parent's email in the Family Dashboard</td><td><b>The parent's email address</b>, and a six-digit code</td><td>Our Cloudflare Worker, which emails the code to that address through an email provider and keeps only a one-way hash of it for twenty minutes. <b>The code is never shown on the screen and never sent to the browser</b> — that is the whole point of the step, since the person it exists to keep out is the one holding the device. The address itself is kept so the dashboard knows which one was confirmed, and so a parent who sets up on a second device is not asked again. It is not used for anything else and goes on no mailing list</td></tr>
     <tr><td>A parent turns on teaching in the Family Dashboard</td><td><b>The parent's own name and email address</b>, and the child's age — not a birthday, just the number</td><td>Our Cloudflare Worker. The name and email are there because any money a lesson earns is paid to the parent and not to the child, and the age is there because below 16 no money may be earned at all. It is the parent who types them, about themselves. Turning teaching off deletes the record</td></tr>
-    <tr><td>Paying for a plan with GoPay, OVO, DANA, ShopeePay, QRIS or a bank transfer</td><td>Which plan, the amount in rupiah, whether it is one month or one year, and &mdash; only if you are signed in &mdash; a one-day ticket that lets the payment reach your account (not your account code). <b>How you pay is typed on Xendit's own page and never reaches NovaClip</b></td><td>Our payment worker on Cloudflare, which asks <b>Xendit</b>, the Indonesian payment company, to open that page. Xendit tells the worker when it is paid, and the plan is added to your account for the period paid for</td></tr>
-    <tr><td>Buying NovaCoins</td><td>Which pack, and your account's recovery code so the coins reach the right account. The card details go to the payment processor and never to us</td><td>Our Cloudflare Worker, which adds the coins when the processor confirms the payment. Coins bought are held on the server rather than in this browser, because a balance kept in a browser is a number anybody can edit</td></tr>
+    <tr><td>Paying for a plan with GoPay, OVO, DANA, ShopeePay, QRIS or a bank transfer</td><td>Which plan, the amount in rupiah, whether it is one month or one year, and a ticket that lets the payment reach your account (not your account code). <b>How you pay is typed on Xendit's own page and never reaches NovaClip</b></td><td>Our payment worker on Cloudflare, which asks <b>Xendit</b>, the Indonesian payment company, to open that page. Xendit tells the worker when it is paid, and the plan is added to your account for the period paid for</td></tr>
+    <tr><td>Buying NovaCoins</td><td>Which pack, and your account number so the coins reach the right account. That number cannot open the account. The card details go to the payment processor and never to us</td><td>Our Cloudflare Worker, which adds the coins when the processor confirms the payment. Coins bought are held on the server rather than in this browser, because a balance kept in a browser is a number anybody can edit</td></tr>
     <tr><td>Proving you are 16 or older</td><td>A face scan — <b>taken by an outside age-checking service, not by NovaClip</b>. We send them nothing but a reference for your account; they do the scan and send back a yes or a no</td><td>NovaClip stores only that answer, the date, and the service's reference. <b>No photograph, no estimate of your age and no face ever reaches us or is kept by us.</b> A face is biometric data and the safest place for it is nowhere near this site. The check is only needed to be paid money — teaching for NovaCoins never asks for it</td></tr>
     <tr><td>Publishing a lesson in the Academy</td><td>The lesson you wrote, its title, the description of it, its price, and &mdash; only if you have not set a teaching name &mdash; the name printed on your certificate</td><td>The same worker, which keeps it so other people can buy and read it. The lesson is public once it is up; taking it down hides it from everyone</td></tr>
     <tr><td>Setting a teaching name and profile</td><td>The name you choose to teach under, one line under it, and what you write about yourself</td><td>The same worker. <b>It is shown instead of the name on your certificate, which is your real one</b> &mdash; that is what this is for. Everyone can read a profile, so none of it may carry an email address, a link, a phone number, a handle or a messaging app, and the server refuses it and says which one it found. There is no messaging in the Academy and no way for anyone to reach you through it</td></tr>
@@ -361,9 +377,10 @@ a.back { margin-bottom:0; }
   <p>NovaClip uses Google Analytics 4 to count how many people visit and which
      pages they use. It is the only measurement tool on the site and there is
      no advertising attached to it.</p>
-  <p><strong>It is switched off from advertising, explicitly.</strong> Every page
-     tells Google that advertising storage, advertising identifiers and ad
-     personalisation are denied, and turns off the two settings that would
+  <p><strong>It is not loaded until you say yes</strong>, and you are not asked before you have
+     given an age of 13 or over. Until then your browser does not contact Google for it at all.</p>
+  <p><strong>It is switched off from advertising, explicitly.</strong> We tell Google that advertising storage, advertising identifiers and ad
+     personalisation are denied, and turn off the two settings that would
      otherwise let a Google Analytics property feed Google's advertising profiles.
      Nothing measured here can be used to target an advertisement at you, on this
      site or on any other. Advertising aimed at under-18s using profiling is banned
@@ -375,7 +392,8 @@ a.back { margin-bottom:0; }
      tell whether NovaClip actually works for people: creating an account,
      finishing an export (its length and format, not the video), starting a
      checkout, and a completed payment (the plan, amount and currency — never
-     your card or your email).</p>
+     your card, your email or the payment's own number). The page address it is given never
+     includes anything after a question mark.</p>
   <p><strong>What it cannot record:</strong> your name, your email or your account
      code, because NovaClip never asks for the first two and never sends the
      third. Nothing you type — not a message you check for scams, not an AI
