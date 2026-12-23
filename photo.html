@@ -630,94 +630,108 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   /* ==========================================================================
      PERSISTENCE
      ==========================================================================
-     The whole document is serialised to localStorage after every push and when
-     the tab is closed.  Each canvas becomes a data-URL (PNG), so a 4 Mpx
-     document is roughly 8-12 MB on disk — well within the 5 MB limit for most
-     browsers, but capped at 4 Mpx total to stay safe.  The undo stack is NOT
-     persisted — it would double the size and is not worth the weight.  Ctrl+Z
-     still works within a single editing session.
-     ========================================================================== */
-  var STORAGE_KEY = 'ncphoto_session', saveTimer = null;
-  var MAX_PX = 4000 * 3000;            // reject saves over 12 megapixels
+     The whole document goes to IndexedDB, as PNG files, a moment after every
+     change and again when the tab is hidden or closed.
 
-  function saveDoc() {
-    if (!loaded) { try { localStorage.removeItem(STORAGE_KEY); } catch (e) {} return; }
-    if (doc.w * doc.h > MAX_PX) return;  // too large — silently skip
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () {
-      try {
-        var data = {
-          w: doc.w, h: doc.h, active: doc.active, nextId: nextId,
-          layers: doc.layers.map(function (l) {
-            return {
-              name: l.name, visible: l.visible, opacity: l.opacity,
-              blend: l.blend, locked: l.locked, adj: Object.assign({}, l.adj),
-              maskOn: l.maskOn,
-              canvas: l.canvas.toDataURL('image/png'),
-              mask: l.mask ? l.mask.toDataURL('image/png') : null
-            };
-          })
-        };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-      } catch (e) { /* quota exceeded or private browsing — skip silently */ }
-    }, 300);
+     It used to go to localStorage as text. The whole site shares 5 MB there, so
+     a photo from a phone was never saved at all, and a small one took the room
+     the video editor's project needed. The save on closing started a timer in a
+     page that no longer existed. The undo stack is not kept: Ctrl+Z works
+     within one sitting.
+
+     Under the account that made it, so signing out and handing the computer on
+     does not open the next person's editor on this person's photo.
+     ========================================================================== */
+  var saveTimer = null, saving = null, again = false;
+  var MAX_PX = 50e6;                   /* past this a save would freeze the tab */
+  try { localStorage.removeItem('ncphoto_session'); } catch (e) {}
+
+  function saveKey() {
+    var t = ''; try { t = localStorage.getItem('nc_data_of') || ''; } catch (e) {}
+    return 'doc:' + t;
   }
+  function store(mode, act) {
+    return new Promise(function (yes, no) {
+      var r = indexedDB.open('ncphoto', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('docs'); };
+      r.onerror = function () { no(r.error); };
+      r.onsuccess = function () {
+        var db = r.result, t = db.transaction('docs', mode), q = act(t.objectStore('docs'));
+        t.oncomplete = function () { db.close(); yes(q && q.result); };
+        t.onerror = t.onabort = function () { db.close(); no(t.error); };
+      };
+    });
+  }
+  function png(c) { return new Promise(function (yes) { c.toBlob(yes, 'image/png'); }); }
+
+  var warned = false;
+  function saveNow() {
+    clearTimeout(saveTimer); saveTimer = null;
+    if (!loaded) return;
+    if (saving) { again = true; return; }        /* one at a time, newest last */
+    if (doc.w * doc.h > MAX_PX) {
+      if (!warned) { warned = true; toast('This photo is too large to keep between visits. Export it before you leave.'); }
+      return;
+    }
+    var key = saveKey();
+    var data = { w: doc.w, h: doc.h, active: doc.active, nextId: nextId };
+    saving = Promise.all(doc.layers.map(function (l) {
+      var o = { name: l.name, visible: l.visible, opacity: l.opacity, blend: l.blend,
+                locked: l.locked, adj: Object.assign({}, l.adj), maskOn: l.maskOn };
+      return Promise.all([png(l.canvas), l.mask ? png(l.mask) : null]).then(function (b) {
+        if (!b[0]) throw new Error('layer not encoded');
+        o.canvas = b[0]; o.mask = b[1]; return o;
+      });
+    })).then(function (layers) {
+      data.layers = layers;
+      return store('readwrite', function (d) { return d.put(data, key); });
+    }).catch(function () {
+      if (!warned) { warned = true; toast('This browser is not keeping your work. Export it before you leave.'); }
+    }).then(function () {
+      saving = null;
+      if (again) { again = false; saveNow(); }
+    });
+  }
+  function saveDoc() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
 
   function loadDoc() {
-    try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return false;
-      var data = JSON.parse(raw);
-      if (!data || !data.layers || !data.layers.length) return false;
-      var loaded_count = 0, total = data.layers.length;
-      doc.w = data.w; doc.h = data.h;
-      doc.active = data.active || 0;
-      nextId = data.nextId || total + 1;
-      doc.layers = [];
-      sel = null; maskTarget = null;
-
-      data.layers.forEach(function (ld, i) {
-        var l = {
-          id: nextId++, name: ld.name || 'Layer',
-          canvas: makeCanvas(doc.w, doc.h),
-          visible: ld.visible !== false, opacity: ld.opacity != null ? ld.opacity : 1,
-          blend: ld.blend || 'source-over', locked: !!ld.locked,
-          adj: Object.assign({}, DEFAULT_ADJ, ld.adj),
-          mask: null, maskOn: ld.maskOn !== false, maskCache: null,
-          cache: null, dirty: true
-        };
-        doc.layers.push(l);
-
-        var img = new Image();
-        img.onload = function () {
-          ctxOf(l).drawImage(img, 0, 0);
-          loaded_count++;
-          if (loaded_count === total) finishLoad();
-        };
-        img.src = ld.canvas;
-
-        if (ld.mask) {
-          var mi = new Image();
-          mi.onload = function () { l.mask = makeCanvas(doc.w, doc.h); l.mask.getContext('2d').drawImage(mi, 0, 0); };
-          mi.src = ld.mask;
-        }
-      });
-
-      function finishLoad() {
+    return store('readonly', function (d) { return d.get(saveKey()); }).then(function (data) {
+      if (!data || !data.layers || !data.layers.length) return;
+      return Promise.all(data.layers.map(function (l) {
+        return Promise.all([createImageBitmap(l.canvas), l.mask ? createImageBitmap(l.mask) : null]);
+      })).then(function (pics) {
+        if (loaded) return;                      /* a photo was opened meanwhile */
+        doc.w = data.w; doc.h = data.h;
+        nextId = data.nextId || data.layers.length + 1;
+        sel = null; maskTarget = null;
+        doc.layers = data.layers.map(function (ld, i) {
+          var l = {
+            id: nextId++, name: ld.name || 'Layer',
+            canvas: makeCanvas(pics[i][0].width, pics[i][0].height),
+            visible: ld.visible !== false, opacity: ld.opacity != null ? ld.opacity : 1,
+            blend: ld.blend || 'source-over', locked: !!ld.locked,
+            adj: Object.assign({}, DEFAULT_ADJ, ld.adj),
+            mask: null, maskOn: ld.maskOn !== false, maskCache: null, cache: null, dirty: true
+          };
+          ctxOf(l).drawImage(pics[i][0], 0, 0);
+          if (pics[i][1]) { l.mask = makeCanvas(pics[i][1].width, pics[i][1].height); l.mask.getContext('2d').drawImage(pics[i][1], 0, 0); }
+          return l;
+        });
+        doc.active = Math.max(0, Math.min(data.active || 0, doc.layers.length - 1));
         loaded = true;
         $('empty').style.display = 'none';
         $('wrap').style.display = '';
         fitZoom(); render(); paintDock(); syncBar();
-        toast('Work restored from last session');
-      }
-      return true;
-    } catch (e) { return false; }
+        toast('Your last photo is back');
+      });
+    }).catch(function () {});
   }
 
-  /* Called after every push and every brush stroke so the user never loses work
-     by switching tabs or closing the browser. */
+  /* After every push and every brush stroke; and at once when the tab goes away,
+     while the page still has a moment to do it. */
   function scheduleSave() { saveDoc(); }
-  window.addEventListener('beforeunload', function () { saveDoc(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && saveTimer) saveNow(); });
+  window.addEventListener('pagehide', function () { if (saveTimer) saveNow(); });
 
   /* ==========================================================================
      OPENING
@@ -2067,10 +2081,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   };
 
   paintRail(); paintDock(); syncBar();
-  loadDoc();
-
-  /* Announced after loadDoc so an extension that wants to touch the document
-     on arrival has one to touch. */
+  loadDoc();                /* arrives a moment later, and repaints by itself */
   try { dispatchEvent(new CustomEvent('nc-photo-ready')); } catch (e) {}
 })();
 </script>

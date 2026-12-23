@@ -420,7 +420,9 @@ fn distance(a: Point, b: Point) -> f64 {
    One second, not four: this is a localStorage read, not a network call, and
    it stops as soon as the tab is hidden. */
 (function () {
-  if (window.top !== window.self) return;
+  /* In the Games hub this page is a frame, and that is where nearly everybody
+     plays it. The other games count their scores there; this one returned here. */
+  if (window.NC_EMBED === undefined && window.top !== window.self) return;
 
   function best() {
     var top = 0;

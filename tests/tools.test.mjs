@@ -47,7 +47,7 @@ test('timecode at 29.97 counts thirty frames and runs behind the clock', () => {
   assert.equal(use(extra('frame-calc'), { f: '25', t: '00:00:01:30' }).out, '—');
 });
 test('a passphrase is worth something, and its words are fit for teenagers', () => {
-  const r = use(extra('strong-password'), {});
+  const r = use(extra('strong-password'), { s: '-' });
   assert.equal(r.out.split('-').length, 5); assert.ok(+/(\d+) bits/.exec(r.note)[1] >= 54);
   assert.doesNotMatch(read('tools-extra.js').slice(read('tools-extra.js').indexOf('BIP-39')), /\b(gun|kill|suffer|drug|abuse|weapon|poison|suicide)\b/);
 });
