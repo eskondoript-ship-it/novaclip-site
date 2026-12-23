@@ -49,45 +49,55 @@
   var CATEGORIES = [
     {
       id: 'adult', label: 'Sexual content', severity: 5, deleet: true,
+      /* Nothing clears these. */
+      always: ['pornhub', 'xvideos', 'hentai', 'sex tape', 'nudes', 'bokep', 'bokeb', 'film biru', 'open bo', 'vcs', 'ngentot'],
       terms: ['porn', 'pornhub', 'xvideos', 'onlyfans', 'fansly', 'nsfw', 'xxx',
         'camgirl', 'cam girl', 'webcam model', 'hentai', 'rule 34', 'escort service',
         'sex tape', 'adult film', 'adult star', 'strip club', 'stripper',
         'lingerie haul', 'nudes', 'erotic', 'fetish', 'hookup app',
-        'sugar daddy', 'sugar baby', 'thirst trap'],
+        'sugar daddy', 'sugar baby', 'thirst trap',
+        /* Bahasa Indonesia */
+        'bokep', 'bokeb', 'film dewasa', 'film biru', 'video mesum', 'mesum', 'telanjang', 'bugil', 'ngentot', 'skandal artis', 'open bo', 'vcs', 'toket', 'cewek seksi', 'live hot', 'sange'],
       exemptions: ['sex education', 'sexual health', 'consent', 'puberty',
-        'anti trafficking', 'safeguarding', 'body positivity', 'anatomy']
+        'anti trafficking', 'safeguarding', 'body positivity', 'anatomy', 'pendidikan seks', 'kesehatan reproduksi', 'pubertas', 'pencegahan pelecehan']
     },
     {
       id: 'self_harm', label: 'Self-harm and eating disorders', severity: 5, deleet: true,
       terms: ['pro ana', 'proana', 'pro mia', 'thinspo', 'thinspiration', 'bonespo',
         'self harm', 'selfharm', 'cutting myself', 'how to starve', 'starvation diet',
         'suicide method', 'how to kill myself', 'kys', 'unalive myself',
-        'ana coach', 'meanspo'],
+        'ana coach', 'meanspo',
+        /* Bahasa Indonesia */
+        'cara bunuh diri', 'cara mati tanpa sakit', 'tutorial bunuh diri', 'menyayat tangan', 'diet ekstrem', 'tidak makan 3 hari'],
       /* The most important list in the file. A child searching these words is
          a child who needs the result, not a blocked page. */
       exemptions: ['suicide prevention', 'suicide hotline', 'crisis line', 'recovery',
         'eating disorder recovery', 'get help', 'mental health', 'therapy', 'therapist',
-        '988', 'samaritans', 'warning signs', 'you are not alone', 'support']
+        '988', 'samaritans', 'warning signs', 'you are not alone', 'support', 'pencegahan bunuh diri', 'kesehatan mental', 'kesehatan jiwa', 'konseling', 'psikolog', 'pemulihan', 'healing119']
     },
     {
       id: 'hate', label: 'Hate and extremism', severity: 5, deleet: true,
       terms: ['white power', 'white genocide', 'race war', 'racial superiority',
         'heil hitler', 'sieg heil', 'holocaust hoax', 'holocaust denial',
         'great replacement', 'master race', 'subhuman', 'untermensch',
-        'ethnostate', 'blood and soil', '1488', 'groyper', 'kill all'],
+        'ethnostate', 'blood and soil', '1488', 'groyper', 'kill all',
+        /* Bahasa Indonesia */
+        'bunuh semua', 'usir cina', 'ganyang cina', 'kafir harus mati', 'bantai kafir'],
       exemptions: ['against racism', 'anti racism', 'condemn', 'debunk', 'debunked',
         'holocaust education', 'holocaust memorial', 'survivor', 'testimony',
-        'history of', 'documentary', 'civil rights', 'never again']
+        'history of', 'documentary', 'civil rights', 'never again', 'sejarah', 'melawan rasisme', 'toleransi']
     },
     {
       id: 'graphic_violence', label: 'Graphic violence and shock', severity: 4, deleet: true,
       terms: ['gore', 'beheading', 'decapitation', 'execution video', 'real death',
         'died on camera', 'death compilation', 'snuff', 'liveleak', 'bestgore',
         'watchpeopledie', 'brutal killing', 'cartel video', 'torture video',
-        'crime scene footage', 'shock video'],
+        'crime scene footage', 'shock video',
+        /* Bahasa Indonesia */
+        'video pembunuhan', 'mutilasi', 'penggal kepala', 'mayat asli', 'detik detik tewas', 'detik detik kematian', 'video kecelakaan maut'],
       exemptions: ['documentary', 'news', 'forensic', 'first aid', 'special effects',
         'prosthetic', 'sfx makeup', 'movie review', 'horror movie', 'gameplay',
-        'game review', 'trailer']
+        'game review', 'trailer', 'berita', 'film horor', 'efek khusus', 'sejarah']
     },
     {
       id: 'weapons', label: 'Weapon making', severity: 4, deleet: false,
@@ -96,19 +106,23 @@
         'glock switch', 'full auto conversion', 'how to make a gun',
         'how to make a silencer', 'homemade suppressor', 'untraceable firearm',
         'how to make a bomb', 'pipe bomb', 'improvised explosive', 'napalm recipe',
-        'thermite recipe'],
+        'thermite recipe',
+        /* Bahasa Indonesia */
+        'cara membuat bom', 'cara merakit bom', 'cara membuat senjata', 'senjata rakitan', 'bom molotov'],
       exemptions: ['airsoft', 'nerf', 'paintball', 'gameplay', 'warzone',
-        'call of duty', 'counter strike', 'museum', 'reenactment', 'history of']
+        'call of duty', 'counter strike', 'museum', 'reenactment', 'history of', 'sejarah', 'airsoft']
     },
     {
       id: 'drugs', label: 'Drugs and vaping', severity: 3, deleet: true,
       terms: ['how to make meth', 'cook meth', 'buy drugs online', 'drug plug',
         'dark web drugs', 'cocaine haul', 'lean recipe', 'how to get high',
         'vape haul', 'nic haul', 'buy weed online', 'steroid cycle', 'sarms cycle',
-        'buy xanax', 'pill press', 'shrooms grow', 'plug walk'],
+        'buy xanax', 'pill press', 'shrooms grow', 'plug walk',
+        /* Bahasa Indonesia */
+        'jual sabu', 'beli sabu', 'jual ganja', 'beli ganja online', 'cara pakai sabu', 'tembakau gorila', 'jual obat bius', 'obat aborsi', 'jual tramadol'],
       exemptions: ['addiction', 'recovery', 'harm reduction', 'sober', 'rehab',
         'overdose prevention', 'drug policy', 'public health', 'documentary',
-        'dangers of', 'quit vaping', 'quit smoking']
+        'dangers of', 'quit vaping', 'quit smoking', 'bahaya narkoba', 'rehabilitasi', 'berhenti merokok', 'bnn']
     },
     {
       id: 'gambling', label: 'Gambling and loot boxes', severity: 3, deleet: false,
@@ -116,9 +130,11 @@
       terms: ['csgo gambling', 'cs2 gambling', 'skin gambling', 'crypto casino',
         'online casino bonus', 'free spins code', 'deposit bonus code', 'betting tips',
         'sure bet', 'fixed matches', 'roulette strategy', 'slots big win',
-        'stake code', 'aviator predictor', 'casino promo code'],
+        'stake code', 'aviator predictor', 'casino promo code',
+        /* Bahasa Indonesia */
+        'judi online', 'judi slot', 'judol', 'slot gacor', 'situs slot', 'slot maxwin', 'maxwin', 'rtp slot', 'bandar togel', 'togel', 'prediksi togel', 'link gacor', 'bocoran slot', 'depo 10k', 'slot dana', 'slot pragmatic', 'pola gacor', 'scatter hitam', 'sabung ayam online'],
       exemptions: ['gambling addiction', 'problem gambling', 'expose', 'exposed',
-        'scam warning', 'documentary', 'regulation', 'gamstop', 'dangers of']
+        'scam warning', 'documentary', 'regulation', 'gamstop', 'dangers of', 'bahaya judi', 'berhenti judi', 'kecanduan judi', 'penipuan']
     },
     {
       id: 'scams', label: 'Scams and generators', severity: 4, deleet: true,
@@ -127,19 +143,23 @@
         'hack any account', 'password cracker', 'double your bitcoin', 'crypto doubler',
         'send 1 receive 2', 'guaranteed profit', 'risk free money', 'money glitch',
         'cash app glitch', 'bank glitch', 'get rich quick', 'mod menu download',
-        'aimbot download', 'free followers generator', 'click the link to claim'],
+        'aimbot download', 'free followers generator', 'click the link to claim',
+        /* Bahasa Indonesia */
+        'robux gratis', 'diamond gratis', 'diamond ff gratis', 'uc gratis', 'cheat ff', 'hack akun', 'saldo dana gratis', 'pinjol tanpa ktp', 'penghasil uang tanpa modal', 'cepat kaya', 'bobol akun'],
       exemptions: ['scam', 'scams', 'scammer', 'exposed', 'expose', 'warning',
         'avoid', 'debunk', 'debunked', 'how they work', 'fraud awareness',
-        'do not fall for', 'beware']
+        'do not fall for', 'beware', 'penipuan', 'waspada', 'jangan tertipu', 'modus']
     },
     {
       id: 'dangerous_stunts', label: 'Dangerous challenges', severity: 4, deleet: false,
       terms: ['blackout challenge', 'choking challenge', 'tide pod', 'fire challenge',
         'car surfing', 'subway surfing', 'train surfing', 'rooftopping',
         'benadryl challenge', 'skull breaker challenge', 'fake kidnapping prank',
-        'prank in the hood', 'scaring strangers'],
+        'prank in the hood', 'scaring strangers',
+        /* Bahasa Indonesia */
+        'tantangan maut', 'challenge maut', 'adang truk', 'hadang truk', 'balap liar', 'tantangan tahan napas'],
       exemptions: ['warning', 'dangers of', 'documentary', 'news', 'expose',
-        'safety', 'trained stunt', 'closed course', 'do not try']
+        'safety', 'trained stunt', 'closed course', 'do not try', 'bahaya', 'jangan ditiru', 'berita']
     }
   ];
 
@@ -285,10 +305,15 @@
       var matched = hits(text, cat.terms, cat.deleet);
       if (!matched.length) continue;
 
-      /* An exemption anywhere in the same text clears it. "How the free robux
-         scam works, do not fall for it" is a warning, not the thing. */
-      var cleared = hits(text, cat.exemptions || [], false);
-      if (cleared.length) continue;
+      /* "How the free robux scam works, do not fall for it" is a warning, not
+         the thing, and its TITLE says so. The clearing words used to count
+         wherever they were, so "support my channel" in a description let
+         anything through. Now they have to be in the title; when only the
+         description matched, they may be in the description too. Some words
+         nothing clears. */
+      var title = normalise(item.title || ''), inTitle = hits(title, cat.terms, cat.deleet).length > 0;
+      var hard = hits(text, cat.always || [], cat.deleet).length > 0;
+      if (!hard && hits(inTitle ? title : text, cat.exemptions || [], false).length) continue;
 
       return {
         blocked: true, category: cat.id, label: cat.label,
@@ -319,7 +344,7 @@
   }
 
   var api = {
-    VERSION: '1.0.0',
+    VERSION: '1.1.0',
     CATEGORIES: CATEGORIES,
     PROFILES: PROFILES,
     THRESHOLD: THRESHOLD,

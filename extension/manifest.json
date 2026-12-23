@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NovaClip Family Shield",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Blocks unsuitable content on YouTube, TikTok, Instagram and Twitch, using the rules set in the NovaClip Family Dashboard.",
   "minimum_chrome_version": "102",
   "permissions": [
