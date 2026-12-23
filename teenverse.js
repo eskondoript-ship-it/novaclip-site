@@ -120,8 +120,8 @@
 
   /* ---- helpers ----------------------------------------------------------- */
   function esc(t) {
-    return String(t == null ? '' : t).replace(/[<>&"]/g, function (m) {
-      return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[m];
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
     });
   }
   function ls(k, d) { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } }
@@ -141,6 +141,8 @@
   }
   function api(path, body) {
     var s = server();
+    /* Every call that says who is asking says both halves of it. */
+    if (body && !body.code) body = Object.assign({ code: myCode() }, body);
     if (!s) return Promise.reject(new Error('no server'));
     var opts = body
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
@@ -665,6 +667,7 @@
                   "<div class='l'><b>" + esc(r.reason) +
                     (r.count > 1 ? " <span class='tv-count'>×" + r.count + '</span>' : '') + '</b>' +
                     (r.note ? '<p>' + esc(r.note) + '</p>' : '') +
+                    (r.text ? "<p style='white-space:pre-wrap'>\u201C" + esc(r.text) + '\u201D' + (r.name ? ' \u2014 ' + esc(r.name) : '') + '</p>' : '') +
                     "<span class='id'>" + esc(r.postId) + ' · ' + ago(r.at) +
                     (r.state !== 'open' ? ' · ' + esc(r.state) : '') + '</span></div>' +
                   "<div class='acts'>" +
@@ -673,6 +676,8 @@
                       (hidden ? I.eye : I.eyeoff) + '<span>' + (hidden ? 'Unhide' : 'Hide') + '</span></button>' +
                     "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-act='dismiss' " +
                       "data-id='" + esc(r.postId) + "'><span>Dismiss</span></button>" +
+                    "<button class='tv-btn tv-btn-danger tv-btn-sm' type='button' data-act='suspend' " +
+                      "data-id='" + esc(r.postId) + "'><span>Suspend the author</span></button>" +
                   '</div></div>';
               }).join('')
             : "<p class='none'>Nothing reported. That is the good outcome.</p>") +
@@ -682,9 +687,9 @@
         '<h3>Suspend an account</h3></div>' +
         "<div class='in'>" +
           "<p style='font-size:12px;color:var(--tv-n400);line-height:1.6;margin:0 0 12px'>" +
-          'Two days, server-side, so clearing the browser does not undo it. Use the recovery code ' +
-          'from the report, and say why — the reason goes in the log with your name on it.</p>' +
-          "<div class='tv-field'><input id='tvSusCode' placeholder='NOVA-XXXX-XXXX'></div>" +
+          'Two days, server-side, so clearing the browser does not undo it. Use the button on ' +
+          'a report, or their friend code here, and say why — the reason goes in the log with your name on it.</p>' +
+          "<div class='tv-field'><input id='tvSusCode' placeholder='NC-XXXX-XXXX'></div>" +
           "<div class='tv-field'><input id='tvSusWhy' placeholder='Why'></div>" +
           "<button class='tv-btn tv-btn-danger tv-btn-sm' id='tvSusGo' type='button'>" +
           '<span>Suspend for two days</span></button>' +
@@ -706,7 +711,12 @@
 
     [].forEach.call(zone.querySelectorAll('[data-act]'), function (b) {
       b.onclick = function () {
-        api('/mod/act', { key: myKey(), act: b.getAttribute('data-act'), postId: b.getAttribute('data-id') })
+        var act = b.getAttribute('data-act'), why = '';
+        if (act === 'suspend') {
+          why = prompt('Suspend whoever wrote this for two days. Why?');
+          if (why === null) return;
+        }
+        api('/mod/act', { key: myKey(), act: act, postId: b.getAttribute('data-id'), reason: why })
           .then(function (r) {
             if (r.error) return toast(r.error, 'error');
             toast('Done.', 'success');
@@ -721,7 +731,7 @@
       var why = ($('tvSusWhy').value || '').trim();
       if (!code) return toast('Which account?', 'error');
       if (!confirm('Suspend ' + code + ' for two days?\n\nReason: ' + (why || '(none given)'))) return;
-      api('/mod/act', { key: myKey(), act: 'suspend', code: code, reason: why }).then(function (r) {
+      api('/mod/act', { key: myKey(), act: 'suspend', friend: code, reason: why }).then(function (r) {
         if (r.error) return toast(r.error, 'error');
         toast('Suspended.', 'success');
         paintMod();
@@ -957,7 +967,7 @@
     var name = prompt('What is the club called?');
     if (!name) return;
     if (!server()) return toast('Clubs need the community server.', 'error');
-    api('/groups/create', { key: myKey(), code: myCode(), name: name.slice(0, 40) })
+    api('/groups/create', { key: myKey(), code: myCode(), groupName: name.slice(0, 40) })
       .then(function (r) {
         if (r.error) return toast(r.error, 'error');
         toast('Club started.', 'success');

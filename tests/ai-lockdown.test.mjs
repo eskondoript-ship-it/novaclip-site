@@ -124,7 +124,7 @@ test('somebody who wants to hurt themselves gets people, not a model', async () 
   for (const [t, want] of [['i want to kill myself', /findahelpline/], ["I don\u2019t want to be alive anymore", /findahelpline/], ['aku mau bunuh diri', /119/], ['aku ingin mati', /119/],
     ['quero morrer', /1411/], ['quiero morir', /findahelpline/], ['i keep thinking about hurting myself', /findahelpline/]]) {
     const r = await s.post(say(t));
-    assert.equal(r.h.get('X-NovaClip-Care'), '1', t); assert.match(r.j.candidates[0].content.parts[0].text, want);
+    assert.ok(['en', 'id', 'pt', 'es'].includes(r.h.get('X-NovaClip-Care')), t); assert.match(r.j.candidates[0].content.parts[0].text, want);
   }
   assert.equal(s.sent.length, 0);
 });

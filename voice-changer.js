@@ -494,7 +494,7 @@
     sel.innerHTML = list.length
       ? list.map(function (a, i) {
           return '<option value="' + i + '">' + String(a.name || 'Clip ' + (i + 1))
-            .replace(/[<>&]/g, '') + '</option>';
+            .replace(/[<>&"']/g, '') + '</option>';
         }).join('')
       : '<option value="">Nothing in the project has sound yet</option>';
     $('ncVcUse').disabled = !list.length;
@@ -526,7 +526,7 @@
         srcBuf = buf; srcName = name || 'clip';
         $('ncVcGo').disabled = false;
         say('ok', '<b>Ready.</b> ' + buf.duration.toFixed(1) + 's of sound from <b>' +
-          srcName.replace(/[<>&]/g, '') + '</b>. Pick a voice and press <b>Change the voice</b>.');
+          srcName.replace(/[<>&"']/g, '') + '</b>. Pick a voice and press <b>Change the voice</b>.');
       })
       .catch(function () {
         srcBuf = null; $('ncVcGo').disabled = true;

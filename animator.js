@@ -280,7 +280,7 @@
       const s = $('ncPaSay');
       s.className = kind; s.style.display = 'block';
       s.innerHTML = '<b>' + title + '</b>' +
-        String(body).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+        String(body).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
     $('ncPaFile').onchange = e => {

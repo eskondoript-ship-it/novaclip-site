@@ -52,8 +52,8 @@
     if (html != null) n.innerHTML = html;
     return n;
   }
-  function esc(s) { return String(s).replace(/[<>&"]/g, function (m) {
-    return ({ '<':'&lt;', '>':'&gt;', '&':'&amp;', '"':'&quot;' })[m]; }); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (m) {
+    return ({ '<':'&lt;', '>':'&gt;', '&':'&amp;', '"':'&quot;', "'":'&#39;' })[m]; }); }
 
   /* ==========================================================================
      THE SAMPLE FRAME

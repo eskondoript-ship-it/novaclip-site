@@ -88,8 +88,8 @@
     return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24);
   }
   function esc(t) {
-    return String(t == null ? '' : t).replace(/[<>&"]/g, function (m) {
-      return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[m];
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
     });
   }
 

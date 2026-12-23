@@ -124,10 +124,10 @@
       what: 'Your account, and how your progress follows you to another device.',
       steps: [
         'Pick a username and a password, or continue with Google to fill it in faster.',
-        'Keep the <b>recovery code</b> you are given. It is nine characters and it <b>is</b> the account.',
+        'Write down the <b>recovery code</b> you are shown. It appears once, and it opens the account.',
         'Sign in on a phone with the same username and everything comes with you — points, streaks, certificates and your place on the leaderboard.'
       ],
-      tip: 'Anyone holding the recovery code holds the account, the same way a shared document link works. Fine for badges; do not treat it as a bank login.'
+      tip: 'Never share your recovery code. For friends there is a separate friend code on the Community page, which cannot open anything.'
     },
     'socials.html': {
       title: 'Socials',
@@ -455,8 +455,8 @@
     };
   }
   function esc(t) {
-    return String(t == null ? '' : t).replace(/[<>&]/g, function (c) {
-      return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c];
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
 

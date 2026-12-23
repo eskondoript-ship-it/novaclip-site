@@ -46,8 +46,8 @@
     var n = $('n'); if (n && note != null) n.textContent = note;
   }
   function esc(t) {
-    return String(t == null ? '' : t).replace(/[<>&]/g, function (m) {
-      return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[m];
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
     });
   }
   /* Wire every input in the panel to one handler. Almost every tool here is

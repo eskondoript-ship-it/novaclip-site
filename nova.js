@@ -1097,7 +1097,7 @@ Object.assign(T, TR_T);
 /* ===== PRICING PAGE — visible chrome translated, checkout JS left alone ===== */
 const PR_T = {
   plans: { en:"Plans &", zh:"方案与", hi:"योजनाएं और", es:"Planes y", ar:"الخطط و", fr:"Forfaits et", bn:"পরিকল্পনা ও", pt:"Planos e", ru:"Тарифы и", ur:"پلانز اور", id:"Paket dan", de:"Pläne und", ja:"プランと", tr:"Planlar ve", ko:"요금제 및", fa:"طرح‌ها و", uk:"Тарифи та", it:"Piani e", pl:"Plany i", vi:"Gói và" },
-  price_sub: { en:"Everything a teenager needs to make videos is free, and stays free. Parents pay for the part that looks after them — and no video ever leaves the device it was made on. Every plan starts with two weeks free, and no card.", zh:"青少年制作视频所需的一切都是免费的，并将一直免费。家长付费的是守护他们的那部分——而且视频永远不会离开它被制作的设备。每个方案都从两周免费开始，无需银行卡。", hi:"वीडियो बनाने के लिए किशोर को जो चाहिए, वह सब मुफ़्त है और मुफ़्त ही रहेगा। माता-पिता उस हिस्से के लिए भुगतान करते हैं जो उनका ध्यान रखता है — और कोई वीडियो कभी उस डिवाइस से बाहर नहीं जाता जहाँ वह बना। हर प्लान दो हफ़्ते मुफ़्त से शुरू होता है, बिना कार्ड के।", es:"Todo lo que un adolescente necesita para hacer vídeos es gratis, y seguirá siéndolo. Los padres pagan por la parte que los cuida — y ningún vídeo sale nunca del dispositivo donde se hizo. Cada plan empieza con dos semanas gratis, sin tarjeta.", ar:"كل ما يحتاجه المراهق لصناعة الفيديو مجاني، وسيبقى مجانيًا. الأهل يدفعون مقابل الجزء الذي يحميه — ولا يغادر أي فيديو الجهاز الذي صُنع عليه. كل خطة تبدأ بأسبوعين مجانًا، وبدون بطاقة.", fr:"Tout ce dont un ado a besoin pour faire des vidéos est gratuit, et le restera. Les parents paient pour la partie qui veille sur lui — et aucune vidéo ne quitte jamais l'appareil où elle a été faite. Chaque offre commence par deux semaines gratuites, sans carte.", bn:"ভিডিও বানাতে একজন কিশোরের যা লাগে সবই ফ্রি, এবং ফ্রিই থাকবে। বাবা-মা টাকা দেন সেই অংশের জন্য যা তাদের দেখে রাখে — আর কোনো ভিডিও কখনো সেই ডিভাইস ছাড়ে না যেখানে সেটি বানানো হয়েছে। প্রতিটি প্ল্যান শুরু হয় দুই সপ্তাহ ফ্রি দিয়ে, কার্ড ছাড়াই।", pt:"Tudo o que um adolescente precisa para fazer vídeos é grátis, e continua grátis. Os pais pagam pela parte que toma conta dele — e nenhum vídeo sai do aparelho onde foi feito. Todos os planos começam com duas semanas grátis, e sem cartão.", ru:"Всё, что подростку нужно для создания видео, бесплатно и останется бесплатным. Родители платят за ту часть, которая за ним присматривает — и ни одно видео не покидает устройство, на котором было сделано. Любой план начинается с двух бесплатных недель, без карты.", ur:"ویڈیو بنانے کے لیے نوجوان کو جو کچھ چاہیے وہ سب مفت ہے، اور مفت ہی رہے گا۔ والدین اس حصے کی ادائیگی کرتے ہیں جو ان کا خیال رکھتا ہے — اور کوئی ویڈیو کبھی اس ڈیوائس سے باہر نہیں جاتی جہاں وہ بنی۔ ہر پلان دو ہفتے مفت سے شروع ہوتا ہے، بغیر کارڈ کے۔", id:"Semua yang dibutuhkan remaja untuk membuat video itu gratis, dan tetap gratis. Orang tua membayar untuk bagian yang menjaga mereka — dan tidak ada video yang pernah keluar dari perangkat tempat ia dibuat. Setiap paket dimulai dengan dua minggu gratis, tanpa kartu.", de:"Alles, was ein Teenager zum Videomachen braucht, ist kostenlos und bleibt es. Eltern zahlen für den Teil, der auf ihr Kind achtet — und kein Video verlässt je das Gerät, auf dem es entstand. Jeder Plan beginnt mit zwei Gratiswochen, ohne Karte.", ja:"10代が動画を作るのに必要なものはすべて無料で、これからも無料です。保護者が支払うのは見守る部分だけ — そして動画が作られた端末から出ることは決してありません。どのプランも2週間無料から、カード不要で始まります。", tr:"Bir gencin video yapmak için ihtiyaç duyduğu her şey ücretsiz ve ücretsiz kalacak. Ebeveynler onu kollayan kısım için öder — ve hiçbir video yapıldığı cihazdan çıkmaz. Her plan iki ücretsiz haftayla, kartsız başlar.", ko:"10대가 영상을 만드는 데 필요한 모든 것은 무료이고, 계속 무료입니다. 부모가 내는 것은 아이를 지켜보는 부분입니다 — 그리고 영상은 만들어진 기기를 절대 떠나지 않습니다. 모든 요금제는 2주 무료로 시작하며 카드가 필요 없습니다.", fa:"هر چه نوجوان برای ساختن ویدیو لازم دارد رایگان است و رایگان می‌ماند. والدین برای بخشی پول می‌دهند که مراقب اوست — و هیچ ویدیویی دستگاهی را که در آن ساخته شده ترک نمی‌کند. هر پلن با دو هفته رایگان و بدون کارت آغاز می‌شود.", uk:"Усе, що потрібно підлітку для створення відео, безкоштовне й лишиться таким. Батьки платять за ту частину, що наглядає за ним — і жодне відео не залишає пристрій, на якому зроблене. Кожен план починається з двох безкоштовних тижнів, без картки.", it:"Tutto ciò che serve a un adolescente per fare video è gratis, e resta gratis. I genitori pagano per la parte che veglia su di lui — e nessun video lascia mai il dispositivo su cui è stato fatto. Ogni piano inizia con due settimane gratis, senza carta.", pl:"Wszystko, czego nastolatek potrzebuje do tworzenia filmów, jest darmowe i takie zostanie. Rodzice płacą za tę część, która go pilnuje — a żaden film nigdy nie opuszcza urządzenia, na którym powstał. Każdy plan zaczyna się od dwóch darmowych tygodni, bez karty.", vi:"Mọi thứ một thiếu niên cần để làm video đều miễn phí, và sẽ luôn miễn phí. Phụ huynh trả tiền cho phần trông chừng các em — và không video nào rời khỏi thiết bị đã tạo ra nó. Mọi gói đều bắt đầu với hai tuần miễn phí, không cần thẻ." },
+  price_sub: { en:"Everything a teenager needs to make videos is free, and stays free. Parents pay for the part that looks after them — and no video ever leaves the device it was made on. Everything is unlocked for your first two weeks, with no card. A plan you buy here is charged straight away.", zh:"青少年制作视频所需的一切都是免费的，并将一直免费。家长付费的是守护他们的那部分——而且视频永远不会离开它被制作的设备。前两周全部功能免费解锁，无需银行卡。在此购买的方案会立即扣款。", hi:"वीडियो बनाने के लिए किशोर को जो चाहिए, वह सब मुफ़्त है और मुफ़्त ही रहेगा। माता-पिता उस हिस्से के लिए भुगतान करते हैं जो उनका ध्यान रखता है — और कोई वीडियो कभी उस डिवाइस से बाहर नहीं जाता जहाँ वह बना। पहले दो हफ़्ते सब कुछ अनलॉक है, बिना कार्ड के। यहाँ ख़रीदे प्लान का भुगतान तुरंत लिया जाता है।", es:"Todo lo que un adolescente necesita para hacer vídeos es gratis, y seguirá siéndolo. Los padres pagan por la parte que los cuida — y ningún vídeo sale nunca del dispositivo donde se hizo. Las dos primeras semanas todo está desbloqueado, sin tarjeta. Un plan comprado aquí se cobra al momento.", ar:"كل ما يحتاجه المراهق لصناعة الفيديو مجاني، وسيبقى مجانيًا. الأهل يدفعون مقابل الجزء الذي يحميه — ولا يغادر أي فيديو الجهاز الذي صُنع عليه. كل شيء مفتوح في أول أسبوعين، وبدون بطاقة. الخطة التي تشتريها هنا تُدفع فورًا.", fr:"Tout ce dont un ado a besoin pour faire des vidéos est gratuit, et le restera. Les parents paient pour la partie qui veille sur lui — et aucune vidéo ne quitte jamais l'appareil où elle a été faite. Les deux premières semaines, tout est débloqué, sans carte. Une offre achetée ici est débitée tout de suite.", bn:"ভিডিও বানাতে একজন কিশোরের যা লাগে সবই ফ্রি, এবং ফ্রিই থাকবে। বাবা-মা টাকা দেন সেই অংশের জন্য যা তাদের দেখে রাখে — আর কোনো ভিডিও কখনো সেই ডিভাইস ছাড়ে না যেখানে সেটি বানানো হয়েছে। প্রথম দুই সপ্তাহ সব কিছু আনলক, কার্ড ছাড়াই। এখানে কেনা প্ল্যানের টাকা সঙ্গে সঙ্গেই নেওয়া হয়।", pt:"Tudo o que um adolescente precisa para fazer vídeos é grátis, e continua grátis. Os pais pagam pela parte que toma conta dele — e nenhum vídeo sai do aparelho onde foi feito. Nas primeiras duas semanas está tudo desbloqueado, sem cartão. Um plano comprado aqui é cobrado logo.", ru:"Всё, что подростку нужно для создания видео, бесплатно и останется бесплатным. Родители платят за ту часть, которая за ним присматривает — и ни одно видео не покидает устройство, на котором было сделано. Первые две недели открыто всё, без карты. План, купленный здесь, оплачивается сразу.", ur:"ویڈیو بنانے کے لیے نوجوان کو جو کچھ چاہیے وہ سب مفت ہے، اور مفت ہی رہے گا۔ والدین اس حصے کی ادائیگی کرتے ہیں جو ان کا خیال رکھتا ہے — اور کوئی ویڈیو کبھی اس ڈیوائس سے باہر نہیں جاتی جہاں وہ بنی۔ پہلے دو ہفتے سب کچھ کھلا ہے، بغیر کارڈ کے۔ یہاں خریدے گئے پلان کی رقم فوراً لی جاتی ہے۔", id:"Semua yang dibutuhkan remaja untuk membuat video itu gratis, dan tetap gratis. Orang tua membayar untuk bagian yang menjaga mereka — dan tidak ada video yang pernah keluar dari perangkat tempat ia dibuat. Dua minggu pertama semuanya terbuka, tanpa kartu. Paket yang dibeli di sini langsung ditagih.", de:"Alles, was ein Teenager zum Videomachen braucht, ist kostenlos und bleibt es. Eltern zahlen für den Teil, der auf ihr Kind achtet — und kein Video verlässt je das Gerät, auf dem es entstand. In den ersten zwei Wochen ist alles freigeschaltet, ohne Karte. Ein hier gekaufter Plan wird sofort abgebucht.", ja:"10代が動画を作るのに必要なものはすべて無料で、これからも無料です。保護者が支払うのは見守る部分だけ — そして動画が作られた端末から出ることは決してありません。最初の2週間はカード不要ですべて使えます。ここで購入したプランはすぐに請求されます。", tr:"Bir gencin video yapmak için ihtiyaç duyduğu her şey ücretsiz ve ücretsiz kalacak. Ebeveynler onu kollayan kısım için öder — ve hiçbir video yapıldığı cihazdan çıkmaz. İlk iki hafta her şey açık, kart gerekmez. Buradan alınan planın ücreti hemen çekilir.", ko:"10대가 영상을 만드는 데 필요한 모든 것은 무료이고, 계속 무료입니다. 부모가 내는 것은 아이를 지켜보는 부분입니다 — 그리고 영상은 만들어진 기기를 절대 떠나지 않습니다. 첫 2주 동안은 카드 없이 모든 기능이 열려 있습니다. 여기서 구매한 요금제는 바로 결제됩니다.", fa:"هر چه نوجوان برای ساختن ویدیو لازم دارد رایگان است و رایگان می‌ماند. والدین برای بخشی پول می‌دهند که مراقب اوست — و هیچ ویدیویی دستگاهی را که در آن ساخته شده ترک نمی‌کند. دو هفتهٔ اول همه‌چیز باز است، بدون کارت. هزینهٔ طرحی که اینجا می‌خرید فوراً برداشت می‌شود.", uk:"Усе, що потрібно підлітку для створення відео, безкоштовне й лишиться таким. Батьки платять за ту частину, що наглядає за ним — і жодне відео не залишає пристрій, на якому зроблене. Перші два тижні відкрито все, без картки. План, куплений тут, оплачується одразу.", it:"Tutto ciò che serve a un adolescente per fare video è gratis, e resta gratis. I genitori pagano per la parte che veglia su di lui — e nessun video lascia mai il dispositivo su cui è stato fatto. Per le prime due settimane è tutto sbloccato, senza carta. Un piano comprato qui viene addebitato subito.", pl:"Wszystko, czego nastolatek potrzebuje do tworzenia filmów, jest darmowe i takie zostanie. Rodzice płacą za tę część, która go pilnuje — a żaden film nigdy nie opuszcza urządzenia, na którym powstał. Przez pierwsze dwa tygodnie wszystko jest odblokowane, bez karty. Plan kupiony tutaj jest pobierany od razu.", vi:"Mọi thứ một thiếu niên cần để làm video đều miễn phí, và sẽ luôn miễn phí. Phụ huynh trả tiền cho phần trông chừng các em — và không video nào rời khỏi thiết bị đã tạo ra nó. Hai tuần đầu mọi thứ đều mở khóa, không cần thẻ. Gói mua tại đây được tính tiền ngay." },
   currency: { en:"Currency", zh:"货币", hi:"मुद्रा", es:"Moneda", ar:"العملة", fr:"Devise", bn:"মুদ্রা", pt:"Moeda", ru:"Валюта", ur:"کرنسی", id:"Mata uang", de:"Währung", ja:"通貨", tr:"Para birimi", ko:"통화", fa:"ارز", uk:"Валюта", it:"Valuta", pl:"Waluta", vi:"Tiền tệ" },
   monthly: { en:"Monthly", zh:"每月", hi:"मासिक", es:"Mensual", ar:"شهري", fr:"Mensuel", bn:"মাসিক", pt:"Mensal", ru:"Ежемесячно", ur:"ماہانہ", id:"Bulanan", de:"Monatlich", ja:"月額", tr:"Aylık", ko:"월간", fa:"ماهانه", uk:"Щомісяця", it:"Mensile", pl:"Miesięcznie", vi:"Hàng tháng" },
   yearly: { en:"Yearly", zh:"每年", hi:"वार्षिक", es:"Anual", ar:"سنوي", fr:"Annuel", bn:"বার্ষিক", pt:"Anual", ru:"Ежегодно", ur:"سالانہ", id:"Tahunan", de:"Jährlich", ja:"年額", tr:"Yıllık", ko:"연간", fa:"سالانه", uk:"Щорічно", it:"Annuale", pl:"Rocznie", vi:"Hàng năm" },
@@ -1120,7 +1120,7 @@ const PR_T = {
   cert_master: { en:"Master Certificate", zh:"大师证书", hi:"मास्टर सर्टिफिकेट", es:"Certificado maestro", ar:"شهادة خبير", fr:"Certificat expert", bn:"মাস্টার সার্টিফিকেট", pt:"Certificado mestre", ru:"Сертификат мастера", ur:"ماسٹر سرٹیفکیٹ", id:"Sertifikat master", de:"Master-Zertifikat", ja:"マスター認定証", tr:"Usta Sertifika", ko:"마스터 인증서", fa:"گواهی استاد", uk:"Сертифікат майстра", it:"Certificato master", pl:"Certyfikat mistrza", vi:"Chứng chỉ bậc thầy" },
   bestvalue: { en:"BEST VALUE", zh:"最划算", hi:"सबसे बेहतरीन वैल्यू", es:"MEJOR RELACIÓN", ar:"أفضل قيمة", fr:"MEILLEUR RAPPORT", bn:"সেরা মূল্য", pt:"MELHOR PREÇO", ru:"ЛУЧШАЯ ЦЕНА", ur:"بہترین ویلیو", id:"NILAI TERBAIK", de:"BESTES PREIS-LEISTUNGS-VERHÄLTNIS", ja:"一番お得", tr:"EN İYİ DEĞER", ko:"최고 가치", fa:"بهترین ارزش", uk:"НАЙКРАЩА ЦІНА", it:"MIGLIOR PREZZO", pl:"NAJLEPSZA CENA", vi:"GIÁ TRỊ TỐT NHẤT" },
   toptier: { en:"TOP TIER", zh:"顶级", hi:"टॉप टियर", es:"NIVEL SUPERIOR", ar:"أعلى مستوى", fr:"NIVEAU SUPÉRIEUR", bn:"শীর্ষ স্তর", pt:"NÍVEL SUPERIOR", ru:"ВЫСШИЙ УРОВЕНЬ", ur:"ٹاپ ٹیئر", id:"TINGKAT TERATAS", de:"TOP-STUFE", ja:"トップティア", tr:"EN ÜST SEVİYE", ko:"최상위", fa:"سطح برتر", uk:"НАЙВИЩИЙ РІВЕНЬ", it:"LIVELLO MASSIMO", pl:"NAJWYŻSZY POZIOM", vi:"HẠNG CAO NHẤT" },
-  cta_trial: { en:"Start free trial", zh:"开始免费试用", hi:"मुफ़्त ट्रायल शुरू करें", es:"Iniciar prueba gratis", ar:"ابدأ التجربة المجانية", fr:"Essai gratuit", bn:"ফ্রি ট্রায়াল শুরু করুন", pt:"Iniciar teste grátis", ru:"Начать бесплатно", ur:"مفت ٹرائل شروع کریں", id:"Mulai uji coba gratis", de:"Kostenlos testen", ja:"無料トライアル開始", tr:"Ücretsiz denemeyi başlat", ko:"무료 체험 시작", fa:"شروع رایگان", uk:"Почати безкоштовно", it:"Prova gratuita", pl:"Zacznij za darmo", vi:"Dùng thử miễn phí" },
+  cta_family: { en:"Get the Family plan", zh:"购买家庭方案", hi:"फ़ैमिली प्लान लें", es:"Obtener el plan familiar", ar:"احصل على خطة العائلة", fr:"Prendre l'offre Famille", bn:"ফ্যামিলি প্ল্যান নিন", pt:"Obter o plano Família", ru:"Взять семейный план", ur:"فیملی پلان لیں", id:"Ambil paket Keluarga", de:"Familienplan holen", ja:"ファミリープランを購入", tr:"Aile planını al", ko:"가족 요금제 받기", fa:"گرفتن طرح خانواده", uk:"Взяти сімейний план", it:"Prendi il piano Famiglia", pl:"Weź plan rodzinny", vi:"Lấy gói Gia đình" },
   cta_upgrade: { en:"Upgrade tools", zh:"升级工具", hi:"टूल्स अपग्रेड करें", es:"Mejorar herramientas", ar:"ترقية الأدوات", fr:"Améliorer les outils", bn:"টুলস আপগ্রেড করুন", pt:"Melhorar ferramentas", ru:"Улучшить инструменты", ur:"ٹولز اپ گریڈ کریں", id:"Tingkatkan alat", de:"Tools upgraden", ja:"ツールをアップグレード", tr:"Araçları yükselt", ko:"도구 업그레이드", fa:"ارتقای ابزارها", uk:"Покращити інструменти", it:"Migliora gli strumenti", pl:"Ulepsz narzędzia", vi:"Nâng cấp công cụ" },
   cta_bundle: { en:"Get the bundle", zh:"获取套装", hi:"बंडल लें", es:"Obtener el paquete", ar:"احصل على الباقة", fr:"Obtenir le pack", bn:"বান্ডেল নিন", pt:"Obter o pacote", ru:"Взять пакет", ur:"بنڈل حاصل کریں", id:"Ambil paketnya", de:"Bundle holen", ja:"バンドルを購入", tr:"Paketi al", ko:"번들 받기", fa:"باندل بگیرید", uk:"Отримати пакет", it:"Ottieni il pacchetto", pl:"Weź pakiet", vi:"Lấy gói" },
   cta_basic: { en:"Get Basic", zh:"获取基础版", hi:"बेसिक लें", es:"Obtener Básico", ar:"احصل على الأساسية", fr:"Obtenir Basic", bn:"বেসিক নিন", pt:"Obter Básico", ru:"Взять Basic", ur:"بیسک حاصل کریں", id:"Ambil Basic", de:"Basic holen", ja:"Basicを購入", tr:"Basic al", ko:"베이직 받기", fa:"پایه بگیرید", uk:"Взяти Basic", it:"Ottieni Basic", pl:"Weź Basic", vi:"Lấy Basic" },
@@ -5177,10 +5177,9 @@ window.saveHist = saveHist;
    which means they live in ONE browser. This carries them to a small server so
    they survive a new phone, a cleared cache or a school laptop.
 
-   There are no passwords. The browser holds a 32-character key; the server also
-   issues a short recovery code so signing in elsewhere is nine characters typed
-   once. Anyone with the code has the save, which is the honest trade for points
-   and badges — do not imply it is more protected than that.
+   The browser holds a 32-character key. A username and password, or a recovery
+   code made on the Profile page, get it back on another device. What friends
+   are given is neither: it is a separate NC- code that only asks to be friends.
 
    Set NC_SERVER to your Worker's address (see leaderboard-worker.js) and this
    turns itself on. Left empty, everything below is inert and the site works
@@ -5254,7 +5253,8 @@ async function ncApi(path, opts) {
        already spent" without "you took it from RuiEdits" is the half that
        helps nobody. Carried on the Error so any caller can use it, and
        ignored by every caller that does not. */
-    const err = new Error(body.error || ('HTTP ' + r.status));
+    if (r.status === 401 && body.error === 'signed_out') ncSignedOut();
+    const err = new Error(body.error === 'signed_out' ? body.detail : (body.error || ('HTTP ' + r.status)));
     err.status = r.status;
     err.detail = body.detail || '';
     err.body = body;
@@ -5263,18 +5263,114 @@ async function ncApi(path, opts) {
   return body;
 }
 
-async function ncCreateAccount() {
-  const out = await ncApi('/account', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+/* MAY THIS BROWSER TELL OUR SERVER ANYTHING YET?
+   Only once the age question has been answered with 13 or more. An account
+   used to be made on the first page view, before the question was on screen,
+   so a nine-year-old had one by the time they were turned away. */
+/* The owner's session, when there is one that has not run out. Shape and date
+   only: whether it is REAL is the workers' question, and they ask it. */
+function ncOwnerSession() {
+  try {
+    const m = /^o1\.(\d{13})\.[0-9a-f]{24}\.[0-9a-f]{64}$/.exec(localStorage.getItem('nc_owner_ses') || '');
+    return m && +m[1] > Date.now() ? m[0] : '';
+  } catch (e) { return ''; }
+}
+window.ncOwnerSession = ncOwnerSession;
+function ncMayTalk() {
+  try { return (parseInt(localStorage.getItem('nc_user_age') || '0', 10) || 0) >= 13; } catch (e) { return false; }
+}
+window.ncMayTalk = ncMayTalk;
+
+/* An account, made the first time something needs one and not before: points
+   earned, an edit saved, a question for the AI, a plan bought. Reading the
+   site makes none. `asked` is for a grown-up pressing a button on the Family
+   Dashboard, where there is no age question. */
+let ncMaking = null;
+function ncNeedAccount(asked) {
+  if (!ncSyncOn()) return Promise.reject(new Error('No community server configured.'));
+  if (ncKey() && ncCode()) return Promise.resolve({ key: ncKey(), code: ncCode() });
+  if (!asked && !ncMayTalk()) return Promise.reject(new Error('Answer the age question first.'));
+  if (!ncMaking) {
+    ncMaking = ncApi('/account', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (out) {
+        localStorage.setItem('nc_key', out.key);
+        localStorage.setItem('nc_code', out.code);
+        return out;
+      }).finally(function () { ncMaking = null; });
+  }
+  return ncMaking;
+}
+window.ncNeedAccount = ncNeedAccount;
+function ncCreateAccount() { return ncNeedAccount(true); }
+
+/* Signing in with a recovery code, NOVA- and sixteen characters. */
+async function ncSignIn(recovery) {
+  const out = await ncApi('/account/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recovery: String(recovery || '') }) });
   localStorage.setItem('nc_key', out.key);
-  localStorage.setItem('nc_code', out.code);
+  if (out.code) localStorage.setItem('nc_code', out.code);
+  try { localStorage.removeItem('nc_push_sig'); localStorage.removeItem('nc_ai_tok'); } catch (e) {}
   return out;
 }
-async function ncSignIn(code) {
-  const out = await ncApi('/account/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: code }) });
-  localStorage.setItem('nc_key', out.key);
-  localStorage.setItem('nc_code', String(code).toUpperCase());
-  return out;
+
+/* A new recovery code. The server keeps only its hash, so it can be shown
+   once and never looked up again; asking for another ends this one. */
+function ncNewRecovery() {
+  return ncNeedAccount().then(function (a) {
+    return ncApi('/account/recovery', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: a.code, key: a.key }) });
+  }).then(function (r) { return r.recovery; });
+}
+window.ncNewRecovery = ncNewRecovery;
+
+/* THE KEY HAS TO BE CHANGED — /account/state says so when this account's old
+   code was shown to other people. The new key is chosen here and written down
+   BEFORE it is sent, so a reply lost on a bad connection does not lock
+   anybody out: the next page finds the old key refused and tries this one. */
+let ncRotating = false;
+function ncRotateKey() {
+  if (ncRotating || !ncKey() || !ncCode()) return;
+  ncRotating = true;
+  let next = '';
+  const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  crypto.getRandomValues(new Uint8Array(32)).forEach(function (b) { next += abc[b % 36]; });
+  try { localStorage.setItem('nc_key_next', next); } catch (e) { ncRotating = false; return; }
+  ncApi('/account/rotate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: ncCode(), key: ncKey(), next: next }) }).then(function (out) {
+    localStorage.setItem('nc_key', out.key);
+    localStorage.removeItem('nc_key_next');
+    localStorage.removeItem('nc_ai_tok');
+    ncRecoveryCard(out.recovery);
+  }).catch(function () {}).finally(function () { ncRotating = false; });
+}
+function ncRecoveryCard(code) {
+  if (!code || !document.body || document.getElementById('ncreccard')) return;
+  const el = document.createElement('div');
+  el.id = 'ncreccard';
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ncrect');
+  el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(4,8,16,.72)';
+  el.innerHTML = '<div style="max-width:420px;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:22px;font:15px/1.55 system-ui,sans-serif">' +
+    '<h2 id="ncrect" style="margin:0 0 8px;font-size:1.15rem">We gave your account a new lock</h2>' +
+    '<p style="margin:0 0 12px">Your old NovaClip code could be seen by other people, so it does not open your account any more. Nothing you made is lost. ' +
+    'This is your new recovery code. Write it down and do not share it: it is how you get back in on another device.</p>' +
+    '<code id="ncreccode" style="display:block;font-size:1.05rem;letter-spacing:.04em;padding:12px;border-radius:10px;background:#05070E;text-align:center;user-select:all"></code>' +
+    '<button type="button" id="ncrecok" style="margin-top:14px;width:100%;min-height:44px;border:0;border-radius:12px;background:#00F0FF;color:#04121a;font:700 15px system-ui;cursor:pointer">I wrote it down</button></div>';
+  document.body.appendChild(el);
+  document.getElementById('ncreccode').textContent = code;
+  const ok = document.getElementById('ncrecok');
+  ok.onclick = function () { el.remove(); };
+  ok.focus();
+}
+/* The server says this key was changed somewhere else. */
+function ncSignedOut() {
+  let next = '';
+  try { next = localStorage.getItem('nc_key_next') || ''; } catch (e) {}
+  if (next) {                                          /* it was changed here, and the reply was lost */
+    localStorage.setItem('nc_key', next); localStorage.removeItem('nc_key_next');
+    return;
+  }
+  try { ['nc_key', 'nc_code', 'nc_ai_tok', 'nc_push_sig'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+  try { toast('This account was secured on another device. Sign in again on the Profile page.'); } catch (e) {}
 }
 
 /* ============================================================================
@@ -5518,25 +5614,49 @@ function ncMerge(remote) {
 
 async function ncPull() {
   if (!ncSyncOn() || !ncKey()) return 0;
-  const out = await ncApi('/save?key=' + encodeURIComponent(ncKey()));
+  /* In a header: an address ends up in histories and logs. */
+  const out = await ncApi('/save', { headers: { 'X-NC-Key': ncKey() }, cache: 'no-store' });
   const n = ncMerge(out.data);
   if (n) { refreshPanels(); ncPaintBadge(); }
   return n;
 }
+
+/* ONLY WHAT CHANGED, AND NOT EVERY TIME.
+   The server may write 1,000 things a day for everybody together. Every page
+   view used to make at least two of those: a push on arrival and another on
+   leaving, changed or not. Now what was last sent is remembered as a short
+   fingerprint, the same thing is not sent twice, and changes are gathered for
+   half a minute first. Leaving the page still sends what is waiting. */
+function ncSig(str) {
+  let a = 5381, b = 52711;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36) + str.length.toString(36);
+}
+/* The body to send, or null when the server already has it. */
+function ncPending() {
+  const data = ncCollect(), sig = ncSig(ncKey() + JSON.stringify(data));
+  let had = '';
+  try { had = localStorage.getItem('nc_push_sig') || ''; } catch (e) {}
+  return sig === had ? null : { data: data, sig: sig };
+}
 async function ncPush() {
   if (!ncSyncOn() || !ncKey()) return false;
+  const p = ncPending();
+  if (!p) return false;
   await ncApi('/save', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key: ncKey(), data: ncCollect() }) });
+    body: JSON.stringify({ key: ncKey(), data: p.data }) });
+  localStorage.setItem('nc_push_sig', p.sig);
   localStorage.setItem('nc_synced_at', String(Date.now()));
   return true;
 }
-/* Pull on arrival, push on leaving, and push a few seconds after anything
-   changes — a phone that closes the tab mid-session should not lose the session. */
 let ncPushTimer = null;
 function ncSyncSoon() {
-  if (!ncSyncOn() || !ncKey()) return;
-  clearTimeout(ncPushTimer);
-  ncPushTimer = setTimeout(() => ncPush().catch(e => console.warn('sync push failed', e)), 4000);
+  if (!ncSyncOn() || !ncMayTalk()) return;
+  if (ncPushTimer) return;                             /* one is already on its way */
+  ncPushTimer = setTimeout(() => {
+    ncPushTimer = null;
+    ncNeedAccount().then(ncPush).catch(e => console.warn('sync push failed', e));
+  }, 30000);
 }
 
 /* SAVING AN EDIT HAS TO ARM THE PUSH, AND NOTHING WAS DOING IT.
@@ -5562,16 +5682,27 @@ function ncSyncSoon() {
 })();
 async function ncSyncBoot() {
   if (!ncSyncOn()) return;
-  try {
-    if (!ncKey()) await ncCreateAccount();
-    await ncPull();
-    await ncPush();
-  } catch (e) { console.warn('sync unavailable — staying local', e); }
   window.addEventListener('pagehide', () => {
-    if (!ncSyncOn() || !ncKey() || !navigator.sendBeacon) return;
-    navigator.sendBeacon(ncServer() + '/save',
-      new Blob([JSON.stringify({ key: ncKey(), data: ncCollect() })], { type: 'application/json' }));
+    if (!ncPushTimer || !ncKey() || !navigator.sendBeacon) return;
+    const p = ncPending();
+    if (!p) return;
+    if (navigator.sendBeacon(ncServer() + '/save',
+      new Blob([JSON.stringify({ key: ncKey(), data: p.data })], { type: 'application/json' }))) {
+      try { localStorage.setItem('nc_push_sig', p.sig); } catch (e) {}
+    }
   });
+  /* No account, nothing to fetch — and none is made for looking. Fetched once
+     every few minutes, not on every page of the same visit. */
+  if (!ncKey() || !ncMayTalk()) return;
+  try {
+    let at = 0;
+    try { at = parseInt(sessionStorage.getItem('nc_pulled_at') || '0', 10) || 0; } catch (e) {}
+    if (Date.now() - at < 180000) return;
+    await ncPull();
+    try { sessionStorage.setItem('nc_pulled_at', String(Date.now())); } catch (e) {}
+    /* Something on this device the server has not got: older than this visit. */
+    if (ncPending()) ncSyncSoon();
+  } catch (e) { console.warn('sync unavailable — staying local', e); }
 }
 window.ncCreateAccount = ncCreateAccount; window.ncSignIn = ncSignIn;
 window.ncPull = ncPull; window.ncPush = ncPush; window.ncSyncOn = ncSyncOn;
@@ -6051,10 +6182,9 @@ function ncScreenTime() {
     /* OWNER MODE HAS NO 1 h 30 m BREAK. Asked for in so many words. The
        minutes are still banked (the streak and the parent charts read them),
        but no lock is ever set, any lock already running is lifted, and the
-       last-ten-minutes badge never shows. Read straight from storage rather
-       than through ncIsOwner(), which is defined further down this file. */
+       last-ten-minutes badge never shows.  */
     let owner = false;
-    try { owner = localStorage.getItem('nc_owner') === '1'; } catch (e) {}
+    try { owner = !!ncOwnerSession(); } catch (e) {}
     if (owner) {
       if (get('nc_st_lock', 0)) { set('nc_st_lock', 0); }
       unlockScreen();
@@ -6300,8 +6430,8 @@ function ncProfile() {
       if (y && y.channel) channel = String(y.channel);
     } catch (e) {}
     box.innerHTML = face + '<span class="ncfb"><b>' +
-      (ncName() ? ncName().replace(/[<>&]/g, '') : tr('ui_set_name')) + '</b><i>' +
-      (channel ? channel.replace(/[<>&]/g, '') : tr('ui_creator')) + '</i></span>';
+      (ncName() ? ncName().replace(/[<>&"']/g, '') : tr('ui_set_name')) + '</b><i>' +
+      (channel ? channel.replace(/[<>&"']/g, '') : tr('ui_creator')) + '</i></span>';
   }
 
   /* WHAT THEY SAID THEY MAKE, WHERE THEY CAN SEE IT.
@@ -6334,7 +6464,7 @@ function ncProfile() {
          leave the pass looking up a string that does not exist. */
       '<span class="ncfb"><b' +
         (has && C.presetOf && C.presetOf() ? ' data-t="ccat_' + C.get() + '"' : '') + '>' +
-        (has ? String(C.labelOf()).replace(/[<>&]/g, '') : tr('ui_pick_cat')) +
+        (has ? String(C.labelOf()).replace(/[<>&"']/g, '') : tr('ui_pick_cat')) +
       '</b><i data-t="categories">' + tr('categories') + '</i></span>';
   }
 
@@ -7704,6 +7834,78 @@ function ncRoutes(provider, model, opts) {
   return open.length ? open : [want[0]];
 }
 
+/* THE HEADERS EVERY AI REQUEST CARRIES, from this file and from the four that
+   call the worker themselves (ai-director, hype, moderate, tts).
+
+   X-NC-Token is a day pass the accounts worker signs: a scrambled account
+   number and the plan, nothing else. The first question of a visit waits for
+   it, two seconds at most; without one the worker counts the request against
+   the internet connection, which a whole school may be sharing. */
+let ncTokAsked = 0, ncTokWait = null;
+function ncAiToken() {
+  let have = null;
+  try { have = JSON.parse(localStorage.getItem('nc_ai_tok') || 'null'); } catch (e) {}
+  const now = Date.now();
+  const good = !!(have && have.code === ncCode() && ncCode() && typeof have.t === 'string' && have.exp - now > 60000);
+  /* Renewed with two hours to spare, and asked for at most once in five
+     minutes whatever the answer was. */
+  if ((!good || have.exp - now < 2 * 3600000) && !ncTokWait && now - ncTokAsked > 5 * 60000 && ncServer() && ncMayTalk()) {
+    ncTokAsked = now;
+    ncTokWait = ncNeedAccount().then(function (a) {
+      return ncApi('/ai/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ code: a.code, key: a.key }) });
+    }).then(function (r) {
+      if (!r || !r.token || !r.exp) return '';
+      localStorage.setItem('nc_ai_tok', JSON.stringify({ t: r.token, exp: r.exp, code: ncCode(), tier: r.tier || '' }));
+      return r.token;
+    }).catch(function () { return ''; }).finally(function () { ncTokWait = null; });
+  }
+  if (good) return Promise.resolve(have.t);
+  if (!ncTokWait) return Promise.resolve('');
+  return Promise.race([ncTokWait, new Promise(function (ok) { setTimeout(function () { ok(''); }, 2000); })]);
+}
+async function ncAiHeaders() {
+  const h = { 'Content-Type': 'application/json' };
+  try {
+    const tok = await ncAiToken();
+    if (tok) h['X-NC-Token'] = tok;
+    const own = ncOwnerSession();
+    if (own) h['X-NC-Owner'] = own;
+  } catch (e) {}
+  return h;
+}
+window.ncAiHeaders = ncAiHeaders;
+
+/* Somebody told the AI they want to hurt themselves, and the worker answered
+   with people to call instead of asking a model (X-NovaClip-Care). Shown on
+   its own, because the page behind it was expecting a list of titles. */
+function ncCareCard(res, raw) {
+  try {
+    const said = res && res.headers ? res.headers.get('X-NovaClip-Care') : '';
+    if (!said || !document.body) return false;
+    const text = JSON.parse(raw).candidates[0].content.parts[0].text;
+    const old = document.getElementById('nccare'); if (old) old.remove();
+    const el = document.createElement('div');
+    el.id = 'nccare';
+    el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'nccaret');
+    el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(4,8,16,.72)';
+    const w = { id: ['Kamu tidak sendirian', 'Cari bantuan gratis', 'Tutup'], pt: ['Não estás sozinho nisto', 'Encontrar ajuda grátis', 'Fechar'],
+                es: ['No tienes que pasar por esto a solas', 'Buscar ayuda gratis', 'Cerrar'] }[said]
+              || ['You do not have to go through this alone', 'Find a free helpline', 'Close'];
+    el.innerHTML = '<div style="max-width:440px;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:24px;font:16px/1.6 system-ui,sans-serif">' +
+      '<h2 id="nccaret" style="margin:0 0 10px;font-size:1.2rem"></h2><p style="margin:0 0 16px"></p>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><a target="_blank" rel="noopener" href="https://findahelpline.com" style="flex:1 1 170px;min-height:44px;display:grid;place-items:center;border-radius:12px;background:#00F0FF;color:#04121a;font-weight:700;text-decoration:none"></a>' +
+      '<button type="button" style="flex:1 1 90px;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer"></button></div></div>';
+    el.querySelector('h2').textContent = w[0]; el.querySelector('p').textContent = text;
+    el.querySelector('a').textContent = w[1]; el.querySelector('button').textContent = w[2];
+    el.querySelector('button').onclick = function () { el.remove(); };
+    document.body.appendChild(el);
+    el.querySelector('a').focus();
+    return true;
+  } catch (e) { return false; }
+}
+window.ncCareCard = ncCareCard;
+
 async function ncAsk(prompt, opts) {
   opts = opts || {};
   const provider = opts.provider || ncActiveProvider();
@@ -7763,115 +7965,10 @@ async function ncAsk(prompt, opts) {
   let via = null, answered = '', switchedFrom = '', code = 0, grounding = '';
 
   {
-    /* WHO THE MONTHLY AI ALLOWANCE IS COUNTED AGAINST.
-       A random id minted once and kept. It identifies nothing about anybody —
-       it is not an account, it is not sent anywhere else, and clearing site
-       data mints a new one. Its whole job is to stop one heavy user being
-       counted as the whole internet, and to stop a school full of pupils
-       behind one address being counted as one person, which is what happens
-       if the worker keys the budget on the IP it can see.
-       The tier goes with it so somebody paying is not metered. The worker
-       knows perfectly well that a header can be edited; see its own note. */
-    /* ----------------------------------------------------------------------
-       THE SITE AND THE WORKER DRIFT, AND THE SITE MUST SURVIVE IT
-       ----------------------------------------------------------------------
-       novaclip.org deploys itself from main. The Workers are deployed by
-       hand. So the page is routinely newer than the worker it is talking to,
-       and that is not an accident to be fixed — it is how this is shipped.
-
-       It took Trend Spotter down. The page sends X-NC-Uid and X-NC-Tier for
-       the AI budget; a worker from before that change answers the preflight
-       with `Access-Control-Allow-Headers: Content-Type`, so the BROWSER
-       refuses to send the request at all. Nothing reaches the worker, fetch
-       throws, and every AI feature on the site reports "Could not reach the
-       AI. Check your connection." — which is true in the narrowest sense and
-       useless in every other, because the connection is fine, the worker is
-       up, and the key works. Diagnosed by preflighting it with curl: the
-       deployed worker allowed Content-Type and nothing else.
-
-       A header that only matters for metering is not worth an outage. So the
-       first network-level failure drops them and retries, and the answer is
-       remembered for the session: the budget stops being enforced for that
-       visitor until the worker catches up, and everything else keeps working.
-
-       Deliberately NOT a reason to stop sending them. They are how the budget
-       knows who is who, and the moment the worker is deployed they start
-       working again with no change here. ------------------------------------ */
-    let ncAiPlainHeaders = false;
-    try {
-      ncAiPlainHeaders = sessionStorage.getItem('nc_ai_plain') === '1';
-    } catch (e) {}
-
-    /* ----------------------------------------------------------------------
-       THE ACCOUNT VOUCHES FOR THE ALLOWANCE, WHEN THERE IS ONE
-       ----------------------------------------------------------------------
-       nc_uid is an id this browser made up, so clearing storage is a fresh
-       allowance. Somebody who is signed in has something better: the accounts
-       worker will sign a short token saying "this account, on this plan",
-       and the AI worker counts against that instead (see WHO IS ASKING in
-       ai-worker.js). It holds a scrambled account number and the plan name,
-       and nothing else.
-
-       Asked for in the background and kept for the day it is good for; an AI
-       request never waits for it. No account, a worker that does not issue
-       them yet, or a refusal: the request simply goes without one, as every
-       request did before. And an AI worker older than this page refuses the
-       header at the preflight — the same drift described above — so the
-       first failure drops the token alone and tries again before anything
-       else is given up. */
-    let ncAiNoToken = false, ncAiTokAsked = 0;
-    try { ncAiNoToken = sessionStorage.getItem('nc_ai_notoken') === '1'; } catch (e) {}
-    function ncAiToken() {
-      if (ncAiNoToken) return '';
-      let code = '', key = '';
-      try { code = localStorage.getItem('nc_code') || ''; key = localStorage.getItem('nc_key') || ''; } catch (e) { return ''; }
-      if (!code || !key) return '';
-      let have = null;
-      try { have = JSON.parse(localStorage.getItem('nc_ai_tok') || 'null'); } catch (e) { have = null; }
-      const now = Date.now();
-      const good = !!(have && have.code === code && typeof have.t === 'string' && have.exp - now > 60000);
-      /* Renew with two hours to spare, and ask at most once in five minutes
-         whatever the answer was. */
-      if ((!good || have.exp - now < 2 * 3600000) && now - ncAiTokAsked > 5 * 60000 && ncServer()) {
-        ncAiTokAsked = now;
-        ncApi('/ai/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                             body: JSON.stringify({ code: code, key: key }) })
-          .then(function (r) {
-            if (r && r.token && r.exp) localStorage.setItem('nc_ai_tok', JSON.stringify({ t: r.token, exp: r.exp, code: code, tier: r.tier || '' }));
-          }).catch(function () { /* no tokens on this server: carry on without */ });
-      }
-      return good ? have.t : '';
-    }
-
-    function ncAiHeaders() {
-      const h = { 'Content-Type': 'application/json' };
-      /* Already found out the hard way this session: ask for nothing extra. */
-      if (ncAiPlainHeaders) return h;
-      try {
-        let id = localStorage.getItem('nc_uid');
-        if (!id) {
-          id = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) +
-               Math.random().toString(36).slice(2))).replace(/[^A-Za-z0-9_-]/g, '');
-          localStorage.setItem('nc_uid', id);
-        }
-        h['X-NC-Uid'] = id;
-        const p = window.ncPro && window.ncPro();
-        if (p && p.tier) h['X-NC-Tier'] = String(p.tier);
-        const tok = ncAiToken();
-        if (tok) h['X-NC-Token'] = tok;
-        /* OWNER MODE, PROVEN RATHER THAN CLAIMED. Only on a device where the
-           owner passphrase was typed, and only the salted hash that was kept
-           then — see ownerUnlock. The worker checks it against its own
-           secret; a made-up value is ignored and the request is metered like
-           anybody's. It rides with the other two so the same fallback drops
-           it if a worker older than this page refuses the header. */
-        if (localStorage.getItem('nc_owner') === '1') {
-          const tok = localStorage.getItem('nc_owner_tok') || '';
-          if (/^[0-9a-f]{64}$/.test(tok)) h['X-NC-Owner'] = tok;
-        }
-      } catch (e) { /* private window: no id, the worker falls back to the IP */ }
-      return h;
-    }
+    /* WHO THE MONTHLY AI ALLOWANCE IS COUNTED AGAINST is settled by
+       ncAiHeaders(), below ncAsk: the account, vouched for by the accounts
+       worker. This page used to send an id it made up and a header saying
+       which plan it was on, and the worker believed both. */
 
     /* One request down one route, in a form all three of them take. */
     async function send(route) {
@@ -7910,15 +8007,7 @@ async function ncAsk(prompt, opts) {
           })
         };
       }
-      /* A blocked preflight and a dead network look identical from here —
-         both are a TypeError out of fetch with no status. So the cheap thing
-         is tried first: if the extra headers were on, drop them and go again
-         once. If that works, the headers were the problem and the rest of
-         the session skips them; if it fails too, the original failure is
-         rethrown and the caller reports a connection fault, which it then
-         genuinely is. */
       const aiFetch = async function () {
-        const hdrs = ncAiHeaders();
         const asked = { provider: route.provider, model: route.model,
           payload: body, search: opts.search === true,
           searchQuery: opts.searchQuery || '' };
@@ -7930,28 +8019,12 @@ async function ncAsk(prompt, opts) {
            answer was asked for. */
         if (opts.shared === true) asked.shared = true;
         if (opts.light === true || opts.light === false) asked.light = opts.light;
-        const payloadJson = JSON.stringify(asked);
-        try {
-          return await fetch(NC_AI_WORKER, { method: 'POST', headers: hdrs, body: payloadJson });
-        } catch (e) {
-          /* The token first, on its own: it is the newest header and the one
-             an older worker is likeliest not to allow. */
-          if (hdrs['X-NC-Token']) {
-            ncAiNoToken = true;
-            try { sessionStorage.setItem('nc_ai_notoken', '1'); } catch (e3) {}
-            const less = Object.assign({}, hdrs); delete less['X-NC-Token'];
-            try { return await fetch(NC_AI_WORKER, { method: 'POST', headers: less, body: payloadJson }); }
-            catch (e4) { /* not the token, then: the older fallback below */ }
-          }
-          if (ncAiPlainHeaders || !hdrs['X-NC-Uid']) throw e;
-          ncAiPlainHeaders = true;
-          try { sessionStorage.setItem('nc_ai_plain', '1'); } catch (e2) {}
-          return await fetch(NC_AI_WORKER, { method: 'POST',
-            headers: { 'Content-Type': 'application/json' }, body: payloadJson });
-        }
+        return fetch(NC_AI_WORKER, { method: 'POST', headers: await ncAiHeaders(), body: JSON.stringify(asked) });
       };
       const res = await aiFetch();
-      return { res: res, raw: await res.text().catch(function () { return ''; }) };
+      const said = await res.text().catch(function () { return ''; });
+      ncCareCard(res, said);
+      return { res: res, raw: said };
     }
 
 
@@ -8060,7 +8133,7 @@ async function ncAsk(prompt, opts) {
              before this existed — is the kind of thing that wastes an
              evening. */
           try {
-            if (localStorage.getItem('nc_owner') === '1') {
+            if (ncOwnerSession()) {
               window.NC_OWNER_LIVE = r.headers.get('X-NC-Owner-Mode') === '1';
               window.dispatchEvent(new CustomEvent('nc-owner-live', { detail: window.NC_OWNER_LIVE }));
             }
@@ -9265,6 +9338,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function ncGuardSync() {
     const key = localStorage.getItem('nc_key'), code = localStorage.getItem('nc_code');
     if (!key || !code || !window.ncApi) return;
+    if (!ncMayTalk() && !NC_AGE_EXEMPT.test(location.pathname)) return;
     const post = (path, extra) => ncApi(path, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.assign({ key, code }, extra))
@@ -9279,6 +9353,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     post('/account/state', {}).then((st) => {
+      if (st.rotate) ncRotateKey();
       if (st.blocked) {
         /* The account is barred, so this browser is too — including a browser
            that has just been cleared, which is the whole reason this exists. */
@@ -9311,44 +9386,45 @@ window.addEventListener('DOMContentLoaded', () => {
          close the tab before the return page loaded and nothing knew at all,
          including the account.
 
-         The pay worker's webhook now writes the plan against the account, and
-         this is where it arrives. Added to, never subtracted from: a grant
-         that has not reached the account yet — the return page has just run,
-         the webhook is a second behind — must not be undone by a sync that
-         happens to land first, so a missing `pro` leaves what is here alone.
-         Nothing on this site reads a plan it was never given, and a stale
-         extra plan is a far smaller harm than deleting one somebody bought. */
-      if (st.pro && st.pro.plans && st.pro.plans.length) {
-        try {
-          const have = JSON.parse(localStorage.getItem('nc_pro') || '{}');
-          const plans = Array.isArray(have.plans) ? have.plans.slice() : [];
-          let added = 0;
-          /* A prepaid plan's end date comes with it (pro.until, ms per plan).
-             An ended one is not added; a live one carries its end date to
-             this device, unless this device already holds the plan with no
-             end date at all, which only a card payment gives. */
-          const until = st.pro.until || {};
-          const now = Date.now();
-          st.pro.plans.forEach((p) => {
-            const u = until[p];
-            if (u && u <= now) return;
-            if (plans.indexOf(p) < 0) { plans.push(p); added++; }
-            if (u) {
-              const fresh = !have.plans || !have.plans.length;
-              if ((fresh || have.expires) && (!have.expires || Date.parse(have.expires) < u)) {
-                have.expires = new Date(u).toISOString(); added++;
-              }
-            } else if (have.expires) { delete have.expires; added++; }
-          });
-          if (added) {
-            have.plans = plans;
-            have.from = 'account';
-            localStorage.setItem('nc_pro', JSON.stringify(have));
-          }
-        } catch (e) {}
-      }
+         The pay worker's webhook writes the plan against the account, and this
+         is where it arrives. IT REPLACES WHAT IS HERE, in both directions.
+         It used to only ever add, so a cancelled or refunded plan stayed on
+         for ever in every browser that had seen it. `pro` is null for an
+         account that never bought anything, and then nothing is touched. */
+      if (st.pro) ncProFromAccount(st.pro);
     }).catch(() => {});
   }
+  /* The account's plans, as the record the rest of the site reads. The flags
+     are worked out from the plan ids: this used to copy the ids and leave the
+     flags alone, so a plan bought on a phone was listed on the laptop and
+     unlocked nothing there. */
+  function ncProFromAccount(pro) {
+    try {
+      const plans = Array.isArray(pro.plans) ? pro.plans : [];
+      const has = (x) => plans.indexOf(x) >= 0;
+      const bundle = has('bundle'), family = bundle || has('family'), tools = bundle || has('tools');
+      const have = JSON.parse(localStorage.getItem('nc_pro') || 'null');
+      if (family || tools) {
+        const ends = plans.filter((x) => /^(bundle|family|tools)$/.test(x)).map((x) => (pro.until || {})[x] || 0);
+        const rec = { tier: bundle ? 'bundle' : tools ? 'tools' : 'family', family: family, tools: tools, plans: plans,
+                      from: 'account', since: (have && have.from === 'account' && have.since) || new Date().toISOString() };
+        /* An end date only when every plan has one. */
+        if (ends.length && ends.every(Boolean)) rec.expires = new Date(Math.max.apply(null, ends)).toISOString();
+        localStorage.setItem('nc_pro', JSON.stringify(rec));
+        if (pro.ai) localStorage.setItem('nc_ai_tier', String(pro.ai));
+      } else if (have && !have.trial) {
+        localStorage.removeItem('nc_pro');
+        localStorage.removeItem('nc_subscription');
+      }
+      /* A course paid for is a course enrolled in. */
+      const names = { basic: 'Basic Certificate', advanced: 'Advanced Certificate', master: 'Master Certificate' };
+      const got = JSON.parse(localStorage.getItem('nc_cert_enrolled') || '[]') || [];
+      const more = Object.keys(names).filter((k) => has(k) && got.indexOf(names[k]) < 0).map((k) => names[k]);
+      if (more.length) localStorage.setItem('nc_cert_enrolled', JSON.stringify(got.concat(more)));
+      try { window.dispatchEvent(new CustomEvent('nc-pro-changed')); } catch (e) {}
+    } catch (e) {}
+  }
+  window.ncProFromAccount = ncProFromAccount;
   window.ncRulesApply = ncRulesApply;
   window.ncGuardSync = ncGuardSync;
 
@@ -10038,7 +10114,7 @@ window.addEventListener('DOMContentLoaded', () => {
      should not be asked to register first. Nor on profile.html, which is the
      same thing with more room.
      ========================================================================== */
-  var NC_SIGNUP_SKIP = /(^|\/)(parent|shield|report|privacy|terms|privacy-id|terms-id|profile|offline)\.html$/i;
+  var NC_SIGNUP_SKIP = /(^|\/)(pay-return|parent|shield|report|privacy|terms|privacy-id|terms-id|profile|offline)\.html$/i;
 
   function ncSignupGate(must) {
     if (window.NC_EMBED) return;
@@ -10678,7 +10754,7 @@ window.ncSlang = function () {
            certificate takes are the same facts in a different voice. ---- */
     plans:'plans &', certs:'certificates', currency:'currency',
     monthly:'monthly', yearly:'yearly', twomonths:'2 months free', onetime:'one-time',
-    price_sub:'everything a teen needs to make videos is free, n stays free. ur parent pays for the part that looks after u — n no video ever leaves the device it was made on. every plan starts w two weeks free, no card.',
+    price_sub:'everything a teen needs to make videos is free, n stays free. ur parent pays for the part that looks after u — n no video ever leaves the device it was made on. first two weeks everything is unlocked, no card. a plan u buy here charges right away.',
     f1:'parent controls + PIN', f2:'see what ur kid is actually up to',
     f3:'harassment comment scanner + instant alerts', f4:'one-tap report to YouTube',
     f5:'no ads anywhere — not for ur kid, not for u',
@@ -10688,7 +10764,7 @@ window.ncSlang = function () {
     f_pin:'a 5-digit PIN n a security question, so its ur dashboard not theirs',
     f_onecard:'one payment instead of two', f_cancel:'cancel any time — both halves stop together',
     f_nothing:'nothing ur kid makes is ever uploaded — editing happens on their own device',
-    cta_trial:'start the free trial',
+    cta_family:'get the family plan',
     creator_tools:'creator tools', f6:'priority AI answers, no waiting',
     f7:'longer editor exports', f8:'extra fx n transitions', f9:'no watermark on ur exports',
     f9b:'every upload rated, not just ur latest',
@@ -10757,21 +10833,15 @@ window.ncSlang = function () {
      browser and nowhere else, so the paid screens can be opened and tested
      without buying anything and without the trial running out mid-test.
 
-     WHAT IT IS NOT, said plainly because this is a security-sensitive file:
-     it is NOT a security boundary and it cannot be one. Every gate it opens
-     is a gate in the browser, and anything in the browser belongs to whoever
-     is holding it. That is not a weakness introduced here — the free trial
-     already hands every visitor the identical record for eight weeks, so
-     this grants nothing a stranger could not already have by waiting zero
-     minutes. The things that actually cost money are refused on the server:
-     the AI worker's per-address daily ceiling does not read this, does not
-     read nc_pro, and cannot be talked out of it by anything the browser says.
+     WHO DECIDES. The AI worker, which holds the passphrase as its OWNER_PASS
+     secret. What is typed is sent there once and what comes back is a signed
+     session that lasts thirty days; that is all this browser keeps. Nothing
+     about the passphrase is in this file. There used to be a hash of it here,
+     and ?nc_owner=1 on any address switched everything on for anybody.
 
-     WHY A HASH. This repository is public, so a passphrase written here is
-     not a passphrase. Only its SHA-256 is stored; the phrase itself lives
-     outside the repo. Change it by running
-         echo -n 'your phrase' | shasum -a 256
-     and pasting the result over OWNER_HASH.
+     WHAT IT IS NOT. The gates it opens are in the browser, and the browser
+     belongs to whoever is holding it. What costs money is checked again by the
+     workers, against the session, on every request.
 
      HOW TO USE IT. Add #nc-owner to any page on the site and answer the
      prompt. ncOwnerOff() in the console turns it off again, and so does
@@ -10779,30 +10849,12 @@ window.ncSlang = function () {
      the corner — a test mode you cannot see is a test mode you forget you
      left on, and then "it works on my machine" becomes a bug report.
      ========================================================================== */
-  const OWNER_HASH = '0484309c7bca6e6abd6004598877d38aa909e7100eb841b2ade987ff8c2a198f';
-  const OWNER_KEY  = 'nc_owner';
-  /* UNLIMITED LIVE TREND SPOTTER, AND WHY IT NEEDS MORE THAN THE SWITCH.
-     Everything else owner mode opens is a gate in this browser. A live scan
-     is not: it is paid for per request by the AI worker, and the note above
-     is right that the worker cannot be talked out of its limits by anything
-     the browser says. So for this one thing the browser has to PROVE it
-     knows the passphrase. When the phrase is typed, a second hash is kept —
-     SHA-256 of "novaclip-owner-live:" + phrase — and sent to the worker as
-     X-NC-Owner; the worker holds the phrase as its OWNER_PASS secret and
-     checks. It is salted so it is not the OWNER_HASH printed above, which
-     anyone can read. It is in NC_SYNC_KEYS' absence on purpose: it never
-     leaves this device except to the AI worker.
-     If owner mode was switched on before this existed there is no second
-     hash yet — open #nc-owner once more and type the phrase again. */
-  const OWNER_TOK  = 'nc_owner_tok';
   /* A paid record, not a trial one: no `until`, so nothing expires it. */
   const OWNER_PLAN = { tools: true, family: true, bundle: true, owner: true };
 
-  function ownerOn() {
-    try { return localStorage.getItem(OWNER_KEY) === '1'; } catch (e) { return false; }
-  }
+  function ownerOn() { return !!ncOwnerSession(); }
   window.ncOwnerOff = function () {
-    try { localStorage.removeItem(OWNER_KEY); localStorage.removeItem(OWNER_TOK); } catch (e) {}
+    try { ['nc_owner', 'nc_owner_tok', 'nc_owner_ses'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
     const b = document.getElementById('ncOwnerBadge'); if (b) b.remove();
     return 'owner mode off — reload the page';
   };
@@ -10813,26 +10865,16 @@ window.ncSlang = function () {
     b.id = 'ncOwnerBadge';
     b.textContent = 'OWNER MODE';
     b.title = 'Everything is unlocked on this device only. ncOwnerOff() to stop.';
-    /* Says whether the AI worker agreed, once any AI call has come back. */
-    const live = function () {
-      let has = false;
-      try { has = /^[0-9a-f]{64}$/.test(localStorage.getItem(OWNER_TOK) || ''); } catch (e) {}
-      if (window.NC_OWNER_LIVE === true) {
-        b.textContent = 'OWNER MODE · LIVE ∞';
-        b.title = 'The AI worker recognised this device: live Trend Spotter scans are not limited here.';
-      } else if (!has) {
-        /* In the text, not only the tooltip: the marker ignores the pointer
-           so it can never sit on top of a button, which also means nobody
-           will ever see its title. */
-        b.textContent = 'OWNER MODE · #nc-owner again for live ∞';
-        b.title = 'Everything is unlocked on this device. For unlimited live Trend Spotter scans, open #nc-owner and type the passphrase once more.';
-      } else if (window.NC_OWNER_LIVE === false) {
-        b.textContent = 'OWNER MODE · AI worker needs OWNER_PASS';
-        b.title = 'The AI worker did not recognise the passphrase: set its OWNER_PASS secret to the same phrase and redeploy ai-worker.js.';
-      }
-    };
-    live();
-    window.addEventListener('nc-owner-live', live);
+    /* Asked once a visit. A passphrase that has been changed ends every
+       session made with the old one, and this is where the browser hears it. */
+    let asked = false;
+    try { asked = sessionStorage.getItem('nc_owner_asked') === '1'; sessionStorage.setItem('nc_owner_asked', '1'); } catch (e) {}
+    if (!asked) {
+      fetch(NC_AI_WORKER + '/owner/check', { headers: { 'X-NC-Owner': ncOwnerSession() } })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j && j.owner === false && j.set === true) { ncOwnerOff(); location.reload(); } })
+        .catch(function () {});
+    }
     b.style.cssText = 'position:fixed;left:6px;top:6px;z-index:2147483647;pointer-events:none;' +
       'font:800 9px/1 Inter,system-ui,sans-serif;letter-spacing:.08em;padding:3px 6px;' +
       'border-radius:5px;background:rgba(255,77,106,.9);color:#fff;opacity:.75';
@@ -10844,52 +10886,23 @@ window.ncSlang = function () {
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     const said = prompt('Owner mode — passphrase:');
     if (!said) return;
-    let hex = '';
+    let ses = '';
     try {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(said));
-      hex = [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
-    } catch (e) { alert('This browser cannot hash — owner mode needs HTTPS or localhost.'); return; }
-    /* The proof for the AI worker — see OWNER_TOK. Made now, while the phrase
-       is in hand; the phrase itself is never stored and never sent. */
-    let tok = '';
+      const r = await fetch(NC_AI_WORKER + '/owner/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pass: said }) });
+      const j = await r.json().catch(() => null) || {};
+      if (j.wait) { alert('Too many wrong tries. Wait ten minutes and try once more.'); return; }
+      if (j.owner === true && j.session) ses = j.session;
+      else if (j.set === false) { alert('The AI worker has no OWNER_PASS secret yet, so it cannot recognise you.'); return; }
+      else if (j.set === true) { alert('No. That is not the passphrase set as OWNER_PASS on the AI worker. Check for a space at the end, or a capital letter the keyboard added.'); return; }
+      else { alert('The AI worker is an older version and does not know this kind of sign-in. Deploy the newest ai-worker.js first.'); return; }
+    } catch (e) { alert('The AI worker could not be reached. Try again in a minute.'); return; }
     try {
-      const buf2 = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('novaclip-owner-live:' + said));
-      tok = [...new Uint8Array(buf2)].map(x => x.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('nc_owner_ses', ses);
+      ['nc_owner', 'nc_owner_tok', 'nc_trial'].forEach(function (k) { localStorage.removeItem(k); });
+      const rec = JSON.parse(localStorage.getItem('nc_pro') || 'null');
+      if (rec && rec.trial) localStorage.removeItem('nc_pro');   /* never a paid one */
     } catch (e) {}
-    /* THE WORKER IS ASKED FIRST, BECAUSE THE WORKER HAS THE PASSPHRASE.
-       This used to be decided here alone, against OWNER_HASH above — a hash
-       of whatever the phrase was on the day that line was written. The AI
-       worker holds the real one as OWNER_PASS, and nothing made the two
-       agree: with OWNER_PASS set to a different phrase, typing it here got
-       "No." and typing the old one got owner mode with no unlimited scans.
-       So the worker says who the owner is. The hash is still the answer when
-       the worker cannot be reached or has not been updated to be asked. */
-    let verdict = null, why = '';
-    try {
-      const base = (typeof NC_AI_WORKER === 'string' ? NC_AI_WORKER : '').replace(/\/+$/, '');
-      if (base && tok) {
-        const r = await fetch(base + '/owner/check', { headers: { 'X-NC-Owner': tok } });
-        const j = await r.json().catch(() => null);
-        if (j && typeof j.owner === 'boolean' && typeof j.set === 'boolean') {
-          if (j.wait) { alert('Too many wrong tries. Wait ten minutes and try once more.'); return; }
-          if (j.set) verdict = j.owner;
-          else why = 'The AI worker has no OWNER_PASS secret yet, so it cannot recognise you. ';
-        }
-      }
-    } catch (e) { verdict = null; }
-    /* Compared whole. A prefix compare on a secret is how a secret stops
-       being one, and the habit is worth keeping even where the stakes are
-       only a test switch. */
-    const local = hex.length === OWNER_HASH.length && hex === OWNER_HASH;
-    if (verdict === false || (verdict === null && !local)) {
-      alert(verdict === false
-        ? 'No. That is not the passphrase set as OWNER_PASS on the AI worker. Check for a space at the end, or a capital letter the keyboard added.'
-        : why ? why + 'No.'
-        : 'No. The AI worker could not be asked whether that is the passphrase — it needs the newest ai-worker.js, or it is not reachable right now — and the phrase is not the older one this page knows.');
-      return;
-    }
-    try { localStorage.setItem(OWNER_KEY, '1'); } catch (e) {}
-    try { if (tok) localStorage.setItem(OWNER_TOK, tok); } catch (e) {}
     ownerBadge();
     alert('Owner mode on. Everything is unlocked on this device. ncOwnerOff() to stop.');
     location.reload();
@@ -10902,9 +10915,8 @@ window.ncSlang = function () {
   async function ownerAgePass() {
     if (location.hash !== '#nc-agepass') return;
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-    let tok = '';
-    try { tok = localStorage.getItem(OWNER_TOK) || ''; } catch (e) {}
-    if (!ownerOn() || !/^[0-9a-f]{64}$/.test(tok)) {
+    const tok = ncOwnerSession();
+    if (!tok) {
       alert('Owner mode first. Open this page with #nc-owner on the end, type the passphrase, then come back to #nc-agepass.');
       return;
     }
@@ -10976,12 +10988,7 @@ window.ncSlang = function () {
      and the extra tools, and it takes the watermark off exports, because a
      trial that still brands the work is not a trial of the paid product.
 
-     WHO DOES NOT GET ONE. This machine. Open any page with ?nc_owner=1 once
-     and the device is marked as the owner's: no trial starts, none extends,
-     and any trial already on it is cleared. ?nc_owner=0 undoes it. It is a
-     flag in this browser, not a fingerprint — nothing is sent anywhere, and
-     the only thing anyone could achieve by setting it on their own machine is
-     to refuse themselves a free trial.
+     WHO DOES NOT GET ONE. A device in owner mode, which has everything.
 
      WHEN IT ENDS IT REALLY ENDS. After the fourth fortnight the record is
      removed and ncPro() returns null. The work people made is in their own
@@ -10990,9 +10997,7 @@ window.ncSlang = function () {
   const TRIAL_DAYS = 14;
   const TRIAL_ROUNDS = 4;          /* 14 days, four times over = eight weeks */
 
-  window.ncIsOwner = function () {
-    try { return localStorage.getItem('nc_owner') === '1'; } catch (e) { return false; }
-  };
+  window.ncIsOwner = function () { return !!ncOwnerSession(); };
   window.ncTrial = function () {
     try { return JSON.parse(localStorage.getItem('nc_trial') || 'null'); } catch (e) { return null; }
   };
@@ -11018,7 +11023,8 @@ window.ncSlang = function () {
         plans: ['Free trial']
       }));
     } catch (e) {}
-    try { if (typeof ncSyncSoon === 'function') ncSyncSoon(); } catch (e) {}
+    /* Not sent from here. A trial starts on a first visit, and a first visit
+       makes no account; it goes along with the first thing worth saving. */
   }
 
   /* What still needs saying is stored, not returned. The first page a new
@@ -11062,26 +11068,6 @@ window.ncSlang = function () {
     ncTrialNote('end');
     return 'end';
   };
-
-  /* The owner switch. Read before anything else so that marking this machine
-     also clears a trial it had already been given. */
-  (function ncOwnerSwitch() {
-    let q;
-    try { q = new URLSearchParams(location.search); } catch (e) { return; }
-    if (!q.has('nc_owner')) return;
-    const on = q.get('nc_owner') !== '0';
-    try {
-      if (on) {
-        localStorage.setItem('nc_owner', '1');
-        localStorage.removeItem('nc_trial');
-        let rec = null;
-        try { rec = JSON.parse(localStorage.getItem('nc_pro') || 'null'); } catch (e) {}
-        if (rec && rec.trial) localStorage.removeItem('nc_pro');   /* never a paid one */
-      } else {
-        localStorage.removeItem('nc_owner');
-      }
-    } catch (e) {}
-  })();
 
   /* The bar that says what just happened. Deliberately a bar and not a modal:
      nobody should have to dismiss something to use the editor, and a trial
@@ -11802,10 +11788,11 @@ else ncModalWatch();
 /* ============================================================================
    THE COOKIE QUESTION, ASKED ONCE
    ============================================================================
-   Google Analytics is set to denied in every page's head, so nothing is
-   measured and no analytics cookie exists until this banner is answered. That
-   ordering is the whole point: a banner that appears after the tag has already
-   fired is decoration.
+   NOTHING FROM GOOGLE IS LOADED UNTIL SOMEBODY SAYS YES, and nobody is asked
+   before the age question has an answer. Every page used to load Google's
+   script in its head with measuring set to "denied" — which still tells Google
+   the address of whoever opened the page, on the privacy page too, while this
+   banner was promising that nothing happened until yes.
 
    HOW IT IS WRITTEN
 
@@ -11829,20 +11816,51 @@ function ncConsent() {
 
 function ncSetConsent(answer) {
   try { localStorage.setItem(NC_CONSENT_KEY, answer); } catch (e) {}
-  try {
-    if (typeof gtag === 'function') {
-      gtag('consent', 'update', { analytics_storage: answer === 'yes' ? 'granted' : 'denied' });
-    }
-  } catch (e) {}
+  if (answer === 'yes') ncAnalytics();
+  else { try { window['ga-disable-' + NC_GA] = true; } catch (e) {} }
   const el = document.getElementById('nccookie');
   if (el) el.remove();
 }
 window.ncSetConsent = ncSetConsent;
+
+/* The one place Analytics is loaded from. Pages call window.gtag('event', …)
+   only if it exists, so before a yes those calls do nothing. Never the query
+   string: a payment's session id was going to Google inside it. Never on a
+   local copy or a test. */
+const NC_GA = 'G-QN1QE08F2K';
+function ncAnalytics() {
+  if (window.gtag || NC_EMBED || ncConsent() !== 'yes' || !ncMayTalk()) return;
+  if (!/(^|\.)novaclip\.org$/.test(location.hostname)) return;
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () { window.dataLayer.push(arguments); };
+  gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' });
+  gtag('js', new Date());
+  let from = '';
+  try { const u = new URL(document.referrer); from = u.origin + (u.origin === location.origin ? u.pathname : '/'); } catch (e) {}
+  gtag('config', NC_GA, { allow_google_signals: false, allow_ad_personalization_signals: false,
+    page_location: location.origin + location.pathname, page_referrer: from });
+  const s = document.createElement('script');
+  s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + NC_GA;
+  document.head.appendChild(s);
+}
+window.ncAnalytics = ncAnalytics;
+ncAnalytics();
 window.ncConsent = ncConsent;
 
+let ncCookieTimer = null;
+function ncCookieWait() {
+  if (ncCookieTimer) return;
+  ncCookieTimer = setInterval(function () {
+    if (!ncMayTalk() || document.getElementById('ncAgeGate')) return;
+    clearInterval(ncCookieTimer); ncCookieTimer = null;
+    ncCookieBanner();
+  }, 700);
+}
 function ncCookieBanner() {
   if (NC_EMBED) return;                       // inside a tab host, the host asks
   if (ncConsent()) return;                    // already answered, on any page
+  /* One question at a time, and this one second. */
+  if (!ncMayTalk()) { ncCookieWait(); return; }
   if (document.getElementById('nccookie')) return;
   const here = (location.pathname.split('/').pop() || '').toLowerCase();
   /* terms.html too: it is one of the two pages people print, and a cookie

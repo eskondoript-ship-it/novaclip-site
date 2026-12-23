@@ -3847,7 +3847,12 @@
    painted without Google's picture quota (ai-worker.js, deployed by hand,
    needs a Workers AI binding called AI). Privacy and terms, both languages,
    say so. */
-const CACHE = 'novaclip-v285';
+/* v286: the audit's emergency list. Nothing is sent and no account is made
+   before the age question is answered; Google's script is only fetched after a
+   yes; account codes are no longer shown or accepted for signing in; a plan
+   comes from the account and goes when it ends; ?nc_owner=1 is gone. The site
+   and the three workers go together: workers first. */
+const CACHE = 'novaclip-v286';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

@@ -338,7 +338,7 @@
       return;
     }
     g.innerHTML = '<p class="muted">Setting your account up…</p>';
-    window.ncCreateAccount().then(function () { gate(); }).catch(function (e) {
+    window.ncNeedAccount().then(function () { gate(); }).catch(function (e) {
       /* "slow down" is the server's rate limiter, not a server that is down,
          and telling somebody their connection failed when it did not is how a
          five-second wait turns into a bug report. */

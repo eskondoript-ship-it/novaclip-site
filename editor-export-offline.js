@@ -2981,7 +2981,7 @@
         audio: L.audio ? (L.audio.codec + (L.audio.packets ? ':' + L.audio.packets : '')) : null,
         rememberedSafe: rememberedSafe(), size: L.size, ms: L.timing || undefined, made: projectShape() };
       try { tellIfSlow(note); } catch (e) {}
-      var owner = false; try { owner = localStorage.getItem('nc_owner') === '1'; } catch (e) {}
+      var owner = false; try { owner = !!(window.ncIsOwner && window.ncIsOwner()); } catch (e) {}
       if (owner) { note.cores = navigator.hardwareConcurrency; note.ua = String(navigator.userAgent || '').slice(0, 160); }
       var text = new TextEncoder().encode('NOVACLIP-EXPORT-NOTE ' + JSON.stringify(note));
       var box = new Uint8Array(8 + text.length), dv = new DataView(box.buffer);

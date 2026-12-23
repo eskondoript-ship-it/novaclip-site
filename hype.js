@@ -749,7 +749,7 @@
     if (onProgress) onProgress('Asking the AI…');
     var res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: window.ncAiHeaders ? await window.ncAiHeaders() : { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         provider: 'gemini',
         payload: {

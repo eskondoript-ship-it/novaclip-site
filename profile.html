@@ -18,36 +18,8 @@ if(L){r.lang=L;r.dir='ltr';if(L==='ar'||L==='fa'||L==='ur')r.classList.add('nc-r
 r.style.colorScheme=t;
 if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</script>
 <meta charset='UTF-8'>
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-QN1QE08F2K"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('consent', 'default', {
-    ad_storage: 'denied', ad_user_data: 'denied',
-    ad_personalization: 'denied', analytics_storage: 'denied', wait_for_update: 500
-  });
-  try {
-    if (localStorage.getItem('nc_consent') === 'yes') gtag('consent', 'update', { analytics_storage: 'granted' });
-  } catch (e) {}
-  gtag('js', new Date());
-  /* Analytics only, never advertising signals.
-     The consent defaults above already deny ad_storage, ad_user_data and
-     ad_personalization, so this is belt and braces — but these two flags are
-     what a privacy audit actually greps for, and they turn off the paths that
-     let a GA4 property feed Google's advertising profiles. This site is read by
-     13-18 year olds; profiling them for ads is banned outright by the EU's
-     Digital Services Act, and NovaTools' ad units are contextual-only for the
-     same reason. */
-  /* ONLY ON THE REAL SITE. The same pages are opened by tests and local
-     copies — at localhost, inside a headless browser, sometimes a few hundred
-     times a day — and every one of those visits was being counted as a person
-     in Analytics. Without this line, no measurement is sent from anywhere
-     but novaclip.org. */
-  if (/(^|\.)novaclip\.org$/.test(location.hostname)) gtag('config', 'G-QN1QE08F2K', {
-    allow_google_signals: false,
-    allow_ad_personalization_signals: false
-  });
-</script>
+<!-- No analytics here on purpose. nova.js loads it, after the age question and
+     only for somebody who said yes. See ncAnalytics() there. -->
 <meta name='viewport' content='width=device-width, initial-scale=1'>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -345,8 +317,8 @@ a { color:var(--pt-text); }
       </button>
       <div class='say' id='gSay'></div>
       <p class='note'>It does <b>not</b> replace your password, and it is not how
-        you get in on a different device — your <b>NOVA-XXXX-XXXX</b> code is still
-        the only thing that moves the account. Nothing is posted to Google; NovaClip
+        you get in on a different device — your username and
+        password, or a recovery code, are what move the account. Nothing is posted to Google; NovaClip
         only reads the name and picture on your account.</p>
     </div>
 
@@ -409,7 +381,7 @@ a { color:var(--pt-text); }
       <button class='go' id='inGo'>Sign in</button>
       <div class='say' id='inFormSay'></div>
 
-      <p class='note'>Forgotten it? Sign in with your <b>NOVA-XXXX-XXXX</b>
+      <p class='note'>Forgotten it? Sign in with your
         recovery code instead, below.</p>
     </div>
 
@@ -417,10 +389,11 @@ a { color:var(--pt-text); }
       <div class='hrow'>
         <h2 style='font-size:1.2rem'>Or use a recovery code</h2>
       </div>
-      <p class='sub'>The way that has always worked. No profile needed.</p>
+      <p class='sub'>NOVA- and sixteen characters. Older, shorter codes no longer sign anybody in:
+        make a new one on the device where you are still signed in.</p>
       <label class='f' for='cCode'>Recovery code</label>
-      <input type='text' id='cCode' placeholder='NOVA-7K2P-9QF4' spellcheck='false'
-             autocapitalize='characters' maxlength='14'>
+      <input type='text' id='cCode' placeholder='NOVA-XXXX-XXXX-XXXX-XXXX' spellcheck='false' autocomplete='off'
+             autocapitalize='characters' maxlength='30'>
       <button class='go' id='codeGo'>Sign in with the code</button>
       <div class='say' id='codeSay'></div>
     </div>
@@ -455,8 +428,8 @@ a { color:var(--pt-text); }
   }
   function clear(id) { $(id).className = 'say'; $(id).innerHTML = ''; }
   function esc(t) {
-    return String(t == null ? '' : t).replace(/[<>&]/g, function (c) {
-      return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c];
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
 
@@ -498,10 +471,20 @@ a { color:var(--pt-text); }
     if (!signedIn) { drawPreview(); return; }
     $('who').textContent = '@' + user;
     NC_AVATAR.paint($('av'), user.charAt(0).toUpperCase());
-    var code = (typeof ncCode === 'function' && ncCode()) || '';
-    $('whoCode').innerHTML = code
-      ? 'Recovery code <code>' + esc(code) + '</code>'
-      : 'No recovery code stored in this browser.';
+    /* Not shown on arrival: the server only keeps its hash, so all this page
+       can do is make a new one. */
+    $('whoCode').innerHTML = 'Recovery code: <button type="button" id="recGo" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">make a new one</button>';
+    $('recGo').onclick = async function () {
+      if (!confirm('Make a new recovery code?\n\nIt is shown once, here. Any recovery code you had before stops working.')) return;
+      $('recGo').disabled = true;
+      try {
+        var r = await ncNewRecovery();
+        $('whoCode').innerHTML = 'Your new recovery code <code>' + esc(r) + '</code><br>Write it down now. It is not shown again, and whoever has it can open your account.';
+      } catch (e) {
+        $('recGo').disabled = false;
+        say('inSay', 'no', 'That did not work', esc(e && e.message ? e.message : String(e)));
+      }
+    };
   }
 
   function tab(which) {
@@ -546,10 +529,13 @@ a { color:var(--pt-text); }
     working($('newGo'), 'newSay', 'Creating…', async function () {
       var out = await NC_ACCOUNT.register(u, p);
       NC_AVATAR.save();
-      say('newSay', 'yes', 'Done — you are signed in',
-        'Your recovery code is ' + (out.code || 'already saved in this browser') +
-        '. Write it down: it is the only way back if you forget the password.');
-      setTimeout(paint, 1400);
+      var rec = '';
+      try { rec = await ncNewRecovery(); } catch (e) {}
+      say('newSay', 'yes', 'Done — you are signed in', rec
+        ? 'Your recovery code is ' + rec + '. Write it down now and do not share it: it is the only way back if you forget the password.'
+        : 'Now make a recovery code below and write it down: it is the only way back if you forget the password.');
+      /* Left up until they move on: this is the only time it is on screen. */
+      if (!rec) setTimeout(paint, 1400);
     });
   };
 
@@ -566,7 +552,7 @@ a { color:var(--pt-text); }
   $('codeGo').onclick = async function () {
     clear('codeSay');
     var c = $('cCode').value.trim();
-    if (!c) return say('codeSay', 'no', 'Nothing typed', 'Paste the code you were given.');
+    if (!c) return say('codeSay', 'no', 'Nothing typed', 'Type your recovery code: NOVA- and sixteen characters.');
     $('codeGo').disabled = true;
     try {
       await ncSignIn(c);
@@ -657,7 +643,7 @@ const btn = document.getElementById('gGo');
    from Google or from a text field has to be escaped before it goes in. A
    display name is whatever the person typed into their Google account. */
 const esc = (t) => String(t == null ? '' : t)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const say = (kind, title, body) => {
   const el = document.getElementById('gSay');

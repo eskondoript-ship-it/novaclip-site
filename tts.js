@@ -129,11 +129,11 @@
     count();
     say('wait', t('tts_working', 'Reading it…'), 'A few seconds for a short line.');
 
-    fetch(base + '/tts', {
+    Promise.resolve(window.ncAiHeaders ? window.ncAiHeaders() : { 'Content-Type': 'application/json' }).then(function (headers) { return fetch(base + '/tts', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headers,
       body: JSON.stringify({ text: text, voice: (voice && voice.value) || 'Orus' })
-    }).then(function (res) {
+    }); }).then(function (res) {
       var type = res.headers.get('Content-Type') || '';
       if (!res.ok || type.indexOf('audio') < 0) {
         return res.text().then(function (body) {

@@ -664,8 +664,8 @@ function careFor(payload) {
     (c.parts || []).forEach(function (p) { if (p.text) said.push(p.text); });
   });
   const words = said.join('\n').replace(/[\u2018\u2019]/g, "'");
-  for (const row of CRISIS) if (row[1].test(words)) return CARE[row[0]];
-  return '';
+  for (const row of CRISIS) if (row[1].test(words)) return { lang: row[0], text: CARE[row[0]] };
+  return null;
 }
 
 const MAX_BODY = 64 * 1024;      // a prompt bigger than this is not a prompt
@@ -2585,9 +2585,9 @@ async function handle(request, env) {
       if (body.kind !== 'picture' && !body.shared) {
         const care = careFor(body.payload);
         if (care) {
-          return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: care }] }, finishReason: 'STOP' }] }), {
+          return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: care.text }] }, finishReason: 'STOP' }] }), {
             status: 200,
-            headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS, 'X-NovaClip-Care': '1' }
+            headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS, 'X-NovaClip-Care': care.lang }
           });
         }
       }

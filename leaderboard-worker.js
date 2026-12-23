@@ -1928,7 +1928,11 @@ async function handle(request, env, ctx) {
       const old = String(body.key || '');
       if (!code) return wrongKey(env, old);
       if (await rateLimited(env, 'rotate:' + code, 10000)) return json({ error: 'slow down' }, 429);
-      const key = newKey();
+      /* The browser may name the new key, having written it down first, so a
+         reply that never arrives does not lock it out. Not one in use. */
+      const next = String(body.next || '');
+      const free = validKey(next) && next !== old && !(await env.DB.get('save:' + next)) && !(await env.DB.get('rot:' + next));
+      const key = free ? next : newKey();
       const save = (await env.DB.get('save:' + old)) || JSON.stringify({ data: {}, at: Date.now() });
       /* The new save first: if anything after it fails, the old key still works. */
       await env.DB.put('save:' + key, save);

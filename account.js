@@ -65,7 +65,7 @@
   var NEEDS_DEPLOY =
     'This site is asking for something the NovaClip server does not have yet. ' +
     'Usernames and passwords need the newer leaderboard-worker.js deployed to ' +
-    'the Worker — until then, use a NOVA recovery code to sign in.';
+    'the Worker — until then, use a recovery code to sign in.';
 
   function api(path, opts) {
     if (typeof window.ncApi !== 'function') {

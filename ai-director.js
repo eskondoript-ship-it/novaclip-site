@@ -146,9 +146,9 @@
   function askModel(ask, tl) {
     var url = window.NC_AI_WORKER_URL;
     if (!url) return Promise.reject(new Error('nova.js did not load, so this page does not know where to ask.'));
-    return fetch(url, {
+    return Promise.resolve(window.ncAiHeaders ? window.ncAiHeaders() : { 'Content-Type': 'application/json' }).then(function (headers) { return fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headers,
       body: JSON.stringify({
         provider: 'gemini',
         payload: {
@@ -156,8 +156,9 @@
           generationConfig: { temperature: 0.4, maxOutputTokens: 900 }
         }
       })
-    }).then(function (res) {
+    }); }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (j) {
+        if (window.ncCareCard && window.ncCareCard(res, JSON.stringify(j))) throw new Error('Take a moment. The edit can wait.');
         if (!res.ok) throw new Error(j.error || j.reason || ('The AI answered ' + res.status + '.'));
         var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
         var text = parts.map(function (p) { return p.text || ''; }).join('');
