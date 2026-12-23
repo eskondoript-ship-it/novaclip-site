@@ -10943,13 +10943,37 @@ window.ncSlang = function () {
     }
   }
 
+  /* NEW KEYS FOR THE ACCOUNTS WHOSE CODE WAS SHOWN. Add #nc-exposed to any page,
+     in owner mode. Counts first, and changes nothing until it is told to. After
+     that each of those accounts gets a new key the next time it opens the site:
+     see /admin/exposed and /account/rotate in leaderboard-worker.js. */
+  async function ownerExposed() {
+    if (location.hash !== '#nc-exposed') return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    const owner = ncOwnerSession();
+    if (!owner) { alert('Owner mode first. Open this page with #nc-owner on the end, type the passphrase, then come back to #nc-exposed.'); return; }
+    const ask = (apply) => ncApi('/admin/exposed', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                     body: JSON.stringify({ owner: owner, apply: apply }) });
+    try {
+      const n = (await ask(false)).accounts;
+      if (!n) { alert('No account codes were found in the feeds or on friends lists. Nothing to do.'); return; }
+      if (!confirm(n + (n === 1 ? ' account' : ' accounts') + ' had their code shown to other people.\n\nGive them new keys? Each one changes the next time that person opens NovaClip, and they are shown a new recovery code.')) return;
+      await ask(true);
+      alert('Done. The new keys go out as those people come back.');
+    } catch (e) {
+      alert(e && e.status === 404 ? 'The server does not know this yet. Deploy the newest leaderboard-worker.js first.'
+        : e && e.status === 403 ? 'The server did not recognise you. OWNER_PASS on novaclip-server has to be the same phrase as on novaclip-ai.'
+        : 'That did not work: ' + ((e && e.message) || 'try again in a minute') + '.');
+    }
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { ownerBadge(); ownerUnlock(); ownerAgePass(); });
-  } else { ownerBadge(); ownerUnlock(); ownerAgePass(); }
+    document.addEventListener('DOMContentLoaded', function () { ownerBadge(); ownerUnlock(); ownerAgePass(); ownerExposed(); });
+  } else { ownerBadge(); ownerUnlock(); ownerAgePass(); ownerExposed(); }
   /* Typed onto the end of a page that is already open, the address changes
      and nothing loads — so both of these looked dead unless the page was
      reloaded afterwards. */
-  try { window.addEventListener('hashchange', function () { ownerUnlock(); ownerAgePass(); }); } catch (e) {}
+  try { window.addEventListener('hashchange', function () { ownerUnlock(); ownerAgePass(); ownerExposed(); }); } catch (e) {}
 
   window.ncPro = function () {
     /* Owner mode answers before storage, so nothing that rewrites nc_pro —
