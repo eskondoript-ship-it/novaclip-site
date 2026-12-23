@@ -78,3 +78,104 @@ test('the owner can put a plan back by hand, and nobody else can', async () => {
   assert.equal((await s.call('/admin/plan', { owner: session(), handle, plan: 'bundle', months: 1 })).status, 200);
   assert.deepEqual((await s.call('/account/state', a)).j.pro.plans, ['bundle']);
 });
+
+/* ---- the parent's PIN ---------------------------------------------------- */
+async function family(s) {                     /* an account whose parent confirmed an address */
+  const a = await s.user(); let mail = '';
+  const was = globalThis.fetch;
+  globalThis.fetch = async (u, i) => { mail = (JSON.parse(i.body).text.match(/\b\d{6}\b/) || [])[0]; return new Response('{}'); };
+  try { await s.call('/parent/email/start', { ...a, email: 'mum@example.com' }); } finally { globalThis.fetch = was; }
+  const ok = (await s.call('/parent/email/check', { ...a, code6: mail })).j;
+  return { a, pass: ok.pass, ok };
+}
+const MAIL = { MAIL_KEY: 'k', MAIL_FROM: 'NovaClip <hi@novaclip.org>' };
+
+test('a child with the account key can neither set, guess nor reset the parent PIN', async () => {
+  const s = await setup(MAIL), { a, pass, ok } = await family(s);
+  assert.equal(ok.email.includes('mum@'), false, 'the address comes back masked');
+  assert.equal((await s.call('/parent/pin/set', { ...a, pin: '11111' })).status, 403);
+  assert.equal((await s.call('/parent/pin/set', { ...a, pin: '11111', device: true })).status, 403, 'not once an address is confirmed');
+  assert.equal((await s.call('/parent/pin/set', { ...a, pin: '48213', pass })).status, 200);
+  assert.ok(!s.DB.map.get('rpin:' + s.bare(a.code)).includes('48213'));
+  /* somebody else's inbox does not make somebody a parent */
+  assert.equal((await s.call('/parent/email/start', { ...a, email: 'kid@example.com' })).status, 403);
+  const t0 = Date.now(); let last;
+  for (let i = 0; i < 5; i++) last = await s.call('/parent/pin/check', { ...a, pin: '0000' + i });
+  assert.equal(last.status, 429); assert.equal(last.j.wait, 15);
+  assert.equal((await s.call('/parent/pin/check', { ...a, pin: '48213' })).status, 429, 'closed for the right one too');
+  await at(t0 + 16 * 60000, async () => {
+    assert.equal((await s.call('/parent/pin/check', { ...a, pin: '48213' })).status, 200);
+    for (let i = 0; i < 5; i++) last = await s.call('/parent/pin/check', { ...a, pin: '0000' + i });
+    assert.equal(last.j.locked, true);
+  });
+});
+
+test('a PIN from before still works, and is moved to the keyed kind', async () => {
+  const s = await setup(), a = await s.user(), code = s.bare(a.code);
+  const { createHash } = await import('node:crypto');
+  s.DB.map.set('rpin:' + code, createHash('sha256').update('novaclip-salt-v1:13579').digest('hex'));
+  assert.equal((await s.call('/parent/pin/check', { ...a, pin: '13578' })).status, 403);
+  const r = await s.call('/parent/pin/check', { ...a, pin: '13579' });
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(s.DB.map.get('rpin:' + code)).v, 2);
+  assert.equal((await s.call('/parent/pin/check', { ...a, pin: '13579' })).status, 200);
+});
+
+test('rules, buying and consent to earn need the parent, and the rules hold on the server', async () => {
+  const s = await setup(MAIL), { a, pass } = await family(s);
+  await s.call('/parent/pin/set', { ...a, pin: '48213', pass });
+  await s.call('/account/age', { ...a, age: 15 });
+  const p2 = (await s.call('/parent/pin/check', { ...a, pin: '48213' })).j.pass;
+  const rules = { locks: { ai: true, community: true } };
+  assert.equal((await s.call('/parent/rules', { ...a, rules })).status, 403);
+  assert.equal((await s.call('/parent/rules', { ...a, rules, pass: p2.replace(/.$/, (c) => (c === 'a' ? 'b' : 'a')) })).status, 403);
+  assert.equal((await s.call('/parent/rules', { ...a, rules, pass: p2 })).status, 200);
+  assert.equal((await s.call('/post', { ...a, name: 'Ana', text: 'hello there' })).j.error, 'parent_off');
+  assert.equal((await s.call('/ai/token', a)).j.error, 'parent_off');
+  assert.equal((await s.call('/entitlement/ticket', a)).j.needpin, true);
+  assert.ok((await s.call('/entitlement/ticket', { ...a, pass: p2 })).j.ticket);
+  assert.equal((await s.call('/academy/consent', { ...a, allow: true, age: 16, parentName: 'Mum' })).status, 403);
+  await at(Date.now() + 4000, async () => {
+    assert.equal((await s.call('/academy/consent', { ...a, allow: true, age: 16, parentName: 'Mum', pass: p2 })).status, 200);
+    assert.equal(JSON.parse(s.DB.map.get('teach:' + s.bare(a.code))).payee.email, 'mum@example.com');
+  });
+});
+
+test('quiet hours use the family clock', async () => {
+  const s = await setup(), a = await s.user(), code = s.bare(a.code);
+  await s.call('/account/age', { ...a, age: 15 });
+  s.DB.map.set('rules:' + code, JSON.stringify({ quietFrom: 22, quietTo: 7, tz: 'Asia/Jakarta', locks: {} }));
+  await at(Date.UTC(2027, 0, 5, 16), async () => assert.equal((await s.call('/post', { ...a, name: 'A', text: 'good evening' })).j.off, 'quiet'));   /* 23:00 there */
+  await at(Date.UTC(2027, 0, 5, 9), async () => assert.equal((await s.call('/post', { ...a, name: 'A', text: 'good afternoon' })).status, 200));
+});
+
+test('an account that never said its age gets into nothing with other people in it', async () => {
+  const s = await setup(), a = await s.user();
+  assert.equal((await s.call('/post', { ...a, name: 'A', text: 'hello' })).j.error, 'age_needed');
+});
+
+/* ---- certificates and gifts ---------------------------------------------- */
+test('a certificate needs the course and work that was not all typed in one go', async () => {
+  const s = await setup(), a = await s.user(), code = s.bare(a.code), now = Date.now();
+  const data = { nc_points_lifetime: '99999', nc_skills: JSON.stringify({ yt_connect: 99, edit_export: 99, trend_scan: 99, ai_ask: 99, idea_save: 99, analytics: 99, focus: 99, editing: 99, community: 99, reaction: 99, aim: 99, fair_fight: 99 }) };
+  await s.call('/save', { key: a.key, data });
+  assert.equal((await s.call('/cert/issue', { ...a, tier: 'Master Certificate', name: 'Ana' })).status, 402);
+  s.DB.map.set('pro:' + code, JSON.stringify({ plans: ['master', 'basic'], until: {} }));
+  await at(now + 6000, async () => assert.equal((await s.call('/cert/issue', { ...a, tier: 'Master Certificate', name: 'Ana' })).j.error, 'not earned yet'));
+  for (let d = 1; d <= 3; d++) await at(now + d * DAY, () => s.call('/save', { key: a.key, data: { ...data, nc_ideas: 'x' + d } }));
+  await at(now + 4 * DAY, async () => {
+    const c = (await s.call('/cert/issue', { ...a, tier: 'Master Certificate', name: 'Ana' })).j;
+    assert.ok(c.serial, JSON.stringify(c));
+    assert.equal((await s.call('/cert/verify?c=' + c.serial)).j.valid, true);
+  });
+});
+
+test('the coins in a gift are given once', async () => {
+  const s = await setup(), [a, b, c] = [await s.user(), await s.user(), await s.user()];
+  assert.equal((await s.call('/gift/new', { ...a, pts: 5000 })).status, 400);
+  const id = (await s.call('/gift/new', { ...a, pts: 50 })).j.id;
+  assert.equal((await s.call('/gift/take', { ...a, id })).status, 403);
+  assert.equal((await s.call('/gift/take', { ...b, id })).j.pts, 50);
+  assert.equal((await s.call('/gift/take', { ...c, id })).status, 409);
+  assert.equal((await s.call('/gift/take', { ...b, id })).status, 409);
+});

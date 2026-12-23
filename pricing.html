@@ -236,27 +236,6 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 
 .cardwrap { position: relative; display: flex; align-items: center; }
 .cardwrap input { padding-right: 48px !important; }
-#scanBtn { position: absolute; right: 6px; background: rgba(0,240,255,0.14); border: 1px solid rgba(0,240,255,0.4);
-  border-radius: 8px; width: 34px; height: 32px; cursor: pointer; font-size: 1rem; transition: .2s; }
-#scanBtn:hover { background: rgba(0,240,255,0.28); transform: scale(1.08); }
-.scanhint { font-size: .72rem; color: var(--nc-dim,#7E8AA6); margin-top: 6px; }
-#scanner { position: fixed; inset: 0; z-index: 1000; display: none; align-items: center; justify-content: center;
-  background: rgba(5,6,10,0.92); backdrop-filter: blur(10px); padding: 20px; }
-#scanner.show { display: flex; }
-.scanbox { background: var(--nc-bg2,#101725); border: 1px solid rgba(0,240,255,0.35); border-radius: 22px; padding: 26px;
-  width: min(460px, 96vw); position: relative; }
-.scanbox h2 { margin-bottom: 6px; font-size: 1.25rem; }
-.scansub { color: var(--nc-dim,#7E8AA6); font-size: .85rem; margin-bottom: 14px; line-height: 1.6; }
-.scanview { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 1.586;
-  border: 1px solid rgba(255,255,255,0.14); }
-#scanVideo { width: 100%; height: 100%; object-fit: cover; }
-.scanframe { position: absolute; inset: 9%; pointer-events: none; }
-.scanframe span { position: absolute; width: 26px; height: 26px; border: 3px solid var(--nc-cyan,#00F0FF); }
-.scanframe span:nth-child(1){ top:0; left:0; border-right:none; border-bottom:none; border-radius:8px 0 0 0; }
-.scanframe span:nth-child(2){ top:0; right:0; border-left:none; border-bottom:none; border-radius:0 8px 0 0; }
-.scanframe span:nth-child(3){ bottom:0; left:0; border-right:none; border-top:none; border-radius:0 0 0 8px; }
-.scanframe span:nth-child(4){ bottom:0; right:0; border-left:none; border-top:none; border-radius:0 0 8px 0; }
-.scanstatus { text-align: center; font-size: .85rem; color: var(--nc-cyan,#00F0FF); margin: 12px 0; min-height: 20px; font-weight: 700; }
 
 /* The panel that replaces the card fields: it says where the card details
    actually get typed, because "Continue to secure payment" without that reads
@@ -985,12 +964,10 @@ function wireCartPay() {
 // ============================================================
 let pinApproved = false, pinNext = null;
 
-async function hashPin(v) {
-  const data = new TextEncoder().encode('novaclip-salt-v1:' + v);
-  const buf = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-function hasParentalControls() { return !!localStorage.getItem('nc_parent_pin_h'); }
+/* The server's word that the PIN was right, good for half an hour. The checkout
+   sends it along, and without it the server will not open one. */
+let pinPassed = '';
+function hasParentalControls() { return !!(window.ncParentSet && ncParentSet()); }
 window.closePinGate = function () { document.getElementById('pingate').classList.remove('show'); };
 
 // call this before any purchase; runs `next` only once a parent approves
@@ -1029,25 +1006,12 @@ function wirePinGate() {
     const v = inp.value;
     if (v.length !== 5) { err.textContent = 'Enter all 5 digits.'; return; }
 
-    // lockout after repeated wrong attempts
-    let lock = { fails: 0, until: 0 };
-    try { lock = JSON.parse(localStorage.getItem('nc_buy_lock') || '{"fails":0,"until":0}'); } catch (e) {}
-    if (lock.until > Date.now()) {
-      err.textContent = 'Too many attempts. Try again in ' + Math.ceil((lock.until - Date.now()) / 1000) + 's.';
-      return;
-    }
-
-    const ok = localStorage.getItem('nc_parent_pin_h') === await hashPin(v);
-    if (!ok) {
-      lock.fails++;
-      if (lock.fails >= 3) { lock.until = Date.now() + 30000; lock.fails = 0; err.textContent = 'Wrong PIN. Locked for 30 seconds.'; }
-      else err.textContent = 'Wrong PIN. ' + (3 - lock.fails) + ' attempt' + (3 - lock.fails === 1 ? '' : 's') + ' left.';
-      localStorage.setItem('nc_buy_lock', JSON.stringify(lock));
-      inp.value = ''; updatePinDots(0);
-      return;
-    }
-
-    localStorage.setItem('nc_buy_lock', JSON.stringify({ fails: 0, until: 0 }));
+    /* Checked on the server, which also counts the wrong ones. */
+    const go = document.getElementById('pinGo');
+    go.disabled = true;
+    try { pinPassed = await ncParentPin(v); }
+    catch (e) { err.textContent = ncPinSays(e); inp.value = ''; updatePinDots(0); return; }
+    finally { go.disabled = false; }
     pinApproved = true;
     // log the approval so a parent can see what was authorised
     const log = JSON.parse(localStorage.getItem('nc_purchase_log') || '[]');
@@ -1162,8 +1126,9 @@ function issueEarned() {
    two copies of the same certificate apart and it proves nothing about either.
 
    The real number is signed by the worker with a key that is only there
-   (leaderboard-worker.js, /cert/issue). It will not sign for an account whose
-   saved progress does not meet the requirements, so a certificate number that
+   (leaderboard-worker.js, /cert/issue). It will not sign for an account that is
+   not enrolled, or whose saved progress does not meet the requirements, and it
+   only counts so much progress a day, so a certificate number that
    checks out at verify.html is one this site issued, to that name, on that
    day. Change the name on the document and the number stops matching it.
 
@@ -1188,7 +1153,7 @@ function signEarned() {
       try {
         const out = await ncApi('/cert/issue', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key: ncKey(), tier: tier, name: rec.name })
+          body: JSON.stringify({ key: ncKey(), code: ncCode(), tier: tier, name: rec.name })
         });
         if (out && out.serial) { rec.serial = out.serial; rec.signedOn = out.issued; changed = true; }
       } catch (e) {
@@ -1684,7 +1649,7 @@ function initCheckout() {
 async function payTicket() {
   const a = await window.ncNeedAccount(true);
   const t = await window.ncApi('/entitlement/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: a.code, key: a.key }) });
+    body: JSON.stringify({ code: a.code, key: a.key, pass: pinPassed }) });
   if (!t || !t.ticket) throw new Error('no ticket');
   return t.ticket;
 }
@@ -1966,28 +1931,12 @@ else { initCheckout(); wireManage(); }
       <p class='pinsub'>NovaClip is built for creators aged 13–18, so <b>every purchase needs a parent or guardian</b>. No parental controls are set up on this account yet, so nothing can be bought.</p>
       <div class='pinsteps'>
         <div><b>1</b> A parent opens the Family Dashboard</div>
-        <div><b>2</b> They verify their email and create a 5-digit PIN</div>
+        <div><b>2</b> They confirm their email and create a 5-digit PIN</div>
         <div><b>3</b> Come back here — the PIN approves purchases</div>
       </div>
       <a class='cobtn' href='parent.html' style='display:block;text-align:center;text-decoration:none;line-height:1.2'>Open the Family Dashboard</a>
       <button class='cobtn alt' onclick='closePinGate()'>Not now</button>
     </div>
-  </div>
-</div>
-
-<div id='scanner'>
-  <div class='scanbox'>
-    <button class='coclose' type='button' onclick='closeScanner()' aria-label='Close' title='Close'>×</button>
-    <h2>Scan your card</h2>
-    <p class='scansub'>Hold the front of the card inside the frame. We will read the <b>number, expiry and name</b> — keep it flat and well lit.</p>
-    <div class='scanview'>
-      <video id='scanVideo' autoplay playsinline muted></video>
-      <div class='scanframe'><span></span><span></span><span></span><span></span></div>
-    </div>
-    <div class='scanstatus' id='scanStatus'>Starting camera…</div>
-    <canvas id='scanCanvas' style='display:none'></canvas>
-    <div class='conotice'>The image never leaves your device — it is read locally in your browser and discarded immediately.</div>
-    <button class='cobtn alt' onclick='closeScanner()'>Type it manually instead</button>
   </div>
 </div>
 
@@ -2197,6 +2146,7 @@ else { initCheckout(); wireManage(); }
   if (document.readyState === 'loading')
     document.addEventListener('DOMContentLoaded', function () { setTimeout(paint, 80); });
   else setTimeout(paint, 80);
+  window.addEventListener('nc-pro-changed', paint);
 })();
 </script>
 <script>
@@ -2222,10 +2172,7 @@ else { initCheckout(); wireManage(); }
         b.onclick = function () {
           var key = localStorage.getItem('nc_key'), code = localStorage.getItem('nc_code');
           if (!key || !code) { alert('Sign in on the Profile page first, so the coins reach your account.'); return; }
-          window.ncApi('/coins/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key: key, code: code, pack: b.getAttribute('data-pack') }) })
-            .then(function (out) { location.href = out.url; })
-            .catch(function (e) { alert(e.message); });
+          ncBuyCoins(b.getAttribute('data-pack')).catch(function (e) { alert(e.message); });
         };
       });
     }).catch(function () {

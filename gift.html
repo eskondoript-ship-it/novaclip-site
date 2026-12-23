@@ -348,7 +348,7 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
   }
 
   /* ---- wrap it ----------------------------------------------------------- */
-  $('wrapit').onclick = () => {
+  $('wrapit').onclick = async () => {
     $('err').style.display = 'none';
     const to = $('to').value.trim();
     if (!to) return fail('Who is it for? Put their name in.');
@@ -374,6 +374,17 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
     const have = (window.getPts ? getPts() : 0);
     if (pts > have) return fail('You are gifting ' + pts + ' NovaCoins but you have ' + have + '.');
 
+    if (pts > 200) return fail('A box can hold up to 200 NovaCoins.');
+    /* The coins get a number from the server, so whoever opens the box first
+       gets them and a forwarded link is not a coin machine. */
+    let gid = '';
+    if (pts) {
+      $('wrapit').disabled = true;
+      try { gid = (await ncParentApi('/gift/new', { pts: pts })).id; }
+      catch (e) { return fail('The coins could not be wrapped: ' + e.message + '. Try again, or take them out of the box.'); }
+      finally { $('wrapit').disabled = false; }
+    }
+
     const box = {
       t: to,
       f: (window.ncName && ncName()) || 'A friend',
@@ -383,6 +394,7 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       i: Math.random().toString(36).slice(2, 10),
       it: items.map(x => x.k === 'doodle' ? { k: 'doodle', s: x.s } : { k: x.k, v: x.v })
     };
+    if (gid) box.g = gid;
     /* an uploaded profile picture is a data URL, far too big for a link */
     if (box.a.startsWith('data:')) box.a = '⭐';
 
@@ -460,7 +472,7 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
         esc(it.v) + '" target="_blank" rel="noopener noreferrer">' + esc(it.v) + '</a></div>';
       if (it.k === 'points') {
         body = '<div class="lb">Points</div><div class="huge">💎 ' + (+it.v || 0) + '</div>';
-        if (already) body += '<div class="lb" style="margin-top:8px">Already added to your balance.</div>';
+        body += '<div class="lb gsay" style="margin-top:8px">' + (already ? 'Already added to your balance.' : '') + '</div>';
       }
       if (it.k === 'doodle') body = '<div class="lb">A doodle for you</div><canvas width="320" height="240"></canvas>';
       d.innerHTML = body;
@@ -481,11 +493,18 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       setTimeout(() => d.classList.add('in'), 220 + n * 620);
     });
 
-    if (!already) {
-      const pts = box.it.reduce((s, i) => s + (i.k === 'points' ? (+i.v || 0) : 0), 0);
-      if (pts && window.addPts) addPts(pts);
-      claimed.push(box.i);
-      try { localStorage.setItem(claimedKey, JSON.stringify(claimed.slice(-60))); } catch (e) {}
+    const pts = box.it.reduce((s, i) => s + (i.k === 'points' ? (+i.v || 0) : 0), 0);
+    if (!already && pts) {
+      const say = t => document.querySelectorAll('.gsay').forEach(el => { el.textContent = t; });
+      const keep = () => { claimed.push(box.i); try { localStorage.setItem(claimedKey, JSON.stringify(claimed.slice(-60))); } catch (e) {} };
+      if (!box.g) { say('These coins have expired.'); return; }
+      ncParentApi('/gift/take', { id: box.g }).then(r => {
+        if (window.addPts) addPts(r.pts, 'gift');
+        say('Added to your balance.'); keep();
+      }).catch(e => {
+        say(e.status === 404 ? 'These coins have expired.' : e.status === 409 ? 'Somebody opened this box before you, so the coins are theirs.'
+          : e.status === 403 ? 'You made this box, so the coins are for whoever you send it to.' : 'The coins could not be added just now. Open the link again later.');
+      });
     }
   }
 

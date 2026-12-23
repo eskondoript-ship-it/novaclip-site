@@ -703,7 +703,7 @@ const T = {
   tr_onnow: { en:"your free trial is running", zh:"你的免费试用进行中", hi:"आपका मुफ़्त ट्रायल चल रहा है", es:"tu prueba gratis está activa", ar:"تجربتك المجانية جارية", fr:"ton essai gratuit est en cours", bn:"আপনার ফ্রি ট্রায়াল চলছে", pt:"a tua experiência grátis está a decorrer", ru:"идёт бесплатный период", ur:"آپ کا مفت ٹرائل جاری ہے", id:"uji coba gratismu sedang berjalan", de:"deine Gratisphase läuft", ja:"無料体験が進行中です", tr:"ücretsiz denemen sürüyor", ko:"무료 체험이 진행 중입니다", fa:"دورهٔ رایگان شما در جریان است", uk:"триває безкоштовний період", it:"la tua prova gratuita è attiva", pl:"twój darmowy okres trwa", vi:"bản dùng thử miễn phí đang chạy" },
   f_screen: { en:"Screen time day by day — and the breaks it has already made them take", zh:"每日屏幕时间，以及它已经让他们休息的次数", hi:"दिन-प्रतिदिन स्क्रीन टाइम — और वे ब्रेक जो यह पहले ही करा चुका है", es:"Tiempo de pantalla día a día — y los descansos que ya les ha hecho tomar", ar:"وقت الشاشة يوماً بيوم — والاستراحات التي فرضها عليهم بالفعل", fr:"Temps d'écran jour par jour — et les pauses déjà imposées", bn:"দিনে দিনে স্ক্রিন টাইম — এবং যে বিরতিগুলি এটি ইতিমধ্যে করিয়েছে", pt:"Tempo de ecrã dia a dia — e as pausas que já os obrigou a fazer", ru:"Экранное время по дням — и перерывы, которые уже были сделаны", ur:"روزانہ اسکرین ٹائم — اور وہ وقفے جو یہ پہلے ہی کرا چکا ہے", id:"Waktu layar per hari — dan jeda yang sudah dibuatnya", de:"Bildschirmzeit Tag für Tag — und die Pausen, die schon erzwungen wurden", ja:"日ごとのスクリーンタイムと、すでに取らせた休憩", tr:"Gün gün ekran süresi — ve aldırdığı molalar", ko:"일별 화면 시간 — 그리고 이미 갖게 한 휴식", fa:"زمان نمایشگر روزبه‌روز — و استراحت‌هایی که قبلاً اعمال شده", uk:"Екранний час за днями — і перерви, які вже було зроблено", it:"Tempo sullo schermo giorno per giorno — e le pause già imposte", pl:"Czas przed ekranem dzień po dniu — i przerwy, które już wymusił", vi:"Thời gian dùng máy theo ngày — và những lần nghỉ đã bắt buộc" },
   f_chats: { en:"Every question they have asked the AI tutors", zh:"他们向AI导师提出的每一个问题", hi:"AI ट्यूटर्स से पूछा गया हर सवाल", es:"Cada pregunta que han hecho a los tutores de IA", ar:"كل سؤال طرحوه على معلّمي الذكاء الاصطناعي", fr:"Chaque question posée aux tuteurs IA", bn:"AI টিউটরদের করা প্রতিটি প্রশ্ন", pt:"Todas as perguntas que fizeram aos tutores de IA", ru:"Каждый вопрос, заданный ИИ-наставникам", ur:"ہر سوال جو انہوں نے AI ٹیوٹرز سے پوچھا", id:"Setiap pertanyaan yang mereka ajukan ke tutor AI", de:"Jede Frage, die sie den KI-Tutoren gestellt haben", ja:"AIチューターにした質問のすべて", tr:"YZ öğretmenlerine sordukları her soru", ko:"AI 튜터에게 물어본 모든 질문", fa:"هر پرسشی که از مربیان هوش مصنوعی پرسیده‌اند", uk:"Кожне запитання до ШІ-наставників", it:"Ogni domanda fatta ai tutor IA", pl:"Każde pytanie zadane korepetytorom AI", vi:"Mọi câu hỏi họ đã hỏi gia sư AI" },
-  f_pin: { en:"A 5-digit PIN and a security question, so it is your dashboard and not theirs", zh:"5位PIN码和安全问题，确保这是你的面板", hi:"5 अंकों का PIN और सुरक्षा प्रश्न — यह डैशबोर्ड आपका है", es:"Un PIN de 5 dígitos y una pregunta de seguridad: el panel es tuyo, no suyo", ar:"رمز من 5 أرقام وسؤال أمان، فاللوحة لك لا لهم", fr:"Un code à 5 chiffres et une question de sécurité : ce tableau est le tien", bn:"৫ অঙ্কের PIN ও নিরাপত্তা প্রশ্ন — ড্যাশবোর্ডটি আপনার", pt:"Um PIN de 5 dígitos e uma pergunta de segurança: o painel é teu, não deles", ru:"5-значный PIN и контрольный вопрос — панель ваша, а не их", ur:"5 ہندسوں کا PIN اور سیکیورٹی سوال، یہ ڈیش بورڈ آپ کا ہے", id:"PIN 5 digit dan pertanyaan keamanan, jadi dasbor ini milikmu", de:"Eine 5-stellige PIN und eine Sicherheitsfrage — das Dashboard gehört dir", ja:"5桁のPINとセキュリティの質問。この画面はあなたのもの", tr:"5 haneli PIN ve güvenlik sorusu — pano sizin", ko:"5자리 PIN과 보안 질문, 이 대시보드는 당신 것", fa:"یک پین ۵ رقمی و پرسش امنیتی، داشبورد از آنِ شماست", uk:"5-значний PIN і контрольне запитання — панель ваша", it:"Un PIN di 5 cifre e una domanda di sicurezza: il pannello è tuo", pl:"5-cyfrowy PIN i pytanie zabezpieczające — ten panel jest twój", vi:"Mã PIN 5 chữ số và câu hỏi bảo mật, bảng điều khiển là của bạn" },
+  f_pin: { en:"A 5-digit PIN checked on our server, so it is your dashboard and not theirs", pt:"Um PIN de 5 dígitos verificado no nosso servidor, para que o painel seja teu e não dele", id:"PIN 5 digit yang diperiksa di server kami, jadi dasbor ini milik Anda, bukan milik mereka" },
   f_onecard: { en:"One payment instead of two", zh:"一次付款，而不是两次", hi:"दो के बजाय एक भुगतान", es:"Un solo pago en vez de dos", ar:"دفعة واحدة بدل اثنتين", fr:"Un seul paiement au lieu de deux", bn:"দুইটির বদলে একটি পেমেন্ট", pt:"Um pagamento em vez de dois", ru:"Один платёж вместо двух", ur:"دو کے بجائے ایک ادائیگی", id:"Satu pembayaran, bukan dua", de:"Eine Zahlung statt zwei", ja:"支払いは2件ではなく1件", tr:"İki yerine tek ödeme", ko:"두 번이 아닌 한 번의 결제", fa:"یک پرداخت به‌جای دو", uk:"Один платіж замість двох", it:"Un pagamento invece di due", pl:"Jedna płatność zamiast dwóch", vi:"Một lần thanh toán thay vì hai" },
   f_cancel: { en:"Cancel any time — both halves stop together", zh:"随时取消，两部分一起停止", hi:"कभी भी रद्द करें — दोनों हिस्से साथ बंद", es:"Cancela cuando quieras: ambas partes se detienen juntas", ar:"ألغِ في أي وقت — ويتوقف الجزءان معاً", fr:"Annule quand tu veux : les deux parties s'arrêtent ensemble", bn:"যেকোনো সময় বাতিল — দুই অংশ একসাথে বন্ধ", pt:"Cancela quando quiseres — as duas partes param juntas", ru:"Отмена в любой момент — обе части прекращаются вместе", ur:"کسی بھی وقت منسوخ کریں — دونوں حصے ساتھ بند", id:"Batalkan kapan saja — keduanya berhenti bersamaan", de:"Jederzeit kündbar — beide Teile enden zusammen", ja:"いつでも解約可能。両方が同時に止まります", tr:"İstediğiniz zaman iptal — iki parça birlikte durur", ko:"언제든 해지 — 두 가지가 함께 중단됩니다", fa:"هر زمان لغو کنید — هر دو بخش با هم متوقف می‌شوند", uk:"Скасування будь-коли — обидві частини зупиняються разом", it:"Disdici quando vuoi — entrambe le parti si fermano insieme", pl:"Anuluj w każdej chwili — obie części kończą się razem", vi:"Hủy bất cứ lúc nào — cả hai phần dừng cùng nhau" },
   f_nothing: { en:"Nothing your child makes is ever uploaded — editing happens on their own device", zh:"孩子制作的任何内容都不会被上传——编辑在他们自己的设备上进行", hi:"आपका बच्चा जो बनाता है वह कभी अपलोड नहीं होता — एडिटिंग उनके अपने डिवाइस पर होती है", es:"Nada de lo que crea tu hijo se sube nunca: la edición ocurre en su propio dispositivo", ar:"لا يُرفع أي شيء يصنعه طفلك — التحرير يتم على جهازه هو", fr:"Rien de ce que crée votre enfant n'est jamais envoyé : le montage se fait sur son appareil", bn:"আপনার সন্তান যা বানায় তা কখনো আপলোড হয় না — এডিটিং তার নিজের ডিভাইসেই হয়", pt:"Nada do que o teu filho cria é enviado — a edição acontece no aparelho dele", ru:"Ничто из созданного ребёнком не загружается — монтаж идёт на его устройстве", ur:"آپ کا بچہ جو بناتا ہے وہ کبھی اپ لوڈ نہیں ہوتا — ایڈیٹنگ اس کے اپنے ڈیوائس پر ہوتی ہے", id:"Apa pun yang dibuat anak Anda tidak pernah diunggah — penyuntingan terjadi di perangkatnya sendiri", de:"Nichts, was Ihr Kind macht, wird je hochgeladen — geschnitten wird auf dem eigenen Gerät", ja:"お子様が作ったものがアップロードされることはありません — 編集は本人の端末で行われます", tr:"Çocuğunuzun yaptığı hiçbir şey yüklenmez — düzenleme kendi cihazında olur", ko:"아이가 만든 것은 절대 업로드되지 않습니다 — 편집은 본인 기기에서 이루어집니다", fa:"هیچ‌چیزی که فرزندتان می‌سازد آپلود نمی‌شود — تدوین روی دستگاه خودش انجام می‌شود", uk:"Ніщо створене дитиною не завантажується — монтаж відбувається на її пристрої", it:"Nulla di ciò che crea tuo figlio viene mai caricato: il montaggio avviene sul suo dispositivo", pl:"Nic, co tworzy Twoje dziecko, nie jest wysyłane — montaż dzieje się na jego urządzeniu", vi:"Không gì con bạn tạo ra bị tải lên — việc dựng phim diễn ra trên thiết bị của bé" },
@@ -1189,7 +1189,7 @@ Object.assign(T, PR_T);
 const PAR_T = {
   par_sub: { en:"Parental controls for NovaClip. See what your kid is working on, get alerts if harassment shows up in their YouTube comments, and keep ads away from them — ads and offers only ever appear here, on the parent side, never in the kid's tools.", zh:"NovaClip 家长控制。看看孩子在做什么，如果他们的 YouTube 评论中出现骚扰就收到提醒，并让广告远离他们——广告和优惠只出现在这里，在家长这边，绝不会出现在孩子的工具里。", hi:"NovaClip के लिए पैरेंटल कंट्रोल। देखें आपका बच्चा किस पर काम कर रहा है, YouTube टिप्पणियों में उत्पीड़न दिखने पर अलर्ट पाएं, और विज्ञापन उनसे दूर रखें — विज्ञापन और ऑफर सिर्फ यहाँ, पैरेंट साइड पर आते हैं, कभी बच्चों के टूल्स में नहीं।", es:"Controles parentales de NovaClip. Mira en qué trabaja tu hijo, recibe alertas si aparece acoso en sus comentarios de YouTube y mantén los anuncios lejos de ellos — los anuncios y ofertas solo aparecen aquí, del lado de los padres, nunca en las herramientas de los niños.", ar:"رقابة أبوية لـ NovaClip. شاهد ما يعمل عليه طفلك، واحصل على تنبيهات إذا ظهر تحرش في تعليقات يوتيوب، وأبقِ الإعلانات بعيدة عنهم — الإعلانات والعروض تظهر هنا فقط، في جانب الأهل، وليس في أدوات الطفل أبدًا.", fr:"Contrôle parental NovaClip. Voyez sur quoi travaille votre enfant, recevez des alertes si du harcèlement apparaît dans ses commentaires YouTube et gardez la pub loin de lui — pubs et offres n'apparaissent qu'ici, côté parents, jamais dans les outils de l'enfant.", bn:"NovaClip-এর জন্য অভিভাবক নিয়ন্ত্রণ। দেখুন আপনার সন্তান কী করছে, তাদের YouTube কমেন্টে হয়রানি দেখা গেলে সতর্কতা পান, আর বিজ্ঞাপন দূরে রাখুন — বিজ্ঞাপন ও অফার শুধু এখানে, অভিভাবকের পাশে থাকে, বাচ্চাদের টুলে কখনো নয়।", pt:"Controlo parental para a NovaClip. Vê em que está o teu filho a trabalhar, recebe alertas se aparecer assédio nos comentários do YouTube e mantém a publicidade longe deles — anúncios e ofertas só aparecem aqui, do lado dos pais, nunca nas ferramentas dos miúdos.", ru:"Родительский контроль NovaClip. Смотрите, над чем работает ребёнок, получайте оповещения о травле в комментариях и убирайте рекламу подальше — реклама и предложения живут только здесь, на родительской стороне, никогда в инструментах ребёнка.", ur:"NovaClip کے لیے پیرنٹل کنٹرول۔ دیکھیں آپ کا بچہ کس چیز پر کام کر رہا ہے، یوٹیوب کمنٹس میں ہراسمنٹ نظر آئے تو الرٹ پائیں، اور اشتہارات ان سے دور رکھیں — اشتہارات اور آفرز صرف یہاں، والدین کی طرف آتے ہیں، کبھی بچوں کے ٹولز میں نہیں۔", id:"Kontrol orang tua untuk NovaClip. Lihat apa yang sedang dikerjakan anak, dapatkan peringatan jika ada pelecehan di komentar YouTube mereka, dan jauhkan iklan dari mereka — iklan dan penawaran hanya muncul di sini, di sisi orang tua, tidak pernah di alat anak.", de:"Elternkontrolle für NovaClip. Sehen Sie, woran Ihr Kind arbeitet, erhalten Sie Alerts, wenn in seinen YouTube-Kommentaren Mobbing auftaucht, und halten Sie Werbung von ihm fern — Werbung und Angebote erscheinen nur hier, auf der Elternteil-Seite, nie in den Tools des Kindes.", ja:"NovaClipのペアレンタルコントロール。お子様の作業内容を確認し、YouTubeコメントにハラスメントが出たときはアラートを受け取り、広告から遠ざけられます — 広告やオファーはここ、保護者側にだけ表示され、子供のツールには一切出ません。", tr:"NovaClip için ebeveyn denetimi. Çocuğunun üzerinde ne çalıştığını gör, YouTube yorumlarında taciz çıkarsa uyarı al ve reklamları onlardan uzak tut — reklam ve teklifler yalnızca burada, veli tarafında görünür, asla çocuğun araçlarında olmaz.", ko:"NovaClip용 자녀 보호. 자녀가 무엇을 작업하는지 확인하고, 유튜브 댓글에 괴롭힘이 나오면 알림을 받고, 광고를 멀리하세요 — 광고와 제안은 이곳 부모 쪽에만 나타나며, 아이의 도구에는 절대 없습니다.", fa:"کنترل والدین برای NovaClip. ببینید فرزندتان روی چه چیزی کار می‌کند، اگر آزار در کامنت‌های یوتیوبش ظاهر شد هشدار بگیرید و تبلیغ‌ها را از او دور نگه دارید — تبلیغ‌ها و پیشنهادها فقط اینجا، در سمت والدین دیده می‌شوند، هرگز در ابزار کودک.", uk:"Батьківський контроль NovaClip. Дивіться, над чим працює дитина, отримуйте сповіщення про цькування в коментарях і тримайте рекламу подалі — реклама й пропозиції з'являються лише тут, на батьківському боці, ніколи в інструментах дитини.", it:"Controllo genitoriale NovaClip. Guarda su cosa lavora tuo figlio, ricevi avvisi se nei commenti YouTube appare molestie e tieni la pubblicità lontana da loro — annunci e offerte appaiono solo qui, dal lato genitori, mai negli strumenti dei bambini.", pl:"Kontrola rodzicielska NovaClip. Sprawdź, nad czym pracuje Twoje dziecko, dostawaj alerty, gdy w komentarzach na YouTube pojawi się nękanie, i trzymaj reklamy z dala od nich — reklamy i oferty pojawiają się tylko tutaj, po stronie rodzica, nigdy w narzędziach dzieci.", vi:"Kiểm soát phụ huynh cho NovaClip. Xem con bạn đang làm gì, nhận cảnh báo nếu có quấy rối trong bình luận YouTube và giữ quảng cáo tránh xa — quảng cáo và ưu đãi chỉ xuất hiện ở đây, phía phụ huynh, không bao giờ trong công cụ của trẻ." },
   par_access: { en:"Parent access", zh:"家长访问", hi:"पैरेंट एक्सेस", es:"Acceso de padres", ar:"دخول الأهل", fr:"Accès parental", bn:"অভিভাবক অ্যাক্সেস", pt:"Acesso parental", ru:"Доступ родителя", ur:"پیرنٹ رسائی", id:"Akses orang tua", de:"Elternzugang", ja:"保護者アクセス", tr:"Veli erişimi", ko:"부모 접근", fa:"دسترسی والدین", uk:"Доступ батька", it:"Accesso genitore", pl:"Dostęp rodzica", vi:"Truy cập phụ huynh" },
-  par_access_s: { en:"First time: set a 5-digit PIN and a security question. You'll need the PIN every visit; the question recovers access if you forget it. The kid's pages never show this dashboard.", zh:"首次：设置5位PIN和一个安全问题。每次访问都需要PIN；忘记时可用问题恢复访问。孩子的页面从不显示此面板。", hi:"पहली बार: 5 अंकों का PIN और एक सुरक्षा प्रश्न सेट करें। हर बार PIN चाहिए होगा; भूलने पर सवाल से एक्सेस मिलेगा। बच्चों के पेजों पर यह डैशबोर्ड कभी नहीं दिखता।", es:"Primera vez: crea un PIN de 5 dígitos y una pregunta de seguridad. Necesitarás el PIN en cada visita; la pregunta recupera el acceso si lo olvidas. Las páginas del niño nunca muestran este panel.", ar:"المرة الأولى: أنشئ رمز PIN من 5 أرقام وسؤال أمان. ستحتاج إلى PIN في كل زيارة؛ والسؤال يستعيد الوصول إذا نسيته. صفحات الطفل لا تعرض هذه اللوحة أبدًا.", fr:"Première fois : définissez un code PIN à 5 chiffres et une question de sécurité. Vous aurez besoin du PIN à chaque visite ; la question récupère l'accès si vous l'oubliez. Les pages de l'enfant ne montrent jamais ce tableau.", bn:"প্রথমবার: ৫ সংখ্যার PIN ও একটি নিরাপত্তা প্রশ্ন সেট করুন। প্রতিবার PIN লাগবে; ভুলে গেলে প্রশ্ন দিয়ে অ্যাক্সেস ফেরানো যায়। বাচ্চার পেজে এই ড্যাশবোর্ড কখনো দেখায় না।", pt:"Primeira vez: define um PIN de 5 dígitos e uma pergunta de segurança. Precisas do PIN em cada visita; a pergunta recupera o acesso se o esqueceres. As páginas do miúdo nunca mostram este painel.", ru:"В первый раз: задайте 5-значный PIN и контрольный вопрос. PIN нужен при каждом входе; вопрос восстанавливает доступ, если вы его забыли. Страницы ребёнка никогда не показывают эту панель.", ur:"پہلی بار: 5 ہندسوں کا PIN اور سیکیورٹی سوال سیٹ کریں۔ ہر بار PIN درکار ہوگا؛ بھول جائیں تو سوال سے رسائی ملے گی۔ بچے کے صفحات کبھی یہ ڈیش بورڈ نہیں دکھاتے۔", id:"Pertama kali: buat PIN 5 digit dan pertanyaan keamanan. Anda butuh PIN setiap kunjungan; pertanyaan memulihkan akses jika lupa. Halaman anak tidak pernah menampilkan dasbor ini.", de:"Beim ersten Mal: 5-stellige PIN und eine Sicherheitsfrage festlegen. Sie brauchen die PIN bei jedem Besuch; die Frage stellt den Zugriff wieder her, falls Sie sie vergessen. Die Seiten des Kindes zeigen dieses Dashboard nie.", ja:"初回：5桁のPINと秘密の質問を設定します。毎回PINが必要です。忘れた場合は質問でアクセスを復元します。子供のページにはこのダッシュボードは一切表示されません。", tr:"İlk kez: 5 haneli PIN ve bir güvenlik sorusu belirleyin. Her ziyarette PIN gerekir; unutursanız soru erişimi geri kazandırır. Çocuğun sayfaları bu paneli asla göstermez.", ko:"처음: 5자리 PIN과 보안 질문을 설정하세요. 매번 방문 시 PIN이 필요합니다. 잊어버리면 질문으로 접근을 복구합니다. 아이의 페이지에는 이 대시보드가 절대 표시되지 않습니다.", fa:"بار اول: یک PIN پنج‌رقمی و یک سؤال امنیتی تنظیم کنید. در هر بازدید PIN لازم است؛ اگر فراموش کردید سؤال دسترسی را برمی‌گرداند. صفحات کودک هرگز این داشبورد را نشان نمی‌دهند.", uk:"Вперше: задайте 5-значний PIN і контрольне питання. PIN потрібен при кожному відвідуванні; питання відновлює доступ, якщо ви його забули. Сторінки дитини ніколи не показують цю панель.", it:"Prima volta: imposta un PIN a 5 cifre e una domanda di sicurezza. Ti servirà il PIN a ogni visita; la domanda recupera l'accesso se lo dimentichi. Le pagine del bambino non mostrano mai questo pannello.", pl:"Pierwszy raz: ustaw 5-cyfrowy PIN i pytanie zabezpieczające. PIN będzie potrzebny przy każdej wizycie; pytanie odzyskuje dostęp, jeśli go zapomnisz. Strony dziecka nigdy nie pokazują tego panelu.", vi:"Lần đầu: đặt mã PIN 5 chữ số và câu hỏi bảo mật. Bạn cần PIN mỗi lần truy cập; câu hỏi khôi phục quyền truy cập nếu quên. Trang của trẻ không bao giờ hiển thị bảng này." },
+  par_access_s: { en:"First time: confirm your email and set a 5-digit PIN. You need the PIN every visit; if you forget it, a code is emailed to you.", pt:"Na primeira vez: confirma o teu email e define um PIN de 5 dígitos. O PIN é pedido em cada visita; se o esqueceres, enviamos-te um código por email.", id:"Pertama kali: konfirmasi email Anda dan buat PIN 5 digit. PIN diminta setiap kunjungan; kalau lupa, kodenya dikirim ke email Anda." },
   par_only: { en:"Parents only.", zh:"仅限家长。", hi:"सिर्फ पैरेंट्स।", es:"Solo padres.", ar:"للأهل فقط.", fr:"Parents uniquement.", bn:"শুধু অভিভাবক।", pt:"Só pais.", ru:"Только родители.", ur:"صرف والدین۔", id:"Khusus orang tua.", de:"Nur für Eltern.", ja:"保護者のみ。", tr:"Sadece veliler.", ko:"부모 전용.", fa:"فقط والدین.", uk:"Лише батьки.", it:"Solo genitori.", pl:"Tylko rodzice.", vi:"Chỉ phụ huynh." },
   par_setup_note: { en:"This one-time setup confirms it's really you — not your child — before parental controls are created.", zh:"这次一次性设置会确认确实是您本人——而不是您的孩子——然后才会创建家长控制。", hi:"यह एक बार की सेटअप पुष्टि करता है कि यह सच में आप हैं — आपका बच्चा नहीं — पैरेंटल कंट्रोल बनाने से पहले।", es:"Esta configuración única confirma que eres realmente tú — no tu hijo — antes de crear los controles parentales.", ar:"هذا الإعداد لمرة واحدة يؤكد أنك أنت فعلاً — وليس طفلك — قبل إنشاء أدوات الرقابة الأبوية.", fr:"Cette configuration unique confirme que c'est bien vous — pas votre enfant — avant la création des contrôles parentaux.", bn:"এই একবারের সেটআপ নিশ্চিত করে যে সত্যিই আপনি — আপনার সন্তান নয় — অভিভাবক নিয়ন্ত্রণ তৈরি হওয়ার আগে।", pt:"Esta configuração única confirma que és mesmo tu — não o teu filho — antes de criar os controlos parentais.", ru:"Эта разовая настройка подтверждает, что это действительно вы — а не ваш ребёнок — до создания родительского контроля.", ur:"یہ ایک بار کی سیٹ اپ تصدیق کرتی ہے کہ واقعی آپ ہیں — آپ کا بچہ نہیں — پیرنٹل کنٹرول بنانے سے پہلے۔", id:"Pengaturan sekali ini memastikan benar Anda — bukan anak Anda — sebelum kontrol orang tua dibuat.", de:"Diese einmalige Einrichtung bestätigt, dass wirklich Sie es sind — nicht Ihr Kind — bevor die Kindersicherung erstellt wird.", ja:"この初回設定では、お子様ではなく本当にご本人であることを確認してから、ペアレンタルコントロールを作成します。", tr:"Bu tek seferlik kurulum, ebeveyn denetimi oluşturulmadan önce gerçekten sizin — çocuğunuz değil — olduğunuzu doğrular.", ko:"이 일회성 설정은 자녀 보호가 생성되기 전에 정말 귀하(자녀 아님)임을 확인합니다.", fa:"این راه‌اندازی یک‌باره تأیید می‌کند که واقعاً شما هستید — نه فرزندتان — پیش از ایجاد کنترل والدین.", uk:"Це разове налаштування підтверджує, що це дійсно ви — а не ваша дитина — перед створенням батьківського контролю.", it:"Questa configurazione una tantum conferma che sei davvero tu — non tuo figlio — prima di creare i controlli parentali.", pl:"Ta jednorazowa konfiguracja potwierdza, że to naprawdę Ty — nie Twoje dziecko — zanim kontrola rodzicielska zostanie utworzona.", vi:"Thiết lập một lần này xác nhận đúng là bạn — không phải con bạn — trước khi tạo kiểm soát phụ huynh." },
   par_sendcode: { en:"Send confirmation code", zh:"发送确认码", hi:"कन्फर्मेशन कोड भेजें", es:"Enviar código de confirmación", ar:"إرسال رمز التأكيد", fr:"Envoyer le code de confirmation", bn:"নিশ্চিতকরণ কোড পাঠান", pt:"Enviar código de confirmação", ru:"Отправить код подтверждения", ur:"تصدیقی کوڈ بھیجیں", id:"Kirim kode konfirmasi", de:"Bestätigungscode senden", ja:"確認コードを送信", tr:"Onay kodunu gönder", ko:"확인 코드 보내기", fa:"ارسال کد تأیید", uk:"Надіслати код підтвердження", it:"Invia codice di conferma", pl:"Wyślij kod potwierdzający", vi:"Gửi mã xác nhận" },
@@ -4780,6 +4780,7 @@ const NC_EARN = {
   edit:  { mult: 1,    cap: 600, label: 'editing' },
   make:  { mult: 0.6,  cap: 80,  label: 'making' },
   game:  { mult: 0.1,  cap: 6,   label: 'games' },
+  gift:  { mult: 1,    cap: 200, label: 'gifts' },
   other: { mult: 0.5,  cap: 40,  label: 'the rest' }
 };
 /* The ceiling over everything has to clear the editing ceiling, or editing
@@ -4881,6 +4882,14 @@ function getPtsLifetime() {
   if (life < bal) { try { localStorage.setItem('nc_points_lifetime', bal); } catch (e) {} return bal; }
   return life;
 }
+/* WHAT WAS EVER SPENT, so two devices can agree. Merging the balance itself by
+   taking the larger one meant anything bought on the phone was paid back by
+   the laptop. Earned and spent both only go up, so the larger of each is
+   right, and the balance is the difference. */
+function getPtsSpent() {
+  const v = localStorage.getItem('nc_points_spent');
+  return v !== null ? (parseInt(v, 10) || 0) : Math.max(0, getPtsLifetime() - getPts());
+}
 /* The only thing that takes NovaCoins away, and it refuses rather than going
    negative. Lifetime is deliberately untouched. */
 function spendPts(n) {
@@ -4888,7 +4897,7 @@ function spendPts(n) {
   if (!(n > 0)) return false;
   const bal = getPts();
   if (bal < n) return false;
-  try { localStorage.setItem('nc_points', bal - n); } catch (e) {}
+  try { const was = getPtsSpent(); localStorage.setItem('nc_points', bal - n); localStorage.setItem('nc_points_spent', was + n); } catch (e) {}
   if (typeof ncSyncSoon === 'function') ncSyncSoon();
   ncPaintBadge();
   try { refreshPanels(); } catch (e) {}
@@ -4913,9 +4922,11 @@ function addPts(n, source) {
     }
     n = out.give;
   }
-  const p = getPts() + n; localStorage.setItem('nc_points', p);
+  if (n < 0) return spendPts(-n) ? n : 0;
+  const spent = getPtsSpent();
+  const p = getPts() + n; localStorage.setItem('nc_points', p); localStorage.setItem('nc_points_spent', spent);
   /* Earning raises both; spending (spendPts) lowers only the balance. */
-  if (n > 0) { try { localStorage.setItem('nc_points_lifetime', getPtsLifetime() + n); } catch (e) {} }
+  try { localStorage.setItem('nc_points_lifetime', p + spent); } catch (e) {}
   ncSyncSoon(); ncPaintBadge(); toast((n >= 0 ? '+' : '') + n + ' ' + NC_COIN_CHAR); checkUnlocks(p); refreshPanels();
   return n;
 }
@@ -5217,7 +5228,7 @@ window.ncServer = ncServer;
    the same on a phone as it does on a laptop. Two short strings and a name;
    no image ever goes in here. */
 const NC_SYNC_KEYS = ['nc_username', 'nc_avatar_color', 'nc_avatar_emblem',
-                      'nc_points', 'nc_points_lifetime', 'nc_avatars',
+                      'nc_points', 'nc_points_lifetime', 'nc_points_spent', 'nc_avatars',
                       'nc_skills', 'nc_certs',
   /* Not here on purpose: nc_pro, nc_trial, nc_cert_enrolled. What somebody has
      paid for, and how much of the free trial is left, come FROM the account and
@@ -5304,6 +5315,64 @@ function ncNeedAccount(asked) {
 }
 window.ncNeedAccount = ncNeedAccount;
 function ncCreateAccount() { return ncNeedAccount(true); }
+
+/* THE PARENT'S PIN. The server checks it and counts the wrong ones; nothing
+   about it is kept in this browser. What comes back is a pass good for half an
+   hour, which the page that asked holds in a variable and nowhere else, so it
+   goes when the page does. Used by the Family Dashboard and the checkout. */
+async function ncOldPinHash(pin) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('novaclip-salt-v1:' + pin));
+  return [...new Uint8Array(b)].map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+}
+function ncForgetOldPin() {
+  try {
+    ['nc_parent_pin_h', 'nc_parent_pin', 'nc_secq', 'nc_seca_h', 'nc_pin_lock', 'nc_buy_lock'].forEach(function (k) { localStorage.removeItem(k); });
+    localStorage.setItem('nc_parent_set', '1');
+  } catch (e) {}
+}
+async function ncParentApi(path, extra) {
+  const a = await ncNeedAccount(true);
+  return ncApi(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.assign({ code: a.code, key: a.key }, extra || {})) });
+}
+async function ncParentPin(pin) {
+  try {
+    const r = await ncParentApi('/parent/pin/check', { pin: pin });
+    ncForgetOldPin();
+    return r.pass;
+  } catch (e) {
+    /* A PIN from before it was kept on the server: checked here one last time
+       and handed over. */
+    const old = localStorage.getItem('nc_parent_pin_h');
+    if (!(e.body && e.body.nopin) || !old || old !== await ncOldPinHash(pin)) throw e;
+    const r = await ncParentApi('/parent/pin/set', { pin: pin, device: true });
+    ncForgetOldPin();
+    return r.pass;
+  }
+}
+/* What to tell somebody whose PIN was not taken. */
+function ncPinSays(e) {
+  const b = (e && e.body) || {};
+  if (b.locked) return 'Too many wrong tries. Try again in ' + (b.wait > 90 ? Math.ceil(b.wait / 60) + ' hours' : (b.wait || 15) + ' minutes') + '.';
+  if (typeof b.left === 'number') return 'Wrong PIN. ' + b.left + (b.left === 1 ? ' try' : ' tries') + ' left.';
+  if (b.nopin) return 'No parent PIN is set on this account yet.';
+  return (e && e.status) ? String(e.detail || e.message) : 'The PIN is checked online, and the server could not be reached. Check the connection and try again.';
+}
+/* Coins cost money, so a parent types the PIN first. */
+async function ncBuyCoins(pack) {
+  let pass;
+  try { location.href = (await ncParentApi('/coins/checkout', { pack: pack })).url; return; }
+  catch (e) { if (!(e.body && e.body.needpin)) throw e; if (e.body.nopin) throw new Error('A parent has to set up the Family Dashboard first. Every purchase needs their PIN.'); }
+  const pin = prompt('A parent needs to approve this. Family Dashboard PIN:');
+  if (!pin) return;
+  try { pass = await ncParentPin(pin.trim()); } catch (e) { throw new Error(ncPinSays(e)); }
+  location.href = (await ncParentApi('/coins/checkout', { pack: pack, pass: pass })).url;
+}
+window.ncBuyCoins = ncBuyCoins;
+window.ncParentPin = ncParentPin; window.ncParentApi = ncParentApi; window.ncPinSays = ncPinSays; window.ncForgetOldPin = ncForgetOldPin;
+window.ncParentSet = function () {
+  try { return localStorage.getItem('nc_parent_set') === '1' || !!localStorage.getItem('nc_parent_pin_h'); } catch (e) { return false; }
+};
 
 /* Signing in with a recovery code, NOVA- and sixteen characters. */
 async function ncSignIn(recovery) {
@@ -5518,9 +5587,19 @@ function ncMerge(remote) {
      the exception on this whole site: a lower time is the better one, so it is
      merged with -1 rather than being silently overwritten by a slower go from
      another device. */
-  const numeric = { nc_points: 1, nc_flap_best: 1, nc_aim_best: 1, nc_reaction_best: -1 };
+  const numeric = { nc_flap_best: 1, nc_aim_best: 1, nc_reaction_best: -1 };
+  /* Coins: the larger of what was ever earned, the larger of what was ever
+     spent, and the balance is what is left. */
+  const int = (v) => Math.max(0, parseInt(v, 10) || 0);
+  if (remote.nc_points !== undefined || remote.nc_points_lifetime !== undefined) {
+    const theirLife = Math.max(int(remote.nc_points_lifetime), int(remote.nc_points));
+    const theirSpent = remote.nc_points_spent !== undefined ? int(remote.nc_points_spent) : theirLife - int(remote.nc_points);
+    const life = Math.max(getPtsLifetime(), theirLife), spent = Math.min(life, Math.max(getPtsSpent(), theirSpent));
+    const put = { nc_points_lifetime: life, nc_points_spent: spent, nc_points: life - spent };
+    for (const k in put) if (localStorage.getItem(k) !== String(put[k]) && (put[k] || localStorage.getItem(k) !== null)) { localStorage.setItem(k, String(put[k])); changed++; }
+  }
   for (const k in remote) {
-    if (!ncIsSyncable(k)) continue;
+    if (!ncIsSyncable(k) || /^nc_points/.test(k)) continue;
     const mine = localStorage.getItem(k), theirs = remote[k];
     if (mine === theirs) continue;
     if (NC_PROJECT_KEY.test(k)) {
@@ -9329,6 +9408,7 @@ window.addEventListener('DOMContentLoaded', () => {
          plan this browser claims and the account does not have is taken out,
          and so is a trial that has run its four weeks. `trial` is missing only
          from a server that has not been updated, and then nothing is touched. */
+      try { if (st.hasPin) localStorage.setItem('nc_parent_set', '1'); } catch (e) {}
       if (st.trial) ncProFromAccount(st.pro, st.trial);
     }).catch(() => {});
   }
@@ -10705,7 +10785,7 @@ window.ncSlang = function () {
     f_shield:'blocks content on YouTube, TikTok, Insta n Twitch — nine categories, ur own allow n block lists, n a log of what it stopped',
     f_screen:'screen time day by day — n the breaks it already made them take',
     f_chats:'every question they asked the AI tutors',
-    f_pin:'a 5-digit PIN n a security question, so its ur dashboard not theirs',
+    f_pin:'a 5-digit PIN checked on our server, so its ur dashboard not theirs',
     f_onecard:'one payment instead of two', f_cancel:'cancel any time — both halves stop together',
     f_nothing:'nothing ur kid makes is ever uploaded — editing happens on their own device',
     cta_family:'get the family plan',

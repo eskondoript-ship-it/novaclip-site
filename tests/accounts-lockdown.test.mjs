@@ -28,7 +28,12 @@ async function setup() {
       body: body === undefined ? undefined : JSON.stringify(body) }), env, {});
     return { status: r.status, j: await r.json() };
   };
-  const user = async (name) => ({ ...(await call('/account', {})).j, name });
+  const user = async (name) => {
+    const u = { ...(await call('/account', {})).j, name };
+    await call('/account/age', { ...u, age: 15 });
+    await call('/parent/pin/set', { ...u, pin: '24680', device: true });
+    return u;
+  };
   const stripe = [];
   const penv = { STRIPE_SECRET_KEY: 'rk_live_abc', STRIPE_WEBHOOK_SECRET: HOOK, GRANT_URL: 'https://s.test', GRANT_SECRET: GRANT };
   const pay = async (path, init = {}, e = penv) => {
@@ -47,7 +52,7 @@ async function setup() {
   };
   const plans = async (u) => ((await call('/account/state', { code: u.code, key: u.key })).j.pro || { plans: [] }).plans;
   const buy = (u, body, o) => pay('/checkout', { method: 'POST', headers: { Origin: 'https://novaclip.org', 'CF-Connecting-IP': '9.9.9.' + (++ip & 255) }, body: JSON.stringify(body) }, o);
-  const ticket = async (u) => (await call('/entitlement/ticket', { code: u.code, key: u.key })).j.ticket;
+  const ticket = async (u) => (await call('/entitlement/ticket', { code: u.code, key: u.key, pin: '24680' })).j.ticket;
   return { srv, call, user, DB, env, pay, hook, plans, buy, ticket, stripe, penv };
 }
 const session = () => { const exp = Date.now() + 1e6, nonce = 'ab'.repeat(12);

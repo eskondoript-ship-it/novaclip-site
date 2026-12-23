@@ -655,6 +655,40 @@ function cleanSerial(v) {
   return m ? 'NC-' + m[1] + '-' + m[2].slice(0, 4) + '-' + m[2].slice(4, 8) + '-' + m[2].slice(8, 12) : '';
 }
 
+/* PROGRESS, COUNTED A DAY AT A TIME. The page keeps the counters, and a page
+   can be edited: 25 exports used to be a number somebody typed. This does not
+   prove an export happened, nothing on this server can, but it only credits so
+   much in one day, so a certificate cannot be typed into existence in a
+   minute. What an account had already saved when this began is credited as it
+   stood. Kept inside the save, so it costs no writes of its own. */
+const LED_DAY = { pts: 700, ai_ask: 20 };
+const LED_SKILL_DAY = 10;
+function credit(led, was, data) {
+  const num = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 ? n : 0; };
+  const read = (d) => {
+    let sk = {};
+    try { sk = JSON.parse((d || {}).nc_skills || '{}') || {}; } catch (e) {}
+    const out = { pts: Math.max(num((d || {}).nc_points_lifetime), num((d || {}).nc_points)) };
+    for (const id in CERT_TIERS['Master Certificate'].skills) out[id] = num(sk[id]);
+    return out;
+  };
+  const day = new Date(Date.now()).toISOString().slice(0, 10);
+  const l = led && led.c ? { d: led.d, c: { ...led.c }, g: { ...led.g } } : { d: day, c: read(was), g: {} };
+  if (l.d !== day) { l.d = day; l.g = {}; }
+  const now = read(data);
+  for (const k in now) {
+    const add = Math.min(now[k] - (l.c[k] || 0), (LED_DAY[k] || LED_SKILL_DAY) - (l.g[k] || 0));
+    if (add > 0) { l.c[k] = (l.c[k] || 0) + add; l.g[k] = (l.g[k] || 0) + add; }
+  }
+  return l;
+}
+const rowHas = (d) => !!(d && (d.nc_points || d.nc_points_lifetime || d.nc_skills));
+function credited(row) {
+  if (!row || !row.led || !row.led.c) return (row && row.data) || {};
+  const { pts, ...skills } = row.led.c;
+  return { nc_points_lifetime: pts, nc_skills: JSON.stringify(skills) };
+}
+
 /* What is still missing for a tier, read from the account's own saved
    progress. Returns [] when the certificate is earned. */
 function certMissing(data, tier) {
@@ -918,11 +952,85 @@ async function gate(env, body) {
 
    THE PIN IS WHAT MAKES A PARENT A PARENT. There is no separate parent login
    here and inventing one would mean asking families to keep another password.
-   What the worker holds is a hash of the PIN the parent already set. Changing
-   a rule needs it; reading the rules does not. A child who knows the PIN can
-   undo their own limits, which was true before any of this and is a thing to
-   tell parents plainly rather than pretend away.
+   Changing a rule needs it; reading the rules does not. A child who knows the
+   PIN can undo their own limits, which is a thing to tell parents plainly
+   rather than pretend away.
    ========================================================================= */
+/* ---------------------------------------------------------------------------
+   THE PIN IS CHECKED HERE, AND THE GUESSES ARE COUNTED HERE.
+
+   It used to be a hash with a salt anybody could read, kept in the browser of
+   the person it is meant to keep out: 100,000 possibilities, tried in under a
+   second, with the lockout counter in the same storage. Now the browser holds
+   nothing. The PIN is sent over HTTPS, checked against a hash keyed with a
+   Worker secret, and five wrong ones close it for fifteen minutes, then an
+   hour, then a day.
+
+   A right one is answered with a pass, good for half an hour and only for this
+   account, so a parent saving three settings types it once.
+
+   FORGOTTEN: a code to the parent's confirmed address, and nothing else. The
+   security question is gone. "What was your first school?" is a question the
+   child can answer.
+   ------------------------------------------------------------------------ */
+const PIN_TRIES = 5;
+const PIN_WAITS = [15 * 60000, 60 * 60000, 24 * 60 * 60000];
+const PIN_PASS_MS = 30 * 60000;
+const goodPin = (v) => /^\d{5}$/.test(String(v || ''));
+const pinSecret = (env) => env.PEPPER || env.GRANT_SECRET || 'novaclip-unpeppered';
+
+async function pinPut(env, code, pin, how) {
+  const salt = randomFrom('abcdefghijklmnopqrstuvwxyz0123456789', 16);
+  await env.DB.put('rpin:' + code, JSON.stringify({ v: 2, salt, how, at: Date.now(),
+    hash: await hmacHex(pinSecret(env), 'pin|' + code + '|' + salt + '|' + pin) }));
+  await env.DB.delete('pintry:' + code);
+}
+async function pinPass(env, code, kind) {
+  const exp = Date.now() + PIN_PASS_MS;
+  return 'p2.' + kind + '.' + exp + '.' + (await hmacHex(pinSecret(env), ['pass', code, kind, exp].join('|'))).slice(0, 40);
+}
+async function passGood(env, code, pass, kind) {
+  const m = /^p2\.(pin|mail)\.(\d{13})\.([0-9a-f]{40})$/.exec(String(pass || ''));
+  if (!m || (kind && m[1] !== kind) || +m[2] < Date.now()) return false;
+  return sameSecret(m[3], (await hmacHex(pinSecret(env), ['pass', code, m[1], m[2]].join('|'))).slice(0, 40));
+}
+/* null when the PIN is right, or the answer to send back. */
+async function pinCheck(env, code, pin) {
+  const raw = await env.DB.get('rpin:' + code);
+  if (!raw) return json({ error: 'no PIN is set on this account yet', nopin: true }, 404);
+  const t = (await env.DB.get('pintry:' + code, 'json')) || { n: 0, step: 0, until: 0 };
+  if (t.until > Date.now()) {
+    return json({ error: 'too many wrong tries', locked: true, wait: Math.ceil((t.until - Date.now()) / 60000) }, 429);
+  }
+  let ok = false;
+  if (goodPin(pin)) {
+    if (/^[a-f0-9]{64}$/.test(raw)) {                    /* set before the PIN moved here */
+      ok = sameSecret(raw, await sha256Hex('novaclip-salt-v1:' + pin));
+      if (ok) await pinPut(env, code, String(pin), 'device');
+    } else {
+      const row = JSON.parse(raw);
+      ok = sameSecret(row.hash, await hmacHex(pinSecret(env), 'pin|' + code + '|' + row.salt + '|' + pin));
+    }
+  }
+  if (ok) { if (t.n || t.step) await env.DB.delete('pintry:' + code); return null; }
+  t.n += 1;
+  if (t.n >= PIN_TRIES) {
+    t.until = Date.now() + PIN_WAITS[Math.min(t.step, PIN_WAITS.length - 1)];
+    t.step += 1; t.n = 0;
+  }
+  await env.DB.put('pintry:' + code, JSON.stringify(t), { expirationTtl: 7 * 86400 });
+  return t.until > Date.now()
+    ? json({ error: 'too many wrong tries', locked: true, wait: Math.ceil((t.until - Date.now()) / 60000) }, 429)
+    : json({ error: 'that PIN is not right', left: PIN_TRIES - t.n }, 403);
+}
+/* Something only a parent may do: a pass from a moment ago, or the PIN. */
+async function parentOnly(env, code, body) {
+  if (await passGood(env, code, body.pass)) return null;
+  if (body.pin !== undefined) return pinCheck(env, code, body.pin);
+  return json({ error: 'a parent has to enter the Family Dashboard PIN for this', needpin: true,
+                nopin: !(await env.DB.get('rpin:' + code)) }, 403);
+}
+
 const MIN_AGE = 13;
 /* ADULTS USE THE TOOLS, NOT THE TEEN SPACES. NovaClip is built for 13-18.
    Somebody who says they are older is not turned away — the editor and the
@@ -934,6 +1042,35 @@ const ADULT_AGE = 19;
 const TEEN_ONLY = new Set(['/post', '/friends/add', '/friends/accept', '/groups/create', '/groups/join',
   '/academy/publish', '/academy/buy', '/academy/free', '/academy/rate', '/academy/profile/save', '/academy/consent']);
 const LOCKABLE = ['ai', 'academy', 'games', 'community', 'editor'];
+
+/* Quiet hours mean the family's own clock, which only the page knows. */
+function cleanZone(v) {
+  const z = String(v || '').slice(0, 60);
+  try { new Intl.DateTimeFormat('en-GB', { timeZone: z || 'x' }); return z; } catch (e) { return ''; }
+}
+
+/* WHAT A PARENT SWITCHED OFF, HELD HERE AND NOT ONLY ON THE PAGE. The page
+   shows a wall; this is what answers when the page has been edited, or when
+   the thing being used is on some other page than the one that was locked.
+   The daily minutes are not here: only the browser knows how long somebody
+   has been looking at it. */
+const LOCK_OF = {
+  '/post': 'community', '/friends/add': 'community', '/friends/accept': 'community',
+  '/groups/create': 'community', '/groups/join': 'community',
+  '/academy/publish': 'academy', '/academy/buy': 'academy', '/academy/free': 'academy',
+  '/academy/rate': 'academy', '/academy/profile/save': 'academy', '/scores': 'games', '/ai/token': 'ai'
+};
+function quietNow(r) {
+  if (!r || r.quietFrom === null || r.quietTo === null || r.quietFrom === undefined || r.quietTo === undefined || !r.tz) return false;
+  let h = -1;
+  try { h = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: r.tz, hour: '2-digit', hourCycle: 'h23' }).format(Date.now()), 10); } catch (e) { return false; }
+  return r.quietFrom <= r.quietTo ? h >= r.quietFrom && h < r.quietTo : h >= r.quietFrom || h < r.quietTo;
+}
+function offFor(rules, what) {
+  if (!rules || !what) return '';
+  if (rules.locks && rules.locks[what]) return 'lock';
+  return quietNow(rules) ? 'quiet' : '';
+}
 
 function cleanRules(v) {
   const r = v && typeof v === 'object' ? v : {};
@@ -948,6 +1085,7 @@ function cleanRules(v) {
     dailyMinutes: Number.isFinite(mins) && mins > 0 ? Math.min(600, mins) : 0,
     quietFrom: hour(r.quietFrom),
     quietTo: hour(r.quietTo),
+    tz: cleanZone(r.tz),
     locks,
     at: Date.now()
   };
@@ -1076,7 +1214,8 @@ function listingId() {
    request. The client is told WHY it cannot publish, because "no" with no
    reason is how a teenager decides a feature is broken. */
 async function teachStanding(env, code, key) {
-  const consent = await env.DB.get('teach:' + code, 'json');
+  let consent = await env.DB.get('teach:' + code, 'json');
+  if (consent && consent.by !== 'pin') consent = null;     /* given before it needed a parent */
   const cert = validKey(key) ? await env.DB.get('certof:' + key, 'json') : null;
   const age = consent ? cleanAge(consent.age) : 0;
   const proof = await ageProof(env, code);
@@ -1107,9 +1246,9 @@ async function teachStanding(env, code, key) {
    Until now the name on a lesson came straight off the certificate, which
    means it was the child's REAL NAME, published to anybody who opened the
    shelf. A teaching name fixes that: the profile name is what the shelf shows,
-   the certificate serial stays on the row so the credential is still checkable
-   on the verify page, and the real name is only ever sent back to the account
-   it belongs to.
+   the server says which certificate they hold, and neither the real name nor
+   the certificate's number (which the verify page turns into the real name)
+   is sent to anybody but the account it belongs to.
 
    A NAME BELONGS TO ONE ACCOUNT, the same rule the leaderboard needed for the
    same reason: without it, anybody can teach under a name somebody else is
@@ -1182,10 +1321,10 @@ async function profileOf(env, code) {
 /* What strangers are allowed to know about a teacher: the name they teach
    under, what they say about themselves, and the level they have earned.
    Not the certificate name — see the block above. */
-async function publicTeacher(env, code, fallbackName) {
+async function publicTeacher(env, code) {
   const [prof, stats] = await Promise.all([profileOf(env, code), teacherStats(env, code)]);
   return {
-    by: (prof && prof.name) || fallbackName || 'A NovaClip creator',
+    by: (prof && prof.name) || 'A NovaClip creator',
     named: !!(prof && prof.name),
     tagline: (prof && prof.tagline) || '',
     bio: (prof && prof.bio) || '',
@@ -1663,15 +1802,27 @@ async function handle(request, env, ctx) {
       try { body = await request.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
     }
 
-    /* ---------- adults stay out of the teen spaces (see ADULT_AGE) ---------- */
-    if (TEEN_ONLY.has(path) && request.method === 'POST') {
-      const tcode = cleanCode(body.code || '');
-      const tkey = String(body.key || '');
-      if (tcode && tkey && (await env.DB.get('code:' + tcode)) === tkey) {
-        const rec = await env.DB.get('minor:' + tcode, 'json');
-        if (rec && rec.age >= ADULT_AGE) {
+    /* ---------- the two doors in front of everything ----------
+       Adults stay out of the teen spaces (see ADULT_AGE), and nobody gets in
+       without having said how old they are: an account that never answered used
+       to walk past both the adult rule and the under-13 one. Then what a parent
+       switched off. */
+    if ((TEEN_ONLY.has(path) || LOCK_OF[path]) && request.method === 'POST') {
+      const tcode = await proves(env, body);
+      if (tcode) {
+        const [rec, rules] = await Promise.all([env.DB.get('minor:' + tcode, 'json'), env.DB.get('rules:' + tcode, 'json')]);
+        if (TEEN_ONLY.has(path) && !(rec && rec.age)) {
+          return json({ error: 'age_needed', detail: 'Answer the age question on NovaClip first, then try again.' }, 403);
+        }
+        if (TEEN_ONLY.has(path) && rec.age >= ADULT_AGE) {
           return json({ error: 'adult', why: 'Community, groups, friends and the Academy are for teen creators (13-18). '
                         + 'The editor and the AI tools are all yours.' }, 403);
+        }
+        const off = offFor(rules, LOCK_OF[path]);
+        if (off) {
+          return json({ error: 'parent_off', off, what: LOCK_OF[path], detail: off === 'quiet'
+            ? 'It is quiet hours. A parent set these in the Family Dashboard.'
+            : 'A parent switched this off in the Family Dashboard.' }, 403);
         }
       }
     }
@@ -1937,6 +2088,8 @@ async function handle(request, env, ctx) {
       const save = (await env.DB.get('save:' + old)) || JSON.stringify({ data: {}, at: Date.now() });
       /* The new save first: if anything after it fails, the old key still works. */
       await env.DB.put('save:' + key, save);
+      const held = await env.DB.get('certof:' + old);
+      if (held) { await env.DB.put('certof:' + key, held); await env.DB.delete('certof:' + old); }
       await env.DB.put('rot:' + old, key);
       await env.DB.put('code:' + code, key);
       await env.DB.put('rdone:' + code, '1');
@@ -2001,7 +2154,7 @@ async function handle(request, env, ctx) {
         if (await env.DB.get('rot:' + key)) return wrongKey(env, key);
         return json({ error: 'no such save' }, 404);
       }
-      return json(row);
+      return json({ data: row.data, at: row.at });
     }
 
     if (path === '/save' && request.method === 'POST') {
@@ -2014,17 +2167,19 @@ async function handle(request, env, ctx) {
       /* WHAT SOMEBODY PAID FOR IS NOT SOMETHING A BROWSER CAN SEND. These used
          to be taken with the rest and handed to every other device as fact. An
          old trial record stays until trialOf has read it. */
-      let before = {};
-      try { before = (JSON.parse(existing) || {}).data || {}; } catch (e) {}
+      let before = {}, led = null;
+      try { const w = JSON.parse(existing) || {}; before = w.data || {}; led = w.led; } catch (e) {}
+      if (rowHas(before) || led) led = credit(led, before, data);
+      else led = credit({ d: '', c: {}, g: {} }, {}, data);
       for (const k of NOT_FROM_THE_PAGE) delete data[k];
       if (before.nc_trial) data.nc_trial = before.nc_trial;
-      const blob = JSON.stringify({ data, at: Date.now() });
+      const blob = JSON.stringify({ data, at: Date.now(), led });
       if (blob.length > SAVE_MAX_BYTES) return json({ error: 'save too big' }, 413);
       /* Nothing changed, nothing written. A browser re-sending the progress it
          already sent costs a KV write per press otherwise, out of 1,000 a day. */
       try {
         const was = JSON.parse(existing);
-        if (was && JSON.stringify(was.data) === JSON.stringify(data)) return json({ ok: true, at: was.at, same: true });
+        if (was && JSON.stringify(was.data) === JSON.stringify(data) && was.led && JSON.stringify(was.led.c) === JSON.stringify(led.c)) return json({ ok: true, at: was.at, same: true });
       } catch (e) {}
       await env.DB.put('save:' + key, blob);
       return json({ ok: true, at: Date.now() });
@@ -2045,7 +2200,16 @@ async function handle(request, env, ctx) {
       if (!tier) return json({ error: 'no such certificate' }, 400);
       const row = await env.DB.get('save:' + key, 'json');
       if (!row) return json({ error: 'no such save' }, 404);
-      const missing = certMissing(row.data, tier);
+      const had = await env.DB.get('certof:' + key, 'json');
+      /* ENROLLED, which only the payment can say: the page used to ask for a
+         certificate on the strength of a list it kept itself. */
+      const code = await proves(env, body);
+      const pro = code ? await env.DB.get('pro:' + code, 'json') : null;
+      const plan = tier.split(' ')[0].toLowerCase();
+      if (!(had && had.tier === tier) && livePlans(pro).indexOf(plan) < 0) {
+        return json({ error: 'this account is not enrolled for that certificate' }, 402);
+      }
+      const missing = certMissing(credited(row), tier);
       if (missing.length) return json({ error: 'not earned yet', missing }, 403);
 
       const name = cleanHolder(body.name);
@@ -2055,7 +2219,11 @@ async function handle(request, env, ctx) {
       const iso = new Date().toISOString().slice(0, 10);
       const tc = CERT_TIERS[tier].code;
       const serial = certSerial(tc, await hmacHex(env.CERT_SECRET, name + '|' + tc + '|' + iso));
-      await env.DB.put('cert:' + serial, JSON.stringify({ name, tier, iso, key, at: Date.now() }));
+      /* One live number per account and tier: asking again under another name
+         replaces the first, so one person's work is not a stack of certificates. */
+      if (had && had.tier === tier && had.name === name) return json({ serial: had.serial, name, tier, issued: had.iso });
+      if (had && had.tier === tier && had.serial !== serial) await env.DB.delete('cert:' + had.serial);
+      await env.DB.put('cert:' + serial, JSON.stringify({ name, tier, iso, at: Date.now() }));
       /* The other way round as well. The Academy has to ask "does this account
          hold a certificate" on every publish, and scanning every certificate
          ever issued to answer it is not a question you can ask twice. */
@@ -2111,12 +2279,18 @@ async function handle(request, env, ctx) {
         await env.DB.delete('teach:' + g.code);
         return json({ ok: true, consent: false });
       }
+      /* A PARENT'S CONSENT, GIVEN BY THE PARENT. This took the child's own key
+         and whatever name was typed, so a child could consent for themselves.
+         It needs the PIN and an address that was confirmed by email, and the
+         payee is that address. */
+      const no = await parentOnly(env, g.code, body);
+      if (no) return no;
+      const okd = await env.DB.get('pmailok:' + g.code, 'json');
+      if (!okd) return json({ error: 'confirm the parent\'s email address first' }, 403);
       const name = cleanLine(body.parentName, 60);
-      const email = cleanLine(body.parentEmail, 90).toLowerCase();
+      const email = okd.email;
       const age = cleanAge(body.age);
-      if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) {
-        return json({ error: 'the parent\'s name and email are both needed' }, 400);
-      }
+      if (!name) return json({ error: 'the parent\'s name is needed' }, 400);
       if (!age) return json({ error: 'the age has to be between 13 and 19' }, 400);
       /* CHECKED BEFORE THE RATE LIMIT, ON PURPOSE. The limiter spends its slot
          on whatever arrives, so validating afterwards means a parent who
@@ -2125,7 +2299,7 @@ async function handle(request, env, ctx) {
          allowance either. */
       if (await rateLimited(env, 'teach:' + g.code, 3000)) return json({ error: 'slow down' }, 429);
       await env.DB.put('teach:' + g.code, JSON.stringify({
-        ok: true, age, payee: { name, email }, at: Date.now()
+        ok: true, by: 'pin', age, payee: { name, email }, at: Date.now()
       }));
       return json({ ok: true, consent: true, age, mayCharge: age >= ACADEMY_WORK_AGE });
     }
@@ -2210,7 +2384,7 @@ async function handle(request, env, ctx) {
            which is the child's real one. It is never sent to anybody but the
            account it belongs to once a profile name exists. */
         by: cleanLine(st.cert && st.cert.name, 48) || 'A NovaClip creator',
-        tier: (st.cert && st.cert.tier) || '', serial: (st.cert && st.cert.serial) || '',
+        tier: (st.cert && st.cert.tier) || '',
         at: Date.now(), hidden: false,
         /* The lesson's own stars, kept on the row so the shelf does not have to
            read a second record for every card it draws. */
@@ -2253,7 +2427,7 @@ async function handle(request, env, ctx) {
         const row = await env.DB.get('lst:' + id, 'json');
         if (!row || row.hidden) continue;
         if (cat && ACADEMY_CATS.includes(cat) && row.cat !== cat) continue;
-        if (!seen.has(row.code)) seen.set(row.code, await publicTeacher(env, row.code, row.by));
+        if (!seen.has(row.code)) seen.set(row.code, await publicTeacher(env, row.code));
         if (!firsts.has(row.code)) firsts.set(row.code, await firstLessonOf(env, row.code));
         const t = seen.get(row.code);
         out.push({ id: row.id, title: row.title, blurb: row.blurb, cat: row.cat, level: row.level,
@@ -2284,7 +2458,7 @@ async function handle(request, env, ctx) {
       const ord = code ? await env.DB.get('ord:' + code + ':' + id, 'json') : null;
       const bought = !!ord;
       const mine = code ? await env.DB.get('rate:' + code + ':' + id, 'json') : null;
-      const teach = await publicTeacher(env, row.code, row.by);
+      const teach = await publicTeacher(env, row.code);
       const free = !row.price && !row.coins;
       const open = owner || bought || free;
       /* The free first lesson, from both ends: whether THIS lesson is the one
@@ -2296,7 +2470,7 @@ async function handle(request, env, ctx) {
       if (claim) {
         const was = claim.id === row.id ? row : await env.DB.get('lst:' + claim.id, 'json');
         claimedOn = { id: claim.id, title: was ? was.title : '',
-                      by: was ? (await publicTeacher(env, claim.seller, was.by)).by : '', at: claim.at };
+                      by: was ? (await publicTeacher(env, claim.seller)).by : '', at: claim.at };
       }
       return json({
         id: row.id, title: row.title, blurb: row.blurb, desc: row.desc || '',
@@ -2304,11 +2478,10 @@ async function handle(request, env, ctx) {
         price: row.price, coins: row.coins, coinsOnly: row.coinsOnly, by: teach.by, tier: row.tier,
         at: row.at, owner, bought, open, wasFree: !!(ord && ord.free),
         firstFree, freeLeft: !claim, claimedOn,
-        /* Only the owner is ever told the name on the certificate. Everybody
-           else gets the teaching name and the serial, which is enough to check
-           the certificate on the verify page without naming a child. */
+        /* Only the owner is ever told the name on the certificate, and only the
+           owner the certificate's number: the public verify page answers a
+           number with the name, so a number on a lesson named the child. */
         certName: owner ? row.by : '',
-        serial: row.serial || '',
         stars: row.n ? Math.round((row.sum / row.n) * 10) / 10 : 0, ratings: row.n || 0,
         myStars: mine ? mine.stars : 0,
         teacher: { level: teach.level, name: teach.levelName, levelName: teach.levelName,
@@ -2460,6 +2633,10 @@ async function handle(request, env, ctx) {
       if (!code || !key) return json({ error: 'sign in first' }, 401);
       const owner = await env.DB.get('code:' + code);
       if (!owner || owner !== key) return json({ error: 'that code and key do not match' }, 403);
+      /* EVERY PURCHASE NEEDS A PARENT, which the pricing page has always said
+         and only the page ever checked. */
+      const no = await parentOnly(env, code, body);
+      if (no) return no;
       if (await rateLimited(env, 'ticket:' + code, 2000)) return json({ error: 'slow down' }, 429);
       /* SIGNED, so the pay worker can tell a ticket this worker made from 32
          random characters without asking. It refuses to open a checkout
@@ -2680,6 +2857,8 @@ async function handle(request, env, ctx) {
       if (!code || !key) return json({ error: 'sign in first' }, 401);
       const owner = await env.DB.get('code:' + code);
       if (!owner || owner !== key) return json({ error: 'that code and key do not match' }, 403);
+      const young = await env.DB.get('minor:' + code, 'json');
+      if (young && young.blocked) return json({ error: 'under-13' }, 403);
       if (await rateLimited(env, 'aitok:' + code, 3000)) return json({ error: 'slow down' }, 429);
 
       /* WHERE THE k-ID ANSWER IS ACTUALLY ENFORCED. The page dims the AI
@@ -2709,7 +2888,9 @@ async function handle(request, env, ctx) {
         if (trialLeft > 0) tier = 'trial';
       }
       const acct = (await hmacHex(env.AI_TOKEN_SECRET, 'acct|' + code)).slice(0, 24);
-      const exp = Date.now() + AI_TOKEN_TTL;
+      /* Shorter where a parent has set rules, so switching the AI off is not a
+         day late. */
+      const exp = Date.now() + ((await env.DB.get('rules:' + code)) ? 60 * 60 * 1000 : AI_TOKEN_TTL);
       const sig = await hmacHex(env.AI_TOKEN_SECRET, ['v1', acct, tier, exp].join('|'));
       return json({ token: ['v1', acct, tier, exp, sig].join('.'), exp: exp, tier: tier, trialDays: trialLeft });
     }
@@ -2755,6 +2936,15 @@ async function handle(request, env, ctx) {
       if (g.stop) return g.stop;
       const email = cleanLine(body.email, 90).toLowerCase();
       if (!validEmail(email)) return json({ error: 'that does not look like an email address' }, 400);
+      /* ONCE A PARENT IS HERE, ONLY THAT PARENT CAN PUT ANOTHER ADDRESS IN. The
+         code goes to whatever address is typed, so a child typing their own
+         would otherwise become the parent. The address already on file can
+         always be sent a code: that is how a forgotten PIN is reset. */
+      const okd = await env.DB.get('pmailok:' + g.code, 'json');
+      if ((okd ? okd.email !== email : !!(await env.DB.get('rpin:' + g.code))) && !(await passGood(env, g.code, body.pass, 'pin'))) {
+        return json({ error: okd ? 'this account already has a parent\'s address' : 'this account already has a parent PIN',
+          detail: 'open the dashboard with the PIN to change it' }, 403);
+      }
       /* ASKED FIRST, BECAUSE IT IS THE ANSWER THAT CANNOT CHANGE. The caps and
          the limiters below are about volume; this is about whether the feature
          exists at all. Checked after them, a worker with no mail key tells a
@@ -2828,7 +3018,7 @@ async function handle(request, env, ctx) {
          afterwards — a weekly summary, an alert — and because "which
          address was confirmed" is the question a parent asks later. */
       await env.DB.put('pmailok:' + g.code, JSON.stringify({ email: row.email, at: Date.now() }));
-      return json({ verified: true, email: row.email });
+      return json({ verified: true, email: maskEmail(row.email), pass: await pinPass(env, g.code, 'mail') });
     }
 
     /* Has this account's parent email been confirmed, and which one. Read by
@@ -2840,27 +3030,78 @@ async function handle(request, env, ctx) {
       const ok = await env.DB.get('pmailok:' + g.code, 'json');
       const live = await env.DB.get('pmail:' + g.code, 'json');
       return json({
-        verified: !!ok, email: ok ? ok.email : '', at: ok ? ok.at : 0,
+        verified: !!ok, email: ok ? maskEmail(ok.email) : '', at: ok ? ok.at : 0,
+        hasPin: !!(await env.DB.get('rpin:' + g.code)),
         pending: !!live, to: live ? maskEmail(live.email) : '',
         configured: !!(env.MAIL_KEY && env.MAIL_FROM)
       });
     }
 
+    if (path === '/parent/pin/check' && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      const no = await pinCheck(env, g.code, body.pin);
+      return no || json({ ok: true, pass: await pinPass(env, g.code, 'pin'), minutes: PIN_PASS_MS / 60000 });
+    }
+
+    /* Setting one. The first needs the emailed code, and so does a forgotten
+       one; changing a known one needs a pass from the old one. `device` is a
+       PIN that was set before any of this and only ever lived in the browser,
+       which has just checked it: taken once, and only when there is none. */
+    if (path === '/parent/pin/set' && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      if (!goodPin(body.pin)) return json({ error: 'the PIN is five digits' }, 400);
+      const have = await env.DB.get('rpin:' + g.code);
+      const may = await passGood(env, g.code, body.pass) || (!have && body.device === true && !(await env.DB.get('pmailok:' + g.code)));
+      if (!may) return json({ error: have ? 'that needs the old PIN, or a code sent to the parent\'s address'
+                                          : 'confirm the parent\'s email first' }, 403);
+      if (await rateLimited(env, 'pinset:' + g.code, 3000)) return json({ error: 'slow down' }, 429);
+      await pinPut(env, g.code, String(body.pin), body.device === true && !have ? 'device' : 'email');
+      return json({ ok: true, pass: await pinPass(env, g.code, 'pin'), minutes: PIN_PASS_MS / 60000 });
+    }
+
     if (path === '/parent/rules' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const pin = String(body.pinHash || '');
-      if (!/^[a-f0-9]{64}$/.test(pin)) return json({ error: 'the Family Dashboard PIN is needed' }, 400);
-      const have = await env.DB.get('rpin:' + g.code);
-      /* First use sets the PIN this account answers to; after that it has to
-         match, so a child who never knew it cannot replace it with one they
-         chose. */
-      if (!have) await env.DB.put('rpin:' + g.code, pin);
-      else if (!sameSecret(have, pin)) return json({ error: 'that PIN does not match this account' }, 403);
+      const no = await parentOnly(env, g.code, body);
+      if (no) return no;
       if (await rateLimited(env, 'rules:' + g.code, 1500)) return json({ error: 'slow down' }, 429);
       const rules = cleanRules(body.rules);
       await env.DB.put('rules:' + g.code, JSON.stringify(rules));
       return json({ ok: true, rules });
+    }
+
+    /* ---------- a gift is one gift ----------
+       The coins in a gift link were added by whoever opened it, as often as it
+       was opened. Now the link carries a number, the first account to open it
+       gets the coins, and nobody else does. These are the coins the page
+       counts, not the bought ones: those are in the wallet and do not move. */
+    if (path === '/gift/new' && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      const pts = Math.floor(Number(body.pts));
+      if (!(pts >= 1 && pts <= 200)) return json({ error: 'a gift can hold 1 to 200 NovaCoins' }, 400);
+      const day = 'giftday:' + g.code + ':' + new Date().toISOString().slice(0, 10);
+      const n = parseInt((await env.DB.get(day)) || '0', 10);
+      if (n >= 3) return json({ error: 'three gifts with coins a day' }, 429);
+      if (await rateLimited(env, 'gift:' + g.code, 2000)) return json({ error: 'slow down' }, 429);
+      const id = randomFrom('abcdefghijklmnopqrstuvwxyz0123456789', 16);
+      await env.DB.put('gift:' + id, JSON.stringify({ pts, from: g.code }), { expirationTtl: 90 * 86400 });
+      await env.DB.put(day, String(n + 1), { expirationTtl: 26 * 3600 });
+      return json({ ok: true, id });
+    }
+    if (path === '/gift/take' && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      const id = String(body.id || '');
+      const row = /^[a-z0-9]{16}$/.test(id) ? await env.DB.get('gift:' + id, 'json') : null;
+      if (!row) return json({ error: 'those coins have expired' }, 404);
+      if (row.from === g.code) return json({ error: 'you made this one' }, 403);
+      if (row.to) return json({ error: row.to === g.code ? 'already yours' : 'somebody opened this first', mine: row.to === g.code }, 409);
+      row.to = g.code;
+      await env.DB.put('gift:' + id, JSON.stringify(row), { expirationTtl: 90 * 86400 });
+      return json({ ok: true, pts: row.pts });
     }
 
     /* ---------- NovaCoins you can buy ---------- */
@@ -2884,6 +3125,8 @@ async function handle(request, env, ctx) {
       if (g.stop) return g.stop;
       const pack = COIN_PACKS.filter(p => p.id === String(body.pack))[0];
       if (!pack) return json({ error: 'no such pack' }, 400);
+      const no = env.COIN_LINKS ? await parentOnly(env, g.code, body) : null;
+      if (no) return no;
       let links = null;
       try { links = env.COIN_LINKS ? JSON.parse(env.COIN_LINKS) : null; } catch (e) {}
       if (!links || !links[pack.id]) {
@@ -2892,11 +3135,13 @@ async function handle(request, env, ctx) {
           detail: 'set a Worker secret called COIN_LINKS holding {"' + pack.id + '":"<payment link>"}'
         }, 503);
       }
-      /* The account travels with the payment so the webhook knows who to
-         credit. It is the recovery code, which is not a password and cannot
-         sign in on its own. */
+      /* A ticket travels with the payment so the webhook knows who to credit.
+         Not the account's code, which has no business in a payment company's
+         records. */
+      const tkt = 'tktc' + randomFrom('abcdefghijklmnopqrstuvwxyz0123456789', 24);
+      await env.DB.put('tkt:' + tkt, g.code, { expirationTtl: 30 * 86400 });
       const sep = links[pack.id].indexOf('?') === -1 ? '?' : '&';
-      return json({ url: links[pack.id] + sep + 'client_reference_id=' + encodeURIComponent(g.code),
+      return json({ url: links[pack.id] + sep + 'client_reference_id=' + tkt,
                     pack });
     }
 
@@ -2906,12 +3151,14 @@ async function handle(request, env, ctx) {
     if (path === '/coins/paid' && request.method === 'POST') {
       if (!env.COIN_SECRET) return json({ error: 'no COIN_SECRET set on this worker' }, 503);
       const given = String(body.sig || '');
-      const code = cleanCode(body.code || '');
+      /* The ticket the checkout was opened with; a code in the older payments. */
+      const code = /^tktc[a-z0-9]{24}$/.test(String(body.code || ''))
+        ? (await env.DB.get('tkt:' + body.code)) || '' : cleanCode(body.code || '');
       const packId = String(body.pack || '');
       const ref = cleanLine(body.ref, 64);
       const pack = COIN_PACKS.filter(p => p.id === packId)[0];
       if (!code || !pack || !ref) return json({ error: 'bad call' }, 400);
-      const want = await hmacHex(env.COIN_SECRET, code + '|' + packId + '|' + ref);
+      const want = await hmacHex(env.COIN_SECRET, (code && String(body.code).startsWith('tktc') ? body.code : code) + '|' + packId + '|' + ref);
       if (!sameSecret(given, want)) return json({ error: 'signature does not match' }, 403);
       /* Paid twice is credited once: the processor retries webhooks, and a
          retry that credits again is free coins for anybody who notices. */
@@ -3084,7 +3331,7 @@ async function handle(request, env, ctx) {
         if (claim) {
           const was = await env.DB.get('lst:' + claim.id, 'json');
           on = { id: claim.id, title: was ? was.title : '',
-                 by: was ? (await publicTeacher(env, claim.seller, was.by)).by : '', at: claim.at };
+                 by: was ? (await publicTeacher(env, claim.seller)).by : '', at: claim.at };
         }
         return json({ used: !!claim, left: !claim, on });
       }
@@ -3099,7 +3346,7 @@ async function handle(request, env, ctx) {
       }
       if (claim) {
         const was = await env.DB.get('lst:' + claim.id, 'json');
-        const who = was ? (await publicTeacher(env, claim.seller, was.by)).by : 'another creator';
+        const who = was ? (await publicTeacher(env, claim.seller)).by : 'another creator';
         return json({
           error: 'your free lesson is already spent',
           detail: 'you took it from ' + who + (was ? ' — ' + was.title : '') + '. One free first '

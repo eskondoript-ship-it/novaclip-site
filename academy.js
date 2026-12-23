@@ -134,17 +134,13 @@
           esc(row.teacher.levelName || row.teacher.name) + '</b>' +
           (row.teacher.sales ? ' &middot; ' + row.teacher.sales + ' lessons sold' : '') : '') +
         ' &middot; ' + stars(row.stars || 0, row.ratings || 0);
-      /* WHO WROTE IT, which is most of what somebody decides on. The
-         certificate serial is here and the name on the certificate is not:
-         anybody can check the credential on the verify page without being
-         told a child's real name. */
+      /* WHO WROTE IT, which is most of what somebody decides on. Not the
+         certificate's number: the verify page turns one into a real name. */
       var t = row.teacher || {};
       $('r-teacher').innerHTML =
         (t.tagline ? '<div class="tagline">' + esc(t.tagline) + '</div>' : '') +
         (t.bio ? '<p class="bio">' + esc(t.bio) + '</p>' : '') +
-        (row.serial ? '<p class="hint">' + esc(TIERS[row.tier] || row.tier) +
-          ' certificate &middot; <a href="verify.html?c=' + encodeURIComponent(row.serial) +
-          '" style="color:inherit">' + esc(row.serial) + '</a></p>' : '');
+        (row.tier ? '<p class="hint">Holds the ' + esc(TIERS[row.tier] || row.tier) + ' certificate, checked by NovaClip.</p>' : '');
       $('r-body').textContent = row.content;
       var out = $('r-out');
       out.innerHTML = '';
@@ -561,9 +557,7 @@
         'Coins are spent inside NovaClip and cannot be turned back into money.</p>';
       [].forEach.call(box.querySelectorAll('button[data-pack]'), function (b) {
         b.onclick = function () {
-          api('/coins/checkout', { pack: b.getAttribute('data-pack') }).then(function (r) {
-            location.href = r.url;
-          }).catch(function (e) {
+          ncBuyCoins(b.getAttribute('data-pack')).catch(function (e) {
             box.insertAdjacentHTML('beforeend', '<p class="muted">' + esc(e.message) + '.</p>');
           });
         };
