@@ -961,12 +961,12 @@ async function modRow(env, row) {
 }
 
 /* Null when it may be posted, or the answer to send back. */
-async function judge(env, code, text, name, room) {
+async function judge(env, code, text, name, room, face) {
   let r = screen(text);
   if (r.ok && !(await guardSays(env, text))) r = { ok: false, kind: 'held' };
   if (r.ok) return null;
   if (r.kind === 'care') return json({ error: 'care', lang: r.lang, text: CARE_SAYS[r.lang] || CARE_SAYS.en }, 403);
-  const row = { room: room || 'main', kind: 'stopped', reason: r.kind, text: String(text).slice(0, 400), name, code };
+  const row = { room: room || 'main', kind: 'stopped', reason: r.kind, text: String(text).slice(0, 400), name, code, face };
   if (!r.serious) {
     if (r.kind === 'held') await modRow(env, { ...row, kind: 'held' });
     return json({ error: 'not_sent', kind: r.kind, why: STOP_SAYS[r.kind] }, 400);
@@ -2591,7 +2591,9 @@ async function handle(request, env, ctx) {
       if (content.length < 80) return json({ error: 'there is not enough in the lesson yet' }, 400);
       for (const field of [title, blurb, desc, content]) {
         const seen = screen(field);
-        if (!seen.ok) return json({ error: 'that wording will not pass — ' + seen.kind }, 400);
+        /* Contact details have their own check just below, which knows that a
+           list of timecodes is not a phone number. */
+        if (!seen.ok && seen.kind !== 'contact') return json({ error: 'that wording will not pass — ' + (STOP_SAYS[seen.kind] || seen.kind) }, 400);
       }
       /* The lesson itself is read by somebody who has bought it, but the
          title, the blurb and the description are read by everybody — so they
@@ -2857,6 +2859,7 @@ async function handle(request, env, ctx) {
          way round: once an account has said 19 or over, saying 15 later does
          not open the teen spaces. A real mistake is fixed the way a wrong
          under-13 is — a report, and a one-time pass from a person. */
+      if (had && had.age === age) return json({ ok: true, blocked: false, adult: age >= ADULT_AGE, same: true });
       if (had && had.age >= ADULT_AGE && age < had.age) return json({ ok: true, blocked: false, adult: true, locked: true });
       await env.DB.put('minor:' + code, JSON.stringify({
         age, blocked: age < MIN_AGE, at: Date.now()
@@ -3548,7 +3551,9 @@ async function handle(request, env, ctx) {
       if (name && name.length < 3) return json({ error: 'a teaching name needs at least three characters' }, 400);
       for (const field of [name, tagline, bio]) {
         const seen = screen(field);
-        if (!seen.ok) return json({ error: 'that wording will not pass — ' + seen.kind }, 400);
+        /* Contact details have their own check just below, which knows that a
+           list of timecodes is not a phone number. */
+        if (!seen.ok && seen.kind !== 'contact') return json({ error: 'that wording will not pass — ' + (STOP_SAYS[seen.kind] || seen.kind) }, 400);
         const c = contactIn(field);
         if (c) {
           return json({ error: 'a profile cannot carry ' + c,
@@ -3744,7 +3749,8 @@ async function handle(request, env, ctx) {
         const spec = GAMES[g];
         /* An account, so that a row belongs to somebody and a parent's "no
            games" can be asked about. */
-        if (!(await proves(env, body))) return json({ error: 'sign in first' }, 401);
+        const mine0 = (await proves(env, body)) || (validKey(body.key) ? await env.DB.get('k2c:' + body.key) : '');
+        if (!mine0) return json({ error: 'sign in first' }, 401);
 
         if (await rateLimited(env, 'sc:' + g + ':' + who, 5000)) {
           return json({ error: 'slow down' }, 429);
@@ -3912,6 +3918,13 @@ async function handle(request, env, ctx) {
         if (row) row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'dismiss') {
         if (row) row.state = 'dismissed';
+      } else if (act === 'post') {
+        /* A message the model held back, and a person says is fine. */
+        if (!row || row.kind !== 'held' || row.state !== 'open' || !row.code) return json({ error: 'that one is not waiting' }, 400);
+        const key = 'feed:' + row.room, feed = (await env.DB.get(key, 'json')) || [];
+        feed.unshift({ id: row.postId, code: row.code, name: row.name, face: row.face || '⭐', text: row.text, at: Date.now() });
+        await env.DB.put(key, JSON.stringify(feed.slice(0, 120)));
+        row.state = 'posted';
       } else if (act === 'lift') {
         const code = (row && row.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend))) || '';
         if (!code) return json({ error: 'which account?' }, 400);
@@ -4038,7 +4051,7 @@ async function handle(request, env, ctx) {
          readable by anyone, even for a second. The name goes out with every
          message, so it is held to the same rules. */
       if (!screen(cleanName(body.name)).ok) return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.name }, 400);
-      const no = await judge(env, g.code, text, cleanName(body.name), String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main');
+      const no = await judge(env, g.code, text, cleanName(body.name), String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main', String(body.face || '⭐').slice(0, 8));
       if (no) return no;
       const sp = await spamCheck(env, g.code, text);
       if (sp.spam) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);

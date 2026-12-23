@@ -672,6 +672,7 @@
                     (r.state !== 'open' ? ' · ' + esc(r.state) : '') + '</span></div>' +
                   "<div class='acts'>" +
                     (r.kind === 'appeal' ? "<button class='tv-btn tv-btn-green tv-btn-sm' type='button' data-act='lift' data-id='" + esc(r.postId) + "'><span>Lift the pause</span></button>" : '') +
+                    (r.kind === 'held' && r.state === 'open' ? "<button class='tv-btn tv-btn-green tv-btn-sm' type='button' data-act='post' data-id='" + esc(r.postId) + "'><span>Post it</span></button>" : '') +
                     (r.kind ? '' : "<button class='tv-btn tv-btn-amber tv-btn-sm' type='button' data-act='" +
                       (hidden ? 'unhide' : 'hide') + "' data-id='" + esc(r.postId) + "'>" +
                       (hidden ? I.eye : I.eyeoff) + '<span>' + (hidden ? 'Unhide' : 'Hide') + '</span></button>') +

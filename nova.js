@@ -5426,12 +5426,14 @@ window.ncParentSet = function () {
    when they return: put aside and not deleted, because the footage of a
    project exists nowhere but here. */
 function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
-const NC_PERSONAL = /^nc_(yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url)/;
+const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url)/;
 function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
 function ncSwitchTo(code) {
   try {
     const next = code ? ncOwnTag(code) : '', was = localStorage.getItem('nc_data_of') || '';
     if (next && (!was || was === next)) { localStorage.setItem('nc_data_of', next); return; }
+    /* Nobody's name is on it, so there is nobody to put it aside for: it stays. */
+    if (!was) return;
     ncStamping = false;
     const keys = [];
     for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
@@ -5440,7 +5442,7 @@ function ncSwitchTo(code) {
       const v = localStorage.getItem(k);
       localStorage.removeItem(k);
       /* A sign-in to somewhere else is ended, not kept. */
-      if (was && !/^nc_(yt|google|ai_tok|push_sig|pro|parent_)/.test(k)) { try { localStorage.setItem('nc_was:' + was + ':' + k, v); } catch (e) { localStorage.setItem(k, v); } }
+      if (!/^nc_(yt|google|ai_tok|push_sig|pro|parent_)/.test(k)) { try { localStorage.setItem('nc_was:' + was + ':' + k, v); } catch (e) { localStorage.setItem(k, v); } }
     });
     if (next) {
       const pre = 'nc_was:' + next + ':';
@@ -5703,6 +5705,12 @@ function ncMergeNow(remote) {
   let theirAt = {};
   try { theirAt = JSON.parse(remote.nc_key_at || '{}') || {}; } catch (e) {}
   const myAt = ncStamps(), at = Object.assign({}, myAt);
+  /* THE FIRST MEETING OF THIS BROWSER AND THIS ACCOUNT. What a page writes here
+     by default (an empty list, a name typed a minute ago) is newer than
+     anything in the account, and must not replace it. So this once the account
+     wins, and lists are put together. */
+  const tag = ncOwnTag(ncCode()), first = localStorage.getItem('nc_merged_of') !== tag;
+  const empty = (v) => v === null || v === undefined || /^\s*(|\[\]|\{\}|null|0|"")\s*$/.test(String(v));
   /* 1 means "keep the bigger number when two devices disagree". Reaction is
      the exception on this whole site: a lower time is the better one, so it is
      merged with -1 rather than being silently overwritten by a slower go from
@@ -5748,10 +5756,15 @@ function ncMergeNow(remote) {
     } else {
       const a = +myAt[k] || 0, b = +theirAt[k] || 0;
       /* Neither copy says when: from before this was written down. */
-      const take = a || b ? b > a : (mine === null || String(theirs).length > String(mine).length);
+      if (first && mine !== null && !empty(mine) && !empty(theirs)) {
+        const both = ncMergeSet(k, theirs, mine);
+        if (both !== null) { if (both !== mine) { localStorage.setItem(k, both); changed++; } continue; }
+      }
+      const take = first ? !empty(theirs) : a || b ? b > a : (mine === null || String(theirs).length > String(mine).length);
       if (take) { localStorage.setItem(k, theirs); if (b) at[k] = b; changed++; }
     }
   }
+  if (first && ncCode()) localStorage.setItem('nc_merged_of', tag);
   if (JSON.stringify(at) !== JSON.stringify(myAt)) localStorage.setItem('nc_key_at', JSON.stringify(at));
   return changed;
 }
@@ -9085,6 +9098,10 @@ window.addEventListener('DOMContentLoaded', () => {
      it. Walls are the highest thing there is, and putting one up closes it. */
   const NC_WALL_Z = 2147483200;
   function ncHold(el) {
+    el.setAttribute('data-ncwall', '');
+    /* Two can be up at once. The last one holds; both holding is each pulling
+       the cursor back from the other for ever. */
+    const top = () => { const w = document.querySelectorAll('[data-ncwall]'); return w[w.length - 1] === el; };
     try { if (window.ncFloatClose) window.ncFloatClose(); } catch (e) {}
     /* Tab stays inside, and what is underneath is not read out. */
     const can = () => [].filter.call(el.querySelectorAll('a[href],button,input,select,[tabindex="0"]'), (x) => !x.disabled && x.offsetParent !== null);
@@ -9098,7 +9115,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
     document.addEventListener('focusin', function keep(e) {
       if (!el.isConnected) { document.removeEventListener('focusin', keep); return; }
-      if (!el.contains(e.target)) { const f = can(); if (f[0]) f[0].focus(); }
+      if (top() && !el.contains(e.target)) { const f = can(); if (f[0]) f[0].focus(); }
     });
     const f = can(); if (f[0]) f[0].focus({ preventScroll: true });
   }
@@ -9568,9 +9585,12 @@ window.addEventListener('DOMContentLoaded', () => {
 
     /* The age answer follows the account, once. */
     const age = ncAge();
-    if (age && localStorage.getItem('nc_age_sent') !== String(age)) {
+    /* Per account: a second one in the same browser never told the server, and
+       was then kept out of everything that needs an age. */
+    const told = age + ':' + ncOwnTag(code);
+    if (age && localStorage.getItem('nc_age_sent') !== told) {
       post('/account/age', { age })
-        .then(() => localStorage.setItem('nc_age_sent', String(age)))
+        .then(() => localStorage.setItem('nc_age_sent', told))
         .catch(() => {});
     }
 

@@ -120,6 +120,11 @@ test('the model behind the words holds a message for a person', async () => {
   assert.equal((await s.call('/post', { ...a, text: 'something weird and unlisted' })).j.kind, 'held');
   assert.equal((await s.call('/post', { ...a, text: 'nice transition' })).status, 200);
   assert.equal(JSON.parse(s.map.get('mod:queue'))[0].kind, 'held');
+  const m = await s.user('Mod'); s.env.MODS = (await s.call('/account/handle', m)).j.handle;
+  const id = (await s.call('/mod/queue', m)).j.queue[0].postId;
+  assert.equal((await s.call('/mod/act', { ...m, act: 'post', postId: id })).status, 200);
+  assert.equal((await s.call('/mod/act', { ...m, act: 'post', postId: id })).status, 400, 'once');
+  assert.ok((await s.call('/feed')).j.posts.some((p) => p.text === 'something weird and unlisted'));
 });
 test('scores need an account and a human being', async () => {
   const s = await setup(), a = await s.user('Ana');
