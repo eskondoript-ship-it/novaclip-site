@@ -5242,12 +5242,16 @@ window.ncServer = ncServer;
 const NC_SYNC_KEYS = ['nc_username', 'nc_avatar_color', 'nc_avatar_emblem',
                       'nc_points', 'nc_points_lifetime', 'nc_points_spent', 'nc_avatars',
                       'nc_skills', 'nc_certs',
-  /* Not here on purpose: nc_pro, nc_trial, nc_cert_enrolled. What somebody has
+  /* Not here on purpose: nc_history, which is every question somebody asked the
+     AI. The page says it is kept on this device and nowhere else, in twenty
+     languages, and it was being sent; clearing it was undone by the next sync.
+
+     Nor nc_pro, nc_trial, nc_cert_enrolled. What somebody has
      paid for, and how much of the free trial is left, come FROM the account and
      are never sent to it. See ncProFromAccount. */
   /* New game bests, so they follow the code like the flap score does. */
   'nc_reaction_best', 'nc_aim_best',
-                      'nc_ideas', 'nc_history', 'nc_unlocked', 'nc_lb', 'nc_name',
+                      'nc_ideas', 'nc_unlocked', 'nc_lb', 'nc_name',
                       'nc_flap_best', 'nc_lang',
                       'nc_life_state', 'nc_life_time', 'nc_life_name', 'nc_life_ledger',
                       'nc_life_savings', 'nc_life_goal', 'nc_life_earn', 'nc_life_owned'];
@@ -5318,6 +5322,7 @@ function ncNeedAccount(asked) {
       .then(function (out) {
         localStorage.setItem('nc_key', out.key);
         localStorage.setItem('nc_code', out.code);
+        ncSwitchTo(out.code);
         /* The free trial starts with the account, and the server is who says so. */
         setTimeout(function () { try { window.ncGuardSync(); } catch (e) {} }, 0);
         return out;
@@ -5386,10 +5391,49 @@ window.ncParentSet = function () {
   try { return localStorage.getItem('nc_parent_set') === '1' || !!localStorage.getItem('nc_parent_pin_h'); } catch (e) { return false; }
 };
 
+/* WHOSE WORK IS IN THIS BROWSER.
+   Signing out used to drop the key and leave everything else, so the next
+   person to sign in on a shared laptop had the last one's points, name and
+   projects uploaded into their own account. Now what belongs to an account is
+   put aside under its name when somebody else takes over, and brought back
+   when they return: put aside and not deleted, because the footage of a
+   project exists nowhere but here. */
+function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
+const NC_PERSONAL = /^nc_(yt|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url)/;
+function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
+function ncSwitchTo(code) {
+  try {
+    const next = code ? ncOwnTag(code) : '', was = localStorage.getItem('nc_data_of') || '';
+    if (next && (!was || was === next)) { localStorage.setItem('nc_data_of', next); return; }
+    ncStamping = false;
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+    keys.forEach(function (k) {
+      if (!ncTheirs(k)) return;
+      const v = localStorage.getItem(k);
+      localStorage.removeItem(k);
+      /* A sign-in to somewhere else is ended, not kept. */
+      if (was && !/^nc_(yt|google|ai_tok|push_sig|pro|parent_)/.test(k)) { try { localStorage.setItem('nc_was:' + was + ':' + k, v); } catch (e) { localStorage.setItem(k, v); } }
+    });
+    if (next) {
+      const pre = 'nc_was:' + next + ':';
+      keys.forEach(function (k) {
+        if (k.indexOf(pre) !== 0) return;
+        const v = localStorage.getItem(k); localStorage.removeItem(k);
+        localStorage.setItem(k.slice(pre.length), v);
+      });
+      localStorage.setItem('nc_data_of', next);
+    } else localStorage.removeItem('nc_data_of');
+    try { sessionStorage.removeItem('nc_pulled_at'); } catch (e) {}
+  } catch (e) {} finally { ncStamping = true; }
+}
+window.ncSwitchTo = ncSwitchTo;
+
 /* Signing in with a recovery code, NOVA- and sixteen characters. */
 async function ncSignIn(recovery) {
   const out = await ncApi('/account/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ recovery: String(recovery || '') }) });
+  if (out.code) ncSwitchTo(out.code);
   localStorage.setItem('nc_key', out.key);
   if (out.code) localStorage.setItem('nc_code', out.code);
   try { localStorage.removeItem('nc_push_sig'); localStorage.removeItem('nc_ai_tok'); } catch (e) {}
@@ -5535,8 +5579,22 @@ function ncMergeProject(key, mineRaw, theirsRaw) {
   return (+b.at || 0) > (+a.at || 0) ? theirsRaw : null;
 }
 
+/* WHEN EACH OF THESE LAST CHANGED, HERE. Two copies used to be settled by
+   keeping the longer string, so shortening a note, clearing a list or changing
+   a name back was undone by the other device. The newer one wins now, and a
+   thing deleted here stays deleted. */
+function ncStamps() { try { return JSON.parse(localStorage.getItem('nc_key_at') || '{}') || {}; } catch (e) { return {}; } }
+let ncStamping = true;
+function ncStamp(k) {
+  if (!ncStamping || NC_SYNC_KEYS.indexOf(k) < 0) return;
+  const at = ncStamps(); at[k] = Date.now();
+  ncStamping = false;
+  try { localStorage.setItem('nc_key_at', JSON.stringify(at)); } catch (e) {} finally { ncStamping = true; }
+}
+
 function ncCollect() {
   const data = {};
+  const at = localStorage.getItem('nc_key_at'); if (at) data.nc_key_at = at;
   NC_SYNC_KEYS.forEach(k => {
     /* A language this device guessed is not a setting to send — see ncAutoLang. */
     if (k === 'nc_lang' && localStorage.getItem('nc_lang_auto') === '1') return;
@@ -5594,7 +5652,30 @@ function ncCollect() {
    quietly delete work. */
 function ncMerge(remote) {
   if (!remote || typeof remote !== 'object') return 0;
+  ncStamping = false;
+  try { return ncMergeNow(remote); } finally { ncStamping = true; }
+}
+/* Counters: the larger of each. Lists of things won: everything on either. */
+function ncMergeSet(k, mine, theirs) {
+  try {
+    const a = JSON.parse(mine), b = JSON.parse(theirs);
+    if (k === 'nc_skills') {
+      const out = Object.assign({}, a);
+      for (const id in b) out[id] = Math.max(+out[id] || 0, +b[id] || 0);
+      return JSON.stringify(out);
+    }
+    if (Array.isArray(a) && Array.isArray(b)) {
+      const has = new Set(a.map((x) => JSON.stringify(x)));
+      return JSON.stringify(a.concat(b.filter((x) => !has.has(JSON.stringify(x)))));
+    }
+  } catch (e) {}
+  return null;
+}
+function ncMergeNow(remote) {
   let changed = 0;
+  let theirAt = {};
+  try { theirAt = JSON.parse(remote.nc_key_at || '{}') || {}; } catch (e) {}
+  const myAt = ncStamps(), at = Object.assign({}, myAt);
   /* 1 means "keep the bigger number when two devices disagree". Reaction is
      the exception on this whole site: a lower time is the better one, so it is
      merged with -1 rather than being silently overwritten by a slower go from
@@ -5634,10 +5715,17 @@ function ncMerge(remote) {
       /* The account carries a language its owner chose; this device only
          guessed. The choice wins, and stops being a guess here too. */
       if (LANGS[theirs]) { localStorage.setItem(k, theirs); ncLangChosen(); changed++; }
-    } else if (mine === null || String(theirs).length > String(mine).length) {
-      localStorage.setItem(k, theirs); changed++;
+    } else if (mine !== null && /^nc_(skills|unlocked|avatars|certs)$/.test(k)) {
+      const both = ncMergeSet(k, mine, theirs);
+      if (both !== null && both !== mine) { localStorage.setItem(k, both); changed++; }
+    } else {
+      const a = +myAt[k] || 0, b = +theirAt[k] || 0;
+      /* Neither copy says when: from before this was written down. */
+      const take = a || b ? b > a : (mine === null || String(theirs).length > String(mine).length);
+      if (take) { localStorage.setItem(k, theirs); if (b) at[k] = b; changed++; }
     }
   }
+  if (JSON.stringify(at) !== JSON.stringify(myAt)) localStorage.setItem('nc_key_at', JSON.stringify(at));
   return changed;
 }
 
@@ -5701,16 +5789,24 @@ function ncSyncSoon() {
     Storage.prototype.setItem = function (k, v) {
       const out = set.apply(this, arguments);
       try {
-        if (this === window.localStorage && typeof k === 'string' && NC_PROJECT_KEY.test(k)) {
-          ncSyncSoon();
+        if (this === window.localStorage && typeof k === 'string') {
+          if (NC_PROJECT_KEY.test(k)) ncSyncSoon(); else ncStamp(k);
         }
       } catch (e) {}
+      return out;
+    };
+    const del = Storage.prototype.removeItem;
+    Storage.prototype.removeItem = function (k) {
+      const had = this === window.localStorage && typeof k === 'string' && NC_SYNC_KEYS.indexOf(k) >= 0 && this.getItem(k) !== null;
+      const out = del.apply(this, arguments);
+      try { if (had) ncStamp(k); } catch (e) {}
       return out;
     };
   } catch (e) {}
 })();
 async function ncSyncBoot() {
   if (!ncSyncOn()) return;
+  if (ncCode() && !localStorage.getItem('nc_data_of')) ncSwitchTo(ncCode());
   window.addEventListener('pagehide', () => {
     if (!ncPushTimer || !ncKey() || !navigator.sendBeacon) return;
     const p = ncPending();
@@ -7919,7 +8015,11 @@ function ncCareCard(res, raw) {
   try {
     const said = res && res.headers ? res.headers.get('X-NovaClip-Care') : '';
     if (!said || !document.body) return false;
-    const text = JSON.parse(raw).candidates[0].content.parts[0].text;
+    return ncCareShow(said, JSON.parse(raw).candidates[0].content.parts[0].text);
+  } catch (e) { return false; }
+}
+function ncCareShow(said, text) {
+  try {
     const old = document.getElementById('nccare'); if (old) old.remove();
     const el = document.createElement('div');
     el.id = 'nccare';
@@ -7940,7 +8040,7 @@ function ncCareCard(res, raw) {
     return true;
   } catch (e) { return false; }
 }
-window.ncCareCard = ncCareCard;
+window.ncCareCard = ncCareCard; window.ncCareShow = ncCareShow;
 
 async function ncAsk(prompt, opts) {
   opts = opts || {};
@@ -8854,117 +8954,67 @@ window.addEventListener('DOMContentLoaded', () => {
    wiping local storage.
    ============================================================ */
 (function () {
-  const SLURS_AND_ABUSE = ['idiot','stupid','loser','ugly','fat','dumb','hate you','kill yourself','kys','shut up','freak','worthless','nobody likes you','trash','moron','pathetic','disgusting','retard','noob'];
-  const SWEARS = ['fuck','shit','bitch','asshole','bastard','dick','cunt','whore','slut','piss','damn','crap','wank','prick'];
-
-  /* Words that legitimately contain a banned one. Checked and removed FIRST,
-     because the cost of a false positive here is a two-day suspension for
-     somebody who typed "Scunthorpe" or "shiitake". This list is the difference
-     between a filter and a trap, and it is meant to grow. */
-  const INNOCENT = ['scunthorpe','shiitake','shitake','cocktail','cockpit','cockney','peacock',
-    'assignment','assassin','assess','assist','associate','assume','bass','class','glass','grass',
-    'pass','mass','embarrass','compass','analysis','canal','dickens','dickinson','dictionary',
-    'penistone','lightwater','clitheroe','arsenal','sussex','essex','middlesex','hancock',
-    'butter','shuttle','titan','titanic','matsushita','damnation','crappie'];
-
-  /* Two foldings, because one cannot catch both cases. Collapsing a repeated
-     letter to ONE turns "fuuuck" into "fuck" but also "book" into "bok";
-     collapsing to TWO keeps "book" but leaves "shiiiit" as "shiit". Testing both
-     catches the padding without mangling ordinary words. */
-  function foldBase(v) {
-    return String(v || '').toLowerCase()
-      .replace(/[3]/g, 'e').replace(/[1!|]/g, 'i').replace(/[0]/g, 'o')
-      .replace(/[4@]/g, 'a').replace(/[5$]/g, 's').replace(/[7]/g, 't')
-      .replace(/[^a-z]+/g, ' ')
-      .trim();
-  }
-  function foldVariants(v) {
-    let base = ' ' + foldBase(v) + ' ';
-    INNOCENT.forEach(w => { base = base.split(w).join(' '); });
-    return [base.replace(/(.)\1{2,}/g, '$1$1'), base.replace(/(.)\1+/g, '$1')];
-  }
-
-  /* Whole words only. A plain includes() finds a swear inside "classic" and
-     "grasshopper". Three trailing letters are allowed so -s, -ed, -er and -ing
-     all still land — "fucking" is the base word plus three, and capping at two
-     let it straight through. Three is only safe because INNOCENT above is
-     subtracted first: without it, "shitake" is "shit" plus three as well. */
-  function hitsWord(text, word) {
-    if (word.includes(' ')) return text.includes(word);
-    return new RegExp('(^| )' + word + '[a-z]{0,3}( |$)').test(text);
-  }
-
-  /* Someone spacing a word out — "f u c k". Only single letters standing alone
-     are joined up, so ordinary sentences are never squashed into false hits. */
-  function spacedOut(v) {
-    const m = foldBase(v).match(/\b(?:[a-z] ){2,}[a-z]\b/g);
-    return m ? m.join(' ').replace(/ /g, '') : '';
-  }
-
-  /* THIS MUST MATCH THE WORKER. The server runs the same test on arrival and
-     suspends on a hit. If this one were more lenient the page would tell
-     someone their message was fine and the server would ban them for it —
-     a trap, not moderation. Change one, change both. */
+  /* THE RULES ARE IN moderation-rules.js, the same block the server runs. This
+     tells the writer before they press the button; the server decides. The
+     file is fetched when a page is idle, and until it is here nothing is
+     stopped on this side. */
   window.ncModerate = function (text) {
-    const vars = foldVariants(text);
-    const spaced = spacedOut(text);
-    const hits = [];
-    let severity = 'clean';
-    const test = w => vars.some(v => hitsWord(v, w)) ||
-                      (spaced && spaced.includes(w.replace(/ /g, '')) && w.replace(/ /g,'').length >= 4);
-    SWEARS.forEach(w => { if (test(w)) { hits.push(w); severity = 'swear'; } });
-    SLURS_AND_ABUSE.forEach(w => { if (test(w)) { hits.push(w); severity = 'abuse'; } });
-    return { ok: severity === 'clean', severity, hits };
+    if (!window.NC_SCREEN) { ncRulesLoad(); return { ok: true, severity: 'clean', hits: [] }; }
+    const r = window.NC_SCREEN(text);
+    return { ok: r.ok, severity: r.ok ? 'clean' : r.serious ? 'abuse' : r.kind, kind: r.kind, hits: r.ok ? [] : [r.kind] };
   };
+  function ncRulesLoad() {
+    if (document.getElementById('ncrulesjs') || !document.head) return;
+    const x = document.createElement('script');
+    x.id = 'ncrulesjs'; x.src = 'moderation-rules.js'; x.async = true;
+    document.head.appendChild(x);
+  }
+  window.addEventListener('load', function () { setTimeout(ncRulesLoad, 1500); });
 
-  // ---- suspensions ----
-  function now() { return Date.now(); }
-  window.ncSuspend = function (days, reason) {
-    const until = now() + days * 24 * 60 * 60 * 1000;
-    localStorage.setItem('nc_suspended_until', String(until));
-    localStorage.setItem('nc_suspend_reason', reason || 'Community guidelines violation');
-    const log = JSON.parse(localStorage.getItem('nc_mod_log') || '[]');
-    log.push({ at: now(), days, reason });
-    localStorage.setItem('nc_mod_log', JSON.stringify(log.slice(-40)));
-    window.ncCheckSuspension();
+  /* POSTING IS PAUSED, SAYS THE SERVER. This used to be a wall over the whole
+     site, the report page and the parent pages with it, kept in this browser
+     by three different counts: two days here, seven there, "no strikes" on a
+     third page. Now the server counts, the pause is from posting and from
+     nothing else, and this card says why, until when, and how to ask a person
+     to look at it. */
+  window.ncPaused = function (st) {
+    if (!st || !document.body || document.getElementById('ncpaused')) return;
+    const o = document.createElement('div');
+    o.id = 'ncpaused';
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-labelledby', 'ncpausedt');
+    o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(4,8,16,.72)';
+    o.innerHTML = '<div style="width:100%;max-width:440px;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:24px;font:15px/1.6 system-ui,sans-serif">' +
+      '<h2 id="ncpausedt" style="margin:0 0 8px;font-size:1.2rem">Posting is paused</h2>' +
+      '<p style="margin:0 0 6px"><span>Until</span> <b id="ncpuntil"></b></p><p id="ncpwhy" style="margin:0 0 14px;color:#B8C3DA"></p>' +
+      '<p style="margin:0 0 12px">Everything else on NovaClip still works.</p>' +
+      '<div id="ncpask"><label for="ncptext" style="display:block;font-weight:700;margin-bottom:6px">Think this is wrong? A person will read it.</label>' +
+      '<textarea id="ncptext" rows="3" maxlength="400" style="width:100%;box-sizing:border-box;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:#05070E;color:inherit;font:inherit;padding:10px"></textarea></div>' +
+      '<p id="ncpsay" role="status" style="margin:10px 0 0;min-height:1.2em"></p>' +
+      '<div style="display:flex;gap:10px;margin-top:12px"><button type="button" id="ncpsend" style="flex:1;min-height:44px;border:0;border-radius:12px;background:#00F0FF;color:#04121a;font:700 15px system-ui;cursor:pointer">Ask a person</button>' +
+      '<button type="button" id="ncpx" style="flex:1;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer">Close</button></div></div>';
+    document.body.appendChild(o);
+    const $ = (id) => document.getElementById(id);
+    try { $('ncpuntil').textContent = new Date(st.until).toLocaleString(); } catch (e) {}
+    $('ncpwhy').textContent = st.why || '';
+    const asked = () => { $('ncpask').remove(); $('ncpsend').remove(); $('ncpsay').textContent = 'Sent. A moderator will read it.'; };
+    if (st.appealed) asked();
+    else $('ncpsend').onclick = function () {
+      const text = $('ncptext').value.trim();
+      if (text.length < 5) { $('ncpsay').textContent = 'Say in a few words what happened.'; return; }
+      ncParentApi('/appeal', { text: text, name: (window.ncName && ncName()) || '' }).then(asked, function (e) { $('ncpsay').textContent = e.message; });
+    };
+    $('ncpx').onclick = function () { o.remove(); };
+    $('ncpx').focus();
   };
-  window.ncStrike = function (reason) {
-    const n = parseInt(localStorage.getItem('nc_strikes') || '0') + 1;
-    localStorage.setItem('nc_strikes', String(n));
-    const log = JSON.parse(localStorage.getItem('nc_mod_log') || '[]');
-    log.push({ at: now(), strike: n, reason });
-    localStorage.setItem('nc_mod_log', JSON.stringify(log.slice(-40)));
-    if (n >= 3) { ncSuspend(7, 'Three strikes: ' + reason); return { suspended: true, strikes: n }; }
-    return { suspended: false, strikes: n };
+  /* What the server said about a message it did not post. True when a card of
+     its own was shown and there is nothing more for the page to say. */
+  window.ncNotPosted = function (e) {
+    const b = (e && e.body) || e || {};
+    if (b.error === 'suspended') { ncPaused(b); return true; }
+    if (b.error === 'care') { ncCareShow(b.lang, b.text); return true; }
+    return false;
   };
-  window.ncSuspendedFor = function () {
-    /* Reading storage THROWS where the browser has it switched off (blocked
-       cookies, some in-app browsers, some managed school laptops). This is the
-       first thing the page runs on load, so an uncaught throw here took the
-       age gate down with it: it is the next call on the same line. */
-    let until = 0;
-    try { until = parseInt(localStorage.getItem('nc_suspended_until') || '0') || 0; } catch (e) {}
-    return until > now() ? until - now() : 0;
-  };
-  window.ncCheckSuspension = function () {
-    const left = ncSuspendedFor();
-    if (!left) return false;
-    const days = Math.ceil(left / 86400000);
-    const reason = localStorage.getItem('nc_suspend_reason') || 'Community guidelines violation';
-    let o = document.getElementById('ncSuspendScreen');
-    if (!o) {
-      o = document.createElement('div');
-      o.id = 'ncSuspendScreen';
-      o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#05060A;color:#EAF2FF;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-family:Segoe UI,sans-serif;';
-      o.innerHTML = '<div style="max-width:520px"><div style="font-size:3rem;margin-bottom:12px"></div>' +
-        '<h1 style="font-size:1.8rem;margin-bottom:10px">' + tr('ui_susp_t') + '</h1>' +
-        '<p style="color:#7E8AA6;line-height:1.7;margin-bottom:14px">' + tr('ui_susp_b').replace('{n}', '<b style="color:#FF2E97">' + days + '</b>').replace('{unit}', tr(days > 1 ? 'ui_days' : 'ui_day')) + '</p>' +
-        '<div style="background:rgba(255,46,151,0.08);border-left:3px solid #FF2E97;border-radius:10px;padding:12px 16px;text-align:left;color:#b8bccb;font-size:0.9rem">' + tr('ui_reason') + reason + '</div>' +
-        '<p style="color:#7E8AA6;font-size:0.85rem;margin-top:16px">' + tr('ui_susp_help') + '</p></div>';
-      document.body.appendChild(o);
-    }
-    return true;
-  };
+  try { ['nc_suspended_until', 'nc_suspend_reason', 'nc_strikes', 'nc_mod_log'].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
 
   // ---- age gate (13-18) ----
 
@@ -10517,7 +10567,7 @@ window.addEventListener('DOMContentLoaded', () => {
      threw first silently cancelled the ones after it — and the age gate was
      the second. */
   function ncBootChecks() {
-    [ncCheckSuspension, ncAgeBoot, ncForgetLock].forEach(function (f) {
+    [ncAgeBoot, ncForgetLock].forEach(function (f) {
       try { f(); } catch (e) { try { console.warn('NovaClip start-up check failed:', e); } catch (e2) {} }
     });
   }
@@ -11031,6 +11081,8 @@ window.ncSlang = function () {
         .then(function (r) { return r.json(); })
         .then(function (j) { if (j && j.owner === false && j.set === true) { ncOwnerOff(); location.reload(); } })
         .catch(function () {});
+      ncApi('/admin/inbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ owner: ncOwnerSession() }) })
+        .then(function (r) { const n = r.messages.length + r.reports; if (n) { b.textContent = 'OWNER MODE \u00b7 ' + n + ' TO READ (#nc-inbox)'; } }).catch(function () {});
     }
     b.style.cssText = 'position:fixed;left:6px;top:6px;z-index:2147483647;pointer-events:none;' +
       'font:800 9px/1 Inter,system-ui,sans-serif;letter-spacing:.08em;padding:3px 6px;' +
@@ -11144,7 +11196,42 @@ window.ncSlang = function () {
     } catch (e) { alert('That did not work: ' + ((e && e.message) || 'try again in a minute') + '.'); }
   }
 
-  function ownerHash() { ownerUnlock(); ownerAgePass(); ownerExposed(); ownerPlan(); }
+  /* WHAT PEOPLE WROTE ON THE REPORT PAGE. Add #nc-inbox to any page in owner
+     mode; the badge says how many are waiting. */
+  async function ownerInbox() {
+    if (location.hash !== '#nc-inbox') return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    const owner = ncOwnerSession();
+    if (!owner) { alert('Owner mode first. Open this page with #nc-owner on the end, type the passphrase, then come back to #nc-inbox.'); return; }
+    const ask = (x) => ncApi('/admin/inbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ owner: owner }, x)) });
+    let got;
+    try { got = await ask({}); } catch (e) { alert('The messages could not be read: ' + e.message); return; }
+    const o = document.createElement('div');
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Messages');
+    o.style.cssText = 'position:fixed;inset:0;z-index:2147483100;overflow:auto;background:rgba(4,8,16,.92);color:#EAF2FF;font:15px/1.55 system-ui,sans-serif;padding:24px 16px';
+    const w = document.createElement('div'); w.style.cssText = 'max-width:680px;margin:0 auto'; o.appendChild(w);
+    const btn = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = fn;
+      b.style.cssText = 'margin:8px 8px 0 0;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font:inherit;cursor:pointer'; return b; };
+    const say = (tag, t, css) => { const e = document.createElement(tag); e.textContent = t; if (css) e.style.cssText = css; return e; };
+    (function paint() {
+      w.textContent = '';
+      w.appendChild(btn('Close', () => o.remove()));
+      w.appendChild(say('h2', got.messages.length ? got.messages.length + ' to read' : 'Nothing to read', 'margin:16px 0 6px'));
+      w.appendChild(say('p', got.reports ? got.reports + ' reports and appeals are waiting in Socials, under the moderator tools.' : 'No reports are waiting in Socials.', 'margin:0 0 12px;color:#B8C3DA'));
+      got.messages.forEach((m) => {
+        const c = document.createElement('div'); c.style.cssText = 'border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:14px;margin:0 0 12px;background:#11151f';
+        c.appendChild(say('b', ({ age: 'Wrong age', bug: 'Something is broken', unsafe: 'Something felt unsafe', account: 'Account' }[m.about] || 'Other') + ' \u00b7 ' + new Date(m.at).toLocaleString() + (m.page ? ' \u00b7 ' + m.page : '')));
+        c.appendChild(say('p', m.text, 'white-space:pre-wrap;margin:8px 0;overflow-wrap:anywhere'));
+        if (m.reply) { c.appendChild(say('p', 'Answer to: ' + m.reply, 'margin:0;color:#B8C3DA')); c.appendChild(btn('Answer by email', () => { location.href = 'mailto:' + encodeURIComponent(m.reply) + '?subject=' + encodeURIComponent('Your NovaClip report'); })); }
+        if (m.about === 'age') c.appendChild(btn('Make an unlock link', () => { location.hash = 'nc-agepass'; }));
+        c.appendChild(btn('Done, delete it', async () => { try { got = await ask({ done: m.id }); paint(); } catch (e) { alert(e.message); } }));
+        w.appendChild(c);
+      });
+    })();
+    document.body.appendChild(o);
+  }
+
+  function ownerHash() { ownerUnlock(); ownerAgePass(); ownerExposed(); ownerPlan(); ownerInbox(); }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { ownerBadge(); ownerHash(); });
   } else { ownerBadge(); ownerHash(); }

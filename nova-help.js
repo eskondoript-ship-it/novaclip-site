@@ -134,12 +134,10 @@
      prompt that carries an entire page costs real money on a free tier and
      buries the question at the end of it.
 
-     WHAT IT REFUSES TO READ, AND WHY THAT MATTERS.
-     Reading the screen means sending the screen. A password field, and any
-     field whose name looks like a key or a token, is named but never valued —
-     the profile page has a box holding the visitor's own Gemini key, and a
-     help feature that posts that key to a Worker would be the single worst bug
-     in this repository. Hidden and file inputs go the same way.
+     WHAT IT READS IS THE FURNITURE OF THE TOOL: headings, buttons, labels and
+     the names of the boxes. Never what is typed in a box, never the text
+     somebody or something wrote on the page, and nothing at all on a page with
+     people on it. An answer about which button to press does not need more.
      ---------------------------------------------------------------------- */
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, HEAD: 1, LINK: 1, META: 1, SVG: 1, PATH: 1, CANVAS: 1, IFRAME: 1, VIDEO: 1, AUDIO: 1 };
   var SECRET_RE = /key|password|passcode|token|secret|api|auth|pin\b/i;
@@ -154,8 +152,24 @@
     return s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0';
   }
 
+  /* Only bold, and only as a tag with nothing in it. Some of these cards are
+     written by the AI from what is on the page, so their words are treated like
+     anybody's: a post that talked the AI into writing a script would otherwise
+     have run here. */
+  function safe(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    }).replace(/&amp;(#?[a-z0-9]{2,8};)/gi, '&$1').replace(/&lt;(\/?)(b|i|em|strong|code|kbd|br)&gt;/gi, '<$1$2>');
+  }
+
+  /* PAGES WITH PEOPLE ON THEM ARE NOT READ AT ALL. Posts, friends, a parent's
+     dashboard, a recovery code, the AI history: the help card was sending
+     whatever was in front of it to the AI, other teenagers' messages included. */
+  var PEOPLE = /(^|\/)(community|socials|academy|profile|parent|report|history|gift|pay-return|pricing|verify|shield)\.html$/i;
+
   function readScreen(cap) {
     cap = cap || 2600;
+    if (PEOPLE.test(window.ncPagePath ? window.ncPagePath() : location.pathname)) return '(this screen has personal things on it, so it was not read)';
     var out = [], seen = {}, total = 0;
 
     /* THE PAGE, NOT THE FURNITURE.
@@ -208,10 +222,7 @@
           push('[field]', (name || 'a private field') + ' — not read');
           continue;
         }
-        var val = tag === 'SELECT'
-          ? (el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent : '')
-          : (el.value || '');
-        push('[field]', (name || 'field') + (String(val).trim() ? ' = ' + String(val).slice(0, 80) : ' (empty)'));
+        push('[field]', (name || 'field') + (String(el.value || '').trim() ? ' (filled in)' : ' (empty)'));
         continue;
       }
 
@@ -224,9 +235,7 @@
       if (/^H[1-6]$/.test(tag)) push('##', own);
       else if (tag === 'BUTTON' || el.getAttribute('role') === 'button') push('[button]', own);
       else if (tag === 'A') push('[link]', own);
-      else if (tag === 'LABEL') push('[label]', own);
-      else if (tag === 'LI') push('•', own);
-      else push('', own);
+      else if (tag === 'LABEL' || tag === 'SUMMARY') push('[label]', own);
     }
     return out.join('\n');
   }
@@ -287,7 +296,7 @@
     if (p.embed) bits.push('shown inside Studio rather than on its own page');
     var head = h1();
     if (head) bits.push('the heading on screen is "' + head + '"');
-    try {
+    if (!PEOPLE.test(window.ncPagePath ? window.ncPagePath() : location.pathname)) try {
       var labels = [], seen = {}, btns = document.querySelectorAll('button, a.btn, [role="button"]');
       for (var i = 0; i < btns.length && labels.length < 22; i++) {
         var r = btns[i].getBoundingClientRect();
@@ -431,7 +440,7 @@
       'teenagers. The screen is: ' + p.label + '.\n' +
       (w ? 'The part of the site it lives in: ' + w.what + '\n' : '') +
       '\nTHIS IS WHAT IS ON THE SCREEN, read off the page. ## is a heading, [button] is a button, ' +
-      '[field] is a box with its current value:\n<<<\n' + screen + '\n>>>\n\n' +
+      '[field] is a box and whether it is filled in:\n<<<\n' + screen + '\n>>>\n\n' +
       'Write the card in ' + langName() + ', as JSON and nothing else:\n' +
       '{"title":"", "what":"", "steps":["","",""], "tip":""}\n' +
       'title: what this screen is called, two or three words.\n' +
@@ -505,7 +514,7 @@
         try { return window.__ncHelp.state() + '\n'; } catch (e) { return ''; }
       })() : '') +
       '\nTHIS IS WHAT IS ACTUALLY ON THEIR SCREEN RIGHT NOW, read off the page. ## is a heading, ' +
-      '[button] is a button they can press, [field] is a box with its current value, • is a list item:\n' +
+      '[button] is a button they can press, [field] is a box and whether it is filled in, • is a list item:\n' +
       '<<<\n' + screen + '\n>>>\n\n';
 
     prompt += (mode === 'explain')
@@ -587,7 +596,7 @@
        sending what is on screen. The exception is the one that matters — a
        password or a key box is named to the model and never valued. */
     card.querySelector('#nchq-read').textContent =
-      'To answer, it reads what is on this screen and sends it to the AI. Password and key boxes are never read.';
+      'The AI is told the names of the headings and buttons here. Not what you typed, and nothing from pages with people on them.';
 
     var body = card.querySelector('#nchq-body');
     if (w) {
@@ -605,7 +614,7 @@
       var ol = document.createElement('ol');
       (w.steps || []).forEach(function (s) {
         var li = document.createElement('li');
-        li.innerHTML = s;                 /* ours, and written with <b> on purpose */
+        li.innerHTML = safe(s);
         ol.appendChild(li);
       });
       d.appendChild(ol);
@@ -614,7 +623,7 @@
         tip.className = 'tip';
         tip.innerHTML = '<s>The bit people miss</s>';
         var sp = document.createElement('span');
-        sp.innerHTML = w.tip;
+        sp.innerHTML = safe(w.tip);
         tip.appendChild(sp);
         d.appendChild(tip);
       }

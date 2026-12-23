@@ -575,7 +575,15 @@
   }
   /* The steps are ours and contain <b> and <i> on purpose, so they are not
      escaped — but an AI answer is not ours and always is. */
-  function html(s) { return String(s == null ? '' : s); }
+  /* Only bold, and only as a tag with nothing in it. Some of these cards are
+     written by the AI from what is on the page, so their words are treated like
+     anybody's: a post that talked the AI into writing a script would otherwise
+     have run here. */
+  function html(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    }).replace(/&amp;(#?[a-z0-9]{2,8};)/gi, '&$1').replace(/&lt;(\/?)(b|i|em|strong|code|kbd|br)&gt;/gi, '<$1$2>');
+  }
 
   /* What the project looks like right now, in one line, so an answer can be
      about this edit rather than about editing. */
@@ -615,7 +623,7 @@
       'What it can do:\n- ' + t.steps.map(function (s) { return s.replace(/<[^>]+>/g, ''); }).join('\n- ') + '\n' +
       state() + '\n' +
       (seen ? '\nTHIS IS WHAT IS ON THEIR SCREEN RIGHT NOW, read off the page. ## is a heading, ' +
-              '[button] is a button, [field] is a box with its current value:\n<<<\n' + seen + '\n>>>\n' : '') +
+              '[button] is a button, [field] is a box and whether it is filled in:\n<<<\n' + seen + '\n>>>\n' : '') +
       (mode === 'explain'
         ? '\nExplain this panel to them in at most 90 words, in ' + langName(langNow()) + '. Say what it is for, ' +
           'then name the two or three things worth doing first, using the exact names above. If something is ' +

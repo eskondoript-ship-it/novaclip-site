@@ -628,7 +628,7 @@
     zone.innerHTML = "<div class='tv-widget'><div class='hd'>" + I.gavel +
       "<h3>Moderator tools</h3></div><div class='in'><p class='none'>Checking…</p></div></div>";
 
-    api('/mod/queue', { key: myKey() }).then(function (out) {
+    api('/mod/queue', { key: myKey(), code: myCode(), owner: ownerSes() }).then(function (out) {
       if (out.error === 'not_a_moderator') {
         zone.innerHTML = "<div class='tv-widget'><div class='hd'>" + I.gavel +
           '<h3>Moderator tools</h3></div>' +
@@ -664,27 +664,28 @@
                 var hidden = (out.hidden || []).indexOf(r.postId) >= 0;
                 return "<div class='tv-modrow" + (r.count > 2 ? ' hot' : '') +
                   (r.state !== 'open' ? ' done' : '') + "'>" +
-                  "<div class='l'><b>" + esc(r.reason) +
+                  "<div class='l'><b>" + esc({ appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED' }[r.kind] ? { appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED' }[r.kind] + ' \u00b7 ' : '') + esc(r.reason) +
                     (r.count > 1 ? " <span class='tv-count'>×" + r.count + '</span>' : '') + '</b>' +
                     (r.note ? '<p>' + esc(r.note) + '</p>' : '') +
                     (r.text ? "<p style='white-space:pre-wrap'>\u201C" + esc(r.text) + '\u201D' + (r.name ? ' \u2014 ' + esc(r.name) : '') + '</p>' : '') +
                     "<span class='id'>" + esc(r.postId) + ' · ' + ago(r.at) +
                     (r.state !== 'open' ? ' · ' + esc(r.state) : '') + '</span></div>' +
                   "<div class='acts'>" +
-                    "<button class='tv-btn tv-btn-amber tv-btn-sm' type='button' data-act='" +
+                    (r.kind === 'appeal' ? "<button class='tv-btn tv-btn-green tv-btn-sm' type='button' data-act='lift' data-id='" + esc(r.postId) + "'><span>Lift the pause</span></button>" : '') +
+                    (r.kind ? '' : "<button class='tv-btn tv-btn-amber tv-btn-sm' type='button' data-act='" +
                       (hidden ? 'unhide' : 'hide') + "' data-id='" + esc(r.postId) + "'>" +
-                      (hidden ? I.eye : I.eyeoff) + '<span>' + (hidden ? 'Unhide' : 'Hide') + '</span></button>' +
+                      (hidden ? I.eye : I.eyeoff) + '<span>' + (hidden ? 'Unhide' : 'Hide') + '</span></button>') +
                     "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-act='dismiss' " +
                       "data-id='" + esc(r.postId) + "'><span>Dismiss</span></button>" +
                     "<button class='tv-btn tv-btn-danger tv-btn-sm' type='button' data-act='suspend' " +
-                      "data-id='" + esc(r.postId) + "'><span>Suspend the author</span></button>" +
+                      "data-id='" + esc(r.postId) + "'><span>Pause the author</span></button>" +
                   '</div></div>';
               }).join('')
             : "<p class='none'>Nothing reported. That is the good outcome.</p>") +
         '</div></div>' +
 
       "<div class='tv-widget' style='margin-bottom:16px'><div class='hd'>" + I.warn +
-        '<h3>Suspend an account</h3></div>' +
+        '<h3>Pause an account</h3></div>' +
         "<div class='in'>" +
           "<p style='font-size:12px;color:var(--tv-n400);line-height:1.6;margin:0 0 12px'>" +
           'Two days, server-side, so clearing the browser does not undo it. Use the button on ' +
@@ -692,7 +693,7 @@
           "<div class='tv-field'><input id='tvSusCode' placeholder='NC-XXXX-XXXX'></div>" +
           "<div class='tv-field'><input id='tvSusWhy' placeholder='Why'></div>" +
           "<button class='tv-btn tv-btn-danger tv-btn-sm' id='tvSusGo' type='button'>" +
-          '<span>Suspend for two days</span></button>' +
+          '<span>Pause posting for two days</span></button>' +
         '</div></div>' +
 
       "<div class='tv-widget'><div class='hd'>" + I.clock + '<h3>Moderator log</h3></div>' +
@@ -713,10 +714,10 @@
       b.onclick = function () {
         var act = b.getAttribute('data-act'), why = '';
         if (act === 'suspend') {
-          why = prompt('Suspend whoever wrote this for two days. Why?');
+          why = prompt('Pause posting for whoever wrote this, for two days. Why? They will see the reason.');
           if (why === null) return;
         }
-        api('/mod/act', { key: myKey(), act: act, postId: b.getAttribute('data-id'), reason: why })
+        api('/mod/act', { key: myKey(), code: myCode(), owner: ownerSes(), act: act, postId: b.getAttribute('data-id'), reason: why })
           .then(function (r) {
             if (r.error) return toast(r.error, 'error');
             toast('Done.', 'success');
@@ -730,10 +731,10 @@
       var code = ($('tvSusCode').value || '').trim();
       var why = ($('tvSusWhy').value || '').trim();
       if (!code) return toast('Which account?', 'error');
-      if (!confirm('Suspend ' + code + ' for two days?\n\nReason: ' + (why || '(none given)'))) return;
-      api('/mod/act', { key: myKey(), act: 'suspend', friend: code, reason: why }).then(function (r) {
+      if (!confirm('Pause posting for ' + code + ' for two days?\n\nReason: ' + (why || '(none given)'))) return;
+      api('/mod/act', { key: myKey(), code: myCode(), owner: ownerSes(), act: 'suspend', friend: code, reason: why }).then(function (r) {
         if (r.error) return toast(r.error, 'error');
-        toast('Suspended.', 'success');
+        toast('Paused.', 'success');
         paintMod();
       });
     };
@@ -778,10 +779,8 @@
       api('/post', { key: myKey(), code: myCode(), name: myName(),
                      text: (title ? title + '\n\n' : '') + text, channel: ch, tags: tags })
         .then(function (r) {
-          if (r.error === 'suspended') {
-            return toast('Your account is suspended until ' + new Date(r.until).toLocaleString() + '.', 'error');
-          }
-          if (r.error) return toast(r.error, 'error');
+          if (window.ncNotPosted && ncNotPosted(r)) return;
+          if (r.error) return toast(r.why || r.detail || r.error, 'error');
           toast('Posted.', 'success');
           $('tvCreateModal').hidden = true;
           load();
@@ -801,19 +800,16 @@
   /* ======================================================================
      DATA
      ====================================================================== */
-  function loadHidden() {
-    if (!server()) return Promise.resolve();
-    return api('/mod/hidden').then(function (r) {
-      S_.hidden = (r && r.hidden) || [];
-    }).catch(function () {});
-  }
+  function ownerSes() { return (window.ncOwnerSession && window.ncOwnerSession()) || ''; }
+  /* Hidden posts are taken out by the server now, before they are sent. */
+  function loadHidden() { return Promise.resolve(); }
 
   function load() {
     S_.posts = ls('nc_tv_posts', []);
     if (!server()) { render(); return; }
     Promise.all([
       api('/feed').catch(function () { return null; }),
-      api('/groups', { key: myKey() }).catch(function () { return null; }),
+      api('/groups', { key: myKey(), code: myCode() }).catch(function () { return null; }),
       loadHidden()
     ]).then(function (r) {
       var feed = r[0], groups = r[1];

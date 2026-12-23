@@ -264,6 +264,7 @@ a { color:var(--pt-text); }
     <div class='rule'></div>
     <button class='alt' id='pwBtn'>Change password</button>
     <button class='alt' id='outBtn'>Sign out on this device</button>
+    <button class='alt' id='delBtn' style='color:#FF6B8A'>Delete my account</button>
     <div class='say' id='inSay'></div>
 
     <div class='hide' id='pwBox'>
@@ -575,9 +576,27 @@ a { color:var(--pt-text); }
     });
   };
 
+  $('delBtn').onclick = async function () {
+    if (!confirm('Delete your NovaClip account?\n\nYour account, points, posts, friends, groups, lessons and certificates are removed from our server for good. ' +
+                 'It cannot be undone. Projects and videos in this browser stay here until you delete them.')) return;
+    try {
+      let out;
+      try { out = await NC_ACCOUNT.remove(); }
+      catch (e) {
+        if (!(e.body && e.body.needpin)) throw e;
+        const pin = prompt('A parent set rules on this account, so a parent has to agree. Family Dashboard PIN:');
+        if (!pin) return;
+        out = await NC_ACCOUNT.remove(pin.trim());
+      }
+      try { if (typeof window.NC_GOOGLE_OUT === 'function') window.NC_GOOGLE_OUT(); } catch (e) {}
+      alert('Your account is deleted.' + (out.paying ? '\n\nThere was a paid plan on it. If it renews by card, cancel it from the Prices page or write to novacliptools@gmail.com, so you are not charged again.' : ''));
+      location.href = 'index.html';
+    } catch (e) { say('inSay', 'no', 'Not deleted', (window.ncPinSays && e.body && (e.body.locked || e.body.left !== undefined)) ? ncPinSays(e) : (e.message || String(e))); }
+  };
+
   $('outBtn').onclick = function () {
-    if (!confirm('Sign out on this device?\n\nYour progress stays in this browser and stays on the server. ' +
-                 'You will need your username and password, or your recovery code, to sign back in.')) return;
+    if (!confirm('Sign out on this device?\n\nYour things are put aside in this browser and come back when you sign in here again. ' +
+                 'You will need your username and password, or your recovery code.')) return;
     NC_ACCOUNT.signOut();
     /* And out of Google, if that module has loaded. Without this the Firebase
        session outlives the local one and signs you back in on the next

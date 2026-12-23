@@ -40,6 +40,11 @@ compatibility_date = "2026-10-01"
 binding = "DB"
 id = "b180c6d1b2a948af90d7252f029c6463"
 
+#  Reads the community messages the word rules let through (Llama Guard, inside
+#  Cloudflare's free daily units). Without it the word rules stand alone.
+[ai]
+binding = "AI"
+
 #  The limiter for passwords, sign-ups and recovery codes: exact, on the free
 #  plan, and it writes nothing to KV, which allows 1,000 writes a day for all
 #  three workers together. The worker runs without it and says so on /health.

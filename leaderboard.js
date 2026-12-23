@@ -453,10 +453,13 @@
       return Promise.resolve({ noName: true });
     }
 
-    return fetch(s.replace(/\/$/, '') + '/scores', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game: game, score: Number(score), name: name, key: myKey() })
+    /* A row belongs to an account, so one is made here if there is none. */
+    return (window.ncNeedAccount ? window.ncNeedAccount() : Promise.resolve({ key: myKey() })).then(function (a) {
+      return fetch(s.replace(/\/$/, '') + '/scores', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game: game, score: Number(score), name: name, key: a.key, code: a.code })
+      });
     }).then(function (r) { return r.json(); })
       .then(function (out) {
         /* The POST comes back with the new board, so your own row appears at

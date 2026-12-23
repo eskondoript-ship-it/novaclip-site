@@ -93,7 +93,7 @@ test('the short code signs nobody in; a recovery code does, and a new one ends t
 test('a changed key: the old one is dead, the save, plans, name and password follow', async () => {
   const s = await setup(), a = await s.user('Ana');
   await s.call('/save', { key: a.key, data: { nc_points: '50' } });
-  await s.call('/scores', { game: 'flap', score: 9, name: 'Ana', key: a.key });
+  await s.call('/scores', { game: 'flap', score: 9, name: 'Ana', key: a.key, code: a.code });
   await s.call('/account/register', { username: 'ana.p', authKey: 'a'.repeat(64), key: a.key, code: a.code });
   assert.equal((await s.call('/account/state', a)).j.rotate, false);
   await s.call('/post', { ...a, text: 'hello' });
@@ -110,7 +110,7 @@ test('a changed key: the old one is dead, the save, plans, name and password fol
     assert.equal(dead.status, 401); assert.ok(!JSON.stringify(dead.j).includes(r.key));
     assert.equal((await s.call('/post', { ...a, text: 'x' })).status, 401);
     assert.equal((await s.call('/account/state', b)).j.rotate, false);
-    assert.equal((await s.call('/scores', { game: 'flap', score: 99, name: 'Ana', key: r.key })).status, 200);
+    assert.equal((await s.call('/scores', { game: 'flap', score: 99, name: 'Ana', key: r.key, code: a.code })).status, 200);
     const back = (await s.call('/account/login', { username: 'ana.p', authKey: 'a'.repeat(64) })).j;
     assert.equal(back.key, r.key); assert.equal(back.code, a.code);
   } finally { Date.now = real; }
@@ -159,11 +159,11 @@ test('a thousand wrong passwords do not spend the day\'s writes', async () => {
     assert.ok(s.DB.w.n <= 10, 'writes: ' + s.DB.w.n); assert.ok([401, 429].includes(last.status)); } finally { Date.now = real; }
 });
 test('scores that would not show, and saves that change nothing, write nothing', async () => {
-  const s = await setup();
+  const s = await setup(), a = await s.user('newcomer'); s.DB.w.n = 0;
   s.DB.map.set('scores:flap', JSON.stringify(Array.from({ length: 25 }, (_, i) => ({ name: 'p' + i, score: 1000 - i, at: 1 }))));
-  const r = await s.call('/scores', { game: 'flap', score: 3, name: 'newcomer' });
+  const r = await s.call('/scores', { game: 'flap', score: 3, name: 'newcomer', key: a.key, code: a.code });
   assert.equal(r.status, 200); assert.equal(s.DB.w.n, 0);
-  assert.equal((await s.call('/scores', { game: 'flap', score: 5000, name: 'winner' })).j.rank, 1);
+  assert.equal((await s.call('/scores', { game: 'flap', score: 1900, name: 'winner', key: a.key, code: a.code })).j.rank, 1);
 });
 
 /* ---- money --------------------------------------------------------------- */

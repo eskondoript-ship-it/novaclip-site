@@ -107,17 +107,18 @@ html[data-theme="light"] .note, html[data-theme="light"] a.back { color:#54697f;
     <label for='detail'>What happened?</label>
     <textarea id='detail' placeholder='As much or as little as you like. If something broke, what were you doing just before?'></textarea>
 
-    <label for='from'>Your email, if you want a reply</label>
+    <label for='from'>An email address, if you want an answer (a parent's is best)</label>
     <input type='email' id='from' placeholder='you@example.com' autocomplete='email'>
 
     <button id='send'>Send the report</button>
 
-    <div class='said ok' id='said'></div>
+    <div class='said ok' id='said' role='status'></div>
 
-    <p class='note'>This opens your email app with the report written out, so you can
-    see exactly what is being sent before you send it. Nothing leaves this page on
-    its own. If the button does nothing, email
-    <code>novacliptools@gmail.com</code> directly.</p>
+    <p class='note'>One person at NovaClip reads these. We get what you wrote, which page it was about, and the
+    email address if you gave one, and we delete it after ninety days. Please do not put anybody's full name or
+    address in it. You can also email <a href='mailto:novacliptools@gmail.com'><code>novacliptools@gmail.com</code></a>.</p>
+    <p class='note'><b>If somebody is in danger, do not wait for us.</b> Indonesia: 119, extension 8 (112 in an emergency).
+    Portugal: 1411 (112 in an emergency). Other countries: <a href='https://findahelpline.com' target='_blank' rel='noopener'>findahelpline.com</a>.</p>
   </div>
 </div>
 
@@ -157,40 +158,18 @@ var NC_REPORT_TO = 'novacliptools@gmail.com';
       return;
     }
 
-    /* Context worth having and cheap to include: what page it came from, what
-       the browser is, and the age currently stored — which is the whole point
-       of the "wrong age" case. No name, no location, nothing they have not
-       already typed. */
-    var stored = '';
-    try { stored = localStorage.getItem('nc_user_age') || ''; } catch (e) {}
-
-    var body =
-      detail + '\n\n' +
-      '--- so we can find it ---\n' +
-      (from ? 'Page: ' + from + '\n' : '') +
-      (stored ? 'Age currently saved in this browser: ' + stored + '\n' : '') +
-      (reply ? 'Reply to: ' + reply + '\n' : 'No reply address given.\n') +
-      'Browser: ' + navigator.userAgent + '\n' +
-      'Sent: ' + new Date().toISOString() + '\n';
-
-    var href = 'mailto:' + NC_REPORT_TO +
-      '?subject=' + encodeURIComponent('NovaClip report — ' + (KIND[kind] || 'Other')) +
-      '&body=' + encodeURIComponent(body);
-
-    /* Says what it did, not that it succeeded. Whether the mail is actually
-       sent happens in an app this page cannot see, and claiming otherwise
-       would be a lie on a page about reporting problems. */
-    $('said').textContent = 'Your email app should have opened with the report in it. ' +
-      'Press send there to finish. Nothing has been sent yet.';
-    $('said').classList.add('on');
-
-    /* The composed mail, left where it can be read back. A mailto: hands off
-       to another application the moment it is assigned, so this is the only
-       way to check from the outside that the right address, subject and
-       context actually went into it. */
-    window.__ncLastReport = href;
-
-    location.href = href;
+    var go = $('send'), box = $('said');
+    function tell(t, bad) { box.textContent = t; box.classList.add('on'); box.classList.toggle('ok', !bad); }
+    go.disabled = true;
+    ncApi('/message', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ about: kind, text: detail, reply: reply, page: from }) }).then(function (r) {
+      tell('Sent. Thank you for telling us.' + (reply ? ' We will answer at ' + reply + '.' : ''));
+      $('detail').value = '';
+      if (r.care && window.ncCareShow) ncCareShow(r.care.lang, r.care.text);
+    }).catch(function (e) {
+      tell(e.status && e.status < 500 ? (e.message + (e.detail ? ': ' + e.detail : '') + '.')
+        : 'It could not be sent just now. Your text is still here: try again in a minute, or email ' + NC_REPORT_TO + '.', true);
+    }).then(function () { go.disabled = false; });
   };
 
   /* Arriving from the age block lands on the right reason already chosen. */

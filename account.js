@@ -229,6 +229,7 @@
 
   function remember(out, username) {
     try {
+      if (out && out.code && window.ncSwitchTo) window.ncSwitchTo(out.code);
       if (out && out.key) localStorage.setItem('nc_key', out.key);
       if (out && out.code) localStorage.setItem('nc_code', out.code);
       localStorage.setItem('nc_username', username);
@@ -239,16 +240,28 @@
     try { return localStorage.getItem('nc_username') || ''; } catch (e) { return ''; }
   }
 
-  /* Signing out forgets the key on this device. It does not delete anything on
-     the server, and it does not clear the progress in this browser — which is
-     the honest behaviour and worth saying on the button, because "sign out"
-     elsewhere on the web sometimes means both. */
+  /* Signing out forgets the key on this device and puts this account's things
+     aside (ncSwitchTo in nova.js), so the next person starts with their own.
+     Nothing is deleted, here or on the server. */
   function signOut() {
     try {
+      if (window.ncSwitchTo) window.ncSwitchTo('');
       localStorage.removeItem('nc_key');
       localStorage.removeItem('nc_code');
       localStorage.removeItem('nc_username');
     } catch (e) {}
+  }
+
+  /* Gone from the server. A parent's PIN is asked for where there is one. */
+  async function remove(pin) {
+    var body = { username: current(), name: (window.ncName && window.ncName()) || '' };
+    if (pin) body.pass = await window.ncParentPin(pin);
+    var out = await window.ncParentApi('/account/delete', body);
+    try {
+      ['nc_key', 'nc_code', 'nc_username', 'nc_data_of', 'nc_ai_tok', 'nc_push_sig', 'nc_pro', 'nc_trial', 'nc_rules', 'nc_age_sent',
+       'nc_parent_set', 'nc_parent_profile', 'nc_parent_email', 'nc_kid_age', 'nc_history', 'nc_yt', 'nc_google'].forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+    return out;
   }
 
   window.NC_ACCOUNT = {
@@ -256,6 +269,7 @@
     login: login,
     changePassword: changePassword,
     signOut: signOut,
+    remove: remove,
     current: current,
     checkUsername: checkUsername,
     checkPassword: checkPassword,

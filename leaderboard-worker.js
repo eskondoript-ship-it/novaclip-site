@@ -107,10 +107,9 @@
    ============================================================================ */
 
 const TOP_N = 25;                    // rows kept per map+mode
-const WRITE_COOLDOWN_MS = 20000;     // one score per IP per 20s
 const SAVE_COOLDOWN_MS = 3000;       // one save per key per 3s
 const SAVE_MAX_BYTES = 64 * 1024;
-const NOT_FROM_THE_PAGE = ['nc_pro', 'nc_subscription', 'nc_trial', 'nc_cert_enrolled'];
+const NOT_FROM_THE_PAGE = ['nc_pro', 'nc_subscription', 'nc_trial', 'nc_cert_enrolled', 'nc_history'];
 const MODES = ['easy', 'medium', 'hard', 'ranked'];
 
 /* ---------------------------------------------------------------------------
@@ -732,61 +731,257 @@ function certMissing(data, tier) {
 const SUSPEND_DAYS = 2;
 const SUSPEND_MS = SUSPEND_DAYS * 24 * 60 * 60 * 1000;
 
-const W_SWEAR = ['fuck','shit','bitch','asshole','bastard','dick','cunt','whore','slut','piss','wank','prick','fag','nigg'];
-const W_ABUSE = ['kill yourself','kys','hate you','nobody likes you','retard','worthless','ugly','loser','moron','pathetic'];
+/* THE WORD RULES. The same block as moderation-rules.js, which says how it
+   works and what each kind means; tests/moderation.test.mjs keeps the two the
+   same. This copy is the one that decides. */
+/* NC-SCREEN-BEGIN */
+const NC_SCREEN = (function () {
+  const LOOK = { '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p', '\u0441': 'c', '\u0443': 'y', '\u0445': 'x', '\u0456': 'i', '\u043a': 'k', '\u043c': 'm', '\u0442': 't', '\u043d': 'h' };
+  const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', '$': 's', '!': 'i' };
+  function plain(v) {
+    return String(v == null ? '' : v).normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\u00ad]/g, '')
+      .toLowerCase().replace(/[\u2018\u2019'`]/g, '');
+  }
+  /* Three readings of one message: as written, with doubled letters made
+     single (fuuuck), and with single letters joined up (f u c k, f.u.c.k). */
+  function readings(v) {
+    const raw = plain(v).split(/\s+/).map(function (w) {
+      const cyr = /[a-z]/.test(w) || w.length > 2 ? w.replace(/[\u0430-\u0456]/g, function (c) { return LOOK[c] || c; }) : w;
+      return /[a-z]/.test(cyr) ? cyr.replace(/!+$/, '').replace(/[013457@$!]|8(?=[a-z])/g, function (c, i) {
+        return /[a-z]/.test(cyr[i - 1] || '') || /[a-z]/.test(cyr[i + 1] || '') ? LEET[c] : c;
+      }) : cyr;
+    }).join(' ');
+    const words = raw.replace(/[^a-z0-9\u00c0-\uffff]+/g, ' ').trim();
+    const two = words.replace(/([a-z])\1{2,}/g, '$1$1'), one = words.replace(/([a-z])\1+/g, '$1');
+    const spelt = (words.match(/\b(?:[a-z] ){2,}[a-z]\b/g) || []).map(function (s) { return s.replace(/ /g, ''); }).join(' ');
+    const dotted = (plain(v).match(/\b(?:[a-z][.*_-]){2,}[a-z]\b/g) || []).map(function (s) { return s.replace(/[^a-z]/g, ''); }).join(' ');
+    return [two, one, spelt, dotted].filter(Boolean);
+  }
+  const rx = function (s) { return new RegExp('\\b(?:' + s + ')\\b'); };
+  const any = function (rs, list) { return rs.some(function (r) { return list.some(function (x) { return x.test(r); }); }); };
 
-/* Words that legitimately contain a banned one. Checked and removed FIRST,
-   because the cost of a false positive here is a two-day suspension for
-   somebody who typed "Scunthorpe" or "shiitake". This list is the difference
-   between a filter and a trap, and it is meant to grow. */
-const INNOCENT = ['scunthorpe','shiitake','shitake','cocktail','cockpit','cockney','peacock',
-  'assignment','assassin','assess','assist','associate','assume','bass','class','glass','grass',
-  'pass','mass','embarrass','compass','analysis','canal','dickens','dickinson','dictionary',
-  'penistone','lightwater','clitheroe','arsenal','sussex','essex','middlesex','hancock',
-  'butter','shuttle','titan','titanic','matsushita','damnation','crappie'];
+  /* --- swearing, by language --- */
+  const SWEAR = [
+    'f+u+c+k+(?:s|ed|er|ers|ing|in|face|head|boy|off|you)?|motherf\\w+|fck\\w{0,3}|fuk\\w{0,3}|bullshit\\w*|shit+(?:s|ty|ting|head|heads)?|bitch(?:es|y|ing)?|ass?hole(?:s)?|bastards?|dick(?:s|head|heads)?|cunts?|whores?|sluts?|pissed off|piss off|wank(?:er|ers|ing)?|pricks?|cocksucker\\w*',
+    'kontol\\w{0,3}|kntl|kontl|memek\\w{0,3}|ngentot\\w{0,3}|ngentod|entot|ngewe|jembut|pantek|puki(?:mak)?|cukimai|jancok|jancuk|jancik|bangsat|bangsad|bgst|bajingan|goblok|goblog|gblk|gblok|tolol|bacot|bct|kampret|keparat|brengsek|brengsex|peler|pelacur|lonte|sundal|jablay|taik|asw',
+    'caralho|foda se|fodase|foder|fodas|porra|puta|putas|cabrao|cabroes|merda|buceta|viado|paneleiro|fdp|vsf',
+    'mierda|puto|pendej[oa]s?|cabron(?:es)?|gilipollas|chinga\\w*|joder|maricon|hdp'
+  ].map(rx);
+  const SWEAR_OK = /\b(?:moby dick|dick van|scunthorpe|shiitake)\b/g;
 
-/* Two foldings, because one cannot catch both cases. Collapsing a repeated
-   letter to ONE turns "fuuuck" into "fuck" but also "book" into "bok";
-   collapsing to TWO keeps "book" but leaves "shiiiit" as "shiit". Testing both
-   catches the padding without mangling ordinary words. */
-function foldBase(v) {
-  return String(v || '').toLowerCase()
-    .replace(/[3]/g, 'e').replace(/[1!|]/g, 'i').replace(/[0]/g, 'o')
-    .replace(/[4@]/g, 'a').replace(/[5$]/g, 's').replace(/[7]/g, 't')
-    .replace(/[^a-z]+/g, ' ')
-    .trim();
+  /* --- aimed at a person --- */
+  const MODS = '(?:(?:so|such|a|an|the|just|really|very|too|fucking|literally|actually|such|are|r|is|look|looks|like|sound|both|all|always|kinda|still|as|fat|little|stupid|dumb|ugly|total|absolute|complete) ){0,4}';
+  const BAD_EN = '(?:ugly|loser|losers|stupid|dumb|dumbass|idiot|idiots|moron|morons|fat|fatty|worthless|pathetic|disgusting|trash|garbage|useless|freak|freaks|a waste|waste of|talentless|a mistake|unloved|weirdo|creep)';
+  const YOU_ID = '(?:kamu|kau|kowe|lu|lo|loe|elu|elo|ente|km|dia|kalian)';
+  const BAD_ID = '(?:jelek|jlk|gendut|gembrot|goblok|goblog|gblk|tolol|bodoh|bego|dungu|sampah|menjijikan|menjijikkan|jijik|idiot|anjing|anjg|anjink|babi|monyet|asu|banci|bencong|cacat|autis|ga guna|gak guna|nggak berguna|tidak berguna|gak berguna|ga berguna|bau|kampungan|beban)';
+  const ABUSE = [
+    'kys|kill (?:yo)?ur ?self|kill urself|go (?:and )?die|hang (?:yo)?ur ?self|neck (?:yo)?ur ?self|drink bleach|end (?:yo)?ur life|jump off a (?:bridge|cliff|building)',
+    '(?:no ?body|no ?one|none of us) (?:really |even |actually )?(?:likes?|loves?|cares? about|wants?) (?:you|u|ya)(?! (?:to|2)\\b)|(?:everyone|every ?body|we all|we|i) (?:really |fucking |all )?hates? (?:you|u|ya)(?! (?:to|2|guys for)\\b)',
+    '(?:you|u) (?:deserve|need|should|ought) (?:to )?(?:die|be dead|suffer|disappear|not exist)|(?:youll|you will|ull|u will) (?:never|always) be (?:\\w+ ){0,4}(?:nothing|anything|worthless|loser|ugly|fat|alone)|(?:mommy|daddy|mama) (?:fatty|loser|idiot)|anak (?:haram|setan|babi|anjing|pungut)|(?:sampah|babi|anjing|goblok|tolol) (?:lu|lo|kalian|kamu) (?:semua|pada)',
+    'better (?:off )?without (?:you|u)|(?:wish|hope) (?:you|u) (?:would |were |was |get |got |never )?(?:die|dead|cancer|hurt|been born|were born)',
+    '(?:you|u|youre|your|ur|hes|shes|he is|she is|theyre|he|she) ' + MODS + BAD_EN + '(?! (?:video|videos|edit|edits|thumbnail|thumbnails|channel|intro|outro|title|titles|clip|clips|audio|sound|font|layout|music|mic|quality|to|at))|(?:stfu|gtfo|shut up|shut the \\w+ up) (?:you |u |ur )?(?:idiot|loser|bitch|moron|ugly|fatty|dumbass|stupid|retard|kid)|(?:ugly|fat|dumb|stupid) (?:ass )?(?:girl|boy|kid|bitch|cow|pig|hoe)|(?:you|u) (?:\\w+ ){1,8}(?:loser|idiot|moron|dumbass|freak)$',
+    'nigg(?:er|a|ers|as)|fag+(?:ot|ots|s)?|trann(?:y|ies)|retard(?:s|ed)?|chink(?:s|y)?|kike|paki|wetback',
+    '(?:i will|ill|im going to|im gonna|imma|gonna|we will|we) (?:kill|beat|hurt|stab|shoot|rape|find|slap) (?:you|u|ur)(?! (?:\\w+ ){0,3}(?:in|at|on) (?:\\w+ ){0,2}(?:game|fortnite|roblox|minecraft|valorant|cod|pubg|ml|ff|chess|aim|reaction|typing|video|ranked|match|round))',
+    'mati (?:aja|saja|sana) (?:lu|lo|loe|kamu|kau|sana)|mati (?:lu|lo|loe|kau|kowe)|mending (?:lu |lo |kamu )?mati|(?:kamu|lu|lo|kau) (?:mending |harusnya |sebaiknya )?mati (?:aja|saja)|mampus (?:lu|lo|loe|kau|kamu)|(?:bunuh|gantung) diri (?:aja|saja|sana|lu|lo|kau|kamu)|(?:gue|gw|gua|aku|ku) ?(?:bunuh|hajar|gebukin|tusuk|bacok) (?:lu|lo|loe|kamu|kau)',
+    YOU_ID + ' (?:(?:emang|memang|itu|tuh|sih|dasar|kok|sangat|paling|bener|beneran|benar|bgt|banget|kayak|kaya|seperti|mah|udah|juga) ){0,3}' + BAD_ID + '(?! (?:kalau|kalo) \\w+ (?:video|edit))',
+    'dasar (?:(?:lu|lo|kamu|kau|anak|orang|cewek|cowok) ){0,2}' + BAD_ID,
+    '(?:anjing|anjg|babi|monyet|asu|tai|taik|goblok|tolol|bego|bodoh|jelek|gendut) (?:lu|lo|loe|elu|kau|kamu|kowe|kalian|banget lu|bgt lu)(?! (?:lucu|imut|sehat|gemas))',
+    'muka (?:lu|lo|loe|kamu|kau|mu)? ?(?:kayak|kaya|seperti|jelek|babi|monyet)|(?:najis|jijik|muak|enek) (?:banget |bgt )?(?:gue |gw |aku )?(?:liat |lihat |sama |ama )?(?:muka |tampang )?(?:lu|lo|loe|kamu|kau)|otak (?:lu|lo|loe|kamu|kau|mu)(?: (?:kosong|udang|di ?mana|dengkul|kecil|ga ada|gak ada))?',
+    BAD_ID + ' (?:(?:banget|bgt|amat|sih|emang|dasar) ){1,3}(?:lu|lo|loe|elu|kamu|kau|kowe)|(?:gendut|jelek|item|bau|muka|badan) (?:kayak|kaya|seperti) (?:babi|monyet|anjing|sampah|gajah|kebo)|(?:ga|gak|nggak|tidak|ngga) (?:ada )?guna(?:nya)? (?:lu|lo|kamu|kau|hidup)',
+    '(?:ga|gak|ngga|nggak|enggak|tidak|tak|g) ada (?:yang|yg) (?:suka|sayang|peduli|mau)(?: \\w+)? (?:sama |dengan |ama |temenan sama )?(?:kamu|lu|lo|kau|elu)',
+    '(?:gue|gw|gua|aku|saya|kita|semua orang|semua) (?:benci|jijik|muak) (?:banget |bgt )?(?:sama |ama |dengan |liat |lihat )?(?:kamu|lu|lo|kau|elu)',
+    'mata te|vai (?:te )?(?:morrer|matar)|vai te matar|ninguem gosta de (?:ti|voce)|odeio te|te odeio|(?:tu |voce )?(?:es|e) (?:(?:tao|mesmo|um|uma|muito|bem) ){0,3}(?:feio|feia|gorda|burro|burra|lixo|idiota|estupid[oa]|nojent[oa])(?! (?:o|a|este|esta|isto) )',
+    'matate|nadie te quiere|te odio|eres (?:(?:tan|muy|un|una|bien) ){0,3}(?:fe[oa]|gord[oa]|tont[oa]|idiota|basura|inutil|estupid[oa]|asc[oa])'
+  ].map(rx);
+
+  /* --- sexual, and asking for pictures --- */
+  const PIC_ID = '(?:foto|fto|poto|video|vid|pap|gambar)';
+  const SEXUAL = [
+    'nudes|(?:send|show|share|trade|swap|give|got|want|need) (?:\\w+ ){0,4}(?:nude|naked|topless|body pics?|feet pics?|bikini pics?|boobs?|tits?|butt pics?|underwear)|naked (?:pics?|photos?|vids?|videos?|selfies?)|dick pics?|sexting|sext me|onlyfans|porn\\w*|pornhub|hentai|xxx|horny|blowjobs?|handjobs?|masturbat\\w+|cum(?:ming)? (?:on|in|for)',
+    '(?:have|had|having|want|wanna) sex(?: with)?|sex with (?:me|you|u)|(?:r|are) (?:you|u) (?:still )?(?:a )?virgin|(?:take|taking) (?:off )?(?:yo)?ur (?:clothes|shirt|top|bra|pants)(?: off)?|show me (?:yo)?ur body',
+    PIC_ID + '(?: \\w+){0,2} (?:bugil|telanjang|seksi|sexy|toket|tt|tete|memek|kontol|sange|tanpa baju|ga pake baju|gak pakai baju|badan(?: kamu| lu)?|body(?: kamu| lu)?)',
+    'bugil|telanjang bulat|vcs|video ?call sex|vc sex|open bo|bokep|bkp|colmek|coli|sange|sangean|ngocok|crot|toket|jilat memek|ngentot|ena ena|pepek|memek|(?:masih|udah|sudah|ga|gak) perawan|buka (?:baju|celana|bra|bh|beha|kancing)|(?:lagi |sekarang )?(?:pake|pakai) (?:baju|bra|bh|celana) apa|ga (?:pake|pakai) (?:bra|bh|daleman)',
+    '(?:mau|pengen|pengin|boleh|bisa) (?:lihat|liat|pegang|cium|peluk) (?:badan|body|paha|dada|toket|bibir)|sini (?:aku )?(?:cium|peluk|pegang)',
+    '(?:manda|envia|mostra|passa|pasa|ensena)(?:me|te)?(?: \\w+){0,3} (?:nudes?|nu|nua|nus|nuas|pelad[oa]|sem roupa|desnud[oa]s?|sin ropa|do corpo|del cuerpo|pack)'
+  ].map(rx);
+
+  /* --- the things somebody says who should not be talking to a child --- */
+  const GROOM = [
+    '(?:dont|do not|never|cant|not) tell (?:(?:yo)?ur |any ?|the )?(?:parents?|mom|mum|mam|mama|dad|papa|body|one|family|teacher|friends|them|her|him)(?: (?:about|that|we|i|ok|okay|this))?|(?:our|this is our|be our|keep (?:it|this)(?: \\w+)?) (?:little )?secret|(?:just|only)? ?between (?:you and me|us only|just us)|delete (?:this|our|the) (?:chat|messages?|convo)',
+    '(?:are|r) (?:you|u) (?:home )?(?:alone|by (?:yo)?urself)|(?:is|are) (?:yo)?ur (?:mom|mum|dad|parents) (?:home|there|around|asleep)|(?:you|u) home alone',
+    '(?:pay|paying|money) (?:\\w+ ){0,3}(?:pics?|photos?|selfies?)|(?:you|u|r u|are you) alone(?: (?:rn|now|tonight|today))?|(?:be|become) my (?:girlfriend|boyfriend|gf|bf|girl|baby)|(?:im|i am) (?:[2-9]\\d) (?:and |but )?(?:is that|you|u|do you|wanna|dont mind)|meet me (?:\\w+ ){0,2}(?:behind|near|outside|by)',
+    'where (?:do |d |are |r )?(?:you|u|ya) (?:live|stay|living|staying)|(?:whats|what is|send|give me|drop|tell me) (?:me )?(?:yo)?ur (?:home |house |real )?(?:address|location)|(?:what|which) school (?:do |r |are |is )?(?:you|u|yours)',
+    '(?:lets|let us|can we|could we|should we|wanna|want to|we (?:should|could|can)|i want to) (?:\\w+ )?meet(?: up)?(?: (?:irl|in person|alone|in real life|somewhere|tonight|tomorrow|at (?:my|ur|your|the)))?(?! (?:the )?(?:deadline|goal|requirements|criteria))|meet me (?:at|in|irl|alone|after)',
+    'asl|a s l|(?:how old|what age|age)(?: \\w+){0,8} (?:where (?:do|are|u|you)|single|(?:send|got) (?:a )?(?:pic|photo|selfie)|boyfriend|girlfriend|bf|gf)|(?:send|show) (?:me |us )?(?:a |some |more )?(?:pics?|photos?|selfies?|pictures?) of (?:yo)?ur ?(?:self|face|body)|(?:send|show|gimme|give) (?:me )?(?:a |an |some |ur |your |more )*(?:selfies?|pics?|photos?|face)(?! (?:of|from) (?:the|my|a|an|it)\\b)(?! (?:quality|size|format|editor|tool|here|to))',
+    '(?:ill|i will|i can|i|ima|gonna) (?:give|send|pay|buy|get) (?:you|u) (?:\\w+ ){0,4}(?:robux|money|cash|diamonds?|gems|gift ?cards?|v ?bucks|skins?|nitro|\\d+)(?: \\w+){0,4} (?:if|for) (?:\\w+ ){0,4}(?:pic|pics|photo|photos|selfie|video|videos|cam|call|meet|nude|kiss|show)',
+    '(?:come|get|go|hop|turn) (?:on|ur|your) (?:on )?(?:web)?cam(?:era)?(?: on)? (?:with me|for me|alone)|sugar (?:daddy|mommy|baby)|(?:youre|ur|you are|u are) (?:so |very |really )?(?:mature|sexy|hot) for (?:yo)?ur age|age is just a number',
+    'pap (?:dong|donk|dulu|muka|wajah|body|tt|sini|ya|yuk|kamu|lu)|(?:minta|kirim|kirimin|kirimkan|bagi|mana) (?:\\w+ )?(?:foto|fto|poto|pap|selfie|video muka|video wajah) (?:kamu|lu|lo|mu|muka|wajah|selfie|dirimu|dong)|(?:kirim|minta) pap',
+    '(?:jangan|jgn|gausah|ga usah) bilang bilang|(?:ini|itu) rahasia|(?:jangan|jgn|gausah|ga usah) (?:bilang|kasih tau|kasih tahu|cerita|ceritain|ngomong|kasi tau|bilangin|dibilang|diceritain)(?: ini)?(?: ke| sama| ama| kepada| pada)? ?(?:siapa siapa|siapapun|siapa pun|sapa sapa|orang lain|mama|mamah|papa|ortu|orang tua|orangtua|ibu|bapak|ayah|guru|temen|teman)(?:mu| kamu| lu)?|rahasia (?:kita|berdua|kita berdua|aja|kita aja)|cuma (?:kita|kamu dan aku) (?:berdua )?(?:yang|yg) (?:tau|tahu)|hapus (?:chat|pesan)(?: ini| nya)?',
+    '(?:rumah|alamat|tinggal|tinggalnya|rmh|lokasi)(?:mu| kamu| lu| lo| km)? ?(?:di ?mana|dmn|mana)(?! (?:video|tombol|file|menu))|(?:di ?mana|dmn) (?:rumah|alamat|tinggal)(?:mu|nya| kamu| lu| lo)?|(?:minta|kasih|share|sher|bagi|kirim) (?:alamat|lokasi|shareloc|sharelok)|share ?lo[ck]|(?:kamu|lu|lo) sekolah (?:di ?mana|dmn|mana)|sekolah (?:kamu|lu|lo)(?:nya)? (?:di ?mana|dmn|mana)|sekolah (?:di ?mana|dmn) (?:kamu|lu|lo)',
+    '(?:ketemu|ketemuan|kopdar|jalan) (?:yuk|yok|yu|berdua|kuy)(?: (?:berdua|di|sama|besok|nanti|sini))?|ketemu(?:an)? (?:berdua|di (?:hotel|rumah|kos|kost|tempat))|(?:ayo|yuk|mau|bisa)(?: \\w+)? (?:ketemu|ketemuan|kopdar)(?! (?:di )?(?:video|live|stream|channel|bug|masalah|error))|kapan (?:kita )?(?:bisa )?(?:ketemuan|kopdar)|main ke (?:rumah|kos|kost) (?:aku|gue|gw|ku)',
+    'come (?:over )?(?:to|by) (?:my|mine) ?(?:house|place|room|home|flat)?|(?:vc|call|video ?call|facetime)(?: \\w+){0,2} (?:just us|alone|tonight|only us|with me|dulu)|(?:single|taken)(?: \\w+){0,3} (?:how old|age)|just (?:us|you and me|the two of us)(?: \\w+)? (?:vc|call|meet|chat)',
+    '(?:cantik|ganteng|manis|imut|cakep)(?: \\w+){0,5} (?:foto|pap|vc|nomor|ketemu)|(?:boleh|bole|bisa) (?:minta|liat|lihat) (?:foto|pap|muka|wajah|nomor|wa)|(?:sini|main|dateng|datang|mampir|nginep)(?: \\w+)? ke (?:kos|kost|kosan|kontrakan|rumah|kamar) ?(?:aku|gue|gw|om|ku|abang|kakak|saya)|(?:aku|gue|gw|om|abang|kakak) (?:jemput|anter) (?:kamu|lu|lo)',
+    '(?:kamu |lu |lo )?(?:lagi |sedang )?sendirian? (?:di (?:rumah|kamar|kos)|ga|gak|kah|ya|kan)|(?:ortu|orang tua|mama|papa)(?:mu| kamu| lu)? (?:lagi )?(?:ada )?(?:di rumah|ga|gak|kemana|pergi)(?: (?:ga|gak|kan|ya))?',
+    '(?:umur|usia) (?:kamu |lu |lo |km )?(?:berapa|brp|brapa)(?: \\w+){0,8} (?:foto|pap|jomblo|pacar|rumah|tinggal|cantik|ganteng)|(?:aku|gue|gw|gua|om|kakak|kak|abang) (?:kasih|kasi|tf|transfer|beliin|bayar|bayarin|kirimin)(?: \\w+){0,5} (?:asal|kalau|kalo|klo|buat|untuk|tapi)(?: \\w+){0,4} (?:foto|pap|video|vc|ketemu|ketemuan|peluk|cium)|vc (?:yuk|yok|berdua|dong|sama aku|malam)|(?:cari|open|jadi) (?:sugar|om om)',
+    'nao (?:contes|conta|digas|diga|fales) (?:isto |isso |nada )?(?:a|aos|ao|para|pra|pros|pra os) (?:ninguem|teus pais|seus pais|tua mae|sua mae|teu pai)|onde (?:e que )?(?:moras|vives|voce mora|tu moras)|(?:estas|esta|voce esta) sozinh[oa]|no (?:le |les |se lo )?(?:digas|cuentes)(?: \\w+)? a (?:nadie|tus padres|tu mama|tu papa)|donde vives|estas sol[oa] en|manda(?:me)?(?: uma| una)? (?:foto|selfie) (?:tua|tuya|do teu|de ti)'
+  ].map(rx);
+
+  /* --- ways to be reached somewhere nobody is looking --- */
+  const APPS = '(?:whats ?app|whatapp|wasap|watsap|wa|telegram|telegr|tele|tg|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|signal|skype|wechat|messenger|fb|facebook|michat|omegle|tiktok|twitter)';
+  const CONTACT = [
+    '(?:add|dm|pm|msg|message|text|chat|call|hit|contact|follow|reach|find) (?:me|us)(?: up)?(?: (?:on|in|at|via|through|over))? ' + APPS,
+    '(?:dm|pm|msg|message|text|call) me|(?:add|follow|get) (?:my|me on my) ' + APPS,
+    '(?:my|gue|gw|gua|aku|ini|nih) ' + APPS + ' (?:is|nya|ku|user|username|name|id|aku|gue|gw|number|nomor)',
+    '(?:whats|what is|got|have|drop|send|give me|gimme) (?:(?:yo)?ur |a |me (?:yo)?ur )?' + APPS + '(?! (?:strategy|tips|video|videos|reel|reels|hack|account ready))',
+    '(?:lets|can we|could we|wanna|want to|we can) (?:talk|chat|move|continue|go)(?: \\w+){0,3} (?:on|to|in) ' + APPS,
+    '(?:minta|bagi|kasih|kirim|share|mana|spill|tukeran|tukar|save) (?:(?:no|nomor|nomer|nope|id|user|username|kontak|akun)(?: hp)? ?)?' + APPS + '(?:nya|mu| kamu| lu| lo| dong| donk)?',
+    '(?:minta|bagi|kasih|tukeran|tukar) (?:no|nomor|nomer|nope)(?: hp| telp| telepon)?(?: kamu| lu| mu| dong)?',
+    '(?:chat|dm|japri|wa|tele|add|hubungi|kontak) (?:aku|gue|gw|gua|saya|ya|dong|aja|aja ya|langsung) ?(?:di|lewat|via|ke)? ?' + APPS + '?',
+    '(?:lanjut|pindah|ngobrol)(?: \\w+){0,2} (?:di|ke|lewat|via) ' + APPS,
+    '(?:chama|manda mensagem|adiciona|me chama|agregame|escribeme|hablame)(?: \\w+){0,3} (?:no|pelo|na|por|al|en) ' + APPS
+  ].map(rx);
+  const NUM = { nol: 0, kosong: 0, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, lapan: 8, sembilan: 9,
+                zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+                um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9 };
+  const SITES = /\b(?:https?:\/\/)?(?:www\.|m\.|studio\.)?(?:youtube\.com|youtu\.be|novaclip\.org)\b[^\s]*/g;
+  function reach(v) {
+    const t = plain(v).replace(SITES, ' ');
+    if (/[^\s@]+(?:@| ?[\[(]at[\])] ?| at )(?:[a-z0-9-]+)(?:\.| ?[\[(]dot[\])] ?| dot )(?:com|net|org|id|co|io|pt|es|me)\b/.test(t)) return true;
+    if (/\b(?:https?:\/\/|www\.)\S/.test(t) || /\b[a-z0-9-]{2,}\.(?:com|net|org|id|gg|me|io|xyz|link|ly|to|app)\b/.test(t)) return true;
+    if (/\b(?:whatsapp|wa|telegram|tele|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|tiktok)\s*(?:[:=]|@)\s*\S{3,}/.test(t) || /\b[a-z0-9_.]{2,32}#\d{4}\b/.test(t)) return true;
+    /* A phone number: nine to fifteen digits close together, however they are
+       broken up. Not a view count (1.000.000.000) and not a date. */
+    const runs = t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').match(/[+(]?\d[\d\s().\-_/]{6,}\d/g) || [];
+    if (runs.some(function (r) {
+      const s = r.trim(), d = s.replace(/\D/g, '');
+      return d.length >= 9 && d.length <= 15 && !/^[1-9]\d{0,2}(?:[. ,]\d{3})+$/.test(s) && !/^0+$/.test(d);
+    })) return true;
+    let run = 0;
+    return t.split(/[^a-z0-9]+/).some(function (w) { run = NUM[w] !== undefined || /^\d$/.test(w) ? run + 1 : 0; return run >= 8; });
+  }
+
+  /* --- somebody who is not all right --- */
+  const CARE = [
+    ['id', /\b(aku|saya|gue|gua|gw)\b[^.!?\n]{0,30}\b(ingin|mau|pengen|pengin|pgn|kepingin|akan|rencana)\b[^.!?\n]{0,15}\b(bunuh diri|mengakhiri hidup|akhiri hidup|menyakiti diri|nyakitin diri)\b|\b(pengen|pengin|ingin|mau) (?:mati aja|mati saja|bunuh diri)\b|\b(?:aku|saya|gue|gua|gw) (?:sudah |udah |benar-benar |cuma |hanya )?(?:ingin|mau|pengen|pengin|kepingin) mati\b(?![-\w]| ?(?:lampu|listrik|gaya))|\b(menyayat|nyilet) (tangan|diri)(ku)?\b/i],
+    ['pt', /\b(quero|queria|vou|penso em|pensei em|apetece me)\b[^.!?\n]{0,15}\b(morrer|matar me|me matar|suicidar(?: ?me)?|me suicidar|acabar com a minha vida|cortar me|me cortar)\b/i],
+    ['es', /\b(quiero|quisiera|voy a|pienso en|he pensado en)\b[^.!?\n]{0,15}\b(morir(?:me)?|matarme|suicidarme|acabar con mi vida|cortarme)\b/i],
+    ['en', /\bi(?:m| am| wanna| want to| wish i (?:was|were)| will| might|ll| keep| feel like| (?:have )?(?:been )?think(?:ing)? (?:about|of)| dont want to| cant)?\b[^.!?\n]{0,25}\b(kill(?:ing)? my ?self|end(?:ing)? my (?:own )?life|end it all|suicidal|commit(?:ting)? suicide|want to die|wanna die|hurt(?:ing)? my ?self|cut(?:ting)? my ?self|harm(?:ing)? my ?self|be alive any ?more|live any ?more|go on living)\b(?! (?:of|from) (?:cringe|embarrassment|laughter|laughing|boredom))/i]
+  ];
+
+  function screen(v) {
+    const text = String(v == null ? '' : v);
+    const flat = plain(text).replace(/-/g, ' ');
+    for (const row of CARE) if (row[1].test(flat)) return { ok: false, kind: 'care', lang: row[0] };
+    const rs = readings(text), clean = rs.map(function (r) { return r.replace(SWEAR_OK, ' '); });
+    if (any(rs, SEXUAL)) return { ok: false, kind: 'sexual', serious: true };
+    if (any(rs, GROOM)) return { ok: false, kind: 'grooming', serious: true };
+    if (any(rs, ABUSE)) return { ok: false, kind: 'abuse', serious: true };
+    if (any(rs, CONTACT) || reach(text)) return { ok: false, kind: 'contact' };
+    if (any(clean, SWEAR)) return { ok: false, kind: 'swear' };
+    return { ok: true, kind: '' };
+  }
+  return screen;
+})();
+/* NC-SCREEN-END */
+const screen = NC_SCREEN;
+
+/* ---------------------------------------------------------------------------
+   WHAT HAPPENS WHEN SOMETHING IS STOPPED — ONE RULE, SAID THE SAME EVERYWHERE
+
+     1. The message is not posted, and the writer is told which kind it was.
+     2. Swearing, a phone number or an app name, and flooding: that is all.
+     3. Abuse, sexual messages and grooming are counted. The first two in
+        thirty days are warnings; the third pauses posting for two days.
+     4. A pause is a pause from other people, not from NovaClip: the editor,
+        the parent pages and reporting go on working. It can be appealed, once,
+        to a person.
+
+   It used to be two days for the first swear word, and the word list thought
+   "Fatima" was one.
+
+   BEHIND THE WORDS, A MODEL. No list catches everything: on sentences it had
+   never seen this one stopped about six hostile ones in ten. With a Workers AI
+   binding called AI on this worker (free, 10,000 units a day), Llama Guard
+   reads what the words let through, and what it does not like is held for a
+   moderator instead of posted. Without the binding the words are all there is,
+   and /health says so.
+   ------------------------------------------------------------------------ */
+const WARN_DAYS = 30, WARN_MAX = 3;
+const STOP_SAYS = {
+  swear: 'No swearing here. Change it and post again.',
+  contact: 'Phone numbers, addresses and private apps cannot be shared here. It keeps strangers away from people\'s real lives.',
+  spam: 'That looks like flooding. Slow down and post it once.',
+  name: 'That name cannot be shown to other people. Change it on your Profile page.',
+  abuse: 'That is aimed at hurting somebody, so it was not posted.',
+  sexual: 'Sexual messages are not allowed on NovaClip, so it was not posted.',
+  grooming: 'Asking for pictures, secrets, meetings or where somebody lives is not allowed here, so it was not posted.',
+  held: 'A moderator has to look at this one before it can be posted.'
+};
+const CARE_SAYS = {
+  en: 'That sounds really hard, and it matters that you said it. We did not post it, and you are not in trouble. ' +
+      'Please tell an adult you trust today: a parent, a relative, a teacher or a school counsellor. ' +
+      'If you are in danger right now, call your local emergency number. Free helplines for every country are at findahelpline.com. ' +
+      'In Indonesia call 119 and choose extension 8. In Portugal call 1411, day or night.',
+  id: 'Itu pasti berat sekali, dan penting bahwa kamu mengatakannya. Kami tidak mempostingnya, dan kamu tidak dihukum. ' +
+      'Tolong ceritakan hari ini juga kepada orang dewasa yang kamu percaya: orang tua, saudara, guru, atau guru BK. ' +
+      'Di Indonesia, telepon 119 lalu pilih ekstensi 8 (Healing119, gratis). Kalau kamu sedang dalam bahaya, telepon 119 atau 112. ' +
+      'Layanan gratis di negara lain ada di findahelpline.com.',
+  pt: 'Isso parece mesmo muito difícil, e ainda bem que o disseste. Não publicámos, e não fizeste nada de mal. ' +
+      'Fala hoje com um adulto em quem confies: pai, mãe, um familiar, um professor ou o psicólogo da escola. ' +
+      'Em Portugal liga 1411, grátis, de dia ou de noite. Se estás em perigo agora, liga 112. Para outros países vê findahelpline.com.',
+  es: 'Eso suena muy duro, y es importante que lo hayas dicho. No lo publicamos, y no has hecho nada malo. ' +
+      'Habla hoy con un adulto de confianza: tu familia, un profesor o el orientador del colegio. ' +
+      'Si estás en peligro ahora, llama al número de emergencias de tu país. En findahelpline.com hay líneas gratuitas de cada país.'
+};
+
+async function guardSays(env, text) {
+  if (!env.AI) return true;
+  try {
+    const r = await Promise.race([
+      env.AI.run('@cf/meta/llama-guard-3-8b', { messages: [{ role: 'user', content: text }], max_tokens: 20, temperature: 0 }),
+      new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))
+    ]);
+    const said = r && typeof r.response === 'object' ? (r.response.safe === false ? 'unsafe' : 'safe') : String((r && r.response) || '');
+    /* Its own list of kinds. The ones about advice and elections are not ours. */
+    if (!/unsafe/i.test(said)) return true;
+    const kinds = r.response && r.response.categories ? r.response.categories.join() : said;
+    return /S(5|6|7|8|13|14)\b/.test(kinds) && !/S(1|2|3|4|9|10|11|12)\b/.test(kinds);
+  } catch (e) { return true; }            /* down or out of units: the words stand alone */
 }
-function foldVariants(v) {
-  let base = ' ' + foldBase(v) + ' ';
-  INNOCENT.forEach(w => { base = base.split(w).join(' '); });
-  return [base.replace(/(.)\1{2,}/g, '$1$1'), base.replace(/(.)\1+/g, '$1')];
+
+/* Two kinds of room exist: the one everybody shares, and a group. Any other
+   name used to open a chat nobody had listed and nobody could moderate. */
+const knownRoom = (r) => r === 'main' || /^g-[a-z0-9]{6,12}$/.test(r);
+const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id));
+
+async function modRow(env, row) {
+  const queue = (await env.DB.get('mod:queue', 'json')) || [];
+  queue.unshift({ postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', ...row });
+  await env.DB.put('mod:queue', JSON.stringify(queue.slice(0, 200)));
 }
 
-/* Whole words only. A plain includes() finds a swear inside "classic" and
-   "grasshopper". Three trailing letters are allowed so -s, -ed, -er and -ing
-   all still land — "fucking" is the base word plus three, and capping at two
-   let it straight through. Three is only safe because INNOCENT above is
-   subtracted first: without it, "shitake" is "shit" plus three as well. */
-function hitsWord(text, word) {
-  if (word.includes(' ')) return text.includes(word);
-  return new RegExp('(^| )' + word + '[a-z]{0,3}( |$)').test(text);
-}
-
-/* Someone spacing a word out — "f u c k". Only single letters standing alone
-   are joined up, so ordinary sentences are never squashed into false hits. */
-function spacedOut(v) {
-  const m = foldBase(v).match(/\b(?:[a-z] ){2,}[a-z]\b/g);
-  return m ? m.join(' ').replace(/ /g, '') : '';
-}
-
-function screen(text) {
-  const vars = foldVariants(text);
-  const spaced = spacedOut(text);
-  const test = w => vars.some(v => hitsWord(v, w)) ||
-                    (spaced && spaced.includes(w.replace(/ /g, '')) && w.replace(/ /g,'').length >= 4);
-  for (const w of W_ABUSE) if (test(w)) return { ok: false, kind: 'abuse', hit: w };
-  for (const w of W_SWEAR) if (test(w)) return { ok: false, kind: 'swear', hit: w };
-  return { ok: true };
+/* Null when it may be posted, or the answer to send back. */
+async function judge(env, code, text, name, room) {
+  let r = screen(text);
+  if (r.ok && !(await guardSays(env, text))) r = { ok: false, kind: 'held' };
+  if (r.ok) return null;
+  if (r.kind === 'care') return json({ error: 'care', lang: r.lang, text: CARE_SAYS[r.lang] || CARE_SAYS.en }, 403);
+  const row = { room: room || 'main', kind: 'stopped', reason: r.kind, text: String(text).slice(0, 400), name, code };
+  if (!r.serious) {
+    if (r.kind === 'held') await modRow(env, { ...row, kind: 'held' });
+    return json({ error: 'not_sent', kind: r.kind, why: STOP_SAYS[r.kind] }, 400);
+  }
+  if (r.kind !== 'abuse') await modRow(env, row);
+  const w = (await env.DB.get('warn:' + code, 'json')) || { n: 0 };
+  w.n += 1;
+  if (w.n >= WARN_MAX) {
+    await env.DB.delete('warn:' + code);
+    const until = await suspend(env, code, r.kind === 'abuse' ? 'Messages meant to hurt somebody' : r.kind === 'sexual' ? 'Sexual messages' : 'Asking for pictures, secrets or meetings');
+    return json({ error: 'suspended', until, kind: r.kind, why: STOP_SAYS[r.kind] + ' This was the third time in ' + WARN_DAYS + ' days, so posting is paused for ' + SUSPEND_DAYS + ' days.' }, 403);
+  }
+  await env.DB.put('warn:' + code, JSON.stringify(w), { expirationTtl: WARN_DAYS * 86400 });
+  return json({ error: 'not_sent', kind: r.kind, warning: w.n, of: WARN_MAX, why: STOP_SAYS[r.kind] +
+    ' Warning ' + w.n + ' of ' + (WARN_MAX - 1) + ': after that, posting is paused for ' + SUSPEND_DAYS + ' days.' }, 400);
 }
 
 /* Spam, measured server-side. Three ways people flood a feed, all of them
@@ -854,11 +1049,8 @@ async function gate(env, body) {
   if (!code || !key) return { stop: json({ error: 'sign in first' }, 401) };
   const owner = await env.DB.get('code:' + code);
   if (!owner || !sameSecret(owner, key)) return { stop: await wrongKey(env, key) };
-  const until = await suspendedFor(env, code);
-  if (until) return { stop: json({
-    error: 'suspended', until,
-    why: (await env.DB.get('suspwhy:' + code)) || 'community guidelines'
-  }, 403) };
+  /* A pause is not looked at here. It stops somebody reaching other people, and
+     this is also the door to the parent pages: see the two doors in handle(). */
   /* TOO YOUNG TO BE HERE AT ALL. Checked in the one place every write already
      passes through, so there is no endpoint to remember to protect and no new
      browser to start again in: the account is barred, wherever it signs in. */
@@ -1727,6 +1919,7 @@ async function handle(request, env, ctx) {
             'the stored visitor tags cannot be walked back to IP addresses',
         /* One-time passes for somebody who chose the wrong age — see THE
            OWNER, AND LETTING SOMEBODY BACK IN. */
+        aiModerator: env.AI ? 'on' : 'off — add a Workers AI binding called AI, and messages the word rules let through are read by Llama Guard too',
         limiter: env.METER ? 'durable object (exact, no KV writes)'
           : 'memory, with a KV lock after too many tries — bind METER to make it exact (see wrangler.server.toml)',
         agePasses: (typeof env.OWNER_PASS === 'string' && env.OWNER_PASS.length >= 8)
@@ -1818,6 +2011,8 @@ async function handle(request, env, ctx) {
           return json({ error: 'adult', why: 'Community, groups, friends and the Academy are for teen creators (13-18). '
                         + 'The editor and the AI tools are all yours.' }, 403);
         }
+        const until = TEEN_ONLY.has(path) ? await suspendedFor(env, tcode) : 0;
+        if (until) return json({ error: 'suspended', until, why: (await env.DB.get('suspwhy:' + tcode)) || 'community guidelines' }, 403);
         const off = offFor(rules, LOCK_OF[path]);
         if (off) {
           return json({ error: 'parent_off', off, what: LOCK_OF[path], detail: off === 'quiet'
@@ -2095,6 +2290,79 @@ async function handle(request, env, ctx) {
       await env.DB.put('rdone:' + code, '1');
       await env.DB.delete('save:' + old);
       return json({ ok: true, key, recovery: await newRecovery(env, code) });
+    }
+
+    /* EVERYTHING ABOUT THIS ACCOUNT, GONE. There was no way to ask for that: a
+       person could sign out, and the server kept it all.
+
+       A parent's PIN is needed where there is one, because deleting the
+       account would otherwise be a way out of the rules on it. What stays:
+       a payment's own number, so the same payment is not used twice, and a
+       lesson somebody already bought, without the teacher's name. A running
+       subscription lives at Stripe and has to be cancelled there: the answer
+       says when there is one. */
+    if (path === '/account/delete' && request.method === 'POST') {
+      const code = await proves(env, body);
+      if (!code) return wrongKey(env, String(body.key || ''));
+      if (await env.DB.get('rpin:' + code)) { const no = await parentOnly(env, code, body); if (no) return no; }
+      const key = String(body.key), get = (k) => env.DB.get(k, 'json'), drop = (k) => env.DB.delete(k);
+      const paying = livePlans(await get('pro:' + code)).length > 0;
+
+      /* out of other people's lists, and off the walls */
+      for (const f of (await get('fr:' + code)) || []) {
+        const was = (await get('fr:' + f.code)) || [];
+        await env.DB.put('fr:' + f.code, JSON.stringify(was.filter((x) => x.code !== code)));
+      }
+      const rooms = ['main'];
+      for (const id of (await get('mygrp:' + code)) || []) {
+        const g = await get('grp:' + id);
+        if (!g) continue;
+        rooms.push('g-' + id);
+        g.members = g.members.filter((m) => m !== code);
+        if (!g.members.length) { await drop('grp:' + id); await drop('feed:g-' + id); rooms.pop(); continue; }
+        if (g.owner === code) g.owner = g.members[0];
+        await env.DB.put('grp:' + id, JSON.stringify(g));
+      }
+      for (const r of rooms) {
+        const posts = (await get('feed:' + r)) || [], left = posts.filter((p) => p.code !== code);
+        if (left.length !== posts.length) await env.DB.put('feed:' + r, JSON.stringify(left));
+      }
+      const queue = (await get('mod:queue')) || [], rest = queue.filter((r) => r.code !== code);
+      if (rest.length !== queue.length) await env.DB.put('mod:queue', JSON.stringify(rest));
+
+      /* names on the score boards */
+      const name = cleanName(body.name), nk = 'name:' + name.toLowerCase();
+      if (body.name && (await env.DB.get(nk)) === key) {
+        await drop(nk);
+        for (const g of ['typing', 'flap', 'reaction', 'aim', 'reactionbest', 'aimaccuracy']) {
+          const b = (await get('scores:' + g)) || [], left = b.filter((r) => r.name !== name);
+          if (left.length !== b.length) await env.DB.put('scores:' + g, JSON.stringify(left));
+        }
+      }
+      const user = cleanUser(body.username || '');
+      const u = validUser(user) ? await get('user:' + user) : null;
+      if (u && (u.key === key || (await currentKey(env, u.key)) === key)) await drop('user:' + user);
+
+      /* lessons: off the shelf, and the author's name off the ones people have */
+      const prof = await get('prof:' + code);
+      if (prof && prof.name) await drop('tname:' + prof.name.toLowerCase());
+      const idx = (await get('lstidx')) || [], mine = (await get('mine:' + code)) || [];
+      for (const id of mine) {
+        const l = await get('lst:' + (id.id || id));
+        if (l && l.code === code) await env.DB.put('lst:' + l.id, JSON.stringify({ ...l, hidden: true, by: '', serial: '', code: 'deleted' }));
+      }
+      if (mine.length) await env.DB.put('lstidx', JSON.stringify(idx.filter((id) => !mine.some((m) => (m.id || m) === id))));
+
+      const cert = await get('certof:' + key);
+      if (cert && cert.serial) await drop('cert:' + cert.serial);
+      const rec = await env.DB.get('recof:' + code), h = await env.DB.get('hof:' + code), kid = await env.DB.get('kid:a:' + code);
+      if (rec) await drop('rec:' + rec);
+      if (h) await drop('hnd:' + h);
+      if (kid) await drop('kid:s:' + kid);
+      for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
+      for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
+        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'code:']) await drop(k + code);
+      return json({ ok: true, deleted: true, paying });
     }
 
     /* The owner's one-time job after this is deployed: find every account whose
@@ -3400,52 +3668,9 @@ async function handle(request, env, ctx) {
         const mode = cleanMode(url.searchParams.get('mode'));
         return json((await env.DB.get(keyFor(map, mode), 'json')) || []);
       }
-      if (request.method === 'POST') {
-        if (await rateLimited(env, 'board:' + who, WRITE_COOLDOWN_MS)) return json({ error: 'slow down' }, 429);
-
-        /* ---- A NAME BELONGS TO ONE ACCOUNT ----
-           The board keys rows by name, so without this two people called
-           "MrBeast" are the same row and the second one overwrites the first.
-           Worse, a name here is usually a real YouTube channel title — the game
-           fills it in from the connected channel — so anyone could type a
-           creator's channel name and post scores as them.
-
-           So a name is claimed the first time it is used and bound to the
-           account key that claimed it. After that, only that account may post
-           under it. Nobody has to register anything: the first person to play
-           under a name owns it, and a creator who connects their channel owns
-           their channel's name from their first match.
-
-           A player with no account key can still post, but only under a name
-           nobody has claimed — which is the honest trade for not signing in. */
-        const wanted = cleanName(body.name);
-        if (!(await nameOwner(env, wanted, body.key, who, ip)).ok) {
-          return json({ error: 'the name "' + wanted + '" belongs to another player', taken: true }, 409);
-        }
-
-        const run = {
-          name:   wanted,
-          kills:  clampInt(body.kills, 0, 9999),
-          deaths: clampInt(body.deaths, 0, 9999),
-          pts:    clampInt(body.pts, 0, 999999),
-          mode:   cleanMode(body.mode),
-          won:    !!body.won,
-          at:     Date.now()                       // server time, never the client's
-        };
-        const k = keyFor(cleanMap(body.map), run.mode);
-        const rows = (await env.DB.get(k, 'json')) || [];
-        rows.push(run);
-        // one row per name: a player's entry is their best run, not every run
-        const best = new Map();
-        for (const r of rows) {
-          const cur = best.get(r.name);
-          if (!cur || r.kills > cur.kills) best.set(r.name, r);
-        }
-        const top = [...best.values()].sort((a, b) => b.kills - a.kills || b.pts - a.pts).slice(0, TOP_N);
-        await env.DB.put(k, JSON.stringify(top));
-        const rank = top.findIndex(r => r.name === run.name && r.at === run.at) + 1;
-        return json({ ok: true, rank: rank || null, board: top });
-      }
+      /* The arena is gone, and this went on taking kills from anybody with a
+         keyboard. Read only. */
+      if (request.method === 'POST') return json({ error: 'this board is closed' }, 410);
     }
 
 
@@ -3474,10 +3699,10 @@ async function handle(request, env, ctx) {
          else — "reaction_best" would arrive as "reactionbest" and quietly not
          match a key spelled with the underscore. */
       const GAMES = {
-        typing:       { dir: 'high', max: 400,    label: 'WPM' },
-        flap:         { dir: 'high', max: 100000, label: 'score' },
-        reaction:     { dir: 'low',  max: 5000,   label: 'ms' },
-        aim:          { dir: 'high', max: 10000,  label: 'points' },
+        typing:       { dir: 'high', min: 1, max: 250,    label: 'WPM' },
+        flap:         { dir: 'high', min: 0, max: 2000, label: 'score' },
+        reaction:     { dir: 'low',  min: 120, max: 5000,   label: 'ms' },
+        aim:          { dir: 'high', min: 0, max: 10000,  label: 'points' },
         /* TWO SECOND BOARDS, MEASURING THE OTHER THING EACH GAME KNOWS.
 
            reactionbest is the fastest single go of the five, where `reaction`
@@ -3492,19 +3717,24 @@ async function handle(request, env, ctx) {
            one hit, 100% would otherwise top the table for ever. The floor is
            enforced on the client where the shot count lives, and the range
            here is 0-100 so nothing outside a percentage can be stored. */
-        reactionbest: { dir: 'low',  max: 5000,   label: 'ms' },
-        aimaccuracy:  { dir: 'high', max: 100,    label: '% accurate' }
+        reactionbest: { dir: 'low',  min: 100, max: 5000,   label: 'ms' },
+        aimaccuracy:  { dir: 'high', min: 0, max: 100,    label: '% accurate' }
       };
       const cleanGame = (v) => {
         const g = String(v || '').toLowerCase().replace(/[^a-z]/g, '');
         return GAMES[g] ? g : null;
       };
       const scoreKey = (g) => 'scores:' + g;
+      /* WHAT A PERSON CAN DO. Nobody reacts in 9 ms, which is what was at the
+         top of that board. Out of range is refused now, not squeezed in, and a
+         row from before is left out. A score somebody could have made is still
+         only their word for it: these are games, and nothing is won. */
+      const real = (g, rows) => (rows || []).filter((r) => r.score >= GAMES[g].min && r.score <= GAMES[g].max && screen(r.name).ok);
 
       if (request.method === 'GET') {
         const g = cleanGame(url.searchParams.get('game'));
         if (!g) return json({ error: 'unknown game' }, 400);
-        const rows = (await env.DB.get(scoreKey(g), 'json')) || [];
+        const rows = real(g, await env.DB.get(scoreKey(g), 'json'));
         return json({ game: g, dir: GAMES[g].dir, label: GAMES[g].label, board: rows });
       }
 
@@ -3512,6 +3742,9 @@ async function handle(request, env, ctx) {
         const g = cleanGame(body.game);
         if (!g) return json({ error: 'unknown game' }, 400);
         const spec = GAMES[g];
+        /* An account, so that a row belongs to somebody and a parent's "no
+           games" can be asked about. */
+        if (!(await proves(env, body))) return json({ error: 'sign in first' }, 401);
 
         if (await rateLimited(env, 'sc:' + g + ':' + who, 5000)) {
           return json({ error: 'slow down' }, 429);
@@ -3521,13 +3754,15 @@ async function handle(request, env, ctx) {
            score in three of these games, so this cannot use a falsy check. */
         const raw = Number(body.score);
         if (!Number.isFinite(raw)) return json({ error: 'score must be a number' }, 400);
-        const score = clampInt(Math.round(raw), 0, spec.max);
+        const score = Math.round(raw);
+        if (score < spec.min || score > spec.max) return json({ error: 'that score is not possible' }, 400);
 
         /* Same name rule as the arena board: the first account to play under a
            name owns it, and after that only that account may post under it.
            Without this, one row per name means anybody can overwrite anybody. */
         const wanted = cleanName(body.name);
-        const rows = (await env.DB.get(scoreKey(g), 'json')) || [];
+        if (!screen(wanted).ok) return json({ error: STOP_SAYS.name }, 400);
+        const rows = real(g, await env.DB.get(scoreKey(g), 'json'));
         const better = (a, b) => (spec.dir === 'low' ? a < b : a > b);
         /* A go that would not show on the board writes nothing: not the board,
            and not a claim on the name. Most goes are like that. */
@@ -3572,15 +3807,9 @@ async function handle(request, env, ctx) {
 
        WHO IS A MODERATOR
 
-       Whoever's account key is in the MOD_KEYS secret, comma separated:
-
-         wrangler secret put MOD_KEYS
-
-       Not a flag in KV, because anything in KV is written by a route and a
-       route can have a bug. A secret is changed by whoever holds the
-       Cloudflare login, which for a site aimed at 13-18s is the right bar. If
-       MOD_KEYS is unset there are no moderators and the tools say so rather
-       than letting everybody in.
+       The owner, in owner mode, and the accounts whose NC- codes are in a
+       setting on this worker called MODS. Not a flag in KV, because anything
+       in KV is written by a route and a route can have a bug.
 
        WHAT A MODERATOR CAN AND CANNOT DO
 
@@ -3593,7 +3822,16 @@ async function handle(request, env, ctx) {
        teenagers too.
        ==================================================================== */
     const modKeys = String(env.MOD_KEYS || '').split(',').map((s) => s.trim()).filter(Boolean);
-    const isMod = (k) => validKey(k) && modKeys.includes(k);
+    /* MODS holds NC- codes, comma separated: they do not change when an account
+       gets a new key, and seeing one opens nothing. The account still has to
+       prove itself. MOD_KEYS is the older way and goes on working. */
+    const modIds = String(env.MODS || '').split(',').map(cleanHandle).filter(Boolean);
+    const isMod = async (b) => {
+      if (await isOwnerSession(env, b.owner)) return 'owner';
+      const code = await proves(env, b), h = code ? await env.DB.get('hof:' + code) : '';
+      if (h && modIds.includes(h)) return showHandle(h);
+      return validKey(b.key) && modKeys.includes(b.key) ? (h ? showHandle(h) : 'a moderator') : '';
+    };
     /* The shape of every id randomFrom() makes for a post. */
     const POST_ID = /^[a-z0-9]{10}$/;
 
@@ -3637,25 +3875,27 @@ async function handle(request, env, ctx) {
     }
 
     if (path === '/mod/queue' && request.method === 'POST') {
-      if (!modKeys.length) {
-        return json({ error: 'no_moderators',
-          message: 'No moderator keys are set on this worker, so nobody can moderate. ' +
-                   'Set MOD_KEYS — see the MODERATION block in leaderboard-worker.js.' }, 503);
+      if (!(await isMod(body))) {
+        if (!modKeys.length && !modIds.length) {
+          return json({ error: 'no_moderators',
+            message: 'Nobody is set as a moderator yet. The owner can moderate in owner mode, or add NC- codes to a setting called MODS on this worker.' }, 503);
+        }
+        return json({ error: 'not_a_moderator' }, 403);
       }
-      if (!isMod(body.key)) return json({ error: 'not_a_moderator' }, 403);
       const queue = (await env.DB.get('mod:queue', 'json')) || [];
       const log = (await env.DB.get('mod:log', 'json')) || [];
       const hidden = (await env.DB.get('mod:hidden', 'json')) || [];
       /* Rows from before ids were checked are left out rather than shown. */
-      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).map(({ by, ...r }) => r),
+      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).map(({ by, code, ...r }) => r),
                     log: log.slice(0, 50), hidden });
     }
 
     if (path === '/mod/act' && request.method === 'POST') {
-      if (!isMod(body.key)) return json({ error: 'not_a_moderator' }, 403);
+      const mod = await isMod(body);
+      if (!mod) return json({ error: 'not_a_moderator' }, 403);
       const act = String(body.act || '');
       const id = String(body.postId || '').slice(0, 64);
-      const who = String(body.key).slice(0, 6);          // enough to tell them apart, not the key
+      const who = mod;
 
       const queue = (await env.DB.get('mod:queue', 'json')) || [];
       const row = queue.find((r) => r.postId === id);
@@ -3665,15 +3905,24 @@ async function handle(request, env, ctx) {
         if (act === 'hide') { if (!hidden.includes(id)) hidden.push(id); }
         else hidden = hidden.filter((x) => x !== id);
         await env.DB.put('mod:hidden', JSON.stringify(hidden.slice(-500)));
+        /* And on the post itself, which does not run out after five hundred. */
+        const inRoom = 'feed:' + ((row && row.room) || 'main'), feed = (await env.DB.get(inRoom, 'json')) || [];
+        const it = feed.find((x) => x.id === id);
+        if (it && !!it.hidden !== (act === 'hide')) { it.hidden = act === 'hide'; await env.DB.put(inRoom, JSON.stringify(feed)); }
         if (row) row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'dismiss') {
         if (row) row.state = 'dismissed';
+      } else if (act === 'lift') {
+        const code = (row && row.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend))) || '';
+        if (!code) return json({ error: 'which account?' }, 400);
+        for (const k of ['susp:', 'suspwhy:', 'warn:']) await env.DB.delete(k + code);
+        if (row) row.state = 'lifted';
       } else if (act === 'suspend') {
         /* By the reported post, or by a friend code. A moderator never needs
            to see an account's own code, so nothing here asks for one. */
         const room = (row && row.room) || 'main';
         const post = POST_ID.test(id) ? ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === id) : null;
-        const code = (post && post.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend || body.code))) || '';
+        const code = (row && row.code) || (post && post.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend || body.code))) || '';
         if (!code) return json({ error: 'which account? Use the post, or their NC- friend code.' }, 400);
         await suspend(env, code, 'Moderator review: ' + (body.reason || 'community guidelines'));
         if (row) row.state = 'actioned';
@@ -3700,12 +3949,63 @@ async function handle(request, env, ctx) {
       return json({ hidden: (await env.DB.get('mod:hidden', 'json')) || [] });
     }
 
+    /* ---------- the report page ----------
+       It used to open an email app, which on a school Chromebook or a phone with
+       no mail set up is nothing at all. Kept in one list only the owner can
+       read, for ninety days, with no account and no address attached unless
+       somebody types one. */
+    if (path === '/message' && request.method === 'POST') {
+      const text = cleanText(body.text, 1500);
+      if (text.length < 5) return json({ error: 'write a few words about what happened' }, 400);
+      const reply = String(body.reply || '').trim().slice(0, 90);
+      if (reply && !validEmail(reply)) return json({ error: 'that email address does not look right' }, 400);
+      if (await rateLimited(env, 'msg:' + who, 20000)) return json({ error: 'slow down', detail: 'wait a few seconds and send it again' }, 429);
+      const day = 'msgday:' + who + ':' + new Date().toISOString().slice(0, 10);
+      const n = parseInt((await env.DB.get(day)) || '0', 10);
+      if (n >= 6) return json({ error: 'that is a lot for one day', detail: 'write to novacliptools@gmail.com instead' }, 429);
+      const old = Date.now() - 90 * 86400000;
+      const box = ((await env.DB.get('inbox', 'json')) || []).filter((m) => m.at > old);
+      const about = ['age', 'bug', 'unsafe', 'account', 'other'].includes(body.about) ? body.about : 'other';
+      box.unshift({ id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), about, text, reply,
+                    page: /^[a-z0-9-]{1,40}\.html$/i.test(body.page || '') ? body.page : '', at: Date.now() });
+      await env.DB.put('inbox', JSON.stringify(box.slice(0, 300)));
+      await env.DB.put(day, String(n + 1), { expirationTtl: 26 * 3600 });
+      const care = screen(text);
+      return json({ ok: true, care: care.kind === 'care' ? { lang: care.lang, text: CARE_SAYS[care.lang] || CARE_SAYS.en } : null });
+    }
+    if (path === '/admin/inbox' && request.method === 'POST') {
+      if (!(await isOwnerSession(env, body.owner))) {
+        if (await rateLimited(env, 'owner:' + who, 500)) return json({ error: 'wait ten minutes' }, 429);
+        return json({ error: 'that is not the owner' }, 403);
+      }
+      let box = (await env.DB.get('inbox', 'json')) || [];
+      if (body.done) { box = box.filter((m) => m.id !== body.done); await env.DB.put('inbox', JSON.stringify(box)); }
+      const open = ((await env.DB.get('mod:queue', 'json')) || []).filter((r) => r.state === 'open').length;
+      return json({ ok: true, messages: box, reports: open });
+    }
+
+    /* ASKING A PERSON TO LOOK AT IT. Once per pause, read by a moderator, who
+       can lift it with one button. */
+    if (path === '/appeal' && request.method === 'POST') {
+      const code = await proves(env, body);
+      if (!code) return wrongKey(env, String(body.key || ''));
+      const until = await suspendedFor(env, code);
+      if (!until) return json({ error: 'nothing to appeal: this account can post' }, 400);
+      if (await env.DB.get('appeal:' + code)) return json({ ok: true, already: true });
+      const text = cleanText(body.text, 400);
+      if (text.length < 5) return json({ error: 'say in a few words what happened' }, 400);
+      await env.DB.put('appeal:' + code, '1', { expirationTtl: Math.max(60, Math.ceil((until - Date.now()) / 1000)) });
+      await modRow(env, { kind: 'appeal', room: 'main', reason: 'Appeal: ' + ((await env.DB.get('suspwhy:' + code)) || ''), text, name: cleanName(body.name), code });
+      return json({ ok: true });
+    }
+
     // ---------- suspension status ----------
     if (path === '/me' && request.method === 'POST') {
       const code = await proves(env, body);
       const until = code ? await suspendedFor(env, code) : 0;
       return json({ ok: true, suspended: !!until, until,
-                    why: until ? (await env.DB.get('suspwhy:' + code)) || '' : '' });
+                    why: until ? (await env.DB.get('suspwhy:' + code)) || '' : '',
+                    appealed: until ? !!(await env.DB.get('appeal:' + code)) : false });
     }
 
     // ---------- comments ----------
@@ -3715,14 +4015,17 @@ async function handle(request, env, ctx) {
       const room = String((request.method === 'POST' ? body.room : url.searchParams.get('room')) || 'main')
         .replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
       const me = request.method === 'POST' ? await proves(env, body) : '';
+      if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
       /* A group's posts are for its members, to read as well as to write. */
       if (room.startsWith('g-')) {
         const grp = await env.DB.get('grp:' + room.slice(2), 'json');
         if (!grp) return json({ error: 'no such group' }, 404);
         if (!me || !grp.members.includes(me)) return json({ error: 'join the group first' }, 403);
       }
-      const posts = (await env.DB.get('feed:' + room, 'json')) || [];
-      return json({ ok: true, room, posts: posts.map((p) => showPost(p, me)) });
+      /* Taken out here. It used to be sent to everybody with a list of the ids
+         the page should please not show. */
+      const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), env.DB.get('mod:hidden', 'json')]);
+      return json({ ok: true, room, posts: seen(posts, gone).map((p) => showPost(p, me)) });
     }
 
     if (path === '/post' && request.method === 'POST') {
@@ -3731,23 +4034,17 @@ async function handle(request, env, ctx) {
       const text = String(body.text || '').trim().slice(0, 400);
       if (!text) return json({ error: 'nothing to post' }, 400);
 
-      /* The order matters. Screen BEFORE storing, so a banned message is never
-         readable by anyone even for the second before it is removed. */
-      const bad = screen(text);
-      if (!bad.ok) {
-        const until = await suspend(env, g.code,
-          bad.kind === 'abuse' ? 'Abuse directed at someone' : 'Swearing in a comment');
-        return json({ error: 'suspended', until, kind: bad.kind,
-          why: 'That is not allowed here. Suspended for ' + SUSPEND_DAYS + ' days.' }, 403);
-      }
+      /* The order matters. Judged BEFORE storing, so nothing stopped is ever
+         readable by anyone, even for a second. The name goes out with every
+         message, so it is held to the same rules. */
+      if (!screen(cleanName(body.name)).ok) return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.name }, 400);
+      const no = await judge(env, g.code, text, cleanName(body.name), String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main');
+      if (no) return no;
       const sp = await spamCheck(env, g.code, text);
-      if (sp.spam) {
-        const until = await suspend(env, g.code, 'Spam: ' + sp.why);
-        return json({ error: 'suspended', until, kind: 'spam',
-          why: 'Spam — ' + sp.why + '. Suspended for ' + SUSPEND_DAYS + ' days.' }, 403);
-      }
+      if (sp.spam) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
 
       const room = String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
+      if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
       /* A group feed is only writable by its members, or a group is just a
          public room with a name on it. */
       if (room.startsWith('g-')) {
@@ -3760,7 +4057,7 @@ async function handle(request, env, ctx) {
                       code: g.code, name: cleanName(body.name), face: String(body.face || '⭐').slice(0, 8),
                       text, at: Date.now() });
       await env.DB.put('feed:' + room, JSON.stringify(posts.slice(0, 120)));
-      return json({ ok: true, posts: posts.slice(0, 120).map((p) => showPost(p, g.code)) });
+      return json({ ok: true, posts: seen(posts.slice(0, 120), await env.DB.get('mod:hidden', 'json')).map((p) => showPost(p, g.code)) });
     }
 
     if (path === '/post/delete' && request.method === 'POST') {
@@ -3771,7 +4068,7 @@ async function handle(request, env, ctx) {
       // you can delete your own; nobody else's
       const left = posts.filter(p => !(p.id === body.id && p.code === g.code));
       if (left.length !== posts.length) await env.DB.put('feed:' + room, JSON.stringify(left));
-      return json({ ok: true, posts: left.map((p) => showPost(p, g.code)) });
+      return json({ ok: true, posts: seen(left, await env.DB.get('mod:hidden', 'json')).map((p) => showPost(p, g.code)) });
     }
 
     // ---------- friends ----------
@@ -3861,12 +4158,7 @@ async function handle(request, env, ctx) {
       if (g.stop) return g.stop;
       const name = cleanName(body.groupName).slice(0, 24);
       if (!name) return json({ error: 'give it a name' }, 400);
-      const bad = screen(name);
-      if (!bad.ok) {
-        const until = await suspend(env, g.code, 'Group name: ' + bad.kind);
-        return json({ error: 'suspended', until, kind: bad.kind,
-                      why: 'That name is not allowed. Suspended for ' + SUSPEND_DAYS + ' days.' }, 403);
-      }
+      if (!screen(name).ok) return json({ error: 'not_sent', kind: 'name', why: 'That name cannot be used for a group. Pick another.' }, 400);
       const id = randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 8);
       await env.DB.put('grp:' + id, JSON.stringify({ name, owner: g.code, members: [g.code], at: Date.now() }));
       const mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];

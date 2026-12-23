@@ -36,7 +36,7 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#050505">
 <title>Community — NovaClip</title>
-<meta name='description' content='Comments, friends and groups on NovaClip. Swearing or spam suspends the account for two days, checked on the server so clearing your browser does not undo it.'>
+<meta name='description' content='Comments, friends and groups on NovaClip. Messages are checked before they are posted, and a person reads every report.'>
 <link rel='icon' href='logo.svg' type='image/svg+xml'>
 <style>
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
@@ -209,10 +209,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       </div>
       <div id='posts' style='margin-top:18px'></div>
       <div class='rules'>
-        <b>Two days, no warning.</b> Swearing, abuse aimed at a person, or spamming the feed
-        suspends the account for two days. It is checked on the server when you press post, so the
-        message never appears and clearing your browser does not undo it. There are no strikes to
-        use up — the first one counts.
+        <b>The rules, in full.</b> Swearing, phone numbers and flooding are stopped before anybody sees them, and you can change the message and try again. Messages meant to hurt somebody, sexual messages, and asking for pictures or meetings get two warnings. The third within thirty days pauses posting for two days. You can ask a person to look at it.
       </div>
     </div>
 
@@ -272,15 +269,12 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 
      - the word list is checked again on arrival
      - spam is counted from what the server stored, not what this page admits
-     - the two-day suspension is a KV key against the ACCOUNT, so clearing this
-       browser does nothing and signing in again from a new one is still
-       suspended
+     - warnings and pauses are kept against the ACCOUNT, so clearing this
+       browser does nothing
 
-   This file screens the text too, but only so the writer is told before they
-   press post rather than after. Anyone can delete this script and post
-   whatever they like — and the server will still refuse it and suspend them.
-   That split is the whole design: the client is a courtesy, the server is the
-   control.
+   This file checks the text too, with the same rules (moderation-rules.js), but
+   only so the writer is told a moment sooner. Anyone can delete this script and
+   send whatever they like, and the server will still not post it.
 
    IT NEEDS A SERVER. Comments, friends and groups are things other people see;
    localStorage cannot do that for anyone but you. With NC_SERVER empty this
@@ -350,27 +344,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     s.innerHTML = '<b>' + esc(title) + '</b>' + esc(body || '');
   }
 
-  /* A suspension from the server is the end of the session's writing. Showing
-     it once, loudly, beats letting every button fail in turn. */
-  function handleSuspension(e) {
-    if (!e || e.error !== 'suspended') return false;
-    const left = Math.max(0, (e.until || 0) - Date.now());
-    const hrs = Math.round(left / 3600000);
-    /* Mirror it locally so the rest of the site locks immediately too, rather
-       than only this page knowing. */
-    try {
-      localStorage.setItem('nc_suspended_until', String(e.until || (Date.now() + 172800000)));
-      localStorage.setItem('nc_suspend_reason', e.why || 'Community guidelines');
-    } catch (err) {}
-    if (window.ncCheckSuspension) ncCheckSuspension();
-    else {
-      $('app').style.display = 'none';
-      $('offline').style.display = 'block';
-      $('offline').innerHTML = '<h2>Suspended for two days</h2><p class="sub" style="margin:8px 0 0">' +
-        esc(e.why || 'Community guidelines.') + ' About ' + hrs + ' hours left.</p>';
-    }
-    return true;
-  }
+  /* A pause, or somebody who is not all right, gets a card of its own. */
+  function handleSuspension(e) { return !!(window.ncNotPosted && ncNotPosted(e)); }
 
   /* ---- tabs -------------------------------------------------------------- */
   $('tabs').querySelectorAll('.tab').forEach(t => t.onclick = () => {
@@ -424,15 +399,6 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   $('postBtn').onclick = async () => {
     const text = $('say').value.trim();
     if (!text) return;
-    /* The courtesy check. Catching it here means the writer is told before the
-       server suspends them — which is the difference between a warning and a
-       trap. The server checks again regardless. */
-    if (window.ncModerate) {
-      const m = ncModerate(text);
-      if (!m.ok) return say('postSay', 'no', 'Do not post that',
-        'That would suspend your account for two days the moment it reached the server. ' +
-        'Nothing has happened yet — change it and post again.');
-    }
     $('postBtn').disabled = true;
     say('postSay', 'wait', 'Posting…', '');
     try {
@@ -442,7 +408,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       drawPosts(out.posts);
       if (window.addPts) addPts(2);
     } catch (e) {
-      if (!handleSuspension(e)) say('postSay', 'no', 'Not posted', e.error || 'The server refused it.');
+      if (!handleSuspension(e)) say('postSay', 'no', 'Not posted', e.why || e.detail || e.error || 'The server refused it.');
+      else say('postSay', 'no', 'Not posted', '');
     }
     $('postBtn').disabled = false;
   };
@@ -543,7 +510,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     if (!name) return;
     if (window.ncModerate && !ncModerate(name).ok)
       return say('grSay', 'no', 'Pick another name',
-        'That one would suspend your account for two days when the server saw it.');
+        'That one will not be accepted.');
     try {
       const out = await api('/groups/create', { groupName: name });
       $('grName').value = '';
@@ -573,7 +540,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       const r = await fetch(SERVER + '/me', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                               body: JSON.stringify({ code: code, key: key }) });
       const out = await r.json();
-      if (out.suspended) { handleSuspension({ error: 'suspended', until: out.until, why: out.why }); return; }
+      if (out.suspended) handleSuspension({ error: 'suspended', until: out.until, why: out.why, appealed: out.appealed });
     } catch (e) { /* offline: let the page load and let writes fail honestly */ }
     loadFeed(); loadFriends(); loadGroups();
   })();

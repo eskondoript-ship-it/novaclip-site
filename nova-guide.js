@@ -426,12 +426,22 @@
     status.style.top = (r.top + r.height + 6) + 'px';
   }
 
+  /* Only bold, and only as a tag with nothing in it. Some of these cards are
+     written by the AI from what is on the page, so their words are treated like
+     anybody's: a post that talked the AI into writing a script would otherwise
+     have run here. */
+  function safe(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    }).replace(/&amp;(#?[a-z0-9]{2,8};)/gi, '&$1').replace(/&lt;(\/?)(b|i|em|strong|code|kbd|br)&gt;/gi, '<$1$2>');
+  }
+
   function render(g) {
     card.innerHTML =
       '<h2>' + esc(g.title) + '</h2>' +
-      '<p class="ncg-what">' + g.what + '</p>' +
-      '<ol>' + g.steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
-      (g.tip ? '<p class="ncg-tip">' + g.tip + '</p>' : '') +
+      '<p class="ncg-what">' + safe(g.what) + '</p>' +
+      '<ol>' + g.steps.map(function (s) { return '<li>' + safe(s) + '</li>'; }).join('') + '</ol>' +
+      (g.tip ? '<p class="ncg-tip">' + safe(g.tip) + '</p>' : '') +
       '<div class="ncg-row">' +
         '<button class="prim" id="ncg-ok">Got it</button>' +
         '<button id="ncg-ask">Ask Nova something else</button>' +

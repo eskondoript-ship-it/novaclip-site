@@ -802,31 +802,13 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
      fades a section in when the observer reaches it and nothing down there
      ever qualified. It read as 656px of empty space at the end of the home
      page. It is inside the content column now, where it was meant to be. -->
-<!-- COMMUNITY COMMENTS -->
-<!-- A <section>, NOT A <div>, AND THAT IS THE WHOLE OF THE SPACING FIX.
-     Every other block down this page is a real <section>, and `section{padding:
-     70px 7vw}` up in the stylesheet is where their side gutter comes from. This
-     one was a div carrying `padding:60px 0` inline — 60px top and bottom, and
-     nothing at all on the sides — so the heading, the post box and the comment
-     list all started hard against the rail while the rest of the page stood 7vw
-     clear of it. Changing the tag gives it the same gutter as its neighbours
-     and keeps it in step if that number ever changes; the inline padding goes
-     with it, because it was the thing overriding nothing and reserving nothing. -->
+<!-- COMMUNITY. This was a comment box whose comments went into the poster's own
+     browser and nowhere else, so everybody who posted was talking to an empty
+     room. The real one is a page of its own. -->
 <section class='section reveal' id='community'>
   <h2 class='sec-h' style='font-size:clamp(1.6rem,4vw,2.4rem);font-weight:800;margin-bottom:10px'>Creator <span class='g'>Community</span></h2>
-  <p class='lead' style='margin-bottom:20px'>Share wins, ask for feedback, hype each other up. Every post is checked automatically — bullying and swearing are blocked before they're ever posted.</p>
-
-  <div style='background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:18px;padding:20px;max-width:760px'>
-    <input id='cName' type='text' maxlength='20' placeholder='Your creator name' style='width:100%;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.15);background:#0A0C14;color:#EAF2FF;margin-bottom:10px;font-size:0.95rem'>
-    <textarea id='cText' rows='3' maxlength='300' placeholder='Say something kind or useful…' style='width:100%;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.15);background:#0A0C14;color:#EAF2FF;font-size:0.95rem;resize:vertical'></textarea>
-    <div style='display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap'>
-      <button id='cPost' style='padding:12px 26px;border:none;border-radius:30px;font-weight:800;cursor:pointer;background:linear-gradient(90deg,#00F0FF,#4CC9F0);color:#04121a'>Post comment</button>
-      <span id='cMsg' style='font-size:0.85rem;color:#7E8AA6'></span>
-    </div>
-    <div class='notice' style='margin-top:14px;font-size:0.82rem;color:#7E8AA6;border-left:3px solid #B6FF3C;padding-left:12px'>Be kind. Harassment or swearing gives you a strike — <b>three strikes is a 7-day suspension</b>.</div>
-  </div>
-
-  <div id='cList' style='max-width:760px;margin-top:20px'></div>
+  <p class='lead' style='margin-bottom:20px'>Ask for feedback, share what you made, and start a group with people you know. Messages are checked before they are posted, and a person reads every report.</p>
+  <a class='btn' href='community.html' style='display:inline-block;padding:13px 28px;border-radius:30px;font-weight:800;text-decoration:none;background:linear-gradient(90deg,#00F0FF,#4CC9F0);color:#04121a'>Open the community</a>
 </section>
 
 <footer>
@@ -980,58 +962,6 @@ document.querySelectorAll('.reward').forEach(r=>rio.observe(r));
 
 
 <script>
-(function () {
-  const KEY = 'nc_comments';
-  function load() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
-  function save(l) { localStorage.setItem(KEY, JSON.stringify(l.slice(-50))); }
-  function esc(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  function ago(t) {
-    const s = Math.floor((Date.now() - t) / 1000);
-    if (s < 60) return 'just now';
-    if (s < 3600) return Math.floor(s/60) + 'm ago';
-    if (s < 86400) return Math.floor(s/3600) + 'h ago';
-    return Math.floor(s/86400) + 'd ago';
-  }
-  function render() {
-    const list = load();
-    const box = document.getElementById('cList');
-    if (!list.length) { box.innerHTML = '<p style="color:#7E8AA6;font-size:0.9rem">No comments yet — be the first.</p>'; return; }
-    box.innerHTML = list.slice().reverse().map(c =>
-      '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:14px 16px;margin-bottom:10px">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
-      '<b style="color:#00F0FF">' + esc(c.name) + '</b>' +
-      '<span style="color:#7E8AA6;font-size:0.78rem">' + ago(c.at) + '</span></div>' +
-      '<div style="color:#b8bccb;line-height:1.6;font-size:0.94rem">' + esc(c.text) + '</div></div>'
-    ).join('');
-  }
-  document.getElementById('cPost').onclick = function () {
-    const msg = document.getElementById('cMsg');
-    if (window.ncSuspendedFor && ncSuspendedFor()) { ncCheckSuspension(); return; }
-    const name = document.getElementById('cName').value.trim();
-    const text = document.getElementById('cText').value.trim();
-    if (name.length < 2) { msg.textContent = 'Add a creator name first.'; msg.style.color = '#FF2E97'; return; }
-    if (text.length < 2) { msg.textContent = 'Write something first.'; msg.style.color = '#FF2E97'; return; }
-
-    const check = window.ncModerate ? ncModerate(name + ' ' + text) : { ok: true };
-    if (!check.ok) {
-      const res = ncStrike(check.severity === 'abuse' ? 'Harassment in a comment' : 'Swearing in a comment');
-      if (res.suspended) { ncCheckSuspension(); return; }
-      msg.style.color = '#FF2E97';
-      msg.textContent = check.severity === 'abuse'
-        ? 'Blocked — that looks like bullying. Strike ' + res.strikes + ' of 3.'
-        : 'Blocked — please keep it clean. Strike ' + res.strikes + ' of 3.';
-      return;
-    }
-    const list = load();
-    list.push({ name: name, text: text, at: Date.now() });
-    save(list);
-    document.getElementById('cText').value = '';
-    msg.style.color = '#B6FF3C';
-    msg.textContent = 'Posted!';
-    render();
-  };
-  render();
-})();
 </script>
 
 <script src='category-scene.js'></script>
