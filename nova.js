@@ -707,8 +707,7 @@ const T = {
   f_onecard: { en:"One payment instead of two", zh:"一次付款，而不是两次", hi:"दो के बजाय एक भुगतान", es:"Un solo pago en vez de dos", ar:"دفعة واحدة بدل اثنتين", fr:"Un seul paiement au lieu de deux", bn:"দুইটির বদলে একটি পেমেন্ট", pt:"Um pagamento em vez de dois", ru:"Один платёж вместо двух", ur:"دو کے بجائے ایک ادائیگی", id:"Satu pembayaran, bukan dua", de:"Eine Zahlung statt zwei", ja:"支払いは2件ではなく1件", tr:"İki yerine tek ödeme", ko:"두 번이 아닌 한 번의 결제", fa:"یک پرداخت به‌جای دو", uk:"Один платіж замість двох", it:"Un pagamento invece di due", pl:"Jedna płatność zamiast dwóch", vi:"Một lần thanh toán thay vì hai" },
   f_cancel: { en:"Cancel any time — both halves stop together", zh:"随时取消，两部分一起停止", hi:"कभी भी रद्द करें — दोनों हिस्से साथ बंद", es:"Cancela cuando quieras: ambas partes se detienen juntas", ar:"ألغِ في أي وقت — ويتوقف الجزءان معاً", fr:"Annule quand tu veux : les deux parties s'arrêtent ensemble", bn:"যেকোনো সময় বাতিল — দুই অংশ একসাথে বন্ধ", pt:"Cancela quando quiseres — as duas partes param juntas", ru:"Отмена в любой момент — обе части прекращаются вместе", ur:"کسی بھی وقت منسوخ کریں — دونوں حصے ساتھ بند", id:"Batalkan kapan saja — keduanya berhenti bersamaan", de:"Jederzeit kündbar — beide Teile enden zusammen", ja:"いつでも解約可能。両方が同時に止まります", tr:"İstediğiniz zaman iptal — iki parça birlikte durur", ko:"언제든 해지 — 두 가지가 함께 중단됩니다", fa:"هر زمان لغو کنید — هر دو بخش با هم متوقف می‌شوند", uk:"Скасування будь-коли — обидві частини зупиняються разом", it:"Disdici quando vuoi — entrambe le parti si fermano insieme", pl:"Anuluj w każdej chwili — obie części kończą się razem", vi:"Hủy bất cứ lúc nào — cả hai phần dừng cùng nhau" },
   f_nothing: { en:"Nothing your child makes is ever uploaded — editing happens on their own device", zh:"孩子制作的任何内容都不会被上传——编辑在他们自己的设备上进行", hi:"आपका बच्चा जो बनाता है वह कभी अपलोड नहीं होता — एडिटिंग उनके अपने डिवाइस पर होती है", es:"Nada de lo que crea tu hijo se sube nunca: la edición ocurre en su propio dispositivo", ar:"لا يُرفع أي شيء يصنعه طفلك — التحرير يتم على جهازه هو", fr:"Rien de ce que crée votre enfant n'est jamais envoyé : le montage se fait sur son appareil", bn:"আপনার সন্তান যা বানায় তা কখনো আপলোড হয় না — এডিটিং তার নিজের ডিভাইসেই হয়", pt:"Nada do que o teu filho cria é enviado — a edição acontece no aparelho dele", ru:"Ничто из созданного ребёнком не загружается — монтаж идёт на его устройстве", ur:"آپ کا بچہ جو بناتا ہے وہ کبھی اپ لوڈ نہیں ہوتا — ایڈیٹنگ اس کے اپنے ڈیوائس پر ہوتی ہے", id:"Apa pun yang dibuat anak Anda tidak pernah diunggah — penyuntingan terjadi di perangkatnya sendiri", de:"Nichts, was Ihr Kind macht, wird je hochgeladen — geschnitten wird auf dem eigenen Gerät", ja:"お子様が作ったものがアップロードされることはありません — 編集は本人の端末で行われます", tr:"Çocuğunuzun yaptığı hiçbir şey yüklenmez — düzenleme kendi cihazında olur", ko:"아이가 만든 것은 절대 업로드되지 않습니다 — 편집은 본인 기기에서 이루어집니다", fa:"هیچ‌چیزی که فرزندتان می‌سازد آپلود نمی‌شود — تدوین روی دستگاه خودش انجام می‌شود", uk:"Ніщо створене дитиною не завантажується — монтаж відбувається на її пристрої", it:"Nulla di ciò che crea tuo figlio viene mai caricato: il montaggio avviene sul suo dispositivo", pl:"Nic, co tworzy Twoje dziecko, nie jest wysyłane — montaż dzieje się na jego urządzeniu", vi:"Không gì con bạn tạo ra bị tải lên — việc dựng phim diễn ra trên thiết bị của bé" },
-  tr_start: { en:"Your 2 free weeks of NovaClip start now. Everything is unlocked.", zh:"你的 NovaClip 两周免费体验从现在开始，全部功能已解锁。", hi:"आपके NovaClip के 2 मुफ़्त हफ़्ते अभी शुरू। सब कुछ अनलॉक है।", es:"Tus 2 semanas gratis de NovaClip empiezan ahora. Todo está desbloqueado.", ar:"أسبوعاك المجانيان في NovaClip يبدآن الآن. كل شيء مفتوح.", fr:"Tes 2 semaines gratuites de NovaClip commencent maintenant. Tout est débloqué.", bn:"আপনার NovaClip-এর ২ সপ্তাহ ফ্রি এখনই শুরু। সব কিছু আনলক।", pt:"As tuas 2 semanas grátis do NovaClip começam agora. Está tudo desbloqueado.", ru:"Твои 2 бесплатные недели NovaClip начинаются сейчас. Всё открыто.", ur:"آپ کے NovaClip کے 2 مفت ہفتے ابھی شروع۔ سب کچھ کھلا ہے۔", id:"2 minggu gratis NovaClip-mu dimulai sekarang. Semua terbuka.", de:"Deine 2 Gratiswochen NovaClip starten jetzt. Alles ist freigeschaltet.", ja:"NovaClipの無料2週間が今スタート。すべて使えます。", tr:"NovaClip'te 2 ücretsiz haftan şimdi başlıyor. Her şey açık.", ko:"NovaClip 무료 2주가 지금 시작됩니다. 모든 기능이 열렸어요.", fa:"دو هفته رایگان NovaClip از همین حالا شروع شد. همه‌چیز باز است.", uk:"Твої 2 безкоштовні тижні NovaClip починаються зараз. Усе відкрито.", it:"Le tue 2 settimane gratis di NovaClip iniziano ora. È tutto sbloccato.", pl:"Twoje 2 darmowe tygodnie NovaClip zaczynają się teraz. Wszystko odblokowane.", vi:"2 tuần miễn phí NovaClip của bạn bắt đầu ngay. Mọi thứ đã mở khóa." },
-  tr_more: { en:"Not done yet — here are another 2 weeks on us.", zh:"还没结束——再送你两周。", hi:"अभी ख़त्म नहीं — ये लीजिए और 2 हफ़्ते, हमारी तरफ़ से।", es:"Aún no se acaba: aquí tienes otras 2 semanas, invita la casa.", ar:"لم ينتهِ بعد — إليك أسبوعين آخرين على حسابنا.", fr:"Ce n'est pas fini : voilà 2 semaines de plus, offertes.", bn:"এখনো শেষ হয়নি — আরও ২ সপ্তাহ, আমাদের তরফ থেকে।", pt:"Ainda não acabou — ficas com mais 2 semanas, por nossa conta.", ru:"Ещё не всё — вот ещё 2 недели от нас.", ur:"ابھی ختم نہیں — یہ لیں مزید 2 ہفتے، ہماری طرف سے۔", id:"Belum selesai — ini 2 minggu lagi, gratis dari kami.", de:"Noch nicht vorbei — hier sind 2 weitere Wochen, geschenkt.", ja:"まだ終わりません — もう2週間どうぞ。", tr:"Daha bitmedi — 2 hafta daha bizden.", ko:"아직 끝이 아니에요 — 2주 더 드릴게요.", fa:"هنوز تمام نشده — دو هفته دیگر مهمان ما باشید.", uk:"Ще не все — ось іще 2 тижні від нас.", it:"Non è finita: altre 2 settimane, offre la casa.", pl:"To jeszcze nie koniec — masz kolejne 2 tygodnie od nas.", vi:"Chưa hết đâu — tặng bạn thêm 2 tuần nữa." },
+  tr_start: { en:"Your 4 free weeks of NovaClip start now. Everything is unlocked.", zh:"你的 NovaClip 四周免费体验从现在开始，全部功能已解锁。", hi:"आपके NovaClip के 4 मुफ़्त हफ़्ते अभी शुरू। सब कुछ अनलॉक है।", es:"Tus 4 semanas gratis de NovaClip empiezan ahora. Todo está desbloqueado.", ar:"أسابيعك الأربعة المجانية في NovaClip تبدأ الآن. كل شيء مفتوح.", fr:"Tes 4 semaines gratuites de NovaClip commencent maintenant. Tout est débloqué.", bn:"আপনার NovaClip-এর ৪ সপ্তাহ ফ্রি এখনই শুরু। সব কিছু আনলক।", pt:"As tuas 4 semanas grátis do NovaClip começam agora. Está tudo desbloqueado.", ru:"Твои 4 бесплатные недели NovaClip начинаются сейчас. Всё открыто.", ur:"آپ کے NovaClip کے 4 مفت ہفتے ابھی شروع۔ سب کچھ کھلا ہے۔", id:"4 minggu gratis NovaClip-mu dimulai sekarang. Semua terbuka.", de:"Deine 4 Gratiswochen NovaClip starten jetzt. Alles ist freigeschaltet.", ja:"NovaClipの無料4週間が今スタート。すべて使えます。", tr:"NovaClip'te 4 ücretsiz haftan şimdi başlıyor. Her şey açık.", ko:"NovaClip 무료 4주가 지금 시작됩니다. 모든 기능이 열렸어요.", fa:"چهار هفته رایگان NovaClip از همین حالا شروع شد. همه‌چیز باز است.", uk:"Твої 4 безкоштовні тижні NovaClip починаються зараз. Усе відкрито.", it:"Le tue 4 settimane gratis di NovaClip iniziano ora. È tutto sbloccato.", pl:"Twoje 4 darmowe tygodnie NovaClip zaczynają się teraz. Wszystko odblokowane.", vi:"4 tuần miễn phí NovaClip của bạn bắt đầu ngay. Mọi thứ đã mở khóa." },
   tr_end: { en:"Your free weeks have ended. Everything you made is still yours.", zh:"免费体验结束了。你做的一切仍然属于你。", hi:"आपके मुफ़्त हफ़्ते ख़त्म हुए। आपने जो बनाया, वह आपका ही है।", es:"Tus semanas gratis han terminado. Todo lo que hiciste sigue siendo tuyo.", ar:"انتهت أسابيعك المجانية. كل ما صنعته لا يزال لك.", fr:"Tes semaines gratuites sont terminées. Tout ce que tu as fait reste à toi.", bn:"আপনার ফ্রি সপ্তাহ শেষ। আপনি যা বানিয়েছেন তা আপনারই থাকছে।", pt:"As tuas semanas grátis acabaram. Tudo o que fizeste continua a ser teu.", ru:"Бесплатные недели закончились. Всё, что ты сделал, остаётся твоим.", ur:"آپ کے مفت ہفتے ختم ہو گئے۔ جو کچھ آپ نے بنایا وہ آپ کا ہی ہے۔", id:"Minggu gratismu sudah habis. Semua yang kamu buat tetap milikmu.", de:"Deine Gratiswochen sind vorbei. Alles, was du gemacht hast, bleibt deins.", ja:"無料期間が終了しました。作ったものはすべてあなたのものです。", tr:"Ücretsiz haftaların bitti. Yaptığın her şey hâlâ senin.", ko:"무료 기간이 끝났어요. 만든 것은 모두 그대로 당신 것입니다.", fa:"هفته‌های رایگان شما تمام شد. هر چه ساخته‌اید همچنان مال شماست.", uk:"Безкоштовні тижні завершилися. Усе, що ти зробив, лишається твоїм.", it:"Le tue settimane gratis sono finite. Tutto ciò che hai creato resta tuo.", pl:"Twoje darmowe tygodnie się skończyły. Wszystko, co zrobiłeś, nadal jest twoje.", vi:"Những tuần miễn phí đã kết thúc. Mọi thứ bạn làm vẫn là của bạn." },
   tr_days: { en:"days left", zh:"天剩余", hi:"दिन बाकी", es:"días restantes", ar:"يومًا متبقيًا", fr:"jours restants", bn:"দিন বাকি", pt:"dias restantes", ru:"дней осталось", ur:"دن باقی", id:"hari lagi", de:"Tage übrig", ja:"日残り", tr:"gün kaldı", ko:"일 남음", fa:"روز باقی", uk:"днів лишилось", it:"giorni rimasti", pl:"dni zostało", vi:"ngày còn lại" },
   tr_see: { en:"See plans", zh:"查看方案", hi:"प्लान देखें", es:"Ver planes", ar:"عرض الخطط", fr:"Voir les offres", bn:"প্ল্যান দেখুন", pt:"Ver planos", ru:"Тарифы", ur:"پلان دیکھیں", id:"Lihat paket", de:"Pläne ansehen", ja:"プランを見る", tr:"Planlara bak", ko:"요금제 보기", fa:"دیدن پلن‌ها", uk:"Тарифи", it:"Vedi i piani", pl:"Zobacz plany", vi:"Xem gói" },
@@ -1097,7 +1096,7 @@ Object.assign(T, TR_T);
 /* ===== PRICING PAGE — visible chrome translated, checkout JS left alone ===== */
 const PR_T = {
   plans: { en:"Plans &", zh:"方案与", hi:"योजनाएं और", es:"Planes y", ar:"الخطط و", fr:"Forfaits et", bn:"পরিকল্পনা ও", pt:"Planos e", ru:"Тарифы и", ur:"پلانز اور", id:"Paket dan", de:"Pläne und", ja:"プランと", tr:"Planlar ve", ko:"요금제 및", fa:"طرح‌ها و", uk:"Тарифи та", it:"Piani e", pl:"Plany i", vi:"Gói và" },
-  price_sub: { en:"Everything a teenager needs to make videos is free, and stays free. Parents pay for the part that looks after them — and no video ever leaves the device it was made on. Everything is unlocked for your first two weeks, with no card. A plan you buy here is charged straight away.", zh:"青少年制作视频所需的一切都是免费的，并将一直免费。家长付费的是守护他们的那部分——而且视频永远不会离开它被制作的设备。前两周全部功能免费解锁，无需银行卡。在此购买的方案会立即扣款。", hi:"वीडियो बनाने के लिए किशोर को जो चाहिए, वह सब मुफ़्त है और मुफ़्त ही रहेगा। माता-पिता उस हिस्से के लिए भुगतान करते हैं जो उनका ध्यान रखता है — और कोई वीडियो कभी उस डिवाइस से बाहर नहीं जाता जहाँ वह बना। पहले दो हफ़्ते सब कुछ अनलॉक है, बिना कार्ड के। यहाँ ख़रीदे प्लान का भुगतान तुरंत लिया जाता है।", es:"Todo lo que un adolescente necesita para hacer vídeos es gratis, y seguirá siéndolo. Los padres pagan por la parte que los cuida — y ningún vídeo sale nunca del dispositivo donde se hizo. Las dos primeras semanas todo está desbloqueado, sin tarjeta. Un plan comprado aquí se cobra al momento.", ar:"كل ما يحتاجه المراهق لصناعة الفيديو مجاني، وسيبقى مجانيًا. الأهل يدفعون مقابل الجزء الذي يحميه — ولا يغادر أي فيديو الجهاز الذي صُنع عليه. كل شيء مفتوح في أول أسبوعين، وبدون بطاقة. الخطة التي تشتريها هنا تُدفع فورًا.", fr:"Tout ce dont un ado a besoin pour faire des vidéos est gratuit, et le restera. Les parents paient pour la partie qui veille sur lui — et aucune vidéo ne quitte jamais l'appareil où elle a été faite. Les deux premières semaines, tout est débloqué, sans carte. Une offre achetée ici est débitée tout de suite.", bn:"ভিডিও বানাতে একজন কিশোরের যা লাগে সবই ফ্রি, এবং ফ্রিই থাকবে। বাবা-মা টাকা দেন সেই অংশের জন্য যা তাদের দেখে রাখে — আর কোনো ভিডিও কখনো সেই ডিভাইস ছাড়ে না যেখানে সেটি বানানো হয়েছে। প্রথম দুই সপ্তাহ সব কিছু আনলক, কার্ড ছাড়াই। এখানে কেনা প্ল্যানের টাকা সঙ্গে সঙ্গেই নেওয়া হয়।", pt:"Tudo o que um adolescente precisa para fazer vídeos é grátis, e continua grátis. Os pais pagam pela parte que toma conta dele — e nenhum vídeo sai do aparelho onde foi feito. Nas primeiras duas semanas está tudo desbloqueado, sem cartão. Um plano comprado aqui é cobrado logo.", ru:"Всё, что подростку нужно для создания видео, бесплатно и останется бесплатным. Родители платят за ту часть, которая за ним присматривает — и ни одно видео не покидает устройство, на котором было сделано. Первые две недели открыто всё, без карты. План, купленный здесь, оплачивается сразу.", ur:"ویڈیو بنانے کے لیے نوجوان کو جو کچھ چاہیے وہ سب مفت ہے، اور مفت ہی رہے گا۔ والدین اس حصے کی ادائیگی کرتے ہیں جو ان کا خیال رکھتا ہے — اور کوئی ویڈیو کبھی اس ڈیوائس سے باہر نہیں جاتی جہاں وہ بنی۔ پہلے دو ہفتے سب کچھ کھلا ہے، بغیر کارڈ کے۔ یہاں خریدے گئے پلان کی رقم فوراً لی جاتی ہے۔", id:"Semua yang dibutuhkan remaja untuk membuat video itu gratis, dan tetap gratis. Orang tua membayar untuk bagian yang menjaga mereka — dan tidak ada video yang pernah keluar dari perangkat tempat ia dibuat. Dua minggu pertama semuanya terbuka, tanpa kartu. Paket yang dibeli di sini langsung ditagih.", de:"Alles, was ein Teenager zum Videomachen braucht, ist kostenlos und bleibt es. Eltern zahlen für den Teil, der auf ihr Kind achtet — und kein Video verlässt je das Gerät, auf dem es entstand. In den ersten zwei Wochen ist alles freigeschaltet, ohne Karte. Ein hier gekaufter Plan wird sofort abgebucht.", ja:"10代が動画を作るのに必要なものはすべて無料で、これからも無料です。保護者が支払うのは見守る部分だけ — そして動画が作られた端末から出ることは決してありません。最初の2週間はカード不要ですべて使えます。ここで購入したプランはすぐに請求されます。", tr:"Bir gencin video yapmak için ihtiyaç duyduğu her şey ücretsiz ve ücretsiz kalacak. Ebeveynler onu kollayan kısım için öder — ve hiçbir video yapıldığı cihazdan çıkmaz. İlk iki hafta her şey açık, kart gerekmez. Buradan alınan planın ücreti hemen çekilir.", ko:"10대가 영상을 만드는 데 필요한 모든 것은 무료이고, 계속 무료입니다. 부모가 내는 것은 아이를 지켜보는 부분입니다 — 그리고 영상은 만들어진 기기를 절대 떠나지 않습니다. 첫 2주 동안은 카드 없이 모든 기능이 열려 있습니다. 여기서 구매한 요금제는 바로 결제됩니다.", fa:"هر چه نوجوان برای ساختن ویدیو لازم دارد رایگان است و رایگان می‌ماند. والدین برای بخشی پول می‌دهند که مراقب اوست — و هیچ ویدیویی دستگاهی را که در آن ساخته شده ترک نمی‌کند. دو هفتهٔ اول همه‌چیز باز است، بدون کارت. هزینهٔ طرحی که اینجا می‌خرید فوراً برداشت می‌شود.", uk:"Усе, що потрібно підлітку для створення відео, безкоштовне й лишиться таким. Батьки платять за ту частину, що наглядає за ним — і жодне відео не залишає пристрій, на якому зроблене. Перші два тижні відкрито все, без картки. План, куплений тут, оплачується одразу.", it:"Tutto ciò che serve a un adolescente per fare video è gratis, e resta gratis. I genitori pagano per la parte che veglia su di lui — e nessun video lascia mai il dispositivo su cui è stato fatto. Per le prime due settimane è tutto sbloccato, senza carta. Un piano comprato qui viene addebitato subito.", pl:"Wszystko, czego nastolatek potrzebuje do tworzenia filmów, jest darmowe i takie zostanie. Rodzice płacą za tę część, która go pilnuje — a żaden film nigdy nie opuszcza urządzenia, na którym powstał. Przez pierwsze dwa tygodnie wszystko jest odblokowane, bez karty. Plan kupiony tutaj jest pobierany od razu.", vi:"Mọi thứ một thiếu niên cần để làm video đều miễn phí, và sẽ luôn miễn phí. Phụ huynh trả tiền cho phần trông chừng các em — và không video nào rời khỏi thiết bị đã tạo ra nó. Hai tuần đầu mọi thứ đều mở khóa, không cần thẻ. Gói mua tại đây được tính tiền ngay." },
+  price_sub: { en:"Everything a teenager needs to make videos is free, and stays free. Parents pay for the part that looks after them — and no video ever leaves the device it was made on. Everything is unlocked for your first four weeks, with no card. A plan you buy here is charged straight away.", zh:"青少年制作视频所需的一切都是免费的，并将一直免费。家长付费的是守护他们的那部分——而且视频永远不会离开它被制作的设备。前四周全部功能免费解锁，无需银行卡。在此购买的方案会立即扣款。", hi:"वीडियो बनाने के लिए किशोर को जो चाहिए, वह सब मुफ़्त है और मुफ़्त ही रहेगा। माता-पिता उस हिस्से के लिए भुगतान करते हैं जो उनका ध्यान रखता है — और कोई वीडियो कभी उस डिवाइस से बाहर नहीं जाता जहाँ वह बना। पहले चार हफ़्ते सब कुछ अनलॉक है, बिना कार्ड के। यहाँ ख़रीदे प्लान का भुगतान तुरंत लिया जाता है।", es:"Todo lo que un adolescente necesita para hacer vídeos es gratis, y seguirá siéndolo. Los padres pagan por la parte que los cuida — y ningún vídeo sale nunca del dispositivo donde se hizo. Las cuatro primeras semanas todo está desbloqueado, sin tarjeta. Un plan comprado aquí se cobra al momento.", ar:"كل ما يحتاجه المراهق لصناعة الفيديو مجاني، وسيبقى مجانيًا. الأهل يدفعون مقابل الجزء الذي يحميه — ولا يغادر أي فيديو الجهاز الذي صُنع عليه. كل شيء مفتوح في أول أربعة أسابيع، وبدون بطاقة. الخطة التي تشتريها هنا تُدفع فورًا.", fr:"Tout ce dont un ado a besoin pour faire des vidéos est gratuit, et le restera. Les parents paient pour la partie qui veille sur lui — et aucune vidéo ne quitte jamais l'appareil où elle a été faite. Les quatre premières semaines, tout est débloqué, sans carte. Une offre achetée ici est débitée tout de suite.", bn:"ভিডিও বানাতে একজন কিশোরের যা লাগে সবই ফ্রি, এবং ফ্রিই থাকবে। বাবা-মা টাকা দেন সেই অংশের জন্য যা তাদের দেখে রাখে — আর কোনো ভিডিও কখনো সেই ডিভাইস ছাড়ে না যেখানে সেটি বানানো হয়েছে। প্রথম চার সপ্তাহ সব কিছু আনলক, কার্ড ছাড়াই। এখানে কেনা প্ল্যানের টাকা সঙ্গে সঙ্গেই নেওয়া হয়।", pt:"Tudo o que um adolescente precisa para fazer vídeos é grátis, e continua grátis. Os pais pagam pela parte que toma conta dele — e nenhum vídeo sai do aparelho onde foi feito. Nas primeiras quatro semanas está tudo desbloqueado, sem cartão. Um plano comprado aqui é cobrado logo.", ru:"Всё, что подростку нужно для создания видео, бесплатно и останется бесплатным. Родители платят за ту часть, которая за ним присматривает — и ни одно видео не покидает устройство, на котором было сделано. Первые четыре недели открыто всё, без карты. План, купленный здесь, оплачивается сразу.", ur:"ویڈیو بنانے کے لیے نوجوان کو جو کچھ چاہیے وہ سب مفت ہے، اور مفت ہی رہے گا۔ والدین اس حصے کی ادائیگی کرتے ہیں جو ان کا خیال رکھتا ہے — اور کوئی ویڈیو کبھی اس ڈیوائس سے باہر نہیں جاتی جہاں وہ بنی۔ پہلے چار ہفتے سب کچھ کھلا ہے، بغیر کارڈ کے۔ یہاں خریدے گئے پلان کی رقم فوراً لی جاتی ہے۔", id:"Semua yang dibutuhkan remaja untuk membuat video itu gratis, dan tetap gratis. Orang tua membayar untuk bagian yang menjaga mereka — dan tidak ada video yang pernah keluar dari perangkat tempat ia dibuat. Empat minggu pertama semuanya terbuka, tanpa kartu. Paket yang dibeli di sini langsung ditagih.", de:"Alles, was ein Teenager zum Videomachen braucht, ist kostenlos und bleibt es. Eltern zahlen für den Teil, der auf ihr Kind achtet — und kein Video verlässt je das Gerät, auf dem es entstand. In den ersten vier Wochen ist alles freigeschaltet, ohne Karte. Ein hier gekaufter Plan wird sofort abgebucht.", ja:"10代が動画を作るのに必要なものはすべて無料で、これからも無料です。保護者が支払うのは見守る部分だけ — そして動画が作られた端末から出ることは決してありません。最初の4週間はカード不要ですべて使えます。ここで購入したプランはすぐに請求されます。", tr:"Bir gencin video yapmak için ihtiyaç duyduğu her şey ücretsiz ve ücretsiz kalacak. Ebeveynler onu kollayan kısım için öder — ve hiçbir video yapıldığı cihazdan çıkmaz. İlk dört hafta her şey açık, kart gerekmez. Buradan alınan planın ücreti hemen çekilir.", ko:"10대가 영상을 만드는 데 필요한 모든 것은 무료이고, 계속 무료입니다. 부모가 내는 것은 아이를 지켜보는 부분입니다 — 그리고 영상은 만들어진 기기를 절대 떠나지 않습니다. 첫 4주 동안은 카드 없이 모든 기능이 열려 있습니다. 여기서 구매한 요금제는 바로 결제됩니다.", fa:"هر چه نوجوان برای ساختن ویدیو لازم دارد رایگان است و رایگان می‌ماند. والدین برای بخشی پول می‌دهند که مراقب اوست — و هیچ ویدیویی دستگاهی را که در آن ساخته شده ترک نمی‌کند. چهار هفتهٔ اول همه‌چیز باز است، بدون کارت. هزینهٔ طرحی که اینجا می‌خرید فوراً برداشت می‌شود.", uk:"Усе, що потрібно підлітку для створення відео, безкоштовне й лишиться таким. Батьки платять за ту частину, що наглядає за ним — і жодне відео не залишає пристрій, на якому зроблене. Перші чотири тижні відкрито все, без картки. План, куплений тут, оплачується одразу.", it:"Tutto ciò che serve a un adolescente per fare video è gratis, e resta gratis. I genitori pagano per la parte che veglia su di lui — e nessun video lascia mai il dispositivo su cui è stato fatto. Per le prime quattro settimane è tutto sbloccato, senza carta. Un piano comprato qui viene addebitato subito.", pl:"Wszystko, czego nastolatek potrzebuje do tworzenia filmów, jest darmowe i takie zostanie. Rodzice płacą za tę część, która go pilnuje — a żaden film nigdy nie opuszcza urządzenia, na którym powstał. Przez pierwsze cztery tygodnie wszystko jest odblokowane, bez karty. Plan kupiony tutaj jest pobierany od razu.", vi:"Mọi thứ một thiếu niên cần để làm video đều miễn phí, và sẽ luôn miễn phí. Phụ huynh trả tiền cho phần trông chừng các em — và không video nào rời khỏi thiết bị đã tạo ra nó. Bốn tuần đầu mọi thứ đều mở khóa, không cần thẻ. Gói mua tại đây được tính tiền ngay." },
   currency: { en:"Currency", zh:"货币", hi:"मुद्रा", es:"Moneda", ar:"العملة", fr:"Devise", bn:"মুদ্রা", pt:"Moeda", ru:"Валюта", ur:"کرنسی", id:"Mata uang", de:"Währung", ja:"通貨", tr:"Para birimi", ko:"통화", fa:"ارز", uk:"Валюта", it:"Valuta", pl:"Waluta", vi:"Tiền tệ" },
   monthly: { en:"Monthly", zh:"每月", hi:"मासिक", es:"Mensual", ar:"شهري", fr:"Mensuel", bn:"মাসিক", pt:"Mensal", ru:"Ежемесячно", ur:"ماہانہ", id:"Bulanan", de:"Monatlich", ja:"月額", tr:"Aylık", ko:"월간", fa:"ماهانه", uk:"Щомісяця", it:"Mensile", pl:"Miesięcznie", vi:"Hàng tháng" },
   yearly: { en:"Yearly", zh:"每年", hi:"वार्षिक", es:"Anual", ar:"سنوي", fr:"Annuel", bn:"বার্ষিক", pt:"Anual", ru:"Ежегодно", ur:"سالانہ", id:"Tahunan", de:"Jährlich", ja:"年額", tr:"Yıllık", ko:"연간", fa:"سالانه", uk:"Щорічно", it:"Annuale", pl:"Rocznie", vi:"Hàng năm" },
@@ -5202,8 +5201,10 @@ const NC_SERVER = 'https://novaclip-server.eskondori-pt.workers.dev';
    NC_SERVER so everyone else gets it too. */
 function ncServer() {
   try {
-    const o = localStorage.getItem('nc_server');
-    if (o && /^https:\/\//.test(o)) return o.replace(/\/$/, '');
+    /* On a developer's own machine only. On the real site this let a child
+       point the page at a server with no rules on it. */
+    const o = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.getItem('nc_server');
+    if (o && /^https?:\/\//.test(o)) return o.replace(/\/$/, '');
   } catch (e) {}
   return (NC_SERVER || '').replace(/\/$/, '');
 }
@@ -5217,11 +5218,10 @@ window.ncServer = ncServer;
    no image ever goes in here. */
 const NC_SYNC_KEYS = ['nc_username', 'nc_avatar_color', 'nc_avatar_emblem',
                       'nc_points', 'nc_points_lifetime', 'nc_avatars',
-                      'nc_skills', 'nc_certs','nc_pro','nc_subscription', 'nc_cert_enrolled',
-  /* The trial follows the account, not the browser. Otherwise the same person
-     gets a fresh eight weeks on every device they own, and the trial is not a
-     trial. nc_owner deliberately does NOT sync: that one IS about the device. */
-                      'nc_trial',
+                      'nc_skills', 'nc_certs',
+  /* Not here on purpose: nc_pro, nc_trial, nc_cert_enrolled. What somebody has
+     paid for, and how much of the free trial is left, come FROM the account and
+     are never sent to it. See ncProFromAccount. */
   /* New game bests, so they follow the code like the flap score does. */
   'nc_reaction_best', 'nc_aim_best',
                       'nc_ideas', 'nc_history', 'nc_unlocked', 'nc_lb', 'nc_name',
@@ -5295,6 +5295,8 @@ function ncNeedAccount(asked) {
       .then(function (out) {
         localStorage.setItem('nc_key', out.key);
         localStorage.setItem('nc_code', out.code);
+        /* The free trial starts with the account, and the server is who says so. */
+        setTimeout(function () { try { window.ncGuardSync(); } catch (e) {} }, 0);
         return out;
       }).finally(function () { ncMaking = null; });
   }
@@ -5502,67 +5504,9 @@ function ncCollect() {
       data[k] = lean; used += cost;
     });
   } catch (e) {}
-  /* 'announce' is a note to THIS browser that it still owes somebody a banner,
-     not account state. It was being pushed because the trial pushes the moment
-     it is granted, which is before the banner has been on screen long enough
-     to be forgotten — so the server kept a copy carrying it, that copy was a
-     longer string than the local one, and the merge below handed it back on
-     every single load. The banner came back for ever and the end date came
-     back with it. */
-  if (data.nc_trial) {
-    try {
-      const t = JSON.parse(data.nc_trial);
-      if (t && t.announce) { delete t.announce; data.nc_trial = JSON.stringify(t); }
-    } catch (e) {}
-  }
   return data;
 }
 
-/* THE TRIAL IS A DATED RECORD, AND LENGTH SAYS NOTHING ABOUT A DATE.
-   The general rule below — keep whichever side is the longer string — is right
-   for a list, where longer means more was collected. For nc_trial it is
-   meaningless: it handed back whichever copy happened to serialise longer,
-   dragging that copy's end date along with it, so a trial could be reset to
-   its first day by the sync. These two merge on what the fields mean.
-
-   Across devices the trial follows the account, so neither side may extend it:
-   more rounds wins, and on the same round the EARLIER end date wins, which is
-   the one a second device cannot push out by being opened later. */
-function ncMergeTrial(mineRaw, theirsRaw) {
-  let a = null, b = null;
-  try { a = JSON.parse(mineRaw); } catch (e) {}
-  try { b = JSON.parse(theirsRaw); } catch (e) {}
-  if (!b || typeof b !== 'object') return null;      /* nothing usable remotely */
-  if (!a || typeof a !== 'object') return theirsRaw;
-  const out = Object.assign({}, a);
-  const ra = a.rounds || 1, rb = b.rounds || 1;
-  if (rb > ra) { out.rounds = rb; out.until = b.until; }
-  else if (rb === ra && b.until && a.until
-           && Date.parse(b.until) < Date.parse(a.until)) { out.until = b.until; }
-  if (a.started && b.started) out.started = Date.parse(b.started) < Date.parse(a.started)
-    ? b.started : a.started;
-  else out.started = a.started || b.started;
-  /* Once it has ended anywhere it has ended everywhere. */
-  if (b.ended) { out.ended = true; out.endedAt = out.endedAt || b.endedAt; }
-  delete out.announce;                                /* never arrives from away */
-  const s = JSON.stringify(out);
-  return s === mineRaw ? null : s;
-}
-
-/* A plan somebody is PAYING for always beats a trial, whichever is longer as a
-   string. Between two trials the later grant wins, because that is the round
-   the account has reached. */
-function ncMergePro(mineRaw, theirsRaw) {
-  let a = null, b = null;
-  try { a = JSON.parse(mineRaw); } catch (e) {}
-  try { b = JSON.parse(theirsRaw); } catch (e) {}
-  if (!b || typeof b !== 'object') return null;
-  if (!a || typeof a !== 'object') return theirsRaw;
-  if (a.trial && !b.trial) return theirsRaw;          /* theirs is paid */
-  if (!a.trial) return null;                          /* mine is paid, keep it */
-  const sa = Date.parse(a.since || 0) || 0, sb = Date.parse(b.since || 0) || 0;
-  return sb > sa ? theirsRaw : null;
-}
 /* Merging, not overwriting. Two devices both hold a points total; taking the
    server's blindly would wipe a session played offline, so points and counters
    take the HIGHER value and lists take the longer one. Last-write-wins would
@@ -5595,12 +5539,6 @@ function ncMerge(remote) {
         ? (b > 0 && (a === 0 || b < a))
         : (b > a);
       if (better) { localStorage.setItem(k, String(b)); changed++; }
-    } else if (k === 'nc_trial' || k === 'nc_pro') {
-      /* Dated entitlement records. Merged on what the fields mean, never on
-         which string is longer — see ncMergeTrial above for why. */
-      const merged = mine === null ? theirs
-        : (k === 'nc_trial' ? ncMergeTrial(mine, theirs) : ncMergePro(mine, theirs));
-      if (merged !== null && merged !== mine) { localStorage.setItem(k, merged); changed++; }
     } else if (k === 'nc_lang' && localStorage.getItem('nc_lang_auto') === '1') {
       /* The account carries a language its owner chose; this device only
          guessed. The choice wins, and stops being a guess here too. */
@@ -9352,7 +9290,7 @@ window.addEventListener('DOMContentLoaded', () => {
         .catch(() => {});
     }
 
-    post('/account/state', {}).then((st) => {
+    post('/account/state', { trial: (window.ncOldTrial && ncOldTrial()) || undefined }).then((st) => {
       if (st.rotate) ncRotateKey();
       if (st.blocked) {
         /* The account is barred, so this browser is too — including a browser
@@ -9387,19 +9325,20 @@ window.addEventListener('DOMContentLoaded', () => {
          including the account.
 
          The pay worker's webhook writes the plan against the account, and this
-         is where it arrives. IT REPLACES WHAT IS HERE, in both directions.
-         It used to only ever add, so a cancelled or refunded plan stayed on
-         for ever in every browser that had seen it. `pro` is null for an
-         account that never bought anything, and then nothing is touched. */
-      if (st.pro) ncProFromAccount(st.pro);
+         is where it arrives. IT REPLACES WHAT IS HERE, in both directions: a
+         plan this browser claims and the account does not have is taken out,
+         and so is a trial that has run its four weeks. `trial` is missing only
+         from a server that has not been updated, and then nothing is touched. */
+      if (st.trial) ncProFromAccount(st.pro, st.trial);
     }).catch(() => {});
   }
   /* The account's plans, as the record the rest of the site reads. The flags
      are worked out from the plan ids: this used to copy the ids and leave the
      flags alone, so a plan bought on a phone was listed on the laptop and
      unlocked nothing there. */
-  function ncProFromAccount(pro) {
+  function ncProFromAccount(pro, trial) {
     try {
+      pro = pro || {};
       const plans = Array.isArray(pro.plans) ? pro.plans : [];
       const has = (x) => plans.indexOf(x) >= 0;
       const bundle = has('bundle'), family = bundle || has('family'), tools = bundle || has('tools');
@@ -9407,15 +9346,20 @@ window.addEventListener('DOMContentLoaded', () => {
       if (family || tools) {
         const ends = plans.filter((x) => /^(bundle|family|tools)$/.test(x)).map((x) => (pro.until || {})[x] || 0);
         const rec = { tier: bundle ? 'bundle' : tools ? 'tools' : 'family', family: family, tools: tools, plans: plans,
-                      from: 'account', since: (have && have.from === 'account' && have.since) || new Date().toISOString() };
+                      from: 'account', seen: Date.now(), since: (have && have.from === 'account' && have.since) || new Date().toISOString() };
         /* An end date only when every plan has one. */
         if (ends.length && ends.every(Boolean)) rec.expires = new Date(Math.max.apply(null, ends)).toISOString();
         localStorage.setItem('nc_pro', JSON.stringify(rec));
         if (pro.ai) localStorage.setItem('nc_ai_tier', String(pro.ai));
-      } else if (have && !have.trial) {
+      } else if (trial && trial.until > Date.now()) {
+        const until = new Date(trial.until).toISOString();
+        localStorage.setItem('nc_pro', JSON.stringify({ tier: 'bundle', family: true, tools: true, trial: true, until: until,
+          plans: ['Free trial'], from: 'account', seen: Date.now(), since: new Date(trial.start).toISOString() }));
+      } else {
         localStorage.removeItem('nc_pro');
         localStorage.removeItem('nc_subscription');
       }
+      if (trial && window.ncTrialSeen) ncTrialSeen(trial);
       /* A course paid for is a course enrolled in. */
       const names = { basic: 'Basic Certificate', advanced: 'Advanced Certificate', master: 'Master Certificate' };
       const got = JSON.parse(localStorage.getItem('nc_cert_enrolled') || '[]') || [];
@@ -10754,7 +10698,7 @@ window.ncSlang = function () {
            certificate takes are the same facts in a different voice. ---- */
     plans:'plans &', certs:'certificates', currency:'currency',
     monthly:'monthly', yearly:'yearly', twomonths:'2 months free', onetime:'one-time',
-    price_sub:'everything a teen needs to make videos is free, n stays free. ur parent pays for the part that looks after u — n no video ever leaves the device it was made on. first two weeks everything is unlocked, no card. a plan u buy here charges right away.',
+    price_sub:'everything a teen needs to make videos is free, n stays free. ur parent pays for the part that looks after u — n no video ever leaves the device it was made on. first four weeks everything is unlocked, no card. a plan u buy here charges right away.',
     f1:'parent controls + PIN', f2:'see what ur kid is actually up to',
     f3:'harassment comment scanner + instant alerts', f4:'one-tap report to YouTube',
     f5:'no ads anywhere — not for ur kid, not for u',
@@ -10967,13 +10911,34 @@ window.ncSlang = function () {
     }
   }
 
+  /* PUTTING A PLAN BACK BY HAND. Add #nc-plan to any page, in owner mode, for
+     somebody who paid and does not have it. They read you the NovaClip ID on
+     their Profile page; it opens nothing. See /admin/plan. */
+  async function ownerPlan() {
+    if (location.hash !== '#nc-plan') return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    const owner = ncOwnerSession();
+    if (!owner) { alert('Owner mode first. Open this page with #nc-owner on the end, type the passphrase, then come back to #nc-plan.'); return; }
+    const handle = prompt('Their NovaClip ID (Profile page, looks like NC-XXXX-XXXX):');
+    if (!handle) return;
+    const plan = (prompt('Which plan? Type family, tools or bundle:', 'bundle') || '').trim().toLowerCase();
+    const months = plan && prompt('For how many months? (1 to 24)', '1');
+    if (!plan || !months) return;
+    try {
+      const r = await ncApi('/admin/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ owner: owner, handle: handle, plan: plan, months: months }) });
+      alert('Done. ' + r.plan + ' is on that account until ' + new Date(r.until).toLocaleDateString() + '. It appears the next time they open a page.');
+    } catch (e) { alert('That did not work: ' + ((e && e.message) || 'try again in a minute') + '.'); }
+  }
+
+  function ownerHash() { ownerUnlock(); ownerAgePass(); ownerExposed(); ownerPlan(); }
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { ownerBadge(); ownerUnlock(); ownerAgePass(); ownerExposed(); });
-  } else { ownerBadge(); ownerUnlock(); ownerAgePass(); ownerExposed(); }
+    document.addEventListener('DOMContentLoaded', function () { ownerBadge(); ownerHash(); });
+  } else { ownerBadge(); ownerHash(); }
   /* Typed onto the end of a page that is already open, the address changes
      and nothing loads — so both of these looked dead unless the page was
      reloaded afterwards. */
-  try { window.addEventListener('hashchange', function () { ownerUnlock(); ownerAgePass(); ownerExposed(); }); } catch (e) {}
+  try { window.addEventListener('hashchange', ownerHash); } catch (e) {}
 
   window.ncPro = function () {
     /* Owner mode answers before storage, so nothing that rewrites nc_pro —
@@ -10983,9 +10948,14 @@ window.ncSlang = function () {
     let p;
     try { p = JSON.parse(localStorage.getItem('nc_pro') || 'null'); } catch (e) { return null; }
     if (!p) return null;
-    /* Only a trial carries an end date. A paid plan has no 'until' at all, so
-       this cannot expire somebody who is actually paying — which would be the
-       worst possible bug to ship here. */
+    /* ONLY WHAT THE ACCOUNT SAID. The record is a copy of the server's answer
+       and is replaced on every page; one that did not come from there, or is
+       older than two weeks, is not a plan. Somebody can still type a copy into
+       their own browser and have it last until the next page, which is as far
+       as a page on their own computer can ever be trusted. Nothing that costs
+       money listens to it: the AI goes by the account. */
+    if (p.from !== 'account') { if (!ncOldTrial()) return null; }
+    else if (!ncKey() || !(Date.now() - (p.seen || 0) < 14 * 864e5)) return null;
     if (p.trial && p.until && Date.now() > Date.parse(p.until)) return null;
     /* A plan paid in advance with GoPay, OVO, DANA and the rest is one
        payment for one month or one year, so it carries an end date as well.
@@ -11001,97 +10971,57 @@ window.ncSlang = function () {
   /* ==========================================================================
      THE FREE TRIAL
      --------------------------------------------------------------------------
-     Two weeks of everything, given four times over: eight weeks in all, handed
-     out a fortnight at a time. Somebody who is still here after a fortnight is
-     told they have another one, which is a better moment than a payment wall —
-     and it means nobody is cut off the first time they get busy for a week.
+     FOUR WEEKS OF EVERYTHING, ONCE. It starts with the account and the server
+     counts it (trialOf in leaderboard-worker.js), so it follows the person to
+     their other devices and clearing a browser does not start it again.
 
      WHAT IT GRANTS. The same record a payer gets, plus trial:true and an end
-     date. Every gate on the site already asks ncProHas(), so nothing else
-     needed changing: the trial unlocks the parent screen, the longer exports
-     and the extra tools, and it takes the watermark off exports, because a
-     trial that still brands the work is not a trial of the paid product.
+     date, so every gate on the site that asks ncProHas() already understands
+     it. It takes the watermark off exports too, because a trial that still
+     brands the work is not a trial of the paid product.
 
-     WHO DOES NOT GET ONE. A device in owner mode, which has everything.
+     WHEN IT ENDS IT REALLY ENDS. The work people made is in their own browser
+     and stays theirs; it is the paid features that stop.
 
-     WHEN IT ENDS IT REALLY ENDS. After the fourth fortnight the record is
-     removed and ncPro() returns null. The work people made is in their own
-     browser and stays theirs; it is the paid features that stop.
+     THE OLD KIND. Before 24 December 2026 the page counted it, two weeks at a
+     time, up to four times. A round that was running then is allowed to
+     finish (ncOldTrial), and there is no next one.
      ========================================================================== */
-  const TRIAL_DAYS = 14;
-  const TRIAL_ROUNDS = 4;          /* 14 days, four times over = eight weeks */
+  const TRIAL_RULE_FROM = Date.UTC(2026, 11, 24);
 
   window.ncIsOwner = function () { return !!ncOwnerSession(); };
   window.ncTrial = function () {
     try { return JSON.parse(localStorage.getItem('nc_trial') || 'null'); } catch (e) { return null; }
   };
+  /* A round from before the rule changed, while it is still running. */
+  function ncOldTrial() {
+    const t = ncTrial();
+    if (!t || t.ended || t.from === 'account' || !(Date.parse(t.started) < TRIAL_RULE_FROM)) return null;
+    const until = Date.parse(t.until);
+    return until > Date.now() && until <= TRIAL_RULE_FROM + 14 * 864e5 ? { started: t.started, until: t.until } : null;
+  }
+  window.ncOldTrial = ncOldTrial;
   window.ncTrialDaysLeft = function () {
     const p = ncPro();
     if (!p || !p.trial || !p.until) return null;
     return Math.max(0, Math.ceil((Date.parse(p.until) - Date.now()) / 864e5));
   };
 
-  function ncTrialGrant(round) {
-    const now = new Date();
-    const until = new Date(now.getTime() + TRIAL_DAYS * 864e5).toISOString();
-    const had = ncTrial();
-    try {
-      localStorage.setItem('nc_trial', JSON.stringify({
-        started: (had && had.started) || now.toISOString(),
-        until: until,
-        rounds: round
-      }));
-      localStorage.setItem('nc_pro', JSON.stringify({
-        tier: 'bundle', family: true, tools: true,
-        since: now.toISOString(), until: until, trial: true,
-        plans: ['Free trial']
-      }));
-    } catch (e) {}
-    /* Not sent from here. A trial starts on a first visit, and a first visit
-       makes no account; it goes along with the first thing worth saving. */
+  /* What the server said, written down with what still needs saying about it:
+     once when it starts, once when it ends. */
+  function ncTrialSeen(trial) {
+    const had = ncTrial() || {};
+    const over = !(trial.until > Date.now());
+    const rec = { started: new Date(trial.start).toISOString(), until: new Date(trial.until).toISOString(), from: 'account' };
+    if (over) rec.ended = true;
+    if (had.announce) rec.announce = had.announce;
+    if (over && !had.ended && had.started) rec.announce = 'end';
+    else if (!over && !had.started) rec.announce = 'start';
+    try { localStorage.setItem('nc_trial', JSON.stringify(rec)); } catch (e) {}
+    ncTrialSay();
   }
 
-  /* What still needs saying is stored, not returned. The first page a new
-     visitor ever sees reloads itself once — the age gate does it — and a
-     message handed straight to the screen is destroyed by that reload, so the
-     one person who most needs telling never gets told. Writing it down means
-     the next load says it instead. Cleared only once it has been on screen
-     long enough to read. */
-  function ncTrialNote(kind) {
-    try {
-      const t = ncTrial() || {};
-      t.announce = kind;
-      localStorage.setItem('nc_trial', JSON.stringify(t));
-    } catch (e) {}
-  }
-
-  /* Returns what just happened, or null. Safe to call on every page load. */
-  window.ncTrialTick = function () {
-    if (ncIsOwner()) return null;
-    let rec = null;
-    try { rec = JSON.parse(localStorage.getItem('nc_pro') || 'null'); } catch (e) {}
-    /* Somebody who bought a plan during their trial keeps it. Their record has
-       no trial flag, so it is left completely alone. */
-    if (rec && !rec.trial) return null;
-
-    const t = ncTrial();
-    if (!t) { ncTrialGrant(1); ncTrialNote('start'); return 'start'; }
-    if (t.ended) return null;
-    if (Date.now() < Date.parse(t.until)) return null;        /* still running */
-
-    if ((t.rounds || 1) < TRIAL_ROUNDS) {
-      ncTrialGrant((t.rounds || 1) + 1);
-      ncTrialNote('extend');
-      return 'extend';
-    }
-    try {
-      localStorage.setItem('nc_trial', JSON.stringify(
-        Object.assign({}, t, { ended: true, endedAt: new Date().toISOString() })));
-      if (rec && rec.trial) localStorage.removeItem('nc_pro');
-    } catch (e) {}
-    ncTrialNote('end');
-    return 'end';
-  };
+  window.ncTrialSeen = ncTrialSeen;
 
   /* The bar that says what just happened. Deliberately a bar and not a modal:
      nobody should have to dismiss something to use the editor, and a trial
@@ -11099,9 +11029,7 @@ window.ncSlang = function () {
   function ncTrialBanner(kind) {
     if (!kind || document.getElementById('nctrialbar')) return;
     const left = ncTrialDaysLeft();
-    const msg = kind === 'start' ? tr('tr_start')
-              : kind === 'extend' ? tr('tr_more')
-              : tr('tr_end');
+    const msg = kind === 'start' ? tr('tr_start') : tr('tr_end');
     const bar = document.createElement('div');
     bar.id = 'nctrialbar';
     bar.setAttribute('role', 'status');
@@ -11178,15 +11106,21 @@ window.ncSlang = function () {
     setTimeout(gone, kind === 'end' ? 45000 : 12000);
   }
 
-  window.ncTrialBoot = function () {
-    try { ncTrialTick(); } catch (e) {}
+  /* SAID WHEN IT CAN BE SEEN. The bar used to be drawn under the age question,
+     on a page about to reload itself, so the one person who most needed
+     telling never was. It waits for whatever is covering the page to go, and
+     is only forgotten once it has been readable for a moment. */
+  function ncTrialSay(tries) {
     const t = ncTrial();
-    if (!t || !t.announce) return;
+    if (!t || !t.announce || !document.body || ncIsOwner()) return;
+    if (!ncMayTalk() || ncCovered()) {
+      if ((tries || 0) < 120) setTimeout(function () { ncTrialSay((tries || 0) + 1); }, 2000);
+      return;
+    }
+    if (document.getElementById('nctrialbar')) return;
     ncTrialBanner(t.announce);
-    /* Forgotten only once it has been readable for a moment. If the page
-       reloads before that — which is exactly what happens to a first-time
-       visitor — the message is still owed and the next load pays it. */
     setTimeout(function () {
+      if (ncCovered()) return;
       try {
         const cur = ncTrial();
         if (!cur || !cur.announce) return;
@@ -11194,7 +11128,17 @@ window.ncSlang = function () {
         localStorage.setItem('nc_trial', JSON.stringify(cur));
       } catch (e) {}
     }, 2500);
-  };
+  }
+  /* Is something standing over the whole page? */
+  function ncCovered() {
+    const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      const c = getComputedStyle(n), r = n.getBoundingClientRect();
+      if (c.position === 'fixed' && r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9) return true;
+    }
+    return false;
+  }
+  window.ncTrialBoot = function () { ncTrialSay(); };
 
   /* The badge. A plan you cannot see is a plan people forget they are paying
      for, so Pro says so on every page — and on the pages where it changes what

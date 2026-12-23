@@ -110,6 +110,7 @@ const TOP_N = 25;                    // rows kept per map+mode
 const WRITE_COOLDOWN_MS = 20000;     // one score per IP per 20s
 const SAVE_COOLDOWN_MS = 3000;       // one save per key per 3s
 const SAVE_MAX_BYTES = 64 * 1024;
+const NOT_FROM_THE_PAGE = ['nc_pro', 'nc_subscription', 'nc_trial', 'nc_cert_enrolled'];
 const MODES = ['easy', 'medium', 'hard', 'ranked'];
 
 /* ---------------------------------------------------------------------------
@@ -1968,6 +1969,27 @@ async function handle(request, env, ctx) {
     }
 
     // ---------- saves ----------
+    /* Putting a plan back by hand: somebody who paid before the account kept a
+       record of it, or a payment that has to be made good. The owner only. */
+    if (path === '/admin/plan' && request.method === 'POST') {
+      if (!(await isOwnerSession(env, body.owner))) {
+        if (await rateLimited(env, 'owner:' + who, 500)) return json({ error: 'wait ten minutes' }, 429);
+        return json({ error: 'that is not the owner' }, 403);
+      }
+      const h = cleanHandle(body.handle);
+      const code = h ? await env.DB.get('hnd:' + h) : null;
+      if (!code) return json({ error: 'no account with that NovaClip ID' }, 404);
+      const plan = ['family', 'tools', 'bundle'].includes(body.plan) ? body.plan : '';
+      const months = Math.min(24, Math.max(1, parseInt(body.months, 10) || 0));
+      if (!plan || !parseInt(body.months, 10)) return json({ error: 'say which plan and for how many months' }, 400);
+      const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], until: {}, ai: 'basic' };
+      if (!pro.plans.includes(plan)) pro.plans.push(plan);
+      pro.until = Object.assign({}, pro.until, { [plan]: Date.now() + months * 31 * 86400000 });
+      pro.updated = Date.now();
+      await env.DB.put('pro:' + code, JSON.stringify(pro));
+      return json({ ok: true, plan, until: pro.until[plan] });
+    }
+
     if (path === '/save' && request.method === 'GET') {
       /* The key belongs in a header. In the address it ends up in logs and
          histories. Copies of the page from before 23 December 2026 still send
@@ -1989,6 +2011,13 @@ async function handle(request, env, ctx) {
       const existing = await env.DB.get('save:' + key);
       if (!existing) return json({ error: 'no such save' }, 404);
       const data = (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) ? body.data : {};
+      /* WHAT SOMEBODY PAID FOR IS NOT SOMETHING A BROWSER CAN SEND. These used
+         to be taken with the rest and handed to every other device as fact. An
+         old trial record stays until trialOf has read it. */
+      let before = {};
+      try { before = (JSON.parse(existing) || {}).data || {}; } catch (e) {}
+      for (const k of NOT_FROM_THE_PAGE) delete data[k];
+      if (before.nc_trial) data.nc_trial = before.nc_trial;
       const blob = JSON.stringify({ data, at: Date.now() });
       if (blob.length > SAVE_MAX_BYTES) return json({ error: 'save too big' }, 413);
       /* Nothing changed, nothing written. A browser re-sending the progress it
@@ -2634,10 +2663,8 @@ async function handle(request, env, ctx) {
        bought or cancelled shows up by tomorrow without the page doing
        anything.
 
-       THE TRIAL. The two free months on the site live in the browser, where
-       nobody can vouch for them. For the AI's purposes an account is on trial
-       for AI_TRIAL_DAYS from the first time it asks for a token, counted
-       here, so it cannot be restarted by clearing storage.
+       THE TRIAL is the account's own, the same one /account/state reports: see
+       trialOf.
 
        Same proof as every other account call: the code and its key. With no
        AI_TOKEN_SECRET it answers 503 and the page carries on without a
@@ -2670,7 +2697,6 @@ async function handle(request, env, ctx) {
       }
 
       const AI_TOKEN_TTL = 24 * 60 * 60 * 1000;
-      const AI_TRIAL_DAYS = 56;                       /* four fortnights, as the site's own trial */
       const pro = (await env.DB.get('pro:' + code, 'json')) || null;
       const plans = livePlans(pro);
       let tier = plans.indexOf('bundle') >= 0 ? 'bundle'
@@ -2678,9 +2704,8 @@ async function handle(request, env, ctx) {
                : plans.indexOf('family') >= 0 ? 'family' : 'free';
       let trialLeft = 0;
       if (tier === 'free') {
-        let first = parseInt((await env.DB.get('aitrial:' + code)) || '0', 10) || 0;
-        if (!first) { first = Date.now(); await env.DB.put('aitrial:' + code, String(first)); }
-        trialLeft = Math.max(0, Math.ceil((first + AI_TRIAL_DAYS * 86400000 - Date.now()) / 86400000));
+        const t = await trialOf(env, code, key);
+        trialLeft = Math.max(0, Math.ceil((t.until - Date.now()) / 86400000));
         if (trialLeft > 0) tier = 'trial';
       }
       const acct = (await hmacHex(env.AI_TOKEN_SECRET, 'acct|' + code)).slice(0, 24);
@@ -2713,7 +2738,8 @@ async function handle(request, env, ctx) {
            loaded, and including a second device that was never used to buy
            anything. Null when nothing has been bought, so a page can tell
            "free" from "could not reach the server". */
-        pro: await showPro(env, code)
+        pro: await showPro(env, code),
+        trial: await trialOf(env, code, key, body.trial)
       });
     }
 
@@ -3640,6 +3666,51 @@ async function handle(request, env, ctx) {
       '/friends/remove', '/groups', '/groups/create', '/groups/join', '/groups/leave'] }, 404);
   }
 };
+
+/* ===========================================================================
+   THE FREE TRIAL: FOUR WEEKS, ONCE PER ACCOUNT
+   ===========================================================================
+   Counted here from the first time the account is asked about, so a page that
+   is edited or a browser that is cleared does not start it again. The start
+   and the end are written once.
+
+   It used to be two weeks, given four times over by the page itself, while
+   every sentence on the site said two weeks. Somebody who was on one of those
+   when the rule changed finishes the round they are in, and that is the end
+   of it: nobody loses a day they had already been promised. */
+const TRIAL_DAYS = 28;
+const TRIAL_RULE_FROM = Date.UTC(2026, 11, 24);
+const TRIAL_OLD_ROUND = 14 * 86400000;
+
+async function trialOf(env, code, key, hint) {
+  const raw = await env.DB.get('aitrial:' + code);
+  let row = null;
+  try { row = JSON.parse(raw || 'null'); } catch (e) {}
+  if (row && row.until) return row;
+  const now = Date.now(), first = typeof row === 'number' ? row : 0;
+
+  /* The old record: what this account last saved, or what this browser holds.
+     Believing it cannot be worth anything to anybody, because the most it can
+     give is the rest of a two-week round, which is less than a new trial. */
+  let old = null;
+  const saved = await env.DB.get('save:' + key, 'json');
+  try { old = JSON.parse((saved && saved.data && saved.data.nc_trial) || 'null'); } catch (e) {}
+  if (!old && hint && typeof hint === 'object') old = hint;
+  const began = old ? Date.parse(old.started) || 0 : 0;
+
+  let start = first || now, until;
+  if (began && began < TRIAL_RULE_FROM) {
+    start = began;
+    until = old.ended ? now : Math.min(Date.parse(old.until) || now, TRIAL_RULE_FROM + TRIAL_OLD_ROUND);
+  } else if (first && first < TRIAL_RULE_FROM) {
+    until = first + TRIAL_OLD_ROUND * Math.min(4, Math.max(1, Math.ceil((TRIAL_RULE_FROM - first) / TRIAL_OLD_ROUND)));
+  } else {
+    until = start + TRIAL_DAYS * 86400000;
+  }
+  row = { start, until };
+  await env.DB.put('aitrial:' + code, JSON.stringify(row));
+  return row;
+}
 
 /* What the page is told. An expired plan is left out here, so no copy of the
    page has to know how to read an end date to be right. */

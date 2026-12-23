@@ -93,11 +93,9 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
   var sid = qs.get('session_id') || '';
   /* Off the address bar, and so out of the history and of anything that reads it. */
   try { if (sid) history.replaceState(null, '', location.pathname); } catch (e) {}
-  var NC_PAY = '';
-  /* Same default as pricing.html, and it has to be: this page confirms the
-     session the other page started. One with an address and one without
-     means a buyer pays and comes back to a page that cannot check it. */
-  try { NC_PAY = localStorage.getItem('nc_pay_worker') || 'https://novaclip-pay.eskondori-pt.workers.dev'; } catch (e) { NC_PAY = 'https://novaclip-pay.eskondori-pt.workers.dev'; }
+  /* The same address as pricing.html, and not one a browser can swap: this page
+     confirms what the other page started. */
+  var NC_PAY = 'https://novaclip-pay.eskondori-pt.workers.dev';
 
   var IC = {
     ok:   "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='10'/><path d='M8 12l3 3 5-6'/></svg>",
@@ -139,14 +137,6 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
       'The checkout was closed before it finished, so no money moved and nothing has changed. ' +
       'Your basket is still where you left it.',
       '', BACK + HOME);
-  }
-
-  if (!NC_PAY) {
-    return show('warn', 'Cannot check this payment',
-      'The payment worker address is not set in this browser, so there is no way to ask Stripe ' +
-      'whether this went through. Nothing has been unlocked — deliberately, because guessing ' +
-      'either way would be wrong.',
-      '', BACK);
   }
 
   fetch(NC_PAY.replace(/\/$/, '') + (local ? '/verify/local?id=' : '/verify?session_id=') + encodeURIComponent(sid))
@@ -211,7 +201,7 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
     ask.then(function (st) {
       var have = (st.pro && st.pro.plans) || [];
       if (!plans.every(function (p) { return have.indexOf(p) >= 0; })) throw new Error('not yet');
-      if (window.ncProFromAccount) ncProFromAccount(st.pro);
+      if (window.ncProFromAccount) ncProFromAccount(st.pro, st.trial);
       try { localStorage.removeItem('nc_cart'); localStorage.removeItem('nc_pending_order'); } catch (e) {}
       var ends = plans.map(function (p) { return (st.pro.until || {})[p] || 0; });
       var end = local && ends.every(Boolean) ? new Date(Math.max.apply(null, ends)).toLocaleDateString(ID ? 'id-ID' : undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '';

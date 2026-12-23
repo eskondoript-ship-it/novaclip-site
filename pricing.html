@@ -390,7 +390,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
        old copy promised a thing the policy forbids, and sold the weaker version
        of the truth besides. There are no adverts anywhere, and that is the
        better sentence. -->
-  <p class='sub' data-t='price_sub'>Everything a teenager needs to make videos is free, and stays free. Parents pay for the part that looks after them &mdash; and no video ever leaves the device it was made on. Everything is unlocked for your first two weeks, with no card. A plan you buy here is charged straight away.</p>
+  <p class='sub' data-t='price_sub'>Everything a teenager needs to make videos is free, and stays free. Parents pay for the part that looks after them &mdash; and no video ever leaves the device it was made on. Everything is unlocked for your first four weeks, with no card. A plan you buy here is charged straight away.</p>
   <!-- Filled in by the script at the foot of this page when a trial is running.
        Somebody deciding whether to pay should be told what they already have. -->
   <p id='trialline' class='sub' style='display:none;font-weight:700;color:#B6FF3C'></p>
@@ -1132,46 +1132,7 @@ function certKeyFor(name) {
    certProgress() says the work is done, so a bought credential is never a
    credential you did not earn. */
 function enrolled() { try { return JSON.parse(localStorage.getItem('nc_cert_enrolled') || '[]') || []; } catch (e) { return []; } }
-function enrol(tier) {
-  const e = enrolled();
-  if (!e.includes(tier)) { e.push(tier); localStorage.setItem('nc_cert_enrolled', JSON.stringify(e)); }
-}
 function ownedCerts() { try { return JSON.parse(localStorage.getItem('nc_certs') || '[]') || []; } catch (e) { return []; } }
-
-// called after a successful purchase — enrols, and issues only if already earned
-/* ---------------------------------------------------------------------------
-   TURNING A PURCHASE INTO SOMETHING REAL
-   nc_subscription was written at checkout and then read by absolutely nothing.
-   A parent paid and the site behaved exactly as it had a minute earlier: no
-   priority answers, no longer exports, no extra effects, no badge. The
-   features were listed on the pricing page and implemented nowhere.
-
-   This writes the entitlement the rest of the site actually checks (ncPro() in
-   nova.js), derived from what was bought rather than from the plan's display
-   name — so renaming a card on this page cannot silently switch a feature off.
---------------------------------------------------------------------------- */
-function grantPro(items) {
-  const names = (items || []).map(i => String(i.name || '').toLowerCase());
-  const has = (frag) => names.some(n => n.indexOf(frag) >= 0);
-  const bundle = has('bundle');
-  const pro = {
-    tier: bundle ? 'bundle' : (has('dashboard') ? 'family' : (has('tools') ? 'tools' : null)),
-    family: bundle || has('dashboard'),      // parental controls, PIN, activity
-    tools:  bundle || has('tools'),          // priority AI, longer exports, effects, skins
-    since: new Date().toISOString(),
-    plans: (items || []).map(i => i.name).filter(Boolean)
-  };
-  if (!pro.tier) return;                     // a certificate on its own is not Pro
-  localStorage.setItem('nc_pro', JSON.stringify(pro));
-  try { if (typeof ncSyncSoon === 'function') ncSyncSoon(); } catch (e) {}
-}
-
-function issueCertificates(items) {
-  const bought = (items || []).map(i => certKeyFor(i.name)).filter(Boolean);
-  if (!bought.length) { const b = document.getElementById('certIssued'); if (b) b.style.display = 'none'; return; }
-  bought.forEach(enrol);
-  renderCertState();
-}
 
 /* Issues every enrolled tier whose requirements are now met. Safe to call on
    every page load — it is idempotent, keyed on the tier. */
@@ -1668,11 +1629,8 @@ async function payForLesson() {
    as a way to test a worker before it exists and useless as a way to ship one,
    and it is what the "payments are not switched on yet" message was really
    reporting: the worker was deployed and healthy, the page simply had no
-   address for it.
-
-   localStorage still wins when it is set, so a different worker can be
-   pointed at from one browser without touching the site. */
-const NC_PAY = localStorage.getItem('nc_pay_worker') || 'https://novaclip-pay.eskondori-pt.workers.dev';
+   address for it. */
+const NC_PAY = 'https://novaclip-pay.eskondori-pt.workers.dev';
 
 /* Does this cart hold both kinds? One Stripe session is one mode, so this is
    the question that decides whether the cart can be bought at all. `sub` is
@@ -1776,15 +1734,6 @@ async function startStripeCheckout() {
   }
   const payCycle = subCycles.length ? subCycles[0]
                  : /year/i.test((coCurrent && coCurrent.cycle) || '') ? 'year' : 'month';
-
-  if (!NC_PAY) {
-    /* Honest, and actionable. The alternative is a button that appears to do
-       nothing, which is how somebody concludes the site is broken. */
-    err.innerHTML = 'Payments are not switched on yet — the payment worker has not been ' +
-      'deployed. See <code>pay-worker.js</code> for the four steps, then run<br>' +
-      "<code>localStorage.setItem('nc_pay_worker','https://your-worker.workers.dev')</code>";
-    return;
-  }
 
   btn.disabled = true;
   const was = btn.textContent;
@@ -2233,7 +2182,7 @@ else { initCheckout(); wireManage(); }
 <script src='nova-guide.js' defer></script>
 <script>
 /* Tells a visitor what they already have before asking them to buy anything.
-   Somebody three days into a free fortnight who is shown a wall of prices and
+   Somebody three days into the free trial who is shown a wall of prices and
    no mention of their trial reasonably concludes the trial was not real. */
 (function () {
   function paint() {
@@ -2241,11 +2190,8 @@ else { initCheckout(); wireManage(); }
     if (!el || typeof ncTrialDaysLeft !== 'function') return;
     var left = ncTrialDaysLeft();
     if (left == null) return;                       /* paying, or not trialling */
-    var t = (typeof ncTrial === 'function' && ncTrial()) || {};
-    var round = t.rounds || 1;
     el.textContent = left + ' ' + (typeof tr === 'function' ? tr('tr_days') : 'days left')
-      + ' · ' + (typeof tr === 'function' ? tr('tr_onnow') : 'your free trial is running')
-      + (round > 1 ? ' (' + round + '/4)' : '');
+      + ' · ' + (typeof tr === 'function' ? tr('tr_onnow') : 'your free trial is running');
     el.style.display = '';
   }
   if (document.readyState === 'loading')

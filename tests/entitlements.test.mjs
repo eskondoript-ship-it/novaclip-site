@@ -1,0 +1,80 @@
+/* What an account is entitled to, and who gets to say so.
+   Findings SJ-02, SJ-03, SJ-11, PAY-02, FAKE-05, SEC-01, BE-03, SJ2-09. */
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
+
+let n = 0;
+const load = (f) => import('data:text/javascript;base64,' + Buffer.from(readFileSync(new URL('../' + f, import.meta.url), 'utf8') + '\n//' + (++n)).toString('base64'));
+function kv() {
+  const map = new Map();
+  return { map, get: async (k, t) => { const v = map.has(k) ? map.get(k) : null; return t === 'json' && v ? JSON.parse(v) : v; },
+    put: async (k, v) => { map.set(k, String(v)); }, delete: async (k) => { map.delete(k); },
+    list: async ({ prefix }) => ({ keys: [...map.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) };
+}
+const OWNER = 'the owner phrase', DAY = 86400000, RULE = Date.UTC(2026, 11, 24);
+export async function setup(extra = {}) {
+  const srv = (await load('leaderboard-worker.js')).default, DB = kv(); let ip = 0;
+  const env = { DB, OWNER_PASS: OWNER, PEPPER: 'p', AI_TOKEN_SECRET: 'token-secret-token-secret', CERT_SECRET: 'cert-secret', ...extra };
+  const call = async (path, body) => {
+    const r = await srv.fetch(new Request('https://s.test' + path, { method: body === undefined ? 'GET' : 'POST',
+      headers: { 'CF-Connecting-IP': '10.0.' + (++ip >> 8) + '.' + (ip & 255) }, body: body === undefined ? undefined : JSON.stringify(body) }), env, {});
+    return { status: r.status, j: await r.json() };
+  };
+  const user = async () => (await call('/account', {})).j;
+  return { call, user, DB, env, bare: (c) => c.replace(/^NOVA|-/g, '') };
+}
+export async function at(ms, fn) { const real = Date.now; Date.now = () => ms; try { return await fn(); } finally { Date.now = real; } }
+const session = () => { const exp = Date.now() + 1e6, nonce = 'ab'.repeat(12);
+  return 'o1.' + exp + '.' + nonce + '.' + createHmac('sha256', OWNER).update('nc-owner-session|o1|' + exp + '|' + nonce).digest('hex'); };
+const left = (t, now) => Math.round((t.until - now) / DAY);
+
+test('a new account gets four weeks, once, and nothing restarts it', async () => {
+  const s = await setup(), now = RULE + 3 * DAY;
+  const a = await at(now, s.user);
+  const t = (await at(now, () => s.call('/account/state', a))).j.trial;
+  assert.equal(left(t, now), 28);
+  const later = now + 20 * DAY;
+  assert.equal(left((await at(later, () => s.call('/account/state', { ...a, trial: { started: new Date(RULE - DAY).toISOString(), until: new Date(later + 40 * DAY).toISOString() } }))).j.trial, later), 8);
+  assert.equal((await at(now + 27 * DAY, () => s.call('/ai/token', a))).j.tier, 'trial');
+  assert.equal((await at(now + 29 * DAY, () => s.call('/ai/token', a))).j.tier, 'free');
+});
+
+test('somebody already on a trial finishes the round they are in, and there is no next one', async () => {
+  const s = await setup(), now = RULE + DAY;
+  const a = await at(RULE - 30 * DAY, s.user), code = s.bare(a.code);
+  /* the browser kept it: round three, five days to go */
+  s.DB.map.set('save:' + a.key, JSON.stringify({ at: 1, data: { nc_trial: JSON.stringify({ started: new Date(now - 37 * DAY).toISOString(), until: new Date(now + 5 * DAY).toISOString(), rounds: 3 }) } }));
+  assert.equal(left((await at(now, () => s.call('/account/state', a))).j.trial, now), 5);
+  /* only the server knew, from the AI: 30 days in is round three, which ends on day 42 */
+  const b = await at(RULE - 30 * DAY, s.user);
+  s.DB.map.set('aitrial:' + s.bare(b.code), String(RULE - 30 * DAY));
+  assert.equal(left((await at(now, () => s.call('/account/state', b))).j.trial, now), 11);
+  /* only the browser knows, and it cannot ask for more than a round */
+  const c = await at(RULE - DAY, s.user);
+  const got = (await at(now, () => s.call('/account/state', { ...c, trial: { started: '2026-01-01T00:00:00Z', until: '2030-01-01T00:00:00Z' } }))).j.trial;
+  assert.ok(left(got, now) <= 13);
+  /* one that had ended stays ended */
+  const d = await at(RULE - 90 * DAY, s.user);
+  s.DB.map.set('save:' + d.key, JSON.stringify({ at: 1, data: { nc_trial: JSON.stringify({ started: new Date(RULE - 80 * DAY).toISOString(), ended: true }) } }));
+  assert.ok((await at(now, () => s.call('/account/state', d))).j.trial.until <= now);
+  assert.ok(code);
+});
+
+test('a plan typed into a browser never reaches the account or another device', async () => {
+  const s = await setup(), a = await s.user();
+  await s.call('/save', { key: a.key, data: { nc_points: '5', nc_pro: '{"tier":"bundle","tools":true}', nc_trial: '{"started":"2020"}', nc_subscription: 'x', nc_cert_enrolled: '["Master Certificate"]' } });
+  const back = JSON.parse(s.DB.map.get('save:' + a.key)).data;
+  assert.deepEqual(back, { nc_points: '5' });
+  assert.equal((await s.call('/account/state', a)).j.pro, null);
+});
+
+test('the owner can put a plan back by hand, and nobody else can', async () => {
+  const s = await setup(), a = await s.user();
+  const handle = (await s.call('/account/handle', a)).j.handle;
+  assert.equal((await s.call('/admin/plan', { owner: 'nope', handle, plan: 'bundle', months: 1 })).status, 403);
+  assert.equal((await s.call('/admin/plan', { owner: session(), handle, plan: 'everything', months: 1 })).status, 400);
+  assert.equal((await s.call('/admin/plan', { owner: session(), handle, plan: 'bundle', months: 1 })).status, 200);
+  assert.deepEqual((await s.call('/account/state', a)).j.pro.plans, ['bundle']);
+});
