@@ -21,6 +21,7 @@ const mod = await import(
   'data:text/javascript;base64,' + Buffer.from(src).toString('base64')
 );
 const worker = mod.default;
+let ipN = 0;     /* a new address each time: the counters remember */
 
 /* ---- the stubs ---------------------------------------------------------- */
 
@@ -69,7 +70,7 @@ function env(extra = {}, seed = {}) {
 function scan(body = {}) {
   return new Request('https://w.test/', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '203.0.113.9' },
+    headers: { 'content-type': 'application/json', 'Origin': 'https://novaclip.org', 'CF-Connecting-IP': '203.0.113.' + (++ipN) },
     body: JSON.stringify(Object.assign({
       provider: 'gemini',
       model: 'gemini-3.6-flash',

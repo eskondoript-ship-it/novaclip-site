@@ -24,7 +24,7 @@ const cfError = (code, msg) => Object.assign(new Error(code + ': ' + msg), { cod
 const USED_UP = cfError(3036, 'You have used up your daily free allocation of 10,000 neurons.');
 
 /* ai: model -> answer, Error, or function(input). google: model -> status. */
-async function run(body, { ai = {}, google = {}, env = {}, worker, log = [] } = {}) {
+async function run(body, { ai = {}, google = {}, env = {}, worker, log = [], checked = [] } = {}) {
   const w = worker || await fresh();
   const was = globalThis.fetch;
   globalThis.fetch = async (url) => {
@@ -36,18 +36,22 @@ async function run(body, { ai = {}, google = {}, env = {}, worker, log = [] } = 
       : { error: { message: 'google says ' + st } }), { status: st });
   };
   const binding = ai === null ? {} : { AI: { run: async (m, input) => {
-    log.push(m);
+    /* the check on a written answer, which follows every one of them, is
+       counted apart so the order of the models stays readable */
+    const prev = log[log.length - 1] || '';
+    if (m === GUARD && /^@cf/.test(prev) && !/flux|guard/.test(prev)) checked.push(input.messages[0].content);
+    else log.push(m);
     const a = m in ai ? ai[m] : (m === GUARD ? { response: 'safe' } : OK);
     const v = typeof a === 'function' ? await a(input) : a;
     if (v instanceof Error) throw v;
     return v;
   } } };
   try {
-    const res = await w.fetch(new Request('https://w.test/', { method: 'POST', body: JSON.stringify(body) }),
+    const res = await w.fetch(new Request('https://w.test/', { method: 'POST', headers: { Origin: 'https://novaclip.org' }, body: JSON.stringify(body) }),
       { GEMINI_API_KEY: 'k', ...binding, ...env }, { waitUntil() {} });
     const j = await res.json();
     const part = j.candidates?.[0]?.content?.parts?.[0] || {};
-    return { status: res.status, text: part.text, image: part.inlineData, error: j.error, log, worker: w,
+    return { status: res.status, text: part.text, image: part.inlineData, error: j.error, log, checked, worker: w,
              by: res.headers.get('X-NovaClip-Provider'), model: res.headers.get('X-NovaClip-Model'),
              sw: res.headers.get('X-NovaClip-Switched'), j };
   } finally { globalThis.fetch = was; }
@@ -111,7 +115,7 @@ test('everything down is an error, not a loop', async () => {
 test('small jobs, long prompts and video stay with Gemini', async () => {
   assert.deepEqual((await run(say('title?', {}, { maxOutputTokens: 200 }), { env: FIRST })).log, [LITE]);
   assert.deepEqual((await run(say('x'.repeat(13000)), { env: FIRST })).log, [MAIN]);
-  const v = say('watch'); v.payload.contents[0].parts.push({ file_data: { file_uri: 'https://youtu.be/x' } });
+  const v = say('watch'); v.payload.contents[0].parts.push({ file_data: { file_uri: 'https://youtu.be/dQw4w9WgXcQ' } });
   assert.deepEqual((await run(v, { env: FIRST })).log, [MAIN]);
 });
 test('a frame from a clip never goes to Cloudflare, even when Google is down', async () => {
@@ -169,4 +173,11 @@ test('/health says whether it is on, and ?probe=cf asks it', async () => {
   assert.deepEqual((await h(env)).failover, ['gemini', 'cloudflare']);
   const p = await h(env, '?probe=cf');
   assert.equal(p.ok, true); assert.equal(p.models.length, 3);
+});
+
+test('an open model\'s answer is checked before anybody reads it', async () => {
+  const ok = await run(say('hi'), { google: { [MAIN]: 503 } });
+  assert.deepEqual(ok.checked, ['from cloudflare']);
+  const bad = await run(say('hi'), { google: { [MAIN]: 503, [LITE]: 503 }, ai: { [GUARD]: { response: 'unsafe\nS1' } } });
+  assert.notEqual(bad.status, 200); assert.ok(!/from cloudflare/.test(JSON.stringify(bad.j)));
 });

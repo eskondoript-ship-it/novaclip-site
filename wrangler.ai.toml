@@ -13,17 +13,16 @@
 #  ONE BINDING BLOCK, FOR WORKERS AI (at the bottom): the free backup model
 #  and the thumbnail painter. It must be called AI. Everything else is a secret.
 #
-#  Read back from the live
-#  worker rather than assumed: it carries one binding, GEMINI_API_KEY, and it
-#  is a secret — and secrets survive a deploy on their own. The optional keys
-#  this file also reads (YOUTUBE_API_KEY, SEARCH_API_KEY, GOOGLE_MAPS_KEY,
-#  OPENAI_API_KEY, OPENROUTER_API_KEY) are secrets too when they are set at
-#  all, and env.RL is an optional rate-limit binding this worker does without.
+#  Secrets (GEMINI_API_KEY, SEARCH_API_KEY, YOUTUBE_API_KEY, OWNER_PASS,
+#  AI_TOKEN_SECRET ...) survive a deploy on their own and are never written
+#  here. --keep-vars keeps the plain variables this file does not name.
 #
-#  --keep-vars anyway, for the same reason wrangler.server.toml needs it: a
-#  deploy replaces the vars with what the config says, and this config says
-#  nothing. Anything set as a plain var in the dashboard would be dropped
-#  silently without it.
+#  A DEPLOY REPLACES THE BINDINGS WITH WHAT THIS FILE SAYS. This file did not
+#  name RL, which the live worker has, so deploying with it would have dropped
+#  the counters' store without a word. It is named below, with an id that is
+#  deliberately not a real one: this deploy FAILS until the real id is put in,
+#  which is the point. The id is not a secret. Find it at dash.cloudflare.com ->
+#  Workers & Pages -> novaclip-ai -> Settings -> Bindings -> RL.
 # =============================================================================
 
 name = "novaclip-ai"
@@ -32,3 +31,18 @@ compatibility_date = "2026-10-01"
 
 [ai]
 binding = "AI"
+
+[[kv_namespaces]]
+binding = "RL"
+id = "PUT-THE-RL-NAMESPACE-ID-HERE"
+
+#  The counters: who has asked how much. Free plan, SQLite-backed, exact, and it
+#  takes the per-question writes off KV, which only allows 1,000 a day for all
+#  the workers together. The worker runs without it and says so on /health.
+[[durable_objects.bindings]]
+name = "METER"
+class_name = "Meter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Meter"]
