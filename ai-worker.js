@@ -26,11 +26,12 @@
      So the page holds no key: it posts a prompt here, this Worker adds the key
      and forwards the request to the model vendor.
 
-   THREE PROVIDERS, ONE INTERFACE
+   FOUR PROVIDERS, ONE INTERFACE
      The request carries { provider, model, payload } where provider is one of
         gemini      -> Google, via GEMINI_API_KEY
         openrouter  -> OpenRouter, via OPENROUTER_API_KEY
         openai      -> OpenAI, via OPENAI_API_KEY
+        cloudflare  -> Cloudflare's own, via the AI binding (no key)
      Each provider has its own whitelist of model ids, because "model" is an
      open field and an open field means someone can point your key at the most
      expensive thing a vendor sells. Every vendor answer is normalized to
@@ -85,13 +86,23 @@
           LIGHT_MODEL         the cheaper model small jobs go to, or "off"
           MAX_OUTPUT_TOKENS   the longest answer any request may ask for
         /health reports what each is currently doing.
+     4d. Recommended — the free backup AI. Settings -> Bindings -> Add ->
+         Workers AI, Variable name: AI. No key and nothing to buy: the free
+         plan includes 10,000 Neurons a day. With it, questions Google cannot
+         take are answered by a model on Cloudflare, and thumbnails can be
+         painted without Google's picture quota. Two plain variables, both
+         optional:
+          CF_MODEL            which one writes: gemma (default), 120b, qwen
+          CF_FIRST            on = it answers before Gemini, until the day's
+                              Neurons run out
+         See THE FREE ONE further down for why Gemini goes first.
      5. Check it: open https://novaclip-ai.<you>.workers.dev/health in a browser.
         It reports which keys are set, without ever revealing one — and that is
         the first thing to look at when the site says the AI is unreachable.
 
    REQUEST SHAPE (what ncAsk sends)
      POST /
-     { "provider": "gemini",                 // gemini | openrouter | openai
+     { "provider": "gemini",                 // gemini | openrouter | openai | cloudflare
         "model": "gemini-3.6-flash",
        "search": true,                       // OPTIONAL — ground the answer in a live
                                              // Google Search. Gemini-only, no key of
@@ -137,8 +148,20 @@ const ALLOWED_MODELS = {
   openai: [
     'gpt-4o-mini',
     'gpt-4o'
+  ],
+  /* Run by Cloudflare itself, on the free daily Neurons. In the order they
+     are asked, words then pictures. None of them needs a paid plan. */
+  cloudflare: [
+    '@cf/google/gemma-4-26b-a4b-it',
+    '@cf/openai/gpt-oss-120b',
+    '@cf/qwen/qwen3.8-27b',
+    '@cf/black-forest-labs/flux-2-klein-4b',
+    '@cf/black-forest-labs/flux-1-schnell'
   ]
 };
+
+/* Does this name draw? Google's says "image" in it, Cloudflare's says "flux". */
+function isImageModel(m) { return /image|flux/i.test(String(m || '')); }
 
 /* A provider's key secret name — the guard in the handler checks it exists
    before any request is forwarded, so a missing key fails with "not enabled"
@@ -152,8 +175,19 @@ const SECRET = {
 const DEFAULT_MODEL = {
   gemini: 'gemini-3.6-flash',
   openrouter: 'openai/gpt-4o-mini',
-  openai: 'gpt-4o-mini'
+  openai: 'gpt-4o-mini',
+  cloudflare: '@cf/google/gemma-4-26b-a4b-it'
 };
+function defaultModel(env, p) { return p === 'cloudflare' ? cloudflareModel(env) : DEFAULT_MODEL[p]; }
+
+/* Can this provider be asked right now? The others need a key. Cloudflare
+   needs the AI binding, and stops being an answer once the day's Neurons are
+   gone. */
+function hasProvider(env, p) {
+  if (p === 'cloudflare') return hasNeurons(env) && Date.now() >= cfRest;
+  return !!env[SECRET[p]];
+}
+function hasNeurons(env) { return !!(env && env.AI && typeof env.AI.run === 'function'); }
 
 /* ---------------------------------------------------------------------------
    WHEN ONE VENDOR RUNS OUT, USE ANOTHER
@@ -190,14 +224,17 @@ const DEFAULT_MODEL = {
    The answer carries X-NovaClip-Provider so the page can say who wrote it, and
    X-NovaClip-Switched when that is not who was asked.
    --------------------------------------------------------------------------- */
-const FAILOVER_ORDER = ['gemini', 'openrouter', 'openai'];
+const FAILOVER_ORDER = ['gemini', 'openrouter', 'openai', 'cloudflare'];
 const SWITCHABLE = new Set([429, 500, 502, 503, 504]);
 
 /* The providers worth trying after `from`, in order: configured on this
-   worker, not the one that just failed, and not already tried. */
-function othersFor(env, from, tried) {
+   worker, not the one that just failed, and not already tried. A request for a
+   picture only goes to a vendor that has a model that draws. */
+function othersFor(env, from, tried, want) {
+  const draws = isImageModel(want);
   return FAILOVER_ORDER.filter(function (p) {
-    return p !== from && !tried.has(p) && !!env[SECRET[p]];
+    return p !== from && !tried.has(p) && hasProvider(env, p) &&
+           (!draws || ALLOWED_MODELS[p].some(isImageModel));
   });
 }
 
@@ -231,10 +268,11 @@ function modelIsGone(status, reason) {
 
 /* The same vendor's other models, best first, minus the ones already asked. */
 function modelsFor(provider, want, tried) {
-  const wantsImage = /image/i.test(String(want || ''));
+  const wantsImage = isImageModel(want);
+  if (provider === 'cloudflare' && Date.now() < cfRest) return [];
   return (ALLOWED_MODELS[provider] || []).filter(function (m) {
     if (tried.has(provider + '/' + m)) return false;
-    return /image/i.test(m) === wantsImage;
+    return isImageModel(m) === wantsImage;
   });
 }
 
@@ -635,7 +673,7 @@ var lightRest = 0;
 function lightFor(env) {
   var m = env && typeof env.LIGHT_MODEL === 'string' ? env.LIGHT_MODEL.trim() : LIGHT_MODEL_DEFAULT;
   if (!m || /^off$/i.test(m)) return '';
-  if (ALLOWED_MODELS.gemini.indexOf(m) < 0 || /image/i.test(m)) return '';
+  if (ALLOWED_MODELS.gemini.indexOf(m) < 0 || isImageModel(m)) return '';
   if (Date.now() < lightRest) return '';
   return m;
 }
@@ -643,7 +681,7 @@ function lightFor(env) {
    before the cap was applied (0 when it named nothing), which is how a small
    job is recognised. */
 function capOutput(env, payload, model) {
-  if (/image/i.test(String(model || ''))) return 0;           /* a picture is not counted in tokens */
+  if (isImageModel(model)) return 0;           /* a picture is not counted in tokens */
   var gc = payload.generationConfig;
   if (!gc || typeof gc !== 'object') gc = payload.generationConfig = {};
   var asked = parseInt(gc.maxOutputTokens, 10) || 0;
@@ -1038,7 +1076,11 @@ function toGeminiShape(upstreamJson) {
     }
     const parts = [];
     if (text) parts.push({ text: text });
-    return { candidates: [{ content: { parts: parts } }] };
+    const cand = { content: { parts: parts } };
+    /* Cut off by the length cap: said in Google's word for it, which is the
+       one the page and wholeAnswer() already look for. */
+    if (choice.finish_reason === 'length') cand.finishReason = 'MAX_TOKENS';
+    return { candidates: [cand] };
   }
   const img = upstreamJson && upstreamJson.data && upstreamJson.data[0];
   if (img && img.b64_json) {
@@ -1085,6 +1127,159 @@ async function upstreamFetch(provider, model, payload, key, signal, search) {
   });
 }
 
+/* ---------------------------------------------------------------------------
+   THE FREE ONE — CLOUDFLARE'S OWN MODELS, ON THE DAILY NEURONS
+   ---------------------------------------------------------------------------
+   Workers AI runs open models on Cloudflare's machines and gives every
+   account 10,000 Neurons a day, back at 00:00 UTC. It is reached through a
+   binding called AI, so there is no key to leak. On the free plan the day
+   simply ends when they are gone (error 3036). ON THE PAID WORKERS PLAN IT
+   DOES NOT END: past 10,000 each further 1,000 is billed at $0.011.
+
+   WHY GEMINI STILL GOES FIRST, AND WHY NOT THE BIGGEST ONE
+   Size is not quality. Artificial Analysis's index, read 23 December 2026:
+     Gemini 3.6 Flash 50, gpt-oss-120b 24            (index v4.1)
+     Qwen 3.8 27B 28, Gemma 4 26B 17, gpt-oss-120b 12     (index v4.3)
+   So the 120-billion one is the weakest of these, and an evaluation of it
+   (arXiv 2508.12461) found it weak outside English, which is most of this
+   site's readers. Putting it in front of Gemini would make answers worse.
+
+   WHAT 10,000 NEURONS BUY, at Cloudflare's prices, for about 800 tokens in
+   and 900 out (more when the model thinks first)
+     gemma     Gemma 4 26B      ~300 answers a day     the default
+     120b      gpt-oss-120b     ~100
+     qwen      Qwen 3.8 27B      ~30, the cleverest and the dearest
+     a thumbnail                 ~60, FLUX.2 klein
+   All from the one pot. The larger models in the catalogue (GLM 5, Kimi K2,
+   DeepSeek V4) answer 403 without a paid plan, so they are not listed.
+
+   PICTURES ARE CHECKED FIRST. Google's image model refuses things by itself;
+   the open ones draw whatever they are told, and this site is for teenagers.
+   So the words go past Llama Guard before anything is drawn, and nothing is
+   drawn unless it plainly answers "safe" — a check that fails is a no.
+   --------------------------------------------------------------------------- */
+const FREE_MAX_PROMPT = 12000;                 // characters
+const FREE_TIMEOUT_MS = 25000;                 // somebody is waiting, and Gemini is still to be asked
+const THINKING_ROOM = 1024;               // it thinks before it writes, out of the same allowance
+const GUARD_MODEL = '@cf/meta/llama-guard-3-8b';
+let cfRest = 0;                               // Neurons gone: do not ask again before this
+let cfPlain = false;                          // the optional fields were refused: stop sending them
+
+const CF_NAMES = { gemma: '@cf/google/gemma-4-26b-a4b-it', '120b': '@cf/openai/gpt-oss-120b', qwen: '@cf/qwen/qwen3.8-27b' };
+function cloudflareFirst(env) { return /^(on|1|yes|true)$/i.test(String((env && env.CF_FIRST) || '').trim()); }
+function cloudflareModel(env) {
+  const want = String((env && env.CF_MODEL) || '').trim().toLowerCase();
+  return CF_NAMES[want] || DEFAULT_MODEL.cloudflare;
+}
+
+function nextUtcMidnight() {
+  const d = new Date();
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+}
+
+/* The binding throws; the rest of this file reads statuses. */
+function cloudflareStatus(e) {
+  const msg = String((e && e.message) || e || '');
+  const code = parseInt((e && (e.internalCode || e.code)) || (/\b([35]0\d\d|4006)\b/.exec(msg) || [])[1], 10) || 0;
+  if (code === 3036 || code === 4006 || /daily free allocation/i.test(msg)) {
+    cfRest = nextUtcMidnight();
+    return { status: 429, message: 'The free Cloudflare AI is used up for today.' };
+  }
+  if (code === 3040 || /capacity/i.test(msg)) return { status: 429, message: msg };
+  /* Gone, or not for this plan: another model is the answer to both. */
+  if ([5007, 3042, 5028, 5035, 5016, 5018, 3041].indexOf(code) >= 0 || /no such model|deprecated|paid plan/i.test(msg))
+    return { status: 404, message: msg };
+  if (code === 5004 || code === 3003 || code === 5006 || /invalid|required propert|oneOf|must be|must match/i.test(msg))
+    return { status: 400, message: msg };
+  return { status: 502, message: msg };
+}
+
+/* The answer's words, whichever of the three shapes the model uses. */
+function cloudflareText(r) {
+  if (typeof r === 'string') return { text: r, finish: '' };
+  if (!r || typeof r !== 'object') return { text: '', finish: '' };
+  const ch = r.choices && r.choices[0];
+  if (ch) {
+    const c = ch.message && ch.message.content;
+    return { text: typeof c === 'string' ? c : Array.isArray(c) ? c.map(function (p) { return (p && p.text) || ''; }).join('') : (ch.text || ''),
+             finish: ch.finish_reason || '' };
+  }
+  if (Array.isArray(r.output)) {
+    return { text: r.output.filter(function (o) { return o && o.type === 'message'; })
+      .map(function (o) { return (o.content || []).map(function (p) { return (p && p.text) || ''; }).join(''); }).join(''), finish: '' };
+  }
+  if (typeof r.response === 'string') return { text: r.response, finish: '' };
+  if (r.response && typeof r.response === 'object') return { text: JSON.stringify(r.response), finish: '' };
+  return { text: '', finish: '' };
+}
+
+/* true only for a plain "safe". */
+async function guardSays(ask, words) {
+  const r = await ask(GUARD_MODEL, { messages: [{ role: 'user', content: words }], max_tokens: 20, temperature: 0 });
+  if (r && r.response && typeof r.response === 'object') return r.response.safe === true;
+  return /^\s*safe\b/i.test(cloudflareText(r).text);
+}
+
+/* Answers with a Response in the chat-completions shape, so the loop in
+   handle() and toGeminiShape() treat it like every other vendor. */
+async function cloudflareRun(env, model, payload, signal) {
+  const reply = function (body, status) { return new Response(JSON.stringify(body), { status: status || 200 }); };
+  const ask = function (m, input) {
+    return Promise.race([
+      env.AI.run(m, input),
+      new Promise(function (_, no) {
+        const stop = function () { const e = new Error('timed out'); e.name = 'AbortError'; no(e); };
+        if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true });
+      })
+    ]);
+  };
+  const chat = openAiPayload(model, payload);
+  try {
+    if (isImageModel(model)) {
+      const words = chat.messages.map(function (m) { return m.content; }).join('\n').slice(0, 2000);
+      if (!(await guardSays(ask, words)))
+        return reply({ error: { message: 'That picture was blocked by the safety check.' } }, 400);
+      let r;
+      if (/flux-2/.test(model)) {
+        const form = new FormData();
+        form.append('prompt', words);
+        form.append('width', '1280');
+        form.append('height', '720');
+        const packed = new Response(form);
+        r = await ask(model, { multipart: { body: packed.body, contentType: packed.headers.get('content-type') } });
+      } else {
+        r = await ask(model, { prompt: words, steps: 4 });
+      }
+      if (!r || typeof r.image !== 'string' || !r.image) return reply({ error: { message: 'No picture came back.' } }, 502);
+      return reply({ data: [{ b64_json: r.image, mime_type: /^iVBOR/.test(r.image) ? 'image/png' : 'image/jpeg' }] });
+    }
+
+    const plain = { messages: chat.messages };
+    if (chat.temperature != null) plain.temperature = chat.temperature;
+    const big = /gpt-oss/.test(model);
+    plain.max_tokens = (chat.max_tokens || OUT_MAX) + (big ? THINKING_ROOM : 0);
+    /* Think little: the thinking is paid for in Neurons and nobody reads it. */
+    const extra = big ? { reasoning_effort: 'low' } : { chat_template_kwargs: { enable_thinking: false } };
+    let r;
+    if (cfPlain) r = await ask(model, plain);
+    else {
+      try { r = await ask(model, Object.assign({}, plain, extra)); }
+      catch (e) {
+        if (e.name === 'AbortError' || cloudflareStatus(e).status !== 400) throw e;
+        r = await ask(model, plain);
+        cfPlain = true;
+      }
+    }
+    const got = cloudflareText(r);
+    if (!got.text.trim()) return reply({ error: { message: 'The model answered with nothing.' } }, 502);
+    return reply({ choices: [{ message: { content: got.text }, finish_reason: got.finish || 'stop' }] });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+    const w = cloudflareStatus(e);
+    return reply({ error: { message: w.message } }, w.status);
+  }
+}
+
 /* In-isolate fallback for when there is no KV binding. It is per-isolate and
    Cloudflare runs many, so it is a speed bump rather than a limit — which is
    why step 4 above is recommended rather than optional in spirit. */
@@ -1100,7 +1295,7 @@ function creditsFor(path, body) {
     if (body && body.search === true) grounded = true;
     var p = (body && body.payload) || {};
     if (Array.isArray(p.tools) && JSON.stringify(p.tools).indexOf('oogleSearch') >= 0) grounded = true;
-    if (body && /image/i.test(String(body.model || ''))) image = true;
+    if (body && isImageModel(body.model)) image = true;
     var parts = JSON.stringify(p.contents || '');
     if (parts.indexOf('file_data') >= 0 || parts.indexOf('fileData') >= 0) video = true;
   } catch (e) {}
@@ -1600,6 +1795,28 @@ async function handle(request, env) {
        exactly what came back. "The key is set" and "the key works" are
        different questions, and only the second one matters at 11pm. No secret
        is echoed — only the upstream status and the vendor's own words. */
+    /* The same question for Cloudflare's models: ?probe=cf. One word from
+       each writing model and no picture, so it costs a handful of Neurons. */
+    if (url.pathname === '/health' && url.searchParams.get('probe') === 'cf') {
+      if (!hasNeurons(env)) return json({ probe: 'cloudflare', ok: false,
+        reason: 'No Workers AI binding called AI. Settings > Bindings > Add > Workers AI, variable name AI.' });
+      const addr = request.headers.get('CF-Connecting-IP') || 'unknown';
+      if (await rateLimited(env, addr)) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
+      const rows = [];
+      for (const m of ALLOWED_MODELS.cloudflare.filter(function (x) { return !isImageModel(x); })) {
+        const stop = new AbortController();
+        const t = setTimeout(function () { stop.abort(); }, 20000);
+        try {
+          const r = await cloudflareRun(env, m, { contents: [{ role: 'user', parts: [{ text: 'Reply with the one word: ready' }] }],
+                                                  generationConfig: { maxOutputTokens: 20 } }, stop.signal);
+          const j = await r.json();
+          rows.push({ model: m, ok: r.ok, http: r.status, says: r.ok ? j.choices[0].message.content.slice(0, 60) : j.error.message });
+        } catch (e) { rows.push({ model: m, ok: false, http: 504, says: 'took too long' }); }
+        clearTimeout(t);
+      }
+      return json({ probe: 'cloudflare', ok: rows.some(function (r) { return r.ok; }), models: rows });
+    }
+
     if (url.pathname === '/health' && url.searchParams.get('probe') === '1') {
       if (!env.GEMINI_API_KEY) return json({ probe: 'gemini', ok: false, reason: 'GEMINI_API_KEY is not set.' });
 
@@ -1735,7 +1952,11 @@ async function handle(request, env) {
            the vendors this deployment can actually reach. One key configured
            means no failover, which is worth seeing on the health page rather
            than discovering at four in the afternoon. */
-        failover: FAILOVER_ORDER.filter(function (p) { return !!env[SECRET[p]]; }),
+        failover: FAILOVER_ORDER.filter(function (p) { return hasProvider(env, p); }),
+        free_ai: !hasNeurons(env)
+          ? 'off — Settings > Bindings > Add > Workers AI, variable name AI'
+          : Date.now() < cfRest ? 'today\'s free Neurons are used up; back at 00:00 UTC'
+          : 'on — ' + cloudflareModel(env) + (cloudflareFirst(env) ? ' answers first, Gemini after it (CF_FIRST)' : ' answers when Google cannot'),
         /* Grounding: who does the searching, and whether answers are cached.
            "gemini-builtin" is the expensive path — roughly ten times the price
            of a plain search API for the same list of pages. */
@@ -2250,7 +2471,7 @@ async function handle(request, env) {
     if (!ALLOWED_MODELS[provider]) {
       return fail(400, 'This worker does not know the AI provider "' + provider + '".');
     }
-    const model = (body && body.model) || DEFAULT_MODEL[provider];
+    const model = (body && body.model) || defaultModel(env, provider);
     if (!ALLOWED_MODELS[provider].includes(model)) {
       return fail(400, 'This worker does not serve the model "' + model + '" on ' + provider + '.');
     }
@@ -2300,7 +2521,10 @@ async function handle(request, env) {
 
     /* A provider with no key on the worker is "not enabled" — a clear reason
        instead of a bare 401 from upstream. */
-    if (!env[SECRET[provider]]) {
+    if (provider === 'cloudflare') {
+      if (!hasNeurons(env)) return fail(503, 'This NovaClip AI worker has no Workers AI binding called AI. Whoever deployed it adds it under Settings > Bindings.');
+      if (Date.now() < cfRest) return fail(429, 'The free Cloudflare AI is used up for today. It comes back at 00:00 UTC.');
+    } else if (!env[SECRET[provider]]) {
       return fail(503, 'This NovaClip AI worker has no ' + SECRET[provider] + ' secret set. Whoever deployed it needs to add it — and OpenRouter/OpenAI only work when their key is on the worker too.');
     }
 
@@ -2323,7 +2547,7 @@ async function handle(request, env) {
     /* Fixed text that the caller says holds nothing anybody typed — FIVE
        WAYS, 5. Never a picture, a video or a search. */
     const shared = body.shared === true && !search && !img.count && !hasVideoPart(body.payload) &&
-                   !/image/i.test(model);
+                   !isImageModel(model);
     let cacheK = '', cacheTtl = SEARCH_TTL;
     if ((search || shared) && env.RL) {
       if (shared) cacheTtl = SHARED_TTL;
@@ -2451,11 +2675,20 @@ async function handle(request, env) {
       (body.light === true || (askedOut > 0 && askedOut <= LIGHT_MAX_OUT && promptSize <= LIGHT_MAX_PROMPT));
     if (lightUsed) atModel = lightModel;
 
+    /* CF_FIRST: the free model takes the ordinary questions before Gemini.
+       Not the small jobs (the lite model is quicker), not a live search, a
+       picture or a video, not a model the page chose on purpose, and not a
+       very long prompt, which would drink the day's Neurons in a few goes. */
+    const freeUsed = !lightUsed && cloudflareFirst(env) && hasProvider(env, 'cloudflare') &&
+      provider === 'gemini' && model === DEFAULT_MODEL.gemini && !search && !pinned &&
+      !hasVideoPart(payload) && promptSize <= FREE_MAX_PROMPT;
+    if (freeUsed) { at = 'cloudflare'; atModel = cloudflareModel(env); }
+
     /* Every vendor once, plus the alternative models at whichever vendor turns
        out to have retired the one we asked for, plus the one extra hop that
        dropping the grounding buys. Bounded, and every hop only ever happens on
        a request that already failed. */
-    const MAX_HOPS = FAILOVER_ORDER.length + 4;
+    const MAX_HOPS = FAILOVER_ORDER.length + 6;
     for (let hop = 0; hop < MAX_HOPS; hop++) {
       tried.add(at);
       triedM.add(at + '/' + atModel);
@@ -2464,10 +2697,13 @@ async function handle(request, env) {
          kills it, and the browser sees a network error rather than a reason. */
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(),
-        hasVideoPart(payload) ? UPSTREAM_TIMEOUT_VIDEO_MS : UPSTREAM_TIMEOUT_MS);
+        hasVideoPart(payload) ? UPSTREAM_TIMEOUT_VIDEO_MS
+          : freeUsed && hop === 0 ? FREE_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS);
       let threw = null;
       try {
-        upstream = await upstreamFetch(at, atModel, payload, env[SECRET[at]], abort.signal, grounded);
+        upstream = at === 'cloudflare'
+          ? await cloudflareRun(env, atModel, payload, abort.signal)
+          : await upstreamFetch(at, atModel, payload, env[SECRET[at]], abort.signal, grounded);
       } catch (e) {
         threw = e;
       }
@@ -2503,6 +2739,13 @@ async function handle(request, env) {
         continue;
       }
 
+      /* The same promise for the free one: whatever went wrong with it,
+         the model the page asked for is asked next. */
+      if (freeUsed && at === 'cloudflare' && !triedM.has(provider + '/' + model)) {
+        at = provider; atModel = model; upstream = null;
+        continue;
+      }
+
       /* The model, not the vendor. Try what else this vendor serves before
          leaving it — and this one applies even to a pinned request, because
          staying at Gemini is exactly what a pinned request needs. */
@@ -2513,7 +2756,7 @@ async function handle(request, env) {
       }
 
       const canSwitch = !pinned && (SWITCHABLE.has(lastStatus) || gone);
-      let next = canSwitch ? othersFor(env, at, tried)[0] : null;
+      let next = canSwitch ? othersFor(env, at, tried, model)[0] : null;
 
       /* GROUNDING HAS ITS OWN QUOTA, AND IT RUNS OUT FIRST.
          Google meters the search tool separately from the model, at a much
@@ -2551,11 +2794,16 @@ async function handle(request, env) {
       if (!next && SWITCHABLE.has(lastStatus)) {
         const sibling = modelsFor(at, model, triedM)[0];
         if (sibling) { atModel = sibling; upstream = null; continue; }
+        /* The free model has been asked and Google has nothing either: there
+           is another one on Cloudflare still to ask. */
+        const spare = !pinned && hasProvider(env, 'cloudflare') ? modelsFor('cloudflare', model, triedM)[0] : null;
+        if (spare) { at = 'cloudflare'; atModel = spare; upstream = null; continue; }
       }
 
       if (!next) break;
       at = next;
-      atModel = DEFAULT_MODEL[next];
+      atModel = isImageModel(model) ? ALLOWED_MODELS[next].filter(isImageModel)[0]
+              : next === provider ? model : defaultModel(env, next);
       upstream = null;
     }
 
@@ -2590,7 +2838,7 @@ async function handle(request, env) {
          changes under it, and when that happens this header is the only thing
          that says the default in this file has been retired. */
       'X-NovaClip-Model': atModel,
-      ...(at !== provider ? { 'X-NovaClip-Switched': provider + '->' + at } : {}),
+      ...(at !== provider && !(freeUsed && at === 'cloudflare') ? { 'X-NovaClip-Switched': provider + '->' + at } : {}),
       /* Whether the answer actually saw the live web, so the page can say so
          instead of presenting an ungrounded guess as a search. */
       /* 'quota' is its own word and not 'none' on purpose: the page prints a

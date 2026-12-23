@@ -198,7 +198,7 @@ a.back { margin-bottom:0; }
 
   <h1>Privasi</h1>
   <p class='lede big'>Sebagian besar pengguna NovaClip adalah remaja. Halaman ini ditulis untuk dibaca oleh mereka, bukan oleh pengacara.</p>
-  <p class='updated'>Terakhir diperbarui 21 Desember 2026 · NovaClip · novaclip.org · <a href='/terms-id.html'>Ketentuan Penggunaan</a></p>
+  <p class='updated'>Terakhir diperbarui 23 Desember 2026 · NovaClip · novaclip.org · <a href='/terms-id.html'>Ketentuan Penggunaan</a></p>
   <p class='updated' lang='id'><strong>Ini terjemahan bahasa Indonesia.</strong> Kalau ada perbedaan antara terjemahan ini dan versi bahasa Inggris, versi bahasa Inggris yang berlaku. <a href='/privacy.html?en=1'>Baca versi bahasa Inggris</a></p>
 
   <div class='card'>
@@ -267,9 +267,10 @@ a.back { margin-bottom:0; }
   <div class='wrapscroll'>
   <table>
     <tr><th>Saat kamu…</th><th>Apa yang dikirim</th><th>Siapa yang menerimanya</th></tr>
-    <tr><td>Bertanya apa pun ke AI</td><td>Teks yang kamu ketik</td><td>Cloudflare Worker kami, yang meneruskannya ke Gemini API milik Google</td></tr>
+    <tr><td>Bertanya apa pun ke AI</td><td>Teks yang kamu ketik</td><td>Cloudflare Worker kami, yang meneruskannya ke Gemini API milik Google, atau meminta jawaban dari model AI terbuka yang berjalan di mesin milik Cloudflare sendiri. Satu pertanyaan bisa dikirim ke keduanya kalau yang pertama tidak bisa menjawab. Cloudflare menyatakan model yang kami pakai di sana tidak menyimpan apa pun</td></tr>
+    <tr><td>Melukis thumbnail dengan AI</td><td>Deskripsi yang kamu ketik</td><td>Worker yang sama, lalu ke model gambar milik Google atau model di Cloudflare. Untuk yang di Cloudflare, deskripsinya dibaca dulu oleh model keamanan, dan tidak ada yang digambar kalau tidak lolos</td></tr>
     <tr><td>Memakai AI saat kamu sudah masuk</td><td>Kartu izin pendek bertanda tangan dari worker akun kami: angka acak yang mewakili akunmu &mdash; bukan kodemu, nama penggunamu atau namamu &mdash; dan nama paketmu</td><td>Worker AI kami, supaya jatah AI bulananmu mengikuti akunmu di setiap perangkat, bukan dihitung per browser. Kartu izin ini berlaku satu hari, dan tidak diteruskan ke Google</td></tr>
-    <tr><td>Membuka kartu bantuan editor dalam bahasa lain</td><td>Teks bawaan kartu itu dan bahasanya. Tidak ada yang kamu ketik</td><td>Worker yang sama, lalu ke Gemini. Terjemahannya sama untuk semua orang, jadi worker menyimpannya selama seminggu dan memberikan terjemahan yang sama ke orang berikutnya, bukan meminta lagi</td></tr>
+    <tr><td>Membuka kartu bantuan editor dalam bahasa lain</td><td>Teks bawaan kartu itu dan bahasanya. Tidak ada yang kamu ketik</td><td>Worker yang sama, lalu ke salah satu dari dua yang sama. Terjemahannya sama untuk semua orang, jadi worker menyimpannya selama seminggu dan memberikan terjemahan yang sama ke orang berikutnya, bukan meminta lagi</td></tr>
     <tr><td>Menekan <b>“Minta AI melihat klip ini”</b> di editor</td><td>Empat gambar diam dari klip itu, berukuran 512px. Bukan videonya, bukan suaranya, bukan nama file-nya</td><td>Worker yang sama, lalu ke Gemini. Mati kecuali kamu menyalakannya</td></tr>
     <tr><td>Menekan <b>“Minta AI menulis kata-katanya”</b> di Hype Lab</td><td>Empat gambar diam dari klip itu, berukuran 512px. Bukan videonya, bukan suaranya, bukan nama file-nya</td><td>Worker yang sama, lalu ke Gemini. Tidak ada yang dikirim kecuali kamu menekannya — mengukur klip, menambahkan efek dan membuat musik semuanya terjadi di perangkatmu</td></tr>
     <tr><td>Menekan <b>“Bacakan”</b> di Teks ke suara</td><td>Hanya kata-kata yang kamu ketik. Tanpa audio, tanpa proyek, tanpa nama akun</td><td>Worker yang sama, lalu ke model suara Google, yang membacakannya kembali sebagai file suara. Worker tidak menyimpan teksnya. Tidak ada yang dikirim sampai kamu menekan tombolnya — dan Editor audio, tempat kamu memotong hasilnya, tetap tidak mengirim apa pun</td></tr>
@@ -359,7 +360,7 @@ a.back { margin-bottom:0; }
     <li><strong>Batas permintaan, pemeriksaan moderasi dan PIN orang tua</strong> adalah <strong>kepentingan sah</strong> kami agar situs ini tidak dirusak, dan agar ruang yang dipakai anak-anak tetap bisa dipakai.</li>
   </ul>
   <p><strong>Berapa lama:</strong> apa yang ada di perangkatmu tetap ada sampai kamu menghapusnya. Akun yang disimpan dan progresnya tetap ada sampai kamu meminta kami menghapusnya. Nama papan peringkat yang diklaim tanpa akun kedaluwarsa setelah <strong>90 hari</strong>. Penghitung berumur pendek di balik batas permintaan kedaluwarsa dalam hitungan menit. Tidak ada apa pun di pihak kami yang kami simpan "untuk berjaga-jaga".</p>
-  <p><strong>Ke mana datanya pergi:</strong> worker kami berjalan di Cloudflare, dan fitur AI meneruskan perintahmu ke Gemini milik Google. Keduanya perusahaan Amerika yang beroperasi di Eropa, jadi sebagian dari ini diproses di luar Uni Eropa dengan perlindungan standar yang dipublikasikan perusahaan-perusahaan itu. Kami tidak mengirim apa pun tentang dirimu kepada mereka selain yang dibutuhkan fiturnya.</p>
+  <p><strong>Ke mana datanya pergi:</strong> worker kami berjalan di Cloudflare, dan fitur AI meneruskan perintahmu ke Gemini milik Google atau ke model AI di Cloudflare. Keduanya perusahaan Amerika yang beroperasi di Eropa, jadi sebagian dari ini diproses di luar Uni Eropa dengan perlindungan standar yang dipublikasikan perusahaan-perusahaan itu. Kami tidak mengirim apa pun tentang dirimu kepada mereka selain yang dibutuhkan fiturnya.</p>
   <p><strong>Tanpa profiling, dan tanpa keputusan tentang dirimu yang dibuat oleh mesin.</strong> Tidak ada apa pun di sini yang menilaimu, memeringkatmu atau memutuskan apa pun tentang dirimu secara otomatis.</p>
 
   <h2>Usia</h2>

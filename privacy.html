@@ -200,7 +200,7 @@ a.back { margin-bottom:0; }
   <h1>Privacy</h1>
   <p class='lede big'>Most people using NovaClip are teenagers. This page
      is written to be read by them, not by a lawyer.</p>
-  <p class='updated'>Last updated 21 December 2026 · NovaClip · novaclip.org ·
+  <p class='updated'>Last updated 23 December 2026 · NovaClip · novaclip.org ·
      <a href='/terms.html'>Terms of Use</a></p>
 
   <div class='card'>
@@ -375,9 +375,10 @@ a.back { margin-bottom:0; }
   <div class='wrapscroll'>
   <table>
     <tr><th>When you…</th><th>What is sent</th><th>Who receives it</th></tr>
-    <tr><td>Ask the AI anything</td><td>The text you typed</td><td>Our Cloudflare Worker, which passes it to Google's Gemini API</td></tr>
+    <tr><td>Ask the AI anything</td><td>The text you typed</td><td>Our Cloudflare Worker, which passes it to Google's Gemini API, or has it answered by an open AI model running on Cloudflare's own machines. One question can go to both when the first cannot answer. Cloudflare lists the models we use there as keeping nothing</td></tr>
+    <tr><td>Paint a thumbnail with the AI</td><td>The description you typed</td><td>The same worker, and on to Google's picture model or one on Cloudflare. The one on Cloudflare first has the description read by a safety model, and draws nothing if it does not pass</td></tr>
     <tr><td>Use the AI while you are signed in</td><td>A short signed pass from our accounts worker: a scrambled number that stands for your account &mdash; not your code, your username or your name &mdash; and the name of your plan</td><td>Our AI worker, so your monthly AI allowance follows your account on every device instead of being counted per browser. The pass is good for a day, and it is not passed on to Google</td></tr>
-    <tr><td>Open an editor help card in another language</td><td>The built-in text of that card and the language. Nothing you typed</td><td>The same worker, and on to Gemini. The translation is the same for everybody, so the worker keeps it for a week and gives the next person the same one instead of asking again</td></tr>
+    <tr><td>Open an editor help card in another language</td><td>The built-in text of that card and the language. Nothing you typed</td><td>The same worker, and on to one of the same two. The translation is the same for everybody, so the worker keeps it for a week and gives the next person the same one instead of asking again</td></tr>
     <tr><td>Press <b>“Ask the AI to look at this clip”</b> in the editor</td><td>Four still frames from that clip, at 512px. Not the video, not the sound, not the filename</td><td>The same worker, and on to Gemini. Off unless you turn it on</td></tr>
     <tr><td>Press <b>“Ask the AI to write the words”</b> in Hype Lab</td><td>Four still frames from that clip, at 512px. Not the video, not the sound, not the filename</td><td>The same worker, and on to Gemini. Nothing is sent unless you press it — measuring the clip, adding the effects and making the music all happen on your device</td></tr>
     <tr><td>Press <b>“Read it”</b> in Text to speech</td><td>Only the words you typed. No audio, no project, no account name</td><td>The same worker, and on to Google’s speech model, which reads them back as a sound file. The worker does not keep the text. Nothing is sent until you press the button — and the Audio editor, where you trim the result, still sends nothing at all</td></tr>
@@ -504,7 +505,7 @@ a.back { margin-bottom:0; }
      The short-lived counters behind the rate limits expire within minutes. There is
      nothing on our side we keep "just in case".</p>
   <p><strong>Where it goes:</strong> our workers run on Cloudflare, and the AI features
-     pass your prompt to Google's Gemini. Both are American companies operating in
+     pass your prompt to Google's Gemini or to an AI model on Cloudflare. Both are American companies operating in
      Europe, so some of this is processed outside the EU under the standard
      safeguards those companies publish. We send them nothing about you beyond what
      the feature needs.</p>

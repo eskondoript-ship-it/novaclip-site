@@ -3842,7 +3842,12 @@
    pay-return.html confirms them; a plan paid this way lasts one month or one
    year (nova.js honours nc_pro.expires); privacy and terms, both languages,
    say so. Workers: pay-worker.js and leaderboard-worker.js, deployed by hand. */
-const CACHE = 'novaclip-v284';
+/* v285: when Google is overloaded or out of quota the AI worker answers with a
+   model on Cloudflare, on the free daily Neurons, and thumbnails can be
+   painted without Google's picture quota (ai-worker.js, deployed by hand,
+   needs a Workers AI binding called AI). Privacy and terms, both languages,
+   say so. */
+const CACHE = 'novaclip-v285';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

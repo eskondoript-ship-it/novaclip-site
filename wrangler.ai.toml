@@ -10,7 +10,10 @@
 #
 #      wrangler deploy -c wrangler.ai.toml --keep-vars
 #
-#  ONLY SECRETS, SO THERE IS NO BINDING BLOCK HERE. Read back from the live
+#  ONE BINDING BLOCK, FOR WORKERS AI (at the bottom): the free backup model
+#  and the thumbnail painter. It must be called AI. Everything else is a secret.
+#
+#  Read back from the live
 #  worker rather than assumed: it carries one binding, GEMINI_API_KEY, and it
 #  is a secret — and secrets survive a deploy on their own. The optional keys
 #  this file also reads (YOUTUBE_API_KEY, SEARCH_API_KEY, GOOGLE_MAPS_KEY,
@@ -26,3 +29,6 @@
 name = "novaclip-ai"
 main = "ai-worker.js"
 compatibility_date = "2026-10-01"
+
+[ai]
+binding = "AI"
