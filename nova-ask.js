@@ -76,49 +76,59 @@
      what was typed, lowercased. Order matters: the first match wins, so the
      specific patterns come before the general ones. */
   var GO = [
+    /* FIRST, BECAUSE NOTHING ELSE ON THIS LIST MATTERS MORE. "Somebody is
+       bullying me on youtube" used to open the page for posting to YouTube. */
+    { id: 'unsafe',   page: 'report.html?about=unsafe', say: 'Opening the report page. A person reads these.',
+      when: /\b(bull(y|ied|ying|ies)|harass\w*|threat\w*|blackmail\w*|creep(y|s)?|stalk\w*|groom(ed|ing|er)|unsafe|scared|report|abus(e|ed|ive)|hate comments?|mean to me|being mean|dibully|bully\w*|dirundung|perundungan|diancam|ancam\w*|diperas|dilecehkan|pelecehan|laporkan|lapor|takut|melapor|denunciar|ameac\w*|assedi\w*|acos\w*|amenaz\w*)\b/ },
+    { id: 'bug',      page: 'report.html?about=bug', say: 'Opening the report page.',
+      when: /\b(broken|bug|does ?n.?t work|not working|won.?t (load|open|work|export)|crash\w*|error|rusak|error|ga bisa|gak bisa|tidak bisa|nao funciona|no funciona)\b/ },
+    { id: 'studio',   page: 'analytics.html', say: 'Opening Studio.',
+      when: /\b(studio|analytics|stats|how did.*do|views|score my|channel|statistik|penonton|estatisticas|canal)\b/ },
     /* Before the plain Editor, not after it. First match wins, and "edit" on
        its own belongs to the Editor — so "ai edit this" was opening the manual
        timeline, which is the one thing the person had just said they did not
        want to do. Nothing here matches a bare "edit". */
     { id: 'aiedit',   page: 'publish.html',   say: 'Opening the AI Editor — it plans the edit and applies it.',
-      when: /\b(ai edit|plan (my |the )?edit|edit for me|do it for me|auto edit|publish|post( it)?|upload|tiktok|youtube|shorts|reels|thumbnail|title|tags|description)\b/ },
-    { id: 'editor',   page: 'editor.html',    say: 'Opening the Editor.',
-      when: /\b(edit|editor|cut|trim|timeline|video edit|make a video|montage)\b/ },
+      when: /\b(ai edit|plan (my |the )?edit|edit for me|do it for me|auto edit|publish|post( it)?|upload|tiktok|youtube|shorts|reels|thumbnail|title|tags?|hashtags?|description|posting|judul|deskripsi|siap (di)?posting|editkan|publicar|titulo)\b/ },
     { id: 'photo',    page: 'photo.html',     say: 'Opening the Photo editor.',
-      when: /\b(photo|image|picture|crop|filter a photo)\b/ },
+      when: /\b(photo|image|picture|crop|filter a photo|fotos?|gambar|poto|imagem|imagen|photos|images|pictures)\b/ },
     { id: 'trends',   page: 'trends.html',    say: 'Opening Trend Spotter.',
-      when: /\b(trend|trending|what.s hot|research|niche|ideas?)\b/ },
+      when: /\b(trend|trending|what.s hot|research|niche|ideas?|trends|niches|viral|tren|sedang tren|cari ide|ide|ideias?|tendencias?)\b/ },
     { id: 'hype',     page: 'hype.html',      say: 'Opening Hype Lab.',
-      when: /\b(hype|boring bit|attention|retention|flat seconds)\b/ },
-    { id: 'studio',   page: 'analytics.html', say: 'Opening Studio.',
-      when: /\b(studio|analytics|stats|how did.*do|views|score my)\b/ },
+      when: /\b(hype|boring bit|attention|retention|flat seconds|slow (bit|part)s?|boring|bosan|membosankan|parte lenta|bagian lambat)\b/ },
     { id: 'games',    page: 'game.html',      say: 'Opening Games.',
-      when: /\b(game|games|play|bored|fun|reaction|typing|flap|target|aim)\b/ },
+      when: /\b(game|games|play|bored|fun|reaction|typing|flap|target|aim|main(?! (?:page|menu))|mainin|permainan|balapan ketik|jogar|jogos?|jugar|juegos?)\b/ },
     { id: 'socials',  page: 'socials.html',   say: 'Opening Socials.',
-      when: /\b(social|socials|friends|community|feed|club|teenverse)\b/ },
+      when: /\b(social|socials|friends|community|feed|club|teenverse|teman|komunitas|amigos|comunidade|clubs)\b/ },
     { id: 'history',  page: 'history.html',   say: 'Opening your History.',
-      when: /\b(history|what did i ask|my questions|past chats)\b/ },
+      when: /\b(history|what did i ask|my questions|past chats|riwayat|historico)\b/ },
     { id: 'category', page: 'categories.html',say: 'Opening Categories.',
-      when: /\b(categor|change my category|what i make|my niche)\b/ },
+      when: /\b(change my category|what i make|my niche|category|categories|kategori|categorias?)\b/ },
     { id: 'pricing',  page: 'pricing.html',   say: 'Opening Pricing.',
-      when: /\b(pric|cost|pay|plan|subscri|certificate|upgrade|pro\b)\b/ },
+      when: /\b(pay|certificate|upgrade|pro\b|pricing|prices?|costs?|plans?|payments?|refund|cancel( my)? (plan|subscription)|harga|berapa|bayar|langganan|langgananku|paket|preco|precos|precios?|subscription|subscribe)\b/ },
     { id: 'profile',  page: 'profile.html',   say: 'Opening your Profile.',
-      when: /\b(profile|account|my name|avatar|sign in|log in)\b/ },
+      when: /\b(profile|account|my name|avatar|sign in|log in|login|signin|sign up|akun|masuk|daftar|profil|conta|perfil|cuenta|password|username)\b/ },
     { id: 'family',   page: 'parent.html',    say: 'Opening the Family Dashboard.',
-      when: /\b(parents?|parental|family|shield|block(ing)?|safe(ty)?|controls?|screen time)\b/ },
+      when: /\b(parents?|parental|family|shield|block(ing)?|safe(ty)?|controls?|screen time|parents?|orang tua|ortu|mama|papa|pais|padres)\b/ },
+    /* Late, for the same reason: "edit a photo" and "an idea for a video" both
+       have its words in them and neither is about the timeline. */
+    { id: 'editor',   page: 'editor.html',    say: 'Opening the Editor.',
+      when: /\b(editor|cut|trim|timeline|video edit|make a video|montage|edit(ing|ed)?|mengedit|ngedit|potong|gabung|video|editar|montar|cortar|monter|schneiden)\b/ },
     /* Last but one, because it is the broadest rule here and first-match wins.
        Higher up, its bare "ask" swallowed "what did i ask before" — a question
        about your own history, answered by opening a tutor instead. "ask" alone
        is also the wrong signal in a box whose entire purpose is being asked
        something, so it only counts when it is the tutor being asked. */
     { id: 'ai',       page: 'ai.html',        say: 'Opening NovaClip AI.',
-      when: /\b(ai|tutor|coach|homework|help me write|script|seo|ask (nova|the ai|a question))\b/ },
+      when: /\b(ai|tutor|coach|homework|help me write|script|seo|ask (nova|the ai|a question)|belajar|tugas|naskah|skrip|bantu aku menulis|roteiro|estudar|study|tanya ai|quiz)\b/ },
     { id: 'home',     page: 'index.html',     say: 'Back to the start.',
-      when: /\b(home|start|beginning|main page)\b/ }
+      when: /\b(home|start|beginning|main page|beranda|awal|inicio)\b/ }
   ];
 
   function match(text) {
+    /* Accents off: "título" and "titulo" are the same request. */
     var t = String(text || '').toLowerCase();
+    try { t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) {}
     for (var i = 0; i < GO.length; i++) if (GO[i].when.test(t)) return GO[i];
     return null;
   }
@@ -271,10 +281,31 @@
     });
   }
 
+  /* SOMEBODY WHO IS NOT ALL RIGHT GETS PEOPLE, NOT A PAGE.
+     "I want to die" was sent to a model that was asked to pick a page for it.
+     The words are the ones the community filter already knows; the sentence is
+     the same one the server says, less the part about posting. */
+  var CARE = {
+    en: 'That sounds really hard, and it matters that you said it. Please tell an adult you trust today: a parent, a relative, a teacher or a school counsellor. If you are in danger right now, call your local emergency number. Free helplines for every country are at findahelpline.com. In Indonesia call 119 and choose extension 8. In Portugal call 1411, day or night.',
+    id: 'Itu pasti berat sekali, dan penting bahwa kamu mengatakannya. Tolong ceritakan hari ini juga kepada orang dewasa yang kamu percaya: orang tua, saudara, guru, atau guru BK. Di Indonesia, telepon 119 lalu pilih ekstensi 8 (Healing119, gratis). Kalau kamu sedang dalam bahaya, telepon 119 atau 112. Layanan gratis di negara lain ada di findahelpline.com.',
+    pt: 'Isso parece mesmo muito difícil, e ainda bem que o disseste. Fala hoje com um adulto em quem confies: pai, mãe, um familiar, um professor ou o psicólogo da escola. Em Portugal liga 1411, grátis, de dia ou de noite. Se estás em perigo agora, liga 112. Para outros países vê findahelpline.com.',
+    es: 'Eso suena muy duro, y es importante que lo hayas dicho. Habla hoy con un adulto de confianza: tu familia, un profesor o el orientador del colegio. Si estás en peligro ahora, llama al número de emergencias de tu país. En findahelpline.com hay líneas gratuitas de cada país.'
+  };
+  function care(text) {
+    var k = null;
+    try { k = window.NC_SCREEN ? window.NC_SCREEN(text) : null; } catch (e) {}
+    if (k) return k.kind === 'care' ? (k.lang || 'en') : '';
+    /* The filter has not arrived: the plainest ways of saying it. */
+    var m = /\b(suicid\w*|kill(ing)? my ?self|want to die|wanna die|end my life|hurt(ing)? my ?self)\b|\b(bunuh diri|(pengen|ingin|mau) mati)\b|\b(quero morrer|matar-?me)\b|\b(quiero morir|matarme)\b/i.exec(text);
+    return m ? (m[1] ? 'en' : m[4] ? 'id' : m[6] ? 'pt' : 'es') : '';
+  }
+
   function submit() {
     if (busy || !input) return;
     var text = input.value.trim();
     if (!text) { say('Type what you want to do — "I want to edit a video", say.'); return; }
+    var c = care(text);
+    if (c && window.ncCareShow) { window.ncCareShow(c, CARE[c] || CARE.en); return; }
     var hit = match(text);
     if (hit) { go(hit); return; }
     busy = true;
@@ -389,6 +420,7 @@
       try { document.getElementById('ncaFace').appendChild(window.NC_MASCOT.el(38)); } catch (e) {}
     }
 
+    try { if (!window.NC_SCREEN && window.ncRulesLoad) window.ncRulesLoad(); } catch (e) {}
     input = document.getElementById('ncaIn');
     said = document.getElementById('ncaSaid');
     document.getElementById('ncaX').onclick = close;

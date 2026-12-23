@@ -9009,6 +9009,7 @@ window.addEventListener('DOMContentLoaded', () => {
     x.id = 'ncrulesjs'; x.src = 'moderation-rules.js'; x.async = true;
     document.head.appendChild(x);
   }
+  window.ncRulesLoad = ncRulesLoad;
   window.addEventListener('load', function () { setTimeout(ncRulesLoad, 1500); });
 
   /* POSTING IS PAUSED, SAYS THE SERVER. This used to be a wall over the whole
