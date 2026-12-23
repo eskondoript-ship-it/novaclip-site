@@ -51,7 +51,7 @@
 (function () {
   'use strict';
   if (window.NC_ASK) return;
-  if (location.search.indexOf('embed=1') !== -1) return;   /* iframes: the host asks */
+  if (window.top !== window.self) return;   /* iframes: the host asks */
 
   /* Once per visit, not once per page: navigating inside the site is not
      arriving at it. sessionStorage is exactly the right lifetime. */

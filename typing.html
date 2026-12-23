@@ -415,7 +415,7 @@ fn distance(a: Point, b: Point) -> f64 {
    One second, not four: this is a localStorage read, not a network call, and
    it stops as soon as the tab is hidden. */
 (function () {
-  if (/[?&]embed=1/.test(location.search)) return;
+  if (window.top !== window.self) return;
 
   function best() {
     var top = 0;

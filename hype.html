@@ -30,7 +30,7 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
    dead 200px strip down the side of whatever is embedding it. Set here rather
    than in nova.js because nova.js runs at the end of <body>, and a strip that
    appears and then vanishes is worse than one that was never drawn. */
-(function(){try{if(/[?&]embed=1/.test(location.search))
+(function(){try{if(window.top!==window.self&&/[?&]embed=1/.test(location.search))
   document.documentElement.setAttribute('data-embed','1');}catch(e){}})();</script>
 <meta charset='UTF-8'>
 <!-- No analytics here on purpose. nova.js loads it, after the age question and

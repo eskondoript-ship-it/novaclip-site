@@ -33,7 +33,7 @@
 (function () {
   'use strict';
   if (window.NC_LOGO3D) return;
-  if (location.search.indexOf('embed=1') !== -1) return;
+  if (window.top !== window.self) return;
 
   /* ---------------------------------------------------------------- geometry
      Straight from logo.svg's 64-unit box, normalised so the mark is 1.0 across

@@ -590,7 +590,10 @@
     saveGeom(cur.tool.id, cur.g);
   }
 
+  window.ncFloatClose = function () { if (win) close(true); if (bubble) bubble.hidden = true; };
+
   function open(id) {
+    if (window.ncWalled && window.ncWalled()) return;      /* nothing opens over the age question, a break or a parent's wall */
     var tool = null;
     for (var i = 0; i < FLAT.length; i++) if (FLAT[i].id === id) tool = FLAT[i];
     if (!tool) return null;

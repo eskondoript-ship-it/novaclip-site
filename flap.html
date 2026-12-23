@@ -401,7 +401,7 @@ canvas{display:block;width:100vw;height:100vh}
 /* The live board. Mounted after the game's own markup so it lands at the
    bottom of the page rather than above the thing you came to play. */
 (function () {
-  if (window.NC_EMBED === undefined && /[?&]embed=1/.test(location.search)) return;
+  if (window.NC_EMBED === undefined && window.top !== window.self) return;
   function go() {
     var host = document.createElement('div');
     var main = document.querySelector('.wrap') || document.querySelector('main') || document.body;

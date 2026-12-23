@@ -1229,11 +1229,13 @@ const UI_T = {
   ui_save: { en:"Save", zh:"保存", hi:"सेव करें", es:"Guardar", ar:"حفظ", fr:"Enregistrer", bn:"সংরক্ষণ", pt:"Guardar", ru:"Сохранить", ur:"محفوظ کریں", id:"Simpan", de:"Speichern", ja:"保存", tr:"Kaydet", ko:"저장", fa:"ذخیره", uk:"Зберегти", it:"Salva", pl:"Zapisz", vi:"Lưu" },
   ui_continue: { en:"Continue", zh:"继续", hi:"जारी रखें", es:"Continuar", ar:"متابعة", fr:"Continuer", bn:"চালিয়ে যান", pt:"Continuar", ru:"Продолжить", ur:"جاری رکھیں", id:"Lanjutkan", de:"Weiter", ja:"続ける", tr:"Devam et", ko:"계속", fa:"ادامه", uk:"Продовжити", it:"Continua", pl:"Kontynuuj", vi:"Tiếp tục" },
   ui_got_it: { en:"Got it", zh:"知道了", hi:"समझ गया", es:"Entendido", ar:"فهمت", fr:"Compris", bn:"বুঝেছি", pt:"Percebi", ru:"Понятно", ur:"سمجھ گیا", id:"Paham", de:"Alles klar", ja:"了解", tr:"Anladım", ko:"알겠어요", fa:"فهمیدم", uk:"Зрозуміло", it:"Ho capito", pl:"Jasne", vi:"Hiểu rồi" },
+  ui_age_yes: { en:"Yes, I am {n}", zh:"是的，我{n}岁", es:"Sí, tengo {n} años", fr:"Oui, j'ai {n} ans", pt:"Sim, tenho {n} anos", ru:"Да, мне {n}", id:"Ya, umurku {n} tahun", de:"Ja, ich bin {n}", ja:"はい、{n}歳です", tr:"Evet, {n} yaşındayım", ko:"네, {n}살이에요", it:"Sì, ho {n} anni", pl:"Tak, mam {n} lat", vi:"Đúng, mình {n} tuổi", ar:"نعم، عمري {n}", uk:"Так, мені {n}", hi:"हाँ, मैं {n} साल का/की हूँ", bn:"হ্যাঁ, আমার বয়স {n}", ur:"جی ہاں، میری عمر {n} ہے", fa:"بله، {n} ساله‌ام" },
+  ui_age_no: { en:"No, change it", zh:"不对，修改", es:"No, cambiarlo", fr:"Non, corriger", pt:"Não, mudar", ru:"Нет, изменить", id:"Bukan, ubah", de:"Nein, ändern", ja:"いいえ、変更する", tr:"Hayır, değiştir", ko:"아니요, 바꿀게요", it:"No, cambia", pl:"Nie, zmień", vi:"Không, sửa lại", ar:"لا، تغيير", uk:"Ні, змінити", hi:"नहीं, बदलें", bn:"না, বদলাই", ur:"نہیں، بدلیں", fa:"نه، تغییر" },
   ui_age_q: { en:"How old are you?", zh:"你多大了？", hi:"आपकी उम्र कितनी है?", es:"¿Cuántos años tienes?", ar:"كم عمرك؟", fr:"Quel âge as-tu ?", bn:"আপনার বয়স কত?", pt:"Quantos anos tens?", ru:"Сколько тебе лет?", ur:"آپ کی عمر کتنی ہے؟", id:"Berapa umurmu?", de:"Wie alt bist du?", ja:"あなたは何歳ですか？", tr:"Kaç yaşındasın?", ko:"몇 살이세요?", fa:"چند ساله‌ای؟", uk:"Скільки тобі років?", it:"Quanti anni hai?", pl:"Ile masz lat?", vi:"Bạn bao nhiêu tuổi?" },
   ui_age_aria: { en:"Your age", zh:"你的年龄", hi:"आपकी उम्र", es:"Tu edad", ar:"عمرك", fr:"Ton âge", bn:"আপনার বয়স", pt:"A tua idade", ru:"Твой возраст", ur:"آپ کی عمر", id:"Usia kamu", de:"Dein Alter", ja:"あなたの年齢", tr:"Yaşın", ko:"당신의 나이", fa:"سن تو", uk:"Твій вік", it:"La tua età", pl:"Twój wiek", vi:"Tuổi của bạn" },
   ui_age_report: { en:"I put the wrong number in — report it", pt:"Pus o número errado — comunicar", es:"Puse el número equivocado — informar", fr:"J'ai mis le mauvais nombre — signaler", de:"Ich habe die falsche Zahl eingegeben — melden", it:"Ho inserito il numero sbagliato — segnala", zh:"我填错了数字——报告", hi:"मैंने गलत संख्या डाल दी — रिपोर्ट करें", ar:"أدخلت رقمًا خاطئًا — أبلغ عن ذلك", bn:"আমি ভুল সংখ্যা দিয়েছি — রিপোর্ট করো", ru:"Я ввёл не то число — сообщить", ur:"میں نے غلط نمبر ڈالا — رپورٹ کریں", id:"Saya salah memasukkan angka — laporkan", ja:"数字を間違えました — 報告する", tr:"Yanlış sayı girdim — bildir", ko:"숫자를 잘못 입력했어요 — 신고하기", fa:"عدد را اشتباه زدم — گزارشش کن", uk:"Я ввів не те число — повідомити", pl:"Wpisałem zły wiek — zgłoś to", vi:"Tôi nhập sai số — báo lại" },
   ui_age_u_t: { en:"Thanks for being honest.", zh:"谢谢你的诚实。", hi:"सच बोलने के लिए धन्यवाद।", es:"Gracias por ser honesto.", ar:"شكرًا لصدقك.", fr:"Merci d'avoir été honnête.", bn:"সত্য বলার জন্য ধন্যবাদ।", pt:"Obrigado por seres honesto.", ru:"Спасибо за честность.", ur:"ایمانداری کے لیے شکریہ۔", id:"Terima kasih sudah jujur.", de:"Danke, dass du ehrlich bist.", ja:"正直に言ってくれてありがとう。", tr:"Dürüst olduğun için teşekkürler.", ko:"솔직하게 말해줘서 고마워요.", fa:"ممنون از صداقتت.", uk:"Дякуємо за чесність.", it:"Grazie per la tua sincerità.", pl:"Dzięki za szczerość.", vi:"Cảm ơn vì đã thành thật." },
-  ui_age_u_b: { en:"NovaClip needs verified parental consent for creators under 13, so we cannot open an account from here yet. Ask a parent or guardian to set one up for you from the Family Dashboard.", zh:"对于13岁以下的创作者，NovaClip需要经过验证的家长同意，所以我们暂时无法在这里开设账户。请让家长或监护人从家庭面板为您设置一个。", hi:"13 साल से कम उम्र के क्रिएटर्स के लिए NovaClip को पुष्ट माता-पिता की सहमति चाहिए, इसलिए हम अभी यहाँ से खाता नहीं खोल सकते। अपने माता-पिता या अभिभावक से फ़ैमिली डैशबोर्ड से सेट अप करने के लिए कहें।", es:"NovaClip necesita consentimiento parental verificado para creadores menores de 13 años, así que todavía no podemos abrir una cuenta desde aquí. Pide a un padre o tutor que te la configure desde el Panel Familiar.", ar:"يتطلب NovaClip موافقة أبوية موثقة للمبدعين دون 13 عامًا، لذا لا يمكننا فتح حساب من هنا بعد. اطلب من أحد الوالدين أو الوصي إنشاءه لك من لوحة العائلة.", fr:"NovaClip demande un consentement parental vérifié pour les créateurs de moins de 13 ans, donc nous ne pouvons pas encore ouvrir de compte d'ici. Demande à un parent ou tuteur d'en créer un pour toi depuis le Tableau Famille.", bn:"১৩ বছরের কম বয়সী নির্মাতাদের জন্য NovaClip-এর পিতা-মাতার নিশ্চিত সম্মতি দরকার, তাই আমরা এখান থেকে এখনো অ্যাকাউন্ট খুলতে পারি না। আপনার পিতা-মাতা বা অভিভাবককে ফ্যামিলি ড্যাশবোর্ড থেকে তৈরি করতে বলুন।", pt:"A NovaClip precisa de consentimento parental verificado para criadores com menos de 13 anos, por isso ainda não podemos abrir conta daqui. Pede a um pai ou encarregado de educação que a configure a partir do Painel Familiar.", ru:"NovaClip требует подтверждённого родительского согласия для авторов младше 13 лет, поэтому мы пока не можем открыть аккаунт отсюда. Попроси родителя или опекуна создать его через Семейную панель.", ur:"13 سال سے کم عمر کے تخلیق کاروں کے لیے NovaClip کو تصدیق شدہ والدین کی رضامندی درکار ہے، اس لیے ہم ابھی یہاں سے اکاؤنٹ نہیں کھول سکتے۔ اپنے والدین یا سرپرست سے فیملی ڈیش بورڈ سے سیٹ اپ کرنے کو کہیں۔", id:"NovaClip memerlukan persetujuan orang tua yang terverifikasi untuk kreator di bawah 13 tahun, jadi kami belum bisa membuka akun dari sini. Minta orang tua atau wali membuatkannya dari Dasbor Keluarga.", de:"NovaClip braucht die bestätigte Einwilligung der Eltern für Creator unter 13, daher können wir hier noch kein Konto eröffnen. Bitte deine Eltern oder deinen Vormund, eines über das Familien-Dashboard einzurichten.", ja:"13歳未満のクリエイターには保護者による認証済みの同意が必要です。そのため、ここからアカウントを開設することはまだできません。保護者にファミリーダッシュボードからの設定を頼んでください。", tr:"13 yaş altı içerik üreticileri için NovaClip, doğrulanmış veli onayı ister; bu yüzden buradan henüz hesap açamayız. Ebeveyninden ya da vasinden Aile Paneli'nden bir hesap kurmasını iste.", ko:"13세 미만 크리에이터는 검증된 부모 동의가 필요하므로 여기서는 아직 계정을 만들 수 없습니다. 부모님 또는 보호자에게 가족 대시보드에서 설정해 달라고 하세요.", fa:"NovaClip برای سازندگان زیر ۱۳ سال به رضایت تأییدشده والدین نیاز دارد، پس هنوز نمی‌توانیم از اینجا حساب بسازیم. از والد یا قیم بخواه از داشبورد خانواده یکی بسازد.", uk:"NovaClip потребує підтвердженої згоди батьків для творців до 13 років, тому ми поки що не можемо відкрити обліковий запис звідси. Попроси батьків або опікуна налаштувати його через Сімейну панель.", it:"NovaClip richiede il consenso parentale verificato per i creator sotto i 13 anni, quindi non possiamo ancora aprire un account da qui. Chiedi a un genitore o tutore di configurarlo dal Pannello Famiglia.", pl:"NovaClip wymaga potwierdzonej zgody rodzica dla twórców poniżej 13 lat, więc nie możemy jeszcze założyć konta stąd. Poproś rodzica lub opiekuna, aby założył je z Panelu Rodzinnego.", vi:"NovaClip yêu cầu sự đồng ý đã xác minh của phụ huynh cho nhà sáng tạo dưới 13 tuổi, vì vậy chúng tôi chưa thể mở tài khoản từ đây. Hãy nhờ cha mẹ hoặc người giám hộ thiết lập từ Bảng điều khiển Gia đình." },
+  ui_age_u_b: { en:"NovaClip is for people aged 13 and over, so it is not open to you yet. If the number was a mistake, use the link below and a person will read it.", pt:"O NovaClip é para maiores de 13 anos, por isso ainda não está aberto para ti. Se o número foi engano, usa a ligação abaixo e uma pessoa vai ler.", id:"NovaClip untuk usia 13 tahun ke atas, jadi belum bisa kamu pakai. Kalau angkanya salah pilih, pakai tautan di bawah dan ada orang yang akan membacanya." },
   ui_fam_dash: { en:"Open the Family Dashboard", zh:"打开家庭面板", hi:"फ़ैमिली डैशबोर्ड खोलें", es:"Abrir el Panel Familiar", ar:"فتح لوحة العائلة", fr:"Ouvrir le Tableau Famille", bn:"ফ্যামিলি ড্যাশবোর্ড খুলুন", pt:"Abrir o Painel Familiar", ru:"Открыть Семейную панель", ur:"فیملی ڈیش بورڈ کھولیں", id:"Buka Dasbor Keluarga", de:"Familien-Dashboard öffnen", ja:"ファミリーダッシュボードを開く", tr:"Aile Paneli'ni aç", ko:"가족 대시보드 열기", fa:"باز کردن داشبورد خانواده", uk:"Відкрити Сімейну панель", it:"Apri il Pannello Famiglia", pl:"Otwórz Panel Rodzinny", vi:"Mở Bảng điều khiển Gia đình" },
   ui_age_o_t: { en:"You are over 18.", zh:"你已超过18岁。", hi:"आप 18 से अधिक हैं।", es:"Tienes más de 18 años.", ar:"أنت فوق 18 عامًا.", fr:"Tu as plus de 18 ans.", bn:"আপনার বয়স ১৮ বছরের বেশি।", pt:"Tens mais de 18 anos.", ru:"Тебе больше 18.", ur:"آپ 18 سال سے بڑے ہیں۔", id:"Kamu di atas 18 tahun.", de:"Du bist über 18.", ja:"あなたは18歳以上です。", tr:"18 yaşından büyüksün.", ko:"당신은 18세 이상입니다.", fa:"بالای ۱۸ سال هستی.", uk:"Тобі більше 18.", it:"Hai più di 18 anni.", pl:"Masz ponad 18 lat.", vi:"Bạn trên 18 tuổi." },
   ui_age_o_b: { en:"NovaClip is built for creators aged 13 to 18, so this will not be your account — but it can be your child's. The Family Dashboard is the grown-up side: controls, activity and the comment scanner.", zh:"NovaClip专为13至18岁的创作者打造，所以这不会是您的账户——但它可以是您孩子的。家庭面板是成人端：控制、活动和评论扫描器。", hi:"NovaClip 13-18 साल के क्रिएटर्स के लिए बना है, इसलिए यह आपका खाता नहीं होगा — लेकिन आपके बच्चे का हो सकता है। फ़ैमिली डैशबोर्ड बड़ों वाला हिस्सा है: नियंत्रण, गतिविधि और कमेंट स्कैनर।", es:"NovaClip está hecho para creadores de 13 a 18 años, así que esta no será tu cuenta, pero sí puede ser la de tu hijo. El Panel Familiar es el lado adulto: controles, actividad y el escáner de comentarios.", ar:"NovaClip مبني للمبدعين من 13 إلى 18 عامًا، لذا لن يكون هذا حسابك — لكن يمكن أن يكون حساب طفلك. لوحة العائلة هي جانب الكبار: التحكم والنشاط وماسح التعليقات.", fr:"NovaClip est fait pour les créateurs de 13 à 18 ans, donc ce ne sera pas ton compte — mais ça peut être celui de ton enfant. Le Tableau Famille est le côté adultes : contrôles, activité et scanneur de commentaires.", bn:"NovaClip ১৩-১৮ বছরের নির্মাতাদের জন্য তৈরি, তাই এটি আপনার অ্যাকাউন্ট হবে না — তবে আপনার সন্তানের হতে পারে। ফ্যামিলি ড্যাশবোর্ড হলো বড়দের দিক: নিয়ন্ত্রণ, কার্যকলাপ আর কমেন্ট স্ক্যানার।", pt:"A NovaClip é feita para criadores de 13 a 18 anos, por isso esta não será a tua conta — mas pode ser a do teu filho. O Painel Familiar é o lado dos adultos: controlos, atividade e o scanner de comentários.", ru:"NovaClip создан для авторов от 13 до 18 лет, так что это не ваш аккаунт — но может стать аккаунтом вашего ребёнка. Семейная панель — взрослая сторона: контроль, активность и сканер комментариев.", ur:"NovaClip 13-18 سال کے تخلیق کاروں کے لیے بنایا گیا ہے، اس لیے یہ آپ کا اکاؤنٹ نہیں ہوگا — لیکن آپ کے بچے کا ہو سکتا ہے۔ فیملی ڈیش بورڈ بڑوں والا حصہ ہے: کنٹرولز، سرگرمی اور کمنٹ اسکینر۔", id:"NovaClip dibuat untuk kreator usia 13-18, jadi ini bukan akun kamu — tapi bisa jadi akun anakmu. Dasbor Keluarga adalah sisi orang dewasa: kontrol, aktivitas, dan pemindai komentar.", de:"NovaClip ist für Creator von 13 bis 18 gemacht, also wird das nicht dein Konto sein — aber es kann das deines Kindes sein. Das Familien-Dashboard ist die Erwachsenenseite: Kontrollen, Aktivität und der Kommentar-Scanner.", ja:"NovaClipは13〜18歳のクリエイター向けなので、これはあなたのアカウントにはなりません — ただしお子様のアカウントにはできます。ファミリーダッシュボードは大人側です：コントロール、アクティビティ、コメントスキャナー。", tr:"NovaClip 13-18 yaş arası içerik üreticileri için yapıldı, yani bu senin hesabın olmayacak — ama çocuğunun olabilir. Aile Paneli yetişkin tarafıdır: kontroller, etkinlik ve yorum tarayıcısı.", ko:"NovaClip은 13~18세 크리에이터를 위한 것이므로 이 계정은 당신 것이 아닙니다 — 하지만 자녀의 계정이 될 수는 있습니다. 가족 대시보드는 성인 쪽입니다: 통제, 활동, 댓글 스캐너.", fa:"NovaClip برای سازندگان ۱۳ تا ۱۸ سال ساخته شده، پس این حساب تو نیست — اما می‌تواند حساب فرزندت باشد. داشبورد خانواده سمت بزرگ‌سال‌هاست: کنترل‌ها، فعالیت و اسکنر کامنت.", uk:"NovaClip створено для творців від 13 до 18 років, тож це не твій акаунт — але може бути акаунтом твоєї дитини. Сімейна панель — доросла сторона: контроль, активність і сканер коментарів.", it:"NovaClip è pensato per creator dai 13 ai 18 anni, quindi questo non sarà il tuo account — ma può essere quello di tuo figlio. Il Pannello Famiglia è il lato adulti: controlli, attività e scanner dei commenti.", pl:"NovaClip jest stworzony dla twórców w wieku 13-18 lat, więc to nie będzie Twoje konto — ale może być kontem Twojego dziecka. Panel Rodzinny to strona dorosłych: kontrola, aktywność i skaner komentarzy.", vi:"NovaClip được tạo cho nhà sáng tạo từ 13-18 tuổi, vì vậy đây sẽ không phải tài khoản của bạn — nhưng có thể là của con bạn. Bảng điều khiển Gia đình là phía người lớn: kiểm soát, hoạt động và trình quét bình luận." },
@@ -4795,7 +4797,7 @@ const NC_EARN_PAGES = [
 ];
 
 function ncEarnSource() {
-  for (const [re, id] of NC_EARN_PAGES) if (re.test(location.pathname)) return id;
+  for (const [re, id] of NC_EARN_PAGES) if (re.test(ncPagePath())) return id;
   return 'other';
 }
 
@@ -5210,6 +5212,16 @@ const NC_SERVER = 'https://novaclip-server.eskondori-pt.workers.dev';
 
    It only affects the browser it is typed into. When you are happy, put it in
    NC_SERVER so everyone else gets it too. */
+/* THE PAGE'S OWN NAME, HOWEVER IT WAS TYPED. GitHub serves community.html at
+   /community too, and every rule here was written for the name with .html on
+   it: without it the adult, lock and age rules did not see the page. */
+function ncPagePath() {
+  const p = location.pathname.replace(/\/+$/, '');
+  if (!p) return '/index.html';
+  return /\.[a-z0-9]+$/i.test(p) ? p.toLowerCase() : p.toLowerCase() + '.html';
+}
+window.ncPagePath = ncPagePath;
+
 function ncServer() {
   try {
     /* On a developer's own machine only. On the real site this let a child
@@ -6109,6 +6121,7 @@ function ncScreenTime() {
   let lastTouch = Date.now();
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev =>
     addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
+  window.ncTouched = () => { lastTouch = Date.now(); };        /* from a page inside this one */
 
   const badge = document.createElement('div');
   badge.id = 'ncst';
@@ -6136,7 +6149,9 @@ function ncScreenTime() {
     if (veil) return;
     veil = document.createElement('div');
     veil.id = 'ncstlock';
-    veil.style.cssText = 'position:fixed;inset:0;z-index:99997;display:grid;place-items:center;' +
+    veil.setAttribute('role', 'dialog'); veil.setAttribute('aria-modal', 'true');
+    try { if (window.ncFloatClose) window.ncFloatClose(); } catch (e) {}
+    veil.style.cssText = 'position:fixed;inset:0;z-index:2147483150;display:grid;place-items:center;' +
       'background:rgba(4,6,12,0.97);backdrop-filter:blur(14px);color:#EAF2FF;text-align:center;' +
       'padding:26px;font-family:system-ui,sans-serif';
     veil.innerHTML =
@@ -7882,6 +7897,10 @@ function ncAiToken() {
   return Promise.race([ncTokWait, new Promise(function (ok) { setTimeout(function () { ok(''); }, 2000); })]);
 }
 async function ncAiHeaders() {
+  /* EVERY AI BUTTON PASSES HERE, so this is where a parent's "no AI" is kept.
+     It used to cover two pages, while the editor, the trends page, the
+     assistant and the others went on asking. */
+  if (window.ncOff && window.ncOff('ai')) throw new Error(tr('ui_lock_b'));
   const h = { 'Content-Type': 'application/json' };
   try {
     const tok = await ncAiToken();
@@ -7925,6 +7944,7 @@ window.ncCareCard = ncCareCard;
 
 async function ncAsk(prompt, opts) {
   opts = opts || {};
+  if (window.ncOff && window.ncOff('ai')) return { text: '', image: '', err: tr('ui_lock_b') };
   const provider = opts.provider || ncActiveProvider();
   const model = opts.model || ncDefaultModel(provider);
   const body = {
@@ -8637,7 +8657,7 @@ function ncEditorTools() {
      Animate and Remove buttons appeared on top of it. The opt-in below is the
      same escape hatch without the false positive: put data-nc-editor-tools on
      the body of any page that genuinely wants them. */
-  const wanted = /editor\.html/i.test(location.pathname) ||
+  const wanted = /editor\.html/i.test(ncPagePath()) ||
                  document.body.hasAttribute('data-nc-editor-tools');
   if (!wanted) return;
   if (document.getElementById('ncanimjs')) return;
@@ -8742,8 +8762,14 @@ function ncEmbedLinks() {
 /* Pages that are hosted inside another page — Games, AI, Socials each put two
    existing pages behind tabs — must not draw a second sidebar inside the first
    one, or a second points badge over it. The host adds ?embed=1; everything
-   else about the page behaves normally. */
-const NC_EMBED = /[?&]embed=1/.test(location.search);
+   else about the page behaves normally.
+
+   AND IT HAS TO REALLY BE INSIDE ONE. The mark was believed on its own, so
+   typing ?embed=1 after any address gave a page with no age question, no break
+   timer and nothing counted. */
+const NC_EMBED = /[?&]embed=1/.test(location.search) && (function () {
+  try { return window.top !== window.self && window.parent.location.origin === location.origin; } catch (e) { return false; }
+})();
 window.NC_EMBED = NC_EMBED;
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -8781,6 +8807,10 @@ window.addEventListener('DOMContentLoaded', () => {
      a stretch of no clicks. Both it and the widget are gone; nova-ask.js asks
      once, three seconds in, and does its own ?embed=1 check. */
   if (!NC_EMBED) ncScreenTime();
+  /* Inside a panel: the page around it keeps the clock, and is told that
+     somebody is busy in here. Typing in a panel used to count as nobody there. */
+  else ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev =>
+    addEventListener(ev, () => { try { window.parent.ncTouched(); } catch (e) {} }, { passive: true }));
   /* The channel cache used to be warmed here so the chat widget's first
      message already had the numbers in hand. ncYTToken() and
      ncChannelSnapshot() both belonged to that widget and went with it, and
@@ -8968,7 +8998,36 @@ window.addEventListener('DOMContentLoaded', () => {
      the terms are what says you have to be 13. A page that will not show you
      the rule until you have already answered the question the rule is about
      has the order backwards. */
-  const NC_AGE_EXEMPT = /(^|\/)(parent|shield|report|privacy|terms)\.html$/i;
+  /* pricing and verify too. Prices are read by whoever pays, and buying asks for
+     the parent's PIN whatever the age; verify is for a school or an employer
+     holding somebody's certificate. */
+  const NC_AGE_EXEMPT = /(^|\/)(parent|shield|report|privacy|terms|privacy-id|terms-id|pricing|verify|offline|404)\.html$/i;
+
+  /* ABOVE EVERYTHING, AND THE FLOATING WINDOW TOO. The mini window sat above
+     the age question, the break and the parent's wall, with a working page in
+     it. Walls are the highest thing there is, and putting one up closes it. */
+  const NC_WALL_Z = 2147483200;
+  function ncHold(el) {
+    try { if (window.ncFloatClose) window.ncFloatClose(); } catch (e) {}
+    /* Tab stays inside, and what is underneath is not read out. */
+    const can = () => [].filter.call(el.querySelectorAll('a[href],button,input,select,[tabindex="0"]'), (x) => !x.disabled && x.offsetParent !== null);
+    el.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab') return;
+      const f = can();
+      if (!f.length) { e.preventDefault(); return; }
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    document.addEventListener('focusin', function keep(e) {
+      if (!el.isConnected) { document.removeEventListener('focusin', keep); return; }
+      if (!el.contains(e.target)) { const f = can(); if (f[0]) f[0].focus(); }
+    });
+    const f = can(); if (f[0]) f[0].focus({ preventScroll: true });
+  }
+  window.ncWalled = function () {
+    return !!(document.getElementById('ncAgeGate') || document.getElementById('ncRuleWall') || document.getElementById('ncstlock'));
+  };
 
   window.ncAge = function () { return parseInt(localStorage.getItem('nc_user_age') || '0'); };
   window.ncControlsRelaxed = function () { return ncAge() >= 16; };
@@ -9015,7 +9074,8 @@ window.addEventListener('DOMContentLoaded', () => {
     if (document.getElementById('ncAgeGate')) return;
     const o = document.createElement('div');
     o.id = 'ncAgeGate';
-    o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,6,10,0.98);color:#EAF2FF;' +
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+    o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.98);color:#EAF2FF;' +
       'display:flex;align-items:center;justify-content:center;padding:24px;' +
       'font-family:Segoe UI,system-ui,sans-serif;backdrop-filter:blur(8px);';
     o.innerHTML = '<div style="width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
@@ -9030,6 +9090,7 @@ window.addEventListener('DOMContentLoaded', () => {
       tr('ui_age_report') + '</a></p>' +
       '</div>';
     document.body.appendChild(o);
+    ncHold(o);
     /* The way out is a REPORT, not a retry.
 
        This used to be a button that cleared the stored answer and asked
@@ -9079,25 +9140,31 @@ window.addEventListener('DOMContentLoaded', () => {
 
     const o = document.createElement('div');
     o.id = 'ncAgeGate';
-    o.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(5,6,10,0.96);color:#EAF2FF;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Segoe UI,sans-serif;backdrop-filter:blur(8px);';
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-labelledby', 'ncAgeQ');
+    o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.96);color:#EAF2FF;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Segoe UI,sans-serif;backdrop-filter:blur(8px);';
     o.innerHTML = '<div style="width:100%;max-width:360px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
-      '<h2 style="margin-bottom:14px;font-size:1.5rem">' + tr('ui_age_q') + '</h2>' +
+      '<h2 id="ncAgeQ" style="margin-bottom:14px;font-size:1.5rem">' + tr('ui_age_q') + '</h2>' +
       '<div id="ncWheelWrap" style="position:relative">' +
         '<div id="ncWheelBand"></div>' +
         '<div id="ncWheel" tabindex="0" role="listbox" aria-label="' + tr('ui_age_aria') + '"></div>' +
       '</div>' +
       '<button id="ncAgeGo" disabled style="width:100%;padding:14px;border:none;border-radius:30px;font-weight:800;cursor:pointer;background:linear-gradient(90deg,#00F0FF,#4CC9F0);color:#04121a;font-size:1rem;opacity:0.35;transition:opacity .2s">' + tr('ui_continue') + '</button>' +
+      '<p style="margin:16px 0 0;font-size:.82rem"><a href="privacy.html" style="color:#9FB0CC">Privacy</a> &nbsp; <a href="pricing.html" style="color:#9FB0CC">Prices</a> &nbsp; <a href="parent.html" style="color:#9FB0CC">For parents</a></p>' +
       '</div>';
     document.body.appendChild(o);
+    ncHold(o);
 
     const wheel = document.getElementById('ncWheel');
     const go = document.getElementById('ncAgeGo');
-    const LOW = 5, HIGH = 99, H = 44;
+    /* It opens on a dash, which is nobody's age. It used to open on 5, so a
+       thumb that brushed the wheel and then the button was five years old for
+       good. */
+    const LOW = 4, HIGH = 99, H = 44;
     let rows = '<div style="height:88px"></div>';
-    for (let a = LOW; a <= HIGH; a++) rows += '<div class="ncw" data-a="' + a + '" role="option">' + a + '</div>';
+    for (let a = LOW; a <= HIGH; a++) rows += '<div class="ncw" id="ncw' + a + '" data-a="' + a + '" role="option">' + (a === LOW ? '\u2013' : a) + '</div>';
     wheel.innerHTML = rows + '<div style="height:88px"></div>';
 
-    let picked = 0, touched = false;
+    let picked = 0, touched = false, typed = '', typedAt = 0;
     function paint() {
       const i = Math.round(wheel.scrollTop / H);
       picked = LOW + i;
@@ -9106,11 +9173,14 @@ window.addEventListener('DOMContentLoaded', () => {
         el.className = 'ncw' + (d === 0 ? ' on' : d === 1 ? ' near' : '');
         if (d === 0) el.setAttribute('aria-selected', 'true'); else el.removeAttribute('aria-selected');
       });
+      wheel.setAttribute('aria-activedescendant', 'ncw' + picked);
+      const ok = touched && picked > LOW;
+      go.disabled = !ok; go.style.opacity = ok ? '1' : '0.35';
     }
     /* Continue stays dead until the wheel is actually moved. Without this the
        age it happens to open on becomes the answer for anyone who just clicks
        through — which is the same problem in a new shape. */
-    function arm() { touched = true; go.disabled = false; go.style.opacity = '1'; }
+    function arm() { touched = true; }
 
     /* ONE AGE PER NOTCH.
 
@@ -9137,6 +9207,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const max = HIGH - LOW;
       const i = Math.max(0, Math.min(max, Math.round(wheel.scrollTop / H) + d));
       wheel.scrollTop = i * H;
+      paint();
     }
 
     let acc = 0;
@@ -9157,6 +9228,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (!el) return;
       arm();
       wheel.scrollTop = (parseInt(el.dataset.a, 10) - LOW) * H;
+      paint();
     });
 
     let raf = 0;
@@ -9166,13 +9238,25 @@ window.addEventListener('DOMContentLoaded', () => {
       raf = requestAnimationFrame(paint);
     });
     wheel.addEventListener('keydown', (e) => {
+      /* Typing the number works too. */
+      if (/^\d$/.test(e.key)) {
+        const now = Date.now();
+        typed = now - typedAt < 1200 ? (typed + e.key).slice(-2) : e.key; typedAt = now;
+        const n = parseInt(typed, 10);
+        arm();
+        wheel.scrollTop = Math.max(0, Math.min(HIGH, n) - LOW) * H;
+        paint();
+        return;
+      }
+      if (e.key === 'Enter' && !go.disabled) { e.preventDefault(); go.click(); return; }
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();
       arm();
       step(e.key === 'ArrowDown' ? 1 : -1);
     });
-    wheel.scrollTop = 0;      // opens at the bottom of the range, hinting nothing
+    wheel.scrollTop = 0;      // opens on the dash, hinting nothing
     paint();
+    wheel.focus({ preventScroll: true });
 
     /* One screen, one outcome. It replaces the card rather than sitting under
        it, so there is no box left to change your mind in. */
@@ -9187,8 +9271,31 @@ window.addEventListener('DOMContentLoaded', () => {
       if (!touched) return;
       /* Recomputed here rather than trusted from the last paint: a smooth
          scroll may still be in flight when Continue is pressed. */
-      const a = LOW + Math.round(wheel.scrollTop / H);
-      localStorage.setItem('nc_user_age', String(a));   // written first, whatever it is
+      const a = +o.dataset.sure || LOW + Math.round(wheel.scrollTop / H);
+      if (a <= LOW) return;
+      /* ASKED BACK ONCE, THE SAME WAY FOR EVERY AGE. The answer is kept for
+         good, so a slip has to be able to be seen before it is. It says the
+         number and nothing about what follows from it, so it hints no more
+         than the wheel does. */
+      const card = o.firstElementChild;
+      if (!o.dataset.sure) {
+        o.dataset.sure = String(a);
+        [].forEach.call(card.children, function (el) { el.style.display = 'none'; });
+        const q = document.createElement('div');
+        q.innerHTML = '<h2 style="margin-bottom:18px;font-size:1.5rem">' + a + '?</h2>' +
+          '<button id="ncAgeYes" style="width:100%;padding:14px;border:none;border-radius:30px;font-weight:800;cursor:pointer;background:linear-gradient(90deg,#00F0FF,#4CC9F0);color:#04121a;font-size:1rem">' + tr('ui_age_yes').replace('{n}', a) + '</button>' +
+          '<button id="ncAgeNo" style="width:100%;margin-top:10px;padding:13px;border:1px solid rgba(255,255,255,.25);border-radius:30px;font-weight:700;cursor:pointer;background:transparent;color:#EAF2FF;font-size:.95rem">' + tr('ui_age_no') + '</button>';
+        card.appendChild(q);
+        document.getElementById('ncAgeYes').onclick = function () { go.onclick(); };
+        document.getElementById('ncAgeNo').onclick = function () {
+          delete o.dataset.sure; q.remove();
+          [].forEach.call(card.children, function (el) { el.style.display = ''; });
+          wheel.scrollTop = (a - LOW) * H; paint(); wheel.focus({ preventScroll: true });
+        };
+        document.getElementById('ncAgeYes').focus();
+        return;
+      }
+      localStorage.setItem('nc_user_age', String(a));
 
       if (a < NC_MIN_AGE) {
         /* The same screen the next page load will show, rather than a
@@ -9215,10 +9322,14 @@ window.addEventListener('DOMContentLoaded', () => {
           '<button id="ncAgeDone" style="margin-top:18px;padding:13px 30px;border:none;border-radius:30px;font-weight:800;cursor:pointer;background:linear-gradient(90deg,#00F0FF,#4CC9F0);color:#04121a;font-size:0.98rem">' + tr('ui_got_it') + '</button>');
         const done = document.getElementById('ncAgeDone');
         if (done) done.onclick = () => o.remove();
+        ncTold();
         return;
       }
       o.remove();
+      ncTold();
     };
+    /* The account learns the age now rather than on the next page. */
+    function ncTold() { try { ncGuardSync(); } catch (e) {} }
   };
 
   /* THE GATE RUNS ON EVERY PAGE, WHICH IT DID NOT.
@@ -9273,11 +9384,14 @@ window.addEventListener('DOMContentLoaded', () => {
   /* One card, filling the screen, saying who set this and how to ask them.
      Deliberately not a redirect: a child sent back to the home page learns
      nothing except that the site is broken. */
-  function ncRuleWall(title, body) {
-    if (document.getElementById('ncRuleWall')) return;
+  function ncRuleWall(title, body, why) {
+    const up = document.getElementById('ncRuleWall');
+    if (up) { if (up.dataset.why === (why || '')) return; up.remove(); }
     const o = document.createElement('div');
     o.id = 'ncRuleWall';
-    o.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(5,6,10,0.97);color:#EAF2FF;' +
+    o.dataset.why = why || '';
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+    o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.97);color:#EAF2FF;' +
       'display:flex;align-items:center;justify-content:center;padding:24px;' +
       'font-family:Segoe UI,system-ui,sans-serif;backdrop-filter:blur(8px)';
     o.innerHTML = '<div style="width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
@@ -9286,8 +9400,11 @@ window.addEventListener('DOMContentLoaded', () => {
       '<p style="color:#7E8AA6;font-size:0.94rem;line-height:1.7">' + body + '</p>' +
       '<a href="index.html" style="display:inline-block;margin-top:18px;padding:12px 26px;border-radius:30px;' +
       'font-weight:800;text-decoration:none;background:linear-gradient(90deg,#00F0FF,#4CC9F0);color:#04121a">' +
-      tr('ui_got_it') + '</a></div>';
+      tr('ui_got_it') + '</a>' +
+      '<p style="margin-top:18px;font-size:.82rem"><a href="report.html" style="color:#9FB0CC">Report something</a> &nbsp; ' +
+      '<a href="parent.html" style="color:#9FB0CC">For parents</a></p></div>';
     document.body.appendChild(o);
+    ncHold(o);
     try { document.body.style.overflow = 'hidden'; } catch (e) {}
   }
 
@@ -9314,40 +9431,51 @@ window.addEventListener('DOMContentLoaded', () => {
         'html.nc-adult a[href*="socials.html?"],html.nc-adult a[href*="community.html?"]{display:none !important}';
       (document.head || document.documentElement).appendChild(st);
     }
-    if (NC_TEEN_ONLY.test(location.pathname)) {
+    if (NC_TEEN_ONLY.test(ncPagePath())) {
       ncRuleWall(tr('ui_adult_wall_t'), tr('ui_adult_wall_b'));
     }
   }
 
-  function ncRulesApply() {
-    ncAdultApply();
-    const r = ncRules();
-    if (!r) return;
-    if (NC_AGE_EXEMPT.test(location.pathname)) return;     /* never lock the way to a parent */
+  /* THE COPY IN MEMORY WINS OVER A MISSING ONE. Deleting the stored rules used
+     to end them until the next page asked the server again. */
+  let ncRulesMem = null;
+  function ncRulesNow() { return ncRules() || ncRulesMem; }
 
-    for (const k in NC_LOCK_PAGES) {
-      if (r.locks && r.locks[k] && NC_LOCK_PAGES[k].test(location.pathname)) {
-        return ncRuleWall(tr('ui_lock_t'), tr('ui_lock_b'));
-      }
-    }
+  /* The things a parent can switch off that are not a page: the AI is asked
+     from the editor, the trends page, the assistant and a dozen buttons. */
+  window.ncOff = function (what) {
+    const r = ncRulesNow();
+    return !!(r && r.locks && r.locks[what]);
+  };
 
+  /* Why this page is closed right now, or ''. */
+  function ncWhyClosed() {
+    const r = ncRulesNow();
+    if (!r || NC_AGE_EXEMPT.test(ncPagePath())) return '';   /* never lock the way to a parent */
+    for (const k in NC_LOCK_PAGES) if (r.locks && r.locks[k] && NC_LOCK_PAGES[k].test(ncPagePath())) return 'lock';
     /* Quiet hours, which may run through midnight — 22 to 7 is the normal
        case and is the one a naive from<now<to gets wrong every night. */
     if (r.quietFrom !== null && r.quietTo !== null && r.quietFrom !== undefined) {
       const h = new Date().getHours();
-      const inside = r.quietFrom <= r.quietTo
-        ? (h >= r.quietFrom && h < r.quietTo)
-        : (h >= r.quietFrom || h < r.quietTo);
-      if (inside) return ncRuleWall(tr('ui_quiet_t'), tr('ui_quiet_b'));
+      if (r.quietFrom <= r.quietTo ? (h >= r.quietFrom && h < r.quietTo) : (h >= r.quietFrom || h < r.quietTo)) return 'quiet';
     }
-
-    if (r.dailyMinutes > 0) {
-      const today = (ncStRead()[ncStDay()] || { ms: 0 }).ms || 0;
-      if (today >= r.dailyMinutes * 60000) {
-        return ncRuleWall(tr('ui_capped_t'), tr('ui_capped_b'));
-      }
+    if (r.dailyMinutes > 0 && ((ncStRead()[ncStDay()] || { ms: 0 }).ms || 0) >= r.dailyMinutes * 60000) return 'capped';
+    return '';
+  }
+  /* ON THE CLOCK, NOT ONLY WHEN A PAGE OPENS. A page left open went straight
+     through ten o'clock and past the daily limit. */
+  function ncRulesApply() {
+    ncAdultApply();
+    const r = ncRules(); if (r) ncRulesMem = r;
+    const why = ncWhyClosed(), up = document.getElementById('ncRuleWall');
+    if (why) return ncRuleWall(tr('ui_' + why + '_t'), tr('ui_' + why + '_b'), why);
+    if (up && /^(lock|quiet|capped)$/.test(up.dataset.why)) {
+      up.remove();
+      try { document.body.style.overflow = ''; } catch (e) {}
     }
   }
+  setInterval(function () { if (!document.hidden) ncRulesApply(); }, 20000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) ncRulesApply(); });
 
   /* Asks the account what it is: barred, and what the parent has set. Runs on
      every page, quietly, and never blocks the paint — a network that is down
@@ -9355,7 +9483,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function ncGuardSync() {
     const key = localStorage.getItem('nc_key'), code = localStorage.getItem('nc_code');
     if (!key || !code || !window.ncApi) return;
-    if (!ncMayTalk() && !NC_AGE_EXEMPT.test(location.pathname)) return;
+    if (!ncMayTalk() && !NC_AGE_EXEMPT.test(ncPagePath())) return;
     const post = (path, extra) => ncApi(path, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.assign({ key, code }, extra))
@@ -9375,7 +9503,7 @@ window.addEventListener('DOMContentLoaded', () => {
         /* The account is barred, so this browser is too — including a browser
            that has just been cleared, which is the whole reason this exists. */
         localStorage.setItem('nc_user_age', String(Math.min(ncAge() || 12, 12)));
-        if (!NC_AGE_EXEMPT.test(location.pathname) && window.ncAgeBlocked) ncAgeBlocked();
+        if (!NC_AGE_EXEMPT.test(ncPagePath()) && window.ncAgeBlocked) ncAgeBlocked();
         return;
       }
       /* An account that has said 19 or over stays an adult account in every
@@ -9388,8 +9516,9 @@ window.addEventListener('DOMContentLoaded', () => {
       if (st.rules) {
         try { localStorage.setItem('nc_rules', JSON.stringify(st.rules)); } catch (e) {}
       } else {
-        localStorage.removeItem('nc_rules');
+        localStorage.removeItem('nc_rules'); ncRulesMem = null;
       }
+      if (st.rules && st.rules.locks && st.rules.locks.ai) localStorage.removeItem('nc_ai_tok');
       ncRulesApply();
       /* The k-ID permissions only apply once a parent is connected, and this
          is one of the two ways one can be: tell kid-gate.js to look again. */
@@ -9470,6 +9599,10 @@ window.addEventListener('DOMContentLoaded', () => {
      pages a parent or a regulator has to be able to read without a gate. */
   function ncKidOn() {
     try {
+      /* THE OWNER'S SWITCH, NOT THE VISITOR'S. It is a test of k-ID against
+         k-ID's test server, and ?kid=0 on any address wiped the answer it had
+         given while ?kid=1 put a test key in front of a real child. */
+      if (!ncOwnerSession()) return false;
       const q = new URLSearchParams(location.search).get('kid');
       if (q === '1') localStorage.setItem('nc_kid_gate', '1');
       if (q === '0') ['nc_kid_gate', 'nc_kid_session', 'nc_kid_challenge', 'nc_kid_perms', 'nc_kid_settings_challenge', 'nc_kid_parent', 'nc_kid_server']
@@ -9617,7 +9750,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function ncAgeBoot() {
     const pass = ncAgePassParam();
     if (pass) {
-      if (!NC_AGE_EXEMPT.test(location.pathname) && window.ncAgeGate) ncAgeGate();
+      if (!NC_AGE_EXEMPT.test(ncPagePath()) && window.ncAgeGate) ncAgeGate();
       /* The account is asked what it is only after the pass has been tried:
          asked at the same moment, an answer of "barred" written before the
          server lifted it would put the block straight back. */
@@ -9631,7 +9764,7 @@ window.addEventListener('DOMContentLoaded', () => {
        locked page is locked before the network answers, and then refreshed. */
     ncRulesApply();
     ncGuardSync();
-    if (NC_AGE_EXEMPT.test(location.pathname)) return;
+    if (NC_AGE_EXEMPT.test(ncPagePath())) return;
     if (window.ncAgeGate) ncAgeGate();
     ncKidBoot();
     /* THE FIRST FIVE MINUTES ARE LEFT ALONE. See ncSignupSchedule. */
@@ -9680,7 +9813,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function ncSignupWanted() {
     if (window.NC_EMBED) return false;
-    if (NC_SIGNUP_SKIP.test(location.pathname)) return false;
+    if (NC_SIGNUP_SKIP.test(ncPagePath())) return false;
     if (ncAge() < NC_MIN_AGE) return false;         // the age gate owns this moment
     try {
       if (localStorage.getItem('nc_username')) return false;
@@ -9796,7 +9929,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function ncCategoryGate() {
     if (window.NC_EMBED) return;
-    if (NC_SIGNUP_SKIP.test(location.pathname)) return;
+    if (NC_SIGNUP_SKIP.test(ncPagePath())) return;
     var C = window.NC_CATEGORY;
     if (!C || C.asked()) return;
     /* Do not pile onto whatever the two gates above have already put up. */
@@ -10142,7 +10275,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function ncSignupGate(must) {
     if (window.NC_EMBED) return;
-    if (NC_SIGNUP_SKIP.test(location.pathname)) return;
+    if (NC_SIGNUP_SKIP.test(ncPagePath())) return;
     if (ncAge() < NC_MIN_AGE) return;                 // the age gate owns this moment
     /* A USERNAME, NOT A KEY.
        The obvious test — "do they have nc_key" — is the wrong one, and
@@ -12095,7 +12228,7 @@ else ncCookieBanner();
    editor, and the picture is dragged from one to the other.
    ============================================================================ */
 (function () {
-  if (!/\/(photo|editor)\.html$/.test(location.pathname)) return;
+  if (!/\/(photo|editor)\.html$/.test(ncPagePath())) return;
   function go() {
     if (window.NC_HANDOFF || document.querySelector('script[data-nc-handoff]')) return;
     var s = document.createElement('script');

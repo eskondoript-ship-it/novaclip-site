@@ -241,7 +241,7 @@ if (savedBest) document.getElementById('best').textContent = 'Your best so far: 
 /* The live board. Mounted after the game's own markup so it lands at the
    bottom of the page rather than above the thing you came to play. */
 (function () {
-  if (window.NC_EMBED === undefined && /[?&]embed=1/.test(location.search)) return;
+  if (window.NC_EMBED === undefined && window.top !== window.self) return;
   function go() {
     var main = document.querySelector('.wrap') || document.querySelector('main') || document.body;
 
