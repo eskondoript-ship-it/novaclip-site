@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang='en'>
 <head>
+<meta charset='utf-8'>
+<!-- What this page may load and talk to, and nobody else's page around it. The
+     same three lines are on every page: tests/pages.test.mjs checks. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://apis.google.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: http://localhost:* http://127.0.0.1:* https://novaclip-server.eskondori-pt.workers.dev https://novaclip-ai.eskondori-pt.workers.dev https://novaclip-pay.eskondori-pt.workers.dev https://*.novaclip.org https://*.googleapis.com https://*.google-analytics.com https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.giphy.com https://*.giphy.com https://api.imgflip.com https://i.imgflip.com https://api.memegen.link https://*.wikimedia.org https://en.wikipedia.org https://game-api.k-id.com https://game-api.test.k-id.com https://kai-api.test.k-id.com https://openrouter.ai https://api.openai.com; frame-src 'self' blob: https://novaclip-eaf8c.firebaseapp.com https://www.youtube.com https://www.youtube-nocookie.com https://*.k-id.com; worker-src 'self' blob:; manifest-src 'self' https://novaclip.org; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com mailto:">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script>if(self!==top){try{if(top.location.origin!==location.origin)throw 0}catch(e){document.documentElement.style.display='none';try{top.location.replace(location.href)}catch(x){}}}</script>
 <script>/* Theme before first paint. nova.js runs at the end of <body>, so a theme
    applied there lands after the page has already been painted dark — a white
    flash on every navigation for anyone using light mode. Six lines here cost
@@ -23,7 +29,6 @@ r.style.colorScheme=t;
    <body>. Painting its background here, before the first frame, is what stops
    every navigation flashing the default dark first. */
 if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</script>
-<meta charset='UTF-8'>
 <!-- No analytics here on purpose. nova.js loads it, after the age question and
      only for somebody who said yes. See ncAnalytics() there. -->
 <meta name='viewport' content='width=device-width, initial-scale=1'>
@@ -433,6 +438,10 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
        row's innerHTML would throw that button away and leave a dead one. -->
   <div id='connectrow'>
     <button id='gbtn' class='gbtn' data-t='signin'>Sign in with Google</button>
+    <p style='font-size:.82rem;line-height:1.6;opacity:.8;margin:10px 0 0;max-width:60ch'>NovaClip asks to <b>see</b> your channel and its statistics. It cannot change, post or delete anything with that.
+      This uses YouTube API Services: see the <a href='https://www.youtube.com/t/terms' target='_blank' rel='noopener'>YouTube Terms of Service</a> and the
+      <a href='https://policies.google.com/privacy' target='_blank' rel='noopener'>Google Privacy Policy</a>. You can take the permission back at any time by signing out here, or on
+      <a href='https://myaccount.google.com/permissions' target='_blank' rel='noopener'>Google's permissions page</a>.</p>
     <p id='uname'></p>
     <div id='authmsg'></div>
     <p class='hint' id='connecthint' data-t='analytics_hint'>Connect your channel to load your analytics.</p>
@@ -690,7 +699,8 @@ let ytToken = null, myStats = null;
 const charts = {};
 
 function loadToken() {
-  try { const s = JSON.parse(localStorage.getItem('nc_yt') || 'null'); if (s && s.exp > Date.now()) return s.t; } catch (e) {}
+  /* The pass Google gave is kept for this tab only, and gone when it closes. */
+  try { const s = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null'); if (s && s.exp > Date.now()) return s.t; } catch (e) {}
   return null;
 }
 function yt(url) { return fetch('https://www.googleapis.com/youtube/v3/' + url, { headers: { Authorization: 'Bearer ' + ytToken } }).then(r => r.json()); }
@@ -1320,7 +1330,7 @@ async function renderPerformance() {
     money.className = 'moneybox off';
     money.innerHTML = /scope|permission|insufficient|forbidden/i.test(e.message || '') || e.code === 403
       ? 'Earnings are hidden because the money permission was not granted. That is a fine choice — ' +
-        '<a href="#" onclick="ncReconnect();return false;" style="color:#00F0FF">reconnect</a> and tick the revenue box if you want it here.'
+        '<a href="#" onclick="ncReconnect(\'money\');return false;" style="color:#00F0FF">allow earnings</a> if you want them here.'
       : 'Earnings unavailable: ' + String(e.message).replace(/</g, '&lt;');
   }
 }
@@ -1942,14 +1952,27 @@ const firebaseConfig = {
 const auth = getAuth(initializeApp(firebaseConfig));
 let tok = null;
 
+/* Ended at Google, not just forgotten here. */
+function dropToken() {
+  let t = '';
+  try { t = (JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null') || {}).t || ''; } catch (e) {}
+  try { sessionStorage.removeItem('nc_yt_t'); localStorage.removeItem('nc_yt'); } catch (e) {}
+  tok = null;
+  if (window.ncYtRevoke) return ncYtRevoke(t);
+  return Promise.resolve();
+}
+/* Which extra permission was asked for: '', 'money' or 'comments'. */
+let ytExtra = '';
 function saveToken(t, channel) {
   tok = t;
   let prev = {};
   try { prev = JSON.parse(localStorage.getItem('nc_yt') || '{}') || {}; } catch (e) {}
   /* Keep the channel title — certificates are issued in the connected channel's name. */
-  localStorage.setItem('nc_yt', JSON.stringify({
-    t: t, exp: Date.now() + 50 * 60 * 1000, channel: channel || prev.channel || ''
-  }));
+  localStorage.setItem('nc_yt', JSON.stringify({ channel: channel || prev.channel || '', channelId: prev.channelId }));
+  /* THE PASS ITSELF, FOR THIS TAB ONLY. It opens somebody's YouTube account,
+     and it used to be left in long-lived storage for anything on the site to
+     read. */
+  try { sessionStorage.setItem('nc_yt_t', JSON.stringify({ t: t, exp: Date.now() + 50 * 60 * 1000, wide: ytExtra === 'comments' })); } catch (e) {}
 }
 function rememberChannel(title) {
   if (!title) return;
@@ -2053,12 +2076,13 @@ function signedInUI(name) {
     const so = p.querySelector('.signoutlink');
     if (so) so.onclick = (e) => {
       e.preventDefault();
-      localStorage.removeItem('nc_yt');
+      const ended = dropToken();
       /* The snapshot goes with the token. Leaving it would keep a creator level
          and a parent pay estimate on screen for a channel nobody is signed in
          to any more. */
       if (window.NC_CREATOR) NC_CREATOR.forget();
-      auth.signOut().then(() => location.reload());
+      try { ['nc_hist', 'nc_channels'].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+      Promise.all([ended, auth.signOut()]).then(() => location.reload(), () => location.reload());
     };
   }
   /* The channel switcher sits in the dashboard header, which survives
@@ -2066,36 +2090,22 @@ function signedInUI(name) {
   if (window.NC_CH) NC_CH.render();
 }
 
+/* ASKED FOR WHEN IT IS NEEDED, AND NOT BEFORE. All four permissions used to be
+   on the first screen, "manage your YouTube account" and what the channel earns
+   among them, before a thirteen-year-old had seen a single number.
+
+     to begin with   see your channel, and see its statistics. Read only.
+     money           what the channel earns: only from the button in that panel.
+     comments        only for the parent's comment scanner. Google has no
+                     read-only permission for comments: the one that covers them
+                     also allows managing them. NovaClip never writes anything
+                     with it, and gives it back when the scan is done. */
 function ytProvider() {
   const provider = new GoogleAuthProvider();
   provider.addScope('https://www.googleapis.com/auth/youtube.readonly');
-  /* The Data API returns totals — subscribers, views, likes. Everything that
-     makes this page worth opening (watch time, average view duration,
-     click-through rate, where viewers come from, what they earn) lives in the
-     YouTube ANALYTICS API, a different service with its own scope. Monetary is
-     asked for separately because it is the one a family may not want to grant;
-     the revenue panel handles being refused and says so. */
   provider.addScope('https://www.googleapis.com/auth/yt-analytics.readonly');
-  provider.addScope('https://www.googleapis.com/auth/yt-analytics-monetary.readonly');
-  /* COMMENTS ARE NOT COVERED BY youtube.readonly.
-     The Family Dashboard's comment safety scanner could read the channel and
-     list the uploads on the scopes above, and was then refused on every single
-     commentThreads call — which is what "Scanned 0 comments" was. Under OAuth
-     the comment endpoints only accept youtube.force-ssl; there is no narrower
-     comment-reading scope on offer, and the moderation queues where abuse
-     actually lands need it too.
-
-     Be clear about the cost, because it is real: force-ssl is a write scope, so
-     Google's consent screen will now say "manage your YouTube account". NovaClip
-     only ever reads with it — nothing in this repo posts, edits, deletes or
-     moderates a comment, and the scanner deliberately hands moderation back to
-     YouTube's own reporting flow rather than acting on the account itself.
-
-     Anyone already connected is on a token issued before this line existed, so
-     the scanner keeps failing until they reconnect. ncReconnect() below drops
-     the stored token precisely so the consent screen reappears rather than the
-     old grant being waved through. */
-  provider.addScope('https://www.googleapis.com/auth/youtube.force-ssl');
+  if (ytExtra === 'money') provider.addScope('https://www.googleapis.com/auth/yt-analytics-monetary.readonly');
+  if (ytExtra === 'comments') provider.addScope('https://www.googleapis.com/auth/youtube.force-ssl');
   return provider;
 }
 
@@ -2174,12 +2184,27 @@ window.ncAuthReady = true;   // tells the holding script above to stand down
    the token so the Google screen shows the consent list again rather than
    waving the existing grant through. Called from the two panels that can be
    refused a permission on their own. */
-window.ncReconnect = function () {
-  try { localStorage.removeItem('nc_yt'); } catch (e) {}
+window.ncReconnect = function (extra) {
+  ytExtra = extra === 'money' || extra === 'comments' ? extra : '';
+  dropToken();
   const row = document.getElementById('connectrow');
   if (row) { row.style.display = 'block'; row.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   connect();
 };
+/* The Family Dashboard sends a parent here for the comment permission. Google's
+   window only opens from a press, so this is a button and not an automatic. */
+(function () {
+  let want = '';
+  try { const u = new URL(location.href); want = u.searchParams.get('allow') || ''; if (want) { u.searchParams.delete('allow'); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch (e) {}
+  if (want !== 'comments') return;
+  const row = document.getElementById('connectrow');
+  if (!row) return;
+  row.style.display = 'block';
+  note('The comment scanner needs one more permission. Google calls it "Manage your YouTube account", because it has no smaller one for comments. ' +
+    'NovaClip only reads with it and gives it back after the scan. <br><button type="button" id="ytallow" class="gbtn" style="margin-top:10px">Allow reading comments</button>');
+  const b = document.getElementById('ytallow');
+  if (b) b.onclick = function () { ncReconnect('comments'); };
+})();
 
 /* CHANGING CHANNEL.
    The switcher chip lives in studio-channels.js, which can run on any page;
@@ -2202,8 +2227,8 @@ window.ncReconnect = function () {
    user, which would close the popup flow before it finished. */
 window.ncSwitchChannel = async function (wantId) {
   window.__ncWantChannel = wantId || null;
-  try { localStorage.removeItem('nc_yt'); } catch (e) {}
-  tok = null;
+  ytExtra = '';
+  dropToken();
   const row = document.getElementById('connectrow');
   if (row) row.style.display = 'block';
   note('Opening Google so you can pick the channel…', true);

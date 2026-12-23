@@ -5303,6 +5303,33 @@ function ncOwnerSession() {
   } catch (e) { return ''; }
 }
 window.ncOwnerSession = ncOwnerSession;
+/* ending a Google pass at Google. A plain form post: their address answers no
+   page, so there is nothing to read back. */
+function ncYtRevoke(t) {
+  if (!t) return Promise.resolve();
+  return fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', mode: 'no-cors', keepalive: true,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'token=' + encodeURIComponent(t) }).catch(function () {});
+}
+window.ncYtRevoke = ncYtRevoke;
+/* WHAT CAME FROM YOUTUBE IS NOT KEPT FOR EVER. Thirty days is YouTube's own
+   rule for anybody using its service. And a pass left in long-lived storage by
+   an older copy of the page is taken out. */
+(function () {
+  try {
+    const y = JSON.parse(localStorage.getItem('nc_yt') || 'null');
+    if (y && y.t) { if (!sessionStorage.getItem('nc_yt_t') && y.exp > Date.now()) sessionStorage.setItem('nc_yt_t', JSON.stringify({ t: y.t, exp: y.exp })); delete y.t; delete y.exp; localStorage.setItem('nc_yt', JSON.stringify(y)); }
+    const old = Date.now() - 30 * 864e5, ats = JSON.parse(localStorage.getItem('nc_yt_at') || '{}') || {};
+    let moved = false;
+    ['nc_hist', 'nc_channels', 'nc_ytsnap', 'nc_yt'].forEach(function (k) {
+      const v = localStorage.getItem(k);
+      if (v === null) { if (ats[k]) { delete ats[k]; moved = true; } return; }
+      const sig = v.length + ':' + v.slice(-40);
+      if (!ats[k] || ats[k].s !== sig) { ats[k] = { s: sig, at: Date.now() }; moved = true; }
+      else if (ats[k].at < old) { localStorage.removeItem(k); delete ats[k]; moved = true; }
+    });
+    if (moved) localStorage.setItem('nc_yt_at', JSON.stringify(ats));
+  } catch (e) {}
+})();
 function ncMayTalk() {
   try { return (parseInt(localStorage.getItem('nc_user_age') || '0', 10) || 0) >= 13; } catch (e) { return false; }
 }
@@ -5399,7 +5426,7 @@ window.ncParentSet = function () {
    when they return: put aside and not deleted, because the footage of a
    project exists nowhere but here. */
 function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
-const NC_PERSONAL = /^nc_(yt|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url)/;
+const NC_PERSONAL = /^nc_(yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url)/;
 function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
 function ncSwitchTo(code) {
   try {

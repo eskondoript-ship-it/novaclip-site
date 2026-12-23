@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang='en'>
 <head>
+<meta charset='utf-8'>
+<!-- What this page may load and talk to, and nobody else's page around it. The
+     same three lines are on every page: tests/pages.test.mjs checks. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://apis.google.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: http://localhost:* http://127.0.0.1:* https://novaclip-server.eskondori-pt.workers.dev https://novaclip-ai.eskondori-pt.workers.dev https://novaclip-pay.eskondori-pt.workers.dev https://*.novaclip.org https://*.googleapis.com https://*.google-analytics.com https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.giphy.com https://*.giphy.com https://api.imgflip.com https://i.imgflip.com https://api.memegen.link https://*.wikimedia.org https://en.wikipedia.org https://game-api.k-id.com https://game-api.test.k-id.com https://kai-api.test.k-id.com https://openrouter.ai https://api.openai.com; frame-src 'self' blob: https://novaclip-eaf8c.firebaseapp.com https://www.youtube.com https://www.youtube-nocookie.com https://*.k-id.com; worker-src 'self' blob:; manifest-src 'self' https://novaclip.org; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com mailto:">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script>if(self!==top){try{if(top.location.origin!==location.origin)throw 0}catch(e){document.documentElement.style.display='none';try{top.location.replace(location.href)}catch(x){}}}</script>
 <script>/* Theme before first paint. nova.js runs at the end of <body>, so a theme
    applied there lands after the page has already been painted dark — a white
    flash on every navigation for anyone using light mode. Six lines here cost
@@ -23,7 +29,6 @@ r.style.colorScheme=t;
    <body>. Painting its background here, before the first frame, is what stops
    every navigation flashing the default dark first. */
 if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</script>
-<meta charset='UTF-8'>
 <!-- No analytics here on purpose. nova.js loads it, after the age question and
      only for somebody who said yes. See ncAnalytics() there. -->
 <meta name='viewport' content='width=device-width, initial-scale=1'>
@@ -1821,7 +1826,7 @@ function ncEsc(t) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-function tokenOK() { try { const s = JSON.parse(localStorage.getItem('nc_yt') || 'null'); if (s && s.exp > Date.now()) return s.t; } catch (e) {} return null; }
+function tokenOK() { try { const s = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null'); if (s && s.exp > Date.now()) return s.t; } catch (e) {} return null; }
 /* Throws with YouTube's own reason attached, so a failure can be reported as
    the thing that happened rather than as a shrug. */
 async function yt(url, tok) {
@@ -1849,7 +1854,7 @@ function ncWhy(e) {
      help: reconnecting on the old scope list produced the identical failure.
      It has to say what the reconnect is for. */
   if (/insufficientPermissions|insufficientScope|forbidden|authError/i.test(r) || e.code === 401 || e.code === 403)
-    return 'this YouTube connection does not include permission to read comments — open Studio, sign out and connect again, and tick the extra box' + raw;
+    return 'this YouTube connection does not include permission to read comments — <a href="analytics.html?allow=comments">give it that permission</a>, then come back and scan again' + raw;
   if (/accessNotConfigured/i.test(r)) return 'the YouTube Data API is not enabled for this Google Cloud project' + raw;
   if (/videoNotFound|playlistNotFound/i.test(r)) return 'the video is private or has been removed' + raw;
   return (m || 'unknown error') + raw;
@@ -1871,7 +1876,7 @@ async function ncThreads(tok, query) {
 document.getElementById('scanBtn').onclick = async () => {
   const out = document.getElementById('scanout');
   const tok = tokenOK();
-  if (!tok) { out.innerHTML = '<div class="flag">No active YouTube connection. Ask your kid to open <a href="analytics.html">Studio</a> and connect YouTube first (the connection stays active about an hour).</div>'; return; }
+  if (!tok) { out.innerHTML = '<div class="flag">No active YouTube connection in this tab. <a href="analytics.html?allow=comments">Connect YouTube and allow reading comments</a>, then come back here in the same tab. The connection lasts under an hour.</div>'; return; }
   out.innerHTML = 'Scanning…';
 
   const notes = [];                 // what went wrong, named rather than swallowed
@@ -1964,6 +1969,12 @@ document.getElementById('scanBtn').onclick = async () => {
      child's abuse sitting on the family computer indefinitely, readable by
      anyone who opens the console, for no gain the parent asked for. */
   pdScanSave(flags.length, read);
+  /* The comment permission can do more than read, so it goes back to Google the
+     moment there is an answer. The next scan asks again. */
+  try {
+    const y = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null');
+    if (y && y.wide && read) { sessionStorage.removeItem('nc_yt_t'); ncYtRevoke(y.t); }
+  } catch (e) {}
 
   const shown = notes.concat(read ? [] : queueNotes);
   const noteHtml = shown.length

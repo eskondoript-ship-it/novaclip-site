@@ -70,7 +70,7 @@
   if (window.NC_CH) return;
 
   var LIST_KEY = 'nc_channels';
-  var TOK_KEY = 'nc_yt';
+  var TOK_KEY = 'nc_yt';       /* which channel; the pass itself is nc_yt_t, for this tab only */
   var MAX = 8;                 /* more than anyone signs into from one browser */
 
   /* ---------------------------------------------------------------- storage */
@@ -115,8 +115,8 @@
   }
 
   function signedIn() {
-    var rec = tokRec();
-    return !!(rec.t && (!rec.exp || rec.exp > Date.now() - 60 * 60 * 1000));
+    try { var t = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null'); return !!(t && t.t && t.exp > Date.now()); }
+    catch (e) { return false; }
   }
 
   /* Record a channels.list item. Called from analytics.html the moment a

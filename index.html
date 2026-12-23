@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang='en'>
 <head>
+<meta charset='utf-8'>
+<!-- What this page may load and talk to, and nobody else's page around it. The
+     same three lines are on every page: tests/pages.test.mjs checks. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://apis.google.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: http://localhost:* http://127.0.0.1:* https://novaclip-server.eskondori-pt.workers.dev https://novaclip-ai.eskondori-pt.workers.dev https://novaclip-pay.eskondori-pt.workers.dev https://*.novaclip.org https://*.googleapis.com https://*.google-analytics.com https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.giphy.com https://*.giphy.com https://api.imgflip.com https://i.imgflip.com https://api.memegen.link https://*.wikimedia.org https://en.wikipedia.org https://game-api.k-id.com https://game-api.test.k-id.com https://kai-api.test.k-id.com https://openrouter.ai https://api.openai.com; frame-src 'self' blob: https://novaclip-eaf8c.firebaseapp.com https://www.youtube.com https://www.youtube-nocookie.com https://*.k-id.com; worker-src 'self' blob:; manifest-src 'self' https://novaclip.org; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com mailto:">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script>if(self!==top){try{if(top.location.origin!==location.origin)throw 0}catch(e){document.documentElement.style.display='none';try{top.location.replace(location.href)}catch(x){}}}</script>
 <script>/* Half an hour in, somebody is not new any more: the "New here? Start here"
    sign steps aside. nova.js counts
    the time (nc_used_ms, see TIME USED there); this reads it before first
@@ -28,7 +34,6 @@ r.style.colorScheme=t;
    <body>. Painting its background here, before the first frame, is what stops
    every navigation flashing the default dark first. */
 if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</script>
-<meta charset='UTF-8'>
 <!-- No analytics here on purpose. nova.js loads it, after the age question and
      only for somebody who said yes. See ncAnalytics() there. -->
 <meta name='viewport' content='width=device-width, initial-scale=1'>
