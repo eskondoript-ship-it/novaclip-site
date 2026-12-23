@@ -1646,15 +1646,33 @@ async function sendMail(env, to, subject, text, html) {
   } else {
     url = 'https://api.resend.com/emails';
     headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key };
+    /* One key for this one email, so the second try below can never put two
+       codes in a parent's inbox when the first did arrive and only its answer
+       was lost. */
+    headers['Idempotency-Key'] = 'nc-' + crypto.randomUUID();
     payload = { from, to: [to], subject, text, html };
   }
-  let res, bodyText = '';
-  try {
-    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
-    bodyText = await res.text();
-  } catch (e) {
+  /* ONE MORE TRY FOR A FAULT THAT PASSES (no answer, "slow down", a fault at
+     their end). Any other refusal is about the message or the key, and asking
+     again gets the same answer. Only Resend is asked twice: Postmark takes no
+     such key, so a retry there could send the same email two times. */
+  const goes = who === 'postmark' ? 1 : 2;
+  let res = null, bodyText = '', broke = '';
+  for (let go = 1; go <= goes; go++) {
+    let wait = 700;
+    try {
+      res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
+      bodyText = await res.text();
+      broke = '';
+      if (res.status !== 429 && res.status < 500) break;
+      const ra = parseFloat(res.headers.get('retry-after') || '');
+      if (ra > 0) wait = Math.min(ra * 1000, 3000);
+    } catch (e) { res = null; broke = String(e && e.message || e); }
+    if (go < goes) await new Promise((r) => setTimeout(r, wait));
+  }
+  if (!res || broke) {
     return { ok: false, status: 502, error: 'the email provider could not be reached',
-             detail: String(e && e.message || e) };
+             detail: broke };
   }
   if (!res.ok) {
     /* The provider's own words, trimmed. "Sent" when nothing was sent is the
