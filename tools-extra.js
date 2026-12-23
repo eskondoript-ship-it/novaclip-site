@@ -87,10 +87,10 @@
     function () {
       live(['t'], function () {
         var v = ($('t').value || '').toLowerCase();
-        var f = {}, total = 0;
+        var f = Object.create(null), total = 0;
         for (var i = 0; i < v.length; i++) {
           var c = v.charAt(i);
-          if (c >= 'a' && c <= 'z') { f[c] = (f[c] || 0) + 1; total++; }
+          if (/\p{L}/u.test(c)) { f[c] = (f[c] || 0) + 1; total++; }
         }
         if (!total) return say('—', '');
         var rows = Object.keys(f).sort(function (a, b) { return f[b] - f[a]; }).slice(0, 12);
@@ -135,14 +135,19 @@
     function () {
       live(['a', 'b'], function () {
         var A = ($('a').value || '').split('\n'), B = ($('b').value || '').split('\n');
-        var out = [], n = Math.max(A.length, B.length);
-        for (var i = 0; i < n; i++) {
-          var x = A[i], y = B[i];
-          if (x === y) out.push('  ' + (x == null ? '' : x));
-          else {
-            if (x != null) out.push('- ' + x);
-            if (y != null) out.push('+ ' + y);
-          }
+        /* The longest run of lines the two share, so one line added at the top
+           is one change and not every line below it. */
+        var out = [], n = A.length, m = B.length, i, j;
+        if (n * m > 4e6) return say('—', 'Too long to compare here. Try a part of it.');
+        var L2 = [];
+        for (i = 0; i <= n; i++) L2.push(new Uint32Array(m + 1));
+        for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) {
+          L2[i][j] = A[i] === B[j] ? L2[i + 1][j + 1] + 1 : Math.max(L2[i + 1][j], L2[i][j + 1]);
+        }
+        for (i = 0, j = 0; i < n || j < m;) {
+          if (i < n && j < m && A[i] === B[j]) { out.push('  ' + A[i]); i++; j++; }
+          else if (i < n && (j >= m || L2[i + 1][j] >= L2[i][j + 1])) out.push('- ' + A[i++]);
+          else out.push('+ ' + B[j++]);
         }
         say(out.join('\n'), '');
       });
@@ -153,7 +158,7 @@
     function () {
       live(['t', 'ci'], function () {
         var lines = ($('t').value || '').split('\n');
-        var seen = {}, out = [], ci = $('ci').checked;
+        var seen = Object.create(null), out = [], ci = $('ci').checked;
         lines.forEach(function (l) {
           var k = ci ? l.toLowerCase() : l;
           if (seen[k]) return;
@@ -171,8 +176,8 @@
         'have has had will would can could should our your their my me him her them what which who')
         .split(' ');
       live(['t'], function () {
-        var words = (($('t').value || '').toLowerCase().match(/[a-z']{2,}/g) || []);
-        var f = {}, total = 0;
+        var words = (($('t').value || '').toLowerCase().match(/[\p{L}']{2,}/gu) || []);
+        var f = Object.create(null), total = 0;
         words.forEach(function (w) {
           if (STOP.indexOf(w) >= 0) return;
           f[w] = (f[w] || 0) + 1; total++;
@@ -210,19 +215,27 @@
       live(['t'], function () {
         var p = ($('t').value || '').trim().split(/\s+/);
         if (p.length !== 5) return say('—', 'A cron line has five fields: minute hour day month weekday.');
+        /* MON and 7 (Sunday, for most crons) are as good as 1 and 0. */
+        function nm(x, names) {
+          if (/^[a-z]{3}$/i.test(x)) {
+            var f = names.filter(function (q) { return q.slice(0, 3).toLowerCase() === x.toLowerCase(); })[0];
+            return f || x;
+          }
+          return names[names === DOW && +x === 7 ? 0 : +x] || x;
+        }
         function part(v, name, names) {
           if (v === '*') return 'every ' + name;
           if (/^\*\/(\d+)$/.test(v)) return 'every ' + RegExp.$1 + ' ' + name + 's';
-          if (/^(\d+)-(\d+)$/.test(v)) {
-            var a = RegExp.$1, b = RegExp.$2;
-            return name + ' ' + (names ? names[+a] + ' to ' + names[+b] : a + ' to ' + b);
+          var g = /^(\w+)-(\w+)$/.exec(v);
+          if (g) {
+            return name + ' ' + (names ? nm(g[1], names) + ' to ' + nm(g[2], names) : g[1] + ' to ' + g[2]);
           }
           if (v.indexOf(',') >= 0) {
             return name + ' ' + v.split(',').map(function (x) {
-              return names ? names[+x] : x;
+              return names ? nm(x, names) : x;
             }).join(', ');
           }
-          return name + ' ' + (names ? names[+v] : v);
+          return name + ' ' + (names ? nm(v, names) : v);
         }
         say(['At ' + part(p[0], 'minute'), part(p[1], 'hour'),
              'on ' + part(p[2], 'day of the month'),
@@ -334,7 +347,10 @@
         var a = new Date($('a').value), b = new Date($('b').value);
         if (isNaN(a) || isNaN(b)) return say('—', 'Pick both dates.');
         var ms = Math.abs(b - a), s = Math.floor(ms / 1000);
-        var days = Math.floor(s / 86400);
+        /* Counted on the calendar: a day with a clock change is 23 or 25 hours. */
+        var lo = a < b ? a : b, hi = a < b ? b : a;
+        var cal = function (q) { return Date.UTC(q.getFullYear(), q.getMonth(), q.getDate(), q.getHours(), q.getMinutes()); };
+        var days = Math.floor((cal(hi) - cal(lo)) / 86400000);
         var work = 0, d = new Date(Math.min(a, b));
         var end = new Date(Math.max(a, b));
         while (d < end && work < 100000) {
@@ -380,7 +396,8 @@
     field('Number', inp('n', '', '360', 'number')) + OUT + NOTE,
     function () {
       live(['n'], function () {
-        var n = parseInt($('n').value, 10);
+        var n = Number($('n').value);
+        if (n % 1) return say('—', 'Whole numbers only.');
         if (!isFinite(n) || n < 2) return say('—', 'Primes start at 2.');
         if (n > 1e12) return say('—', 'Too big to factor here without keeping the tab busy.');
         var f = [], m = n;
@@ -402,7 +419,7 @@
       live(['p', 'm', 'r', 'y'], function () {
         var p = parseFloat($('p').value) || 0, m = parseFloat($('m').value) || 0;
         var r = (parseFloat($('r').value) || 0) / 100, y = parseFloat($('y').value) || 0;
-        if (y < 0) return say('—', '');
+        if (y < 0 || y > 200) return say('—', 'Between 0 and 200 years.');
         var months = Math.round(y * 12), i = r / 12, bal = p;
         for (var k = 0; k < months; k++) bal = bal * (1 + i) + m;
         var paid = p + m * months;
@@ -458,12 +475,14 @@
     field('Denominator', inp('b', '', '126', 'number')) + OUT,
     function () {
       live(['a', 'b'], function () {
-        var a = parseInt($('a').value, 10), b = parseInt($('b').value, 10);
+        var a = parseFloat($('a').value), b = parseFloat($('b').value);
+        /* 1.5 / 2 is 3 / 4, not 1 / 2: shift the point out of both first. */
+        for (var k = 0; k < 9 && (a % 1 || b % 1); k++) { a = parseFloat((a * 10).toPrecision(15)); b = parseFloat((b * 10).toPrecision(15)); }
         if (!isFinite(a) || !isFinite(b) || b === 0) return say('—', 'A denominator of zero is not a fraction.');
         function gcd(x, y) { x = Math.abs(x); y = Math.abs(y); while (y) { var t = y; y = x % y; x = t; } return x; }
-        var g = gcd(a, b) || 1;
+        var g = (gcd(a, b) || 1) * (b < 0 ? -1 : 1);
         say(a + '/' + b + '  =  ' + (a / g) + '/' + (b / g) + '\ndecimal  ' + (a / b) +
-            '\npercent  ' + (a / b * 100).toFixed(4) + '%', 'Divided by a common factor of ' + g + '.');
+            '\npercent  ' + (a / b * 100).toFixed(4) + '%', 'Divided by a common factor of ' + Math.abs(g) + '.');
       });
     });
 
@@ -480,9 +499,10 @@
         var v = ($('t').value || '').trim();
         if (!v) return say('—', '');
         var words = v.split(/\s+/);
-        var lower = v.toLowerCase();
-        var power = POWER.filter(function (w) { return lower.indexOf(w) >= 0; });
-        var emo = EMO.filter(function (w) { return lower.indexOf(w) >= 0; });
+        /* Whole words: "show" is not "how", and "news" is not "new". */
+        var said = v.toLowerCase().match(/[\p{L}']+/gu) || [];
+        var power = POWER.filter(function (w) { return said.indexOf(w) >= 0; });
+        var emo = EMO.filter(function (w) { return said.indexOf(w) >= 0; });
         say('Characters   ' + v.length + (v.length > 60 ? '  (long)' : '') +
             '\nWords        ' + words.length +
             '\nYouTube      ' + (v.length > 70 ? v.slice(0, 70) + '…  (cut)' : 'fits') +
@@ -499,7 +519,8 @@
     field('Platform', sel('p', ['Instagram (30)', 'TikTok (5)', 'YouTube (15)', 'X (2)'])) + OUT + NOTE,
     function () {
       live(['t', 'p'], function () {
-        var w = ($('t').value || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+        var w = ($('t').value || '').toLowerCase().split(/[\s,]+/)
+          .map(function (x) { return x.replace(/[^\p{L}\p{N}_]/gu, ''); }).filter(Boolean);
         if (!w.length) return say('—', '');
         var caps = { 'Instagram (30)': 30, 'TikTok (5)': 5, 'YouTube (15)': 15, 'X (2)': 2 };
         var cap = caps[$('p').value];
@@ -632,22 +653,27 @@
     field('Timecode or frames', inp('t', '00:01:30:00', '00:01:30:00')) + OUT + NOTE,
     function () {
       live(['f', 't'], function () {
+        /* 29.97 is 30000/1001, and its timecode still counts 30 frames to the
+           second: that is why the clock and the timecode drift apart. */
         var fps = parseFloat($('f').value);
+        var nom = Math.round(fps), real = fps % 1 ? nom * 1000 / 1001 : fps;
         var v = ($('t').value || '').trim();
         if (!v) return say('—', '');
         var frames;
         if (v.indexOf(':') >= 0) {
-          var p = v.split(':').map(Number);
+          var p = v.split(/[:;]/).map(function (x) { return /^\d+$/.test(x) ? +x : NaN; });
+          if (p.length > 4) p = [NaN];
           while (p.length < 4) p.unshift(0);
-          frames = ((p[0] * 3600 + p[1] * 60 + p[2]) * fps) + p[3];
-        } else frames = parseFloat(v);
+          if (p[3] >= nom || p[2] > 59 || p[1] > 59) {
+            return say('—', 'At this rate the frame number runs from 0 to ' + (nom - 1) + ', and minutes and seconds to 59.');
+          }
+          frames = (p[0] * 3600 + p[1] * 60 + p[2]) * nom + p[3];
+        } else frames = /^\d+(\.\d+)?$/.test(v) ? Math.round(+v) : NaN;
         if (!isFinite(frames)) return say('—', 'Use frames, or hh:mm:ss:ff.');
-        var secs = frames / fps;
-        var h = Math.floor(secs / 3600), mn = Math.floor(secs % 3600 / 60);
-        var s = Math.floor(secs % 60), f = Math.round(frames % fps);
-        say('Frames    ' + Math.round(frames) + '\nSeconds   ' + secs.toFixed(3) +
-            '\nTimecode  ' + [h, mn, s].map(function (x) { return String(x).padStart(2, '0'); }).join(':') +
-            ':' + String(f).padStart(2, '0'),
+        var whole = Math.floor(frames / nom);
+        var h = Math.floor(whole / 3600), mn = Math.floor(whole % 3600 / 60), s = whole % 60, f = frames % nom;
+        say('Frames    ' + frames + '\nSeconds   ' + (frames / real).toFixed(3) +
+            '\nTimecode  ' + [h, mn, s, f].map(function (x) { return String(x).padStart(2, '0'); }).join(':'),
             fps === 29.97 || fps === 23.976
               ? 'Non-integer rate. This is non-drop-frame arithmetic; broadcast drop-frame timecode ' +
                 'skips numbers to stay in step with the clock and will differ.'
@@ -700,13 +726,14 @@
 
   add('random-picker', 'generators', 'Random picker', 'Pick names, split into teams, or roll dice.',
     ta('t', 'One name per line') +
-    field('Mode', sel('m', ['Pick one', 'Pick three', 'Shuffle all', 'Two teams', 'Three teams'])) + OUT + NOTE,
+    field('Mode', sel('m', ['Pick one', 'Pick three', 'Shuffle all', 'Two teams', 'Three teams'])) +
+    "<div class='btns'><button class='go' id='go'>Go again</button></div>" + OUT + NOTE,
     function () {
-      live(['t', 'm'], function () {
+      var draw = function () {
         var a = ($('t').value || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
         if (!a.length) return say('—', '');
         for (var i = a.length - 1; i > 0; i--) {
-          var j = Math.floor(Math.random() * (i + 1));
+          var j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
           var t = a[i]; a[i] = a[j]; a[j] = t;
         }
         var m = $('m').value;
@@ -721,29 +748,165 @@
             return 'Team ' + (i3 + 1) + '\n' + t2.map(function (x) { return '  ' + x; }).join('\n');
           }).join('\n\n'), 'Dealt round-robin after shuffling, so the sizes differ by at most one.');
         }
-      });
+      };
+      $('go').onclick = draw;
+      live(['t', 'm'], draw);
     });
 
   add('strong-password', 'generators', 'Passphrase generator', 'Words you can remember, entropy you can check.',
-    field('Words', inp('n', '', '4', 'number')) +
+    field('Words', inp('n', '', '5', 'number')) +
     field('Separator', sel('s', ['-', '.', ' ', '_'])) + OUT + NOTE,
     function () {
-      var W = ('anchor amber bison cactus canyon cedar cobalt copper coral cosmos crimson delta ' +
-        'ember falcon fjord glacier granite harbor indigo ivory jasper kelp lantern lunar maple ' +
-        'meadow nebula nickel oasis onyx orbit otter pepper pewter quartz quiver raven ripple ' +
-        'saffron slate solar sparrow summit talon thistle tundra velvet walnut willow zenith ' +
-        'zephyr basalt beacon bramble cinder driftwood ferry gable heather juniper kestrel').split(' ');
+      /* The BIP-39 English list (MIT licence), less the words that do not belong
+         on a page for teenagers. It was 61 words before, and four words from
+         61 can be guessed by a computer in no time at all. */
+      var W = ('ability able about above absent absorb abstract absurd access accident account accuse achieve ' +
+        'acid acoustic acquire across act action actor actress actual adapt add addict address adjust ' +
+        'admit adult advance advice aerobic affair afford afraid again age agent agree ahead aim air ' +
+        'airport aisle alarm album alert alien all alley allow almost alone alpha already also alter ' +
+        'always amateur amazing among amount amused analyst anchor ancient anger angle angry animal ' +
+        'ankle announce annual another answer antenna antique any apart apology appear apple approve ' +
+        'april arch arctic area arena argue arm around arrange arrest arrive arrow art artefact artist ' +
+        'artwork ask aspect asset assist assume asthma athlete atom attend attitude attract auction ' +
+        'audit august aunt author auto autumn average avocado avoid awake aware away awesome awful ' +
+        'awkward axis baby bachelor bacon badge bag balance balcony ball bamboo banana banner barely ' +
+        'bargain barrel base basic basket battle beach bean beauty because become beef before begin ' +
+        'behave behind believe below belt bench benefit best better between beyond bicycle bid bike bind ' +
+        'biology bird birth black blade blanket blast bleak bless blossom blouse blue blur blush board ' +
+        'boat body boil bone bonus book boost border boring borrow boss bottom bounce box bracket brain ' +
+        'brand brass brave bread breeze brick bridge brief bright bring brisk broccoli broken bronze ' +
+        'broom brother brown brush bubble buddy budget buffalo build bulb bulk bundle bunker burden ' +
+        'burger burst bus business busy butter buyer buzz cabbage cabin cable cactus cage cake call calm ' +
+        'camera camp can canal cancel candy canoe canvas canyon capable capital captain car carbon card ' +
+        'cargo carpet carry cart case cash castle casual cat catalog catch category cattle caught cause ' +
+        'caution cave ceiling celery cement census century cereal certain chair chalk champion change ' +
+        'chaos chapter charge chase chat cheap check cheese chef cherry chest chicken chief child ' +
+        'chimney choice choose chronic chuckle chunk churn cinnamon circle citizen city civil claim clap ' +
+        'clarify claw clay clean clerk clever click client cliff climb clinic clip clock clog close ' +
+        'cloth cloud clown club clump cluster clutch coach coast coconut code coffee coil coin collect ' +
+        'color column combine come comfort comic common company concert conduct confirm congress connect ' +
+        'consider control convince cook cool copper copy coral core corn correct cost cotton couch ' +
+        'country couple course cousin cover crack cradle craft cram crane crater crawl crazy cream ' +
+        'credit creek crew cricket crisp critic crop cross crouch crowd crucial cruise crumble crunch ' +
+        'crush cry crystal cube culture cup cupboard curious current curtain curve cushion custom cute ' +
+        'cycle dad damage dance danger daring dash daughter dawn day deal debate debris decade december ' +
+        'decide decline decorate decrease deer defense define defy degree delay deliver demand denial ' +
+        'dentist deny depart depend deposit depth deputy derive describe desert design desk detail ' +
+        'detect develop device devote diagram dial diamond diary dice diesel diet differ digital dignity ' +
+        'dilemma dinner dinosaur direct dirt disagree discover dish dismiss disorder display distance ' +
+        'divert divide dizzy doctor document dog doll dolphin domain donate donkey donor door double ' +
+        'dove draft dragon drama drastic draw dream dress drift drill drink drip drive drop drum dry ' +
+        'duck dune during dust dutch duty dwarf dynamic eager eagle early earn earth easily east easy ' +
+        'echo ecology economy edge edit educate effort egg eight either elbow elder electric elegant ' +
+        'element elephant elevator elite else embark embody embrace emerge emotion employ empower empty ' +
+        'enable enact end endless endorse enemy energy enforce engage engine enhance enjoy enlist enough ' +
+        'enrich enroll ensure enter entire entry envelope episode equal equip era erase erode erosion ' +
+        'error erupt escape essay essence estate eternal ethics evidence evoke evolve exact example ' +
+        'excess exchange excite exclude excuse execute exercise exhaust exhibit exile exist exit exotic ' +
+        'expand expect expire explain expose express extend extra eye eyebrow fabric face faculty fade ' +
+        'faint faith fall false fame family famous fan fancy fantasy farm fashion father fatigue fault ' +
+        'favorite feature february federal fee feed feel female fence festival fetch fever few fiber ' +
+        'fiction field figure file film filter final find fine finger finish firm first fiscal fish fit ' +
+        'fitness fix flag flame flash flat flavor flee flight flip float flock floor flower fluid flush ' +
+        'fly foam focus fog foil fold follow food foot force forest forget fork fortune forum forward ' +
+        'fossil foster found fox fragile frame frequent fresh friend fringe frog front frost frown ' +
+        'frozen fruit fuel fun funny furnace fury future gadget gain galaxy gallery game gap garage ' +
+        'garbage garden garlic garment gas gasp gate gather gauge gaze general genius genre gentle ' +
+        'genuine gesture ghost giant gift giggle ginger giraffe give glad glance glare glass glide ' +
+        'glimpse globe gloom glory glove glow glue goat goddess gold good goose gorilla gospel gossip ' +
+        'govern gown grab grace grain grant grape grass gravity great green grid grief grit grocery ' +
+        'group grow guard guess guide guilt guitar gym habit hair half hammer hamster hand happy harbor ' +
+        'hard harsh harvest hat have hawk hazard head health heart heavy hedgehog height hello helmet ' +
+        'help hen hero hidden high hill hint hip hire history hobby hockey hold hole holiday hollow home ' +
+        'honey hood hope horn horse hospital host hotel hour hover hub huge human humble humor hundred ' +
+        'hungry hunt hurdle hurry hybrid ice icon idea identify idle ignore illegal image imitate ' +
+        'immense immune impact impose improve impulse inch include income increase index indicate indoor ' +
+        'industry inform inhale inherit initial inner innocent input inquiry insect inside inspire ' +
+        'install intact interest into invest invite involve iron island isolate issue item ivory jacket ' +
+        'jaguar jar jazz jeans jelly jewel job join joke journey joy judge juice jump jungle junior just ' +
+        'kangaroo keen keep ketchup key kick kid kidney kind kingdom kiss kit kitchen kite kitten kiwi ' +
+        'knee knife knock know lab label labor ladder lake lamp language laptop large later latin laugh ' +
+        'laundry lava law lawn layer lazy leader leaf learn leave lecture left leg legal legend leisure ' +
+        'lemon lend length lens leopard lesson letter level liberty library license life lift light like ' +
+        'limb limit link lion liquid list little live lizard load loan lobster local lock logic long ' +
+        'loop loud lounge love loyal lucky luggage lumber lunar lunch luxury lyrics machine mad magic ' +
+        'magnet maid mail main major make mammal man manage mandate mango mansion manual maple marble ' +
+        'march margin marine market marriage mask mass master match material math matrix matter maximum ' +
+        'maze meadow mean measure meat mechanic medal media melody melt member memory mention menu mercy ' +
+        'merge merit merry mesh message metal method middle midnight milk million mimic mind minimum ' +
+        'minor minute miracle mirror miss mistake mix mixed mixture mobile model modify mom moment ' +
+        'monitor monkey monster month moon moral more morning mosquito mother motion motor mountain ' +
+        'mouse move movie much muffin mule multiply muscle museum mushroom music must mutual myself ' +
+        'mystery myth name napkin narrow nation nature near neck need negative neglect neither nephew ' +
+        'nerve nest net network neutral never news next nice night noble noise nominee noodle normal ' +
+        'north nose notable note nothing notice novel now number nurse nut oak obey object oblige ' +
+        'obscure observe obtain obvious occur ocean october odor off offer office often oil okay old ' +
+        'olive olympic omit once one onion online only open opera opinion oppose option orange orbit ' +
+        'orchard order ordinary organ orient original orphan ostrich other outdoor outer output outside ' +
+        'oval oven over own owner oxygen oyster ozone pact paddle page pair palace palm panda panel ' +
+        'panther paper parade parent park parrot party pass patch path patient patrol pattern pause pave ' +
+        'payment peace peanut pear peasant pelican pen penalty pencil people pepper perfect permit ' +
+        'person pet phone photo phrase physical piano picnic picture piece pigeon pilot pink pioneer ' +
+        'pipe pitch pizza place planet plastic plate play please pledge pluck plug plunge poem poet ' +
+        'point polar pole police pond pony pool popular portion position possible post potato pottery ' +
+        'powder power practice praise predict prefer prepare present pretty prevent price pride primary ' +
+        'print priority private prize problem process produce profit program project promote proof ' +
+        'property prosper protect proud provide public pudding pull pulp pulse pumpkin pupil puppy ' +
+        'purchase purity purpose purse push put puzzle pyramid quality quantum quarter question quick ' +
+        'quit quiz quote rabbit raccoon race rack radar radio rail rain raise rally ramp ranch random ' +
+        'range rapid rare rate rather raven raw razor ready real reason rebel rebuild recall receive ' +
+        'recipe record recycle reduce reflect reform refuse region regret regular reject relax release ' +
+        'relief rely remain remember remind remove render renew rent reopen repair repeat replace report ' +
+        'require rescue resemble resist resource response result retire retreat return reunion reveal ' +
+        'review reward rhythm rib ribbon rice rich ride ridge right rigid ring riot ripple risk ritual ' +
+        'rival river road roast robot robust rocket romance roof rookie room rose rotate rough round ' +
+        'route royal rubber rude rug rule run runway rural saddle safe sail salad salmon salon salt ' +
+        'salute same sample sand satisfy sauce sausage save say scale scan scare scatter scene scheme ' +
+        'school science scissors scorpion scout scrap screen script scrub sea search season seat second ' +
+        'secret section security seed seek segment select sell seminar senior sense sentence series ' +
+        'service session settle setup seven shadow shaft shallow share shed shell sheriff shield shift ' +
+        'shine ship shiver shock shoe shop short shoulder shrimp shrug shuffle shy sibling side siege ' +
+        'sight sign silent silk silly silver similar simple since sing siren sister situate six size ' +
+        'skate sketch ski skill skin skirt skull slam sleep slender slice slide slight slim slogan slot ' +
+        'slow slush small smart smile smooth snack snake snap sniff snow soap soccer social sock soda ' +
+        'soft solar soldier solid solution solve someone song soon sorry sort soul sound soup source ' +
+        'south space spare spatial spawn speak special speed spell spend sphere spice spider spike spin ' +
+        'spirit split spoil sponsor spoon sport spot spray spread spring spy square squeeze squirrel ' +
+        'stable stadium staff stage stairs stamp stand start state stay steak steel stem step stereo ' +
+        'stick still sting stock stomach stone stool story stove strategy street strike strong struggle ' +
+        'student stuff stumble style subject submit subway success such sudden sugar suggest suit summer ' +
+        'sun sunny sunset super supply supreme sure surface surge surprise surround survey suspect ' +
+        'sustain swallow swamp swap swarm swear sweet swift swim swing switch symbol symptom syrup ' +
+        'system table tackle tag tail talent talk tank tape target task taste taxi teach team tell ten ' +
+        'tenant tennis tent term test text thank that theme then theory there they thing this thought ' +
+        'three thrive throw thumb thunder ticket tide tiger tilt timber time tiny tip tired tissue title ' +
+        'toast today toddler toe together token tomato tomorrow tone tongue tonight tool tooth top topic ' +
+        'topple torch tornado toss total tourist toward tower town toy track trade traffic tragic train ' +
+        'transfer trap travel tray treat tree trend trial tribe trick trigger trim trip trophy trouble ' +
+        'truck true truly trumpet trust truth try tube tuition tumble tuna tunnel turkey turn turtle ' +
+        'twelve twenty twice twin twist two type typical umbrella unable unaware uncle uncover under ' +
+        'undo unfair unfold unhappy uniform unique unit universe unknown unlock until unusual unveil ' +
+        'update upgrade uphold upon upper upset urban urge usage use used useful useless usual utility ' +
+        'vacant vacuum vague valid valley valve van vanish vapor various vast vault vehicle velvet ' +
+        'vendor venture venue verb verify version very vessel veteran viable vibrant victory video view ' +
+        'village vintage violin virtual visa visit visual vital vivid vocal voice void volcano volume ' +
+        'vote voyage wage wagon wait walk wall walnut want warm warrior wash wasp waste water wave way ' +
+        'wealth wear weasel weather web wedding weekend weird welcome west wet whale what wheat wheel ' +
+        'when where whisper wide width wild will win window wing wink winner winter wire wisdom wise ' +
+        'wish witness wolf woman wonder wood wool word work world worry worth wrap wreck wrestle wrist ' +
+        'write wrong yard year yellow you young youth zebra zero zone zoo').split(' ');
       live(['n', 's'], function () {
-        var n = Math.min(12, Math.max(3, parseInt($('n').value, 10) || 4));
+        var n = Math.min(12, Math.max(4, parseInt($('n').value, 10) || 5));
         var sep = $('s').value;
-        var pick = new Uint32Array(n);
-        crypto.getRandomValues(pick);
-        var words = [];
-        for (var i = 0; i < n; i++) words.push(W[pick[i] % W.length]);
+        /* Numbers past the last whole multiple are drawn again, so no word is
+           likelier than another. */
+        var top = Math.floor(4294967296 / W.length) * W.length, words = [], one = new Uint32Array(1);
+        while (words.length < n) { crypto.getRandomValues(one); if (one[0] < top) words.push(W[one[0] % W.length]); }
         var bits = n * Math.log2(W.length);
         say(words.join(sep),
             'About ' + bits.toFixed(0) + ' bits of entropy from a ' + W.length + '-word list. ' +
-            'Random from crypto.getRandomValues, never Math.random.');
+            (bits < 50 ? 'Fine for a game. Use 5 or more words for email or anything with money in it.'
+              : bits < 64 ? 'Good for an account. Use 7 or more for a password manager.' : 'Strong.'));
       });
     });
 
@@ -769,7 +932,7 @@
         var v = $('t').value || '', off = parseFloat($('s').value) || 0;
         if (!v.trim()) return say('—', '');
         var n = 0;
-        var out = v.replace(/(\d{2}):(\d{2}):(\d{2}),(\d{3})/g, function (_, h, m, sec, ms) {
+        var out = v.replace(/(\d{2}):(\d{2}):(\d{2})([,.])(\d{3})/g, function (_, h, m, sec, dot, ms) {
           n++;
           var t = (+h) * 3600000 + (+m) * 60000 + (+sec) * 1000 + (+ms) + off * 1000;
           /* Clamp at zero: a negative timestamp is not a valid cue, and every
@@ -779,7 +942,7 @@
           var hh = Math.floor(t / 3600000), mm = Math.floor(t % 3600000 / 60000);
           var ss = Math.floor(t % 60000 / 1000), mss = t % 1000;
           return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':' +
-                 String(ss).padStart(2, '0') + ',' + String(mss).padStart(3, '0');
+                 String(ss).padStart(2, '0') + dot + String(mss).padStart(3, '0');
         });
         say(out, n + ' timestamps shifted by ' + off + 's' +
             (off < 0 ? '. Anything that would go before zero is clamped to 00:00:00,000.' : '.'));
@@ -914,7 +1077,9 @@
                ['Meta description', 160], ['LinkedIn post', 3000], ['Email subject', 60],
                ['Bluesky', 300], ['Pinterest', 500], ['Discord message', 2000]];
       live(['t'], function () {
-        var n = ($('t').value || '').length;
+        /* What a person would count: a family emoji is seven codes and one emoji. */
+        var v = $('t').value || '', n;
+        try { n = Array.from(new Intl.Segmenter().segment(v)).length; } catch (e) { n = Array.from(v).length; }
         if (!n) return say('—', '');
         say(P.map(function (p) {
           var left = p[1] - n;

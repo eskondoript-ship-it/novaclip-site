@@ -3852,7 +3852,7 @@
    yes; account codes are no longer shown or accepted for signing in; a plan
    comes from the account and goes when it ends; ?nc_owner=1 is gone. The site
    and the three workers go together: workers first. */
-const CACHE = 'novaclip-v287';
+const CACHE = 'novaclip-v288';
 
 /* Kept deliberately short: the shell of the site and the things a first
    offline launch cannot do without. Every extra file here is another chance

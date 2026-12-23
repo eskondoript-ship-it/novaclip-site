@@ -421,25 +421,27 @@
     [16,'hexadecimal'], [20,'vigesimal'], [32,'duotrigesimal'], [36,'hexatrigesimal']
   ];
 
-  /* Offsets in hours from UTC. Fixed, and the tool says so — a converter that
-     silently guesses whether a date is in summer time is worse than one that
-     tells you it does not handle it. */
+  /* The zone's own name, not a number of hours. The browser knows when each
+     place changes its clocks, so an answer in July is right in July. These were
+     fixed offsets once, and every pair with a summer time was an hour out for
+     half the year. Mexico City and Vancouver went from two names here: they no
+     longer keep the same clock as Chicago and Los Angeles all year. */
   var ZONES = [
-    ['UTC','UTC',0], ['GMT','London (GMT)',0], ['WET','Lisbon',0],
-    ['CET','Paris / Berlin / Madrid',1], ['CAT','Cairo',2], ['EET','Athens / Helsinki',2],
-    ['MSK','Moscow',3], ['AST','Riyadh',3], ['GST','Dubai',4], ['PKT','Karachi',5],
-    ['IST','Delhi / Mumbai',5.5], ['NPT','Kathmandu',5.75], ['BST_D','Dhaka',6],
-    ['MMT','Yangon',6.5], ['ICT','Bangkok / Jakarta',7], ['CST_C','Beijing / Shanghai',8],
-    ['SGT','Singapore',8], ['HKT','Hong Kong',8], ['AWST','Perth',8],
-    ['JST','Tokyo',9], ['KST','Seoul',9], ['ACST','Adelaide',9.5],
-    ['AEST','Sydney / Melbourne',10], ['ChST','Guam',10], ['SBT','Honiara',11],
-    ['NZST','Auckland',12], ['FJT','Suva',12],
-    ['AZOT','Azores',-1], ['CVT','Cape Verde',-1], ['BRT','Sao Paulo',-3],
-    ['ART','Buenos Aires',-3], ['NST','St Johns',-3.5], ['AST_A','Halifax',-4],
-    ['VET','Caracas',-4], ['EST','New York / Toronto',-5], ['COT','Bogota',-5],
-    ['CST','Chicago / Mexico City',-6], ['MST','Denver',-7], ['PST','Los Angeles / Vancouver',-8],
-    ['AKST','Anchorage',-9], ['HST','Honolulu',-10],
-    ['NUT','Alofi',-11], ['AoE','Baker Island',-12]
+    ['UTC','UTC','UTC'], ['GMT','London','Europe/London'], ['WET','Lisbon','Europe/Lisbon'],
+    ['CET','Paris / Berlin / Madrid','Europe/Paris'], ['CAT','Cairo','Africa/Cairo'], ['EET','Athens / Helsinki','Europe/Athens'],
+    ['MSK','Moscow','Europe/Moscow'], ['AST','Riyadh','Asia/Riyadh'], ['GST','Dubai','Asia/Dubai'], ['PKT','Karachi','Asia/Karachi'],
+    ['IST','Delhi / Mumbai','Asia/Kolkata'], ['NPT','Kathmandu','Asia/Kathmandu'], ['BST_D','Dhaka','Asia/Dhaka'],
+    ['MMT','Yangon','Asia/Yangon'], ['ICT','Bangkok / Jakarta','Asia/Jakarta'], ['CST_C','Beijing / Shanghai','Asia/Shanghai'],
+    ['SGT','Singapore','Asia/Singapore'], ['HKT','Hong Kong','Asia/Hong_Kong'], ['AWST','Perth','Australia/Perth'],
+    ['JST','Tokyo','Asia/Tokyo'], ['KST','Seoul','Asia/Seoul'], ['ACST','Adelaide','Australia/Adelaide'],
+    ['AEST','Sydney / Melbourne','Australia/Sydney'], ['ChST','Guam','Pacific/Guam'], ['SBT','Honiara','Pacific/Guadalcanal'],
+    ['NZST','Auckland','Pacific/Auckland'], ['FJT','Suva','Pacific/Fiji'],
+    ['AZOT','Azores','Atlantic/Azores'], ['CVT','Cape Verde','Atlantic/Cape_Verde'], ['BRT','Sao Paulo','America/Sao_Paulo'],
+    ['ART','Buenos Aires','America/Argentina/Buenos_Aires'], ['NST','St Johns','America/St_Johns'], ['AST_A','Halifax','America/Halifax'],
+    ['VET','Caracas','America/Caracas'], ['EST','New York / Toronto','America/New_York'], ['COT','Bogota','America/Bogota'],
+    ['CST','Chicago','America/Chicago'], ['MST','Denver','America/Denver'], ['PST','Los Angeles','America/Los_Angeles'],
+    ['AKST','Anchorage','America/Anchorage'], ['HST','Honolulu','Pacific/Honolulu'],
+    ['NUT','Alofi','Pacific/Niue'], ['AoE','Baker Island','Etc/GMT+12']
   ];
 
   /* ==========================================================================
@@ -509,7 +511,7 @@
         id: 'tz-' + a[0] + '-' + b[0],
         cat: 'converters',
         name: a[1] + ' to ' + b[1] + ' time',
-        desc: 'What a time in ' + a[1] + ' is in ' + b[1] + '. Standard time, no summer-time guessing.',
+        desc: 'What a time in ' + a[1] + ' is in ' + b[1] + ', summer time included.',
         gen: 'tz', from: a, to: b
       });
     });
@@ -531,6 +533,22 @@
       return v * t.from[3] / t.to[3];
     }
     return v;
+  }
+
+  /* Minutes ahead of UTC in a zone at one moment, read from the browser. */
+  var FMT = {};
+  function offset(ms, zone) {
+    var f = FMT[zone] || (FMT[zone] = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23',
+      year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
+    var x = {};
+    f.formatToParts(new Date(ms)).forEach(function (q) { x[q.type] = +q.value; });
+    return Math.round((Date.UTC(x.year, x.month - 1, x.day, x.hour, x.minute, x.second) - ms) / 60000);
+  }
+  /* The moment a clock on the wall there says this. Two passes, because the
+     first guess can fall on the other side of a clock change. */
+  function instant(wall, zone) {
+    var at = wall - offset(wall, zone) * 60000;
+    return wall - offset(at, zone) * 60000;
   }
 
   function implFor(t) {
@@ -588,7 +606,10 @@
               wk.textContent = 'Base ' + fb + ' only uses the digits ' + digits + '.';
               return;
             }
-            var n = parseInt(raw, fb);
+            /* BigInt, a digit at a time: parseInt rounds past 53 bits. */
+            var n = BigInt(0), B = BigInt(fb);
+            for (var k = 0; k < raw.length; k++) n = n * B + BigInt(digits.indexOf(raw.charAt(k)));
+            if (n === BigInt(0)) neg = false;
             o.textContent = (neg ? '-' : '') + n.toString(tb);
             wk.textContent = 'That is ' + (neg ? '-' : '') + n + ' in decimal.';
           }
@@ -598,33 +619,36 @@
     }
 
     if (t.gen === 'tz') {
-      var d = t.to[2] - t.from[2];
       return {
         html:
-          "<div class='field'><label>Time in " + t.from[1] + "</label>" +
+          "<div class='row2'><div class='field'><label>Time in " + t.from[1] + "</label>" +
           "<input id='v' type='time' value='12:00'></div>" +
+          "<div class='field'><label>On this day</label><input id='dy' type='date'></div></div>" +
           "<div class='out' id='o'></div><p class='note' id='wk'></p>",
         wire: function () {
-          var v = document.getElementById('v'), o = document.getElementById('o'),
-              wk = document.getElementById('wk');
+          var v = document.getElementById('v'), dy = document.getElementById('dy'),
+              o = document.getElementById('o'), wk = document.getElementById('wk');
+          var p2 = function (x) { return String(x).padStart(2, '0'); };
           function go() {
-            var p = String(v.value || '').split(':');
-            var h = parseInt(p[0], 10), m = parseInt(p[1], 10);
-            if (!isFinite(h) || !isFinite(m)) { o.textContent = '—'; return; }
-            var mins = h * 60 + m + Math.round(d * 60);
+            var h = String(v.value || '').split(':'), d = String(dy.value || '').split('-');
+            if (h.length < 2 || d.length < 3 || +d[0] < 1970) { o.textContent = '—'; wk.textContent = ''; return; }
+            var wall = Date.UTC(+d[0], d[1] - 1, +d[2], +h[0], +h[1]);
+            var at = instant(wall, t.from[2]);
+            var there = new Date(at + offset(at, t.to[2]) * 60000);
             /* The day rolls. Saying "next day" matters more than the clock
                face when somebody is booking a call. */
-            var day = Math.floor(mins / 1440);
-            mins = ((mins % 1440) + 1440) % 1440;
-            var hh = String(Math.floor(mins / 60)).padStart(2, '0');
-            var mm = String(mins % 60).padStart(2, '0');
-            o.textContent = hh + ':' + mm +
+            var day = Math.round((Date.UTC(there.getUTCFullYear(), there.getUTCMonth(), there.getUTCDate()) -
+                                  Date.UTC(+d[0], d[1] - 1, +d[2])) / 86400000);
+            o.textContent = p2(there.getUTCHours()) + ':' + p2(there.getUTCMinutes()) +
               (day > 0 ? ' (next day)' : day < 0 ? ' (previous day)' : '');
-            wk.textContent = t.to[1] + ' is ' + (d === 0 ? 'the same as ' :
-              (d > 0 ? '+' : '') + d + ' hours from ') + t.from[1] +
-              '. Standard time only — this does not apply summer time.';
+            var gap = offset(at, t.to[2]) - offset(at, t.from[2]), g = Math.abs(gap);
+            wk.textContent = 'On that day ' + t.to[1] + (gap === 0 ? ' has the same time as ' :
+              ' is ' + Math.floor(g / 60) + ' h' + (g % 60 ? ' ' + (g % 60) + ' min' : '') +
+              (gap > 0 ? ' ahead of ' : ' behind ')) + t.from[1] + '. Summer time is counted when either place has it.';
           }
-          v.oninput = go; go();
+          var n = new Date();
+          dy.value = n.getFullYear() + '-' + p2(n.getMonth() + 1) + '-' + p2(n.getDate());
+          v.oninput = go; dy.oninput = go; go();
         }
       };
     }

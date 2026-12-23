@@ -379,10 +379,24 @@ const CATS = [['all','All'],['text','Text'],['developer','Developer'],['images',
 
    Hand-built first, always. A search for "time" has to find the timestamp
    converter before it finds nine hundred time-zone pairs, and ordering by
-   source is the cheapest way to get that right. */
-const ALL = TOOLS
-  .concat(window.NC_TOOLS_EXTRA || [])
-  .concat(window.NC_TOOLS || []);
+   source is the cheapest way to get that right.
+
+   FILLED IN BY gather(), AT THE BOTTOM, NOT HERE. This used to be the
+   concatenation itself, written here — before the social tools further down had
+   been added to TOOLS. concat copies, so the list never saw them: the Social
+   tab was empty and a link to the thumbnail resizer opened nothing. */
+let ALL = [];
+let BY_ID = {};
+function gather() {
+  /* The unit pairs made on this page repeat ones the full tables have (metres
+     to feet, twice, under two names). They still open by their address, for
+     old links; they are not listed a second time. */
+  ALL = TOOLS.filter(t => !t.kind)
+    .concat(window.NC_TOOLS_EXTRA || [])
+    .concat(window.NC_TOOLS || []);
+  BY_ID = {};
+  TOOLS.concat(ALL).forEach(t => { if (!BY_ID[t.id]) BY_ID[t.id] = t; });
+}
 
 const GEN_BY_ID = {};
 (window.NC_TOOLS || []).forEach(t => { GEN_BY_ID[t.id] = t; });
@@ -479,7 +493,7 @@ const IMPL = {
       const calc = () => {
         const v = $('t').value;
         const words = (v.match(/\S+/g) || []).length;
-        const sentences = (v.match(/[^.!?]+[.!?]+/g) || []).length;
+        const sentences = v.split(/[.!?]+(?=\s|$)|\n+/).filter(x => /[\p{L}\p{N}]/u.test(x)).length;
         const lines = v ? v.split(/\n/).length : 0;
         // 200 wpm is the usual silent-reading figure for adults
         const mins = words / 200;
@@ -503,8 +517,8 @@ const IMPL = {
         let r = v;
         if (m === 'UPPERCASE') r = v.toUpperCase();
         else if (m === 'lowercase') r = v.toLowerCase();
-        else if (m === 'Title Case') r = v.replace(/\w\S*/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase());
-        else if (m === 'Sentence case') r = v.toLowerCase().replace(/(^\s*\w|[.!?]\s+\w)/g, c => c.toUpperCase());
+        else if (m === 'Title Case') r = v.replace(/[\p{L}\p{N}_]\S*/gu, w => { const [a, ...z] = w; return a.toUpperCase() + z.join('').toLowerCase(); });
+        else if (m === 'Sentence case') r = v.toLowerCase().replace(/(^\s*\p{L}|[.!?]\s+\p{L}|\n\s*\p{L})/gu, c => c.toUpperCase());
         else if (m === 'camelCase') r = words(v).map((w,i) => i ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()).join('');
         else if (m === 'PascalCase') r = words(v).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join('');
         else if (m === 'snake_case') r = words(v).map(w => w.toLowerCase()).join('_');
@@ -557,10 +571,13 @@ const IMPL = {
     wire() {
       /* btoa throws on anything above U+00FF, so go through UTF-8 bytes —
          otherwise every emoji and accented character fails. */
-      const enc = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-      const dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.trim()), c => c.charCodeAt(0)));
+      /* In pieces: spreading a long text into one call overflows the stack. */
+      const enc = s => { let bin = ''; const u = new TextEncoder().encode(s);
+        for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode(...u.subarray(i, i + 8192));
+        return btoa(bin); };
+      const dec = s => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(s.trim().replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
       $('go').onclick = () => { try { setOut(enc($('t').value)); } catch (e) { setOut('Could not encode: ' + e.message, true); } };
-      $('dec').onclick = () => { try { setOut(dec($('t').value)); } catch (e) { setOut('That is not valid Base64.', true); } };
+      $('dec').onclick = () => { try { setOut(dec($('t').value)); } catch (e) { setOut('That is not Base64 text.', true); } };
       $('copy').onclick = copyOut;
     }
   },
@@ -682,7 +699,10 @@ const IMPL = {
         const v = $('t').value.trim();
         if (!v) return setOut('');
         let d;
-        if (/^\d{9,13}$/.test(v)) d = new Date(+v * (v.length <= 10 ? 1000 : 1));  // seconds vs milliseconds
+        /* Any whole number is a timestamp, 0 and negatives included. A year
+           typed on its own ("2026") is the one exception worth making. */
+        const num = /^-?\d+(\.\d+)?$/.test(v) && !/^(19|20)\d\d$/.test(v);
+        if (num) d = new Date(Math.abs(+v) < 1e11 ? +v * 1000 : +v);  // seconds, else milliseconds
         else d = new Date(v);
         if (isNaN(d)) return setOut('Could not read that as a date or a timestamp.', true);
         setOut('Local    ' + d.toLocaleString() +
@@ -722,16 +742,23 @@ const IMPL = {
         if (!v) { $('st').innerHTML = ''; return setOut(''); }
         const b = new Date(v + 'T00:00:00'), now = new Date();
         if (b > now) { $('st').innerHTML = ''; return setOut('That is in the future.', true); }
-        let y = now.getFullYear() - b.getFullYear();
-        let m = now.getMonth() - b.getMonth();
-        let d = now.getDate() - b.getDate();
-        if (d < 0) { m--; d += new Date(now.getFullYear(), now.getMonth(), 0).getDate(); }
-        if (m < 0) { y--; m += 12; }
-        const days = Math.floor((now - b) / 86400000);
-        $('st').innerHTML = stat(y, 'years') + stat(m, 'months') + stat(d, 'days') + stat(days.toLocaleString(), 'days alive');
-        let next = new Date(now.getFullYear(), b.getMonth(), b.getDate());
-        if (next < now) next = new Date(now.getFullYear() + 1, b.getMonth(), b.getDate());
-        setOut('Next birthday in ' + Math.ceil((next - now) / 86400000) + ' days (' + next.toDateString() + ')');
+        /* Whole months first, then the days left over from that date. A birthday
+           on the 31st is the last day of a short month; borrowing "the days in
+           last month" instead gave answers like -2 days. */
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const on = (yy, mm) => new Date(yy, mm, Math.min(b.getDate(), new Date(yy, mm + 1, 0).getDate()));
+        /* Rounded, because a day with a clock change in it is 23 or 25 hours. */
+        const gap = (from, to) => Math.round((to - from) / 86400000);
+        let months = (today.getFullYear() - b.getFullYear()) * 12 + today.getMonth() - b.getMonth();
+        if (on(b.getFullYear(), b.getMonth() + months) > today) months--;
+        const y = Math.floor(months / 12), m = months % 12;
+        const d = gap(on(b.getFullYear(), b.getMonth() + months), today);
+        $('st').innerHTML = stat(y, 'years') + stat(m, 'months') + stat(d, 'days') + stat(gap(b, today).toLocaleString(), 'days alive');
+        let next = on(today.getFullYear(), b.getMonth());
+        if (next < today) next = on(today.getFullYear() + 1, b.getMonth());
+        const left = gap(today, next);
+        setOut(left === 0 && y > 0 ? 'Happy birthday! ' + y + ' today.'
+          : 'Next birthday in ' + left + (left === 1 ? ' day (' : ' days (') + next.toDateString() + ')');
       };
       $('d').oninput = run;
     }
@@ -745,11 +772,12 @@ const IMPL = {
     wire() {
       const run = () => {
         const v=$('t').value, f=$('f').value;
-        if(!f) return setOut(v);
+        if(!f) { $('cnt').textContent=''; return setOut(v); }
         try {
           const rx = $('re').checked ? new RegExp(f,'g') : new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g');
           const n = (v.match(rx)||[]).length;
-          setOut(v.replace(rx,$('r').value));
+          /* As plain text, a $ in the new words is a $, not an instruction. */
+          setOut($('re').checked ? v.replace(rx,$('r').value) : v.replace(rx,()=>$('r').value));
           $('cnt').textContent = n + (n===1?' replacement':' replacements');
         } catch(e){ setOut('That regular expression will not compile: '+e.message,true); }
       };
@@ -786,9 +814,9 @@ const IMPL = {
     wire() {
       $('go').onclick = () => {
         const v=$('t').value.toLowerCase();
-        const letters={}, words={};
-        for(const c of v) if(/[a-z0-9]/.test(c)) letters[c]=(letters[c]||0)+1;
-        for(const w of (v.match(/[a-z']{2,}/g)||[])) words[w]=(words[w]||0)+1;
+        const letters=Object.create(null), words=Object.create(null);
+        for(const c of v) if(/[\p{L}\p{N}]/u.test(c)) letters[c]=(letters[c]||0)+1;
+        for(const w of (v.match(/[\p{L}']{2,}/gu)||[])) words[w]=(words[w]||0)+1;
         const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,10);
         const bar=(n,max)=>'█'.repeat(Math.max(1,Math.round(n/max*18)));
         const lt=top(letters), wt=top(words);
@@ -855,7 +883,7 @@ const IMPL = {
     }
   },
   'regex': {
-    html: '<div class="field"><label>Pattern</label><input id="p" placeholder="\\\\b\\\\w+@\\\\w+\\\\.\\\\w+\\\\b"></div>' +
+    html: '<div class="field"><label>Pattern</label><input id="p" placeholder="\\b\\w+@\\w+\\.\\w+\\b"></div>' +
       '<div class="field"><label>Flags</label><input id="f" value="g" placeholder="gim"></div>' +
       ta('t','Text to search') + '<div class="btns"><button class="go" id="go">Test</button></div>' + outBox,
     wire() {
@@ -881,35 +909,35 @@ const IMPL = {
     wire() {
       /* A hand-rolled splitter because "a,b" inside quotes is the whole problem
          with CSV — split(',') gets it wrong on the first real file. */
-      const cells = line => {
-        const out=[]; let cur='', q=false;
-        for(let i=0;i<line.length;i++){
-          const c=line[i];
-          if(q){ if(c==='"'){ if(line[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
-          else if(c==='"') q=true;
-          else if(c===','){ out.push(cur); cur=''; }
-          else cur+=c;
+      const table = text => {
+        const rows=[]; let row=[], cur='', q=false;
+        for(let i=0;i<text.length;i++){
+          const c=text[i];
+          if(q){ if(c==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
+          else if(c==='"' && cur.trim()===''){ q=true; cur=''; }
+          else if(c===','){ row.push(cur); cur=''; }
+          else if(c==='\n'){ row.push(cur); rows.push(row); row=[]; cur=''; }
+          else if(c!=='\r') cur+=c;
         }
-        out.push(cur); return out;
+        row.push(cur); rows.push(row);
+        return rows.filter(x=>x.length>1||x[0].trim()!=='');
       };
+      /* Only a number that comes back the same is turned into one: 007 and a
+         phone number starting with 0 are text, and stay text. */
+      const val=raw=>raw!=='' && String(Number(raw))===raw ? Number(raw) : raw;
       $('go').onclick=()=>{
-        const lines=$('t').value.split(/\r?\n/).filter(l=>l.trim()!=='');
+        const lines=table($('t').value.replace(/^\uFEFF/,''));
         if(lines.length<2) return setOut('Needs a header row and at least one row of data.',true);
-        const head=cells(lines[0]).map(h=>h.trim());
-        const rows=lines.slice(1).map(l=>{
-          const c=cells(l), o={};
-          head.forEach((h,i)=>{ const raw=(c[i]??'').trim(); o[h] = raw!=='' && !isNaN(Number(raw)) ? Number(raw) : raw; });
-          return o;
-        });
-        setOut(JSON.stringify(rows,null,2));
+        const head=lines[0].map(h=>h.trim());
+        setOut(JSON.stringify(lines.slice(1).map(c=>Object.fromEntries(head.map((h,i)=>[h,val((c[i]??'').trim())]))),null,2));
       };
       $('back').onclick=()=>{
         try {
           const a=JSON.parse($('t').value);
-          if(!Array.isArray(a)||!a.length) throw new Error('Expected a non-empty array of objects.');
+          if(!Array.isArray(a)||!a.length||a.some(o=>!o||typeof o!=='object')) throw new Error('Expected a non-empty array of objects.');
           const head=[...new Set(a.flatMap(o=>Object.keys(o)))];
-          const q=v=>{ const s=v===undefined||v===null?'':String(v); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
-          setOut([head.join(','),...a.map(o=>head.map(h=>q(o[h])).join(','))].join('\n'));
+          const q=v=>{ const s=v===undefined||v===null?'':typeof v==='object'?JSON.stringify(v):String(v); return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+          setOut([head.map(q).join(','),...a.map(o=>head.map(h=>q(o[h])).join(','))].join('\n'));
         } catch(e){ setOut('Could not read that JSON: '+e.message,true); }
       };
       $('copy').onclick=copyOut;
@@ -935,10 +963,15 @@ const IMPL = {
       '<option value="2">Binary</option><option value="8">Octal</option><option value="16">Hex</option></select></div></div>' + outBox,
     wire() {
       const run=()=>{
-        const raw=$('v').value.trim().replace(/^0[bxo]/i,''); const b=+$('b').value;
+        let raw=$('v').value.trim().replace(/[\s_]/g,''); const b=+$('b').value;
+        const neg=raw[0]==='-'; if(neg) raw=raw.slice(1);
+        const pre={2:/^0b/i,8:/^0o/i,16:/^0x/i}[b]; if(pre) raw=raw.replace(pre,'');
         if(!raw) return setOut('');
-        const n=parseInt(raw,b);
-        if(isNaN(n)) return setOut('That is not a valid base-'+b+' number.',true);
+        /* Every digit is checked (parseInt stops quietly at the first bad one),
+           and BigInt keeps numbers past 9,007,199,254,740,991 exact. */
+        const ok={2:/^[01]+$/,8:/^[0-7]+$/,10:/^\d+$/,16:/^[\da-f]+$/i}[b];
+        if(!ok.test(raw)) return setOut('That is not a valid base-'+b+' number.',true);
+        let n=BigInt({2:'0b',8:'0o',10:'',16:'0x'}[b]+raw); if(neg) n=-n;
         setOut('Decimal  '+n+'\nBinary   '+n.toString(2)+'\nOctal    '+n.toString(8)+'\nHex      '+n.toString(16).toUpperCase());
       };
       $('v').oninput=run; $('b').onchange=run; run();
@@ -1012,7 +1045,7 @@ const IMPL = {
     html: imgPick() + '<div class="field"><label>Convert to</label><select id="f">' +
       '<option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select></div>' +
       '<div class="btns"><button class="go" id="go">Convert &amp; download</button></div>' + outBox +
-      '<p class="note">PNG keeps transparency; JPEG does not and will fill it with black. WebP keeps it and is usually the smallest.</p>',
+      '<p class="note">PNG keeps transparency; JPEG does not, so see-through parts become white. WebP keeps it and is usually the smallest.</p>',
     wire() {
       let img=null;
       onImg(i=>{ img=i; setOut('Loaded '+i.naturalWidth+' x '+i.naturalHeight); });
@@ -1047,7 +1080,12 @@ const IMPL = {
         (i.naturalWidth<512?'\n\nSmaller than 512px — the big sizes will be soft.':'')); });
       $('go').onclick=()=>{
         if(!img) return setOut('Choose an image first.',true);
-        [16,32,48,180,512].forEach((n,k)=>setTimeout(()=>drawTo(img,n,n,'image/png',1,(b,u)=>dl(u,'favicon-'+n+'.png')), k*280));
+        /* The middle square of the picture, so a wide logo is not squashed. */
+        const side=Math.min(img.naturalWidth,img.naturalHeight), sq=document.createElement('canvas');
+        sq.width=sq.height=Math.min(1024,side);
+        const sc=sq.getContext('2d'); sc.imageSmoothingQuality='high';
+        sc.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,sq.width,sq.height);
+        [16,32,48,180,512].forEach((n,k)=>setTimeout(()=>drawTo(sq,n,n,'image/png',1,(b,u)=>dl(u,'favicon-'+n+'.png')), k*280));
         setOut('Saving five files…');
       };
     }
@@ -1074,18 +1112,21 @@ const IMPL = {
       '<p class="note">YouTube only turns these into chapters if <b>the first one is 0:00</b>, there are <b>at least three</b>, and each lasts <b>10 seconds or more</b>. This checks all three.</p>',
     wire() {
       $('go').onclick=()=>{
+        const bad=[];
         const rows=$('t').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
-          const m=/^(\d{1,2}:)?(\d{1,2}):?(\d{2})?\s+(.*)$/.exec(l) || /^(\d+)\s+(.+)$/.exec(l);
-          if(!m) return null;
-          let secs, title;
-          if(m.length===3){ secs=+m[1]; title=m[2]; }
-          else { const h=m[1]?+m[1].replace(':',''):0; secs = m[3]!==undefined ? h*3600+ +m[2]*60 + +m[3] : +m[2]*60 + 0; title=m[4]; if(m[3]===undefined){ secs=+m[2]*60; } }
-          return { secs, title:(title||'').trim() };
+          /* 1:02:03, 1:24, or a plain 0 for the start. Brackets and a dash
+             before the title are how people often write them. */
+          const m=/^[\[(]?(?:(\d{1,2}):)?(\d{1,3}):(\d{2})[\])]?(?:\s*[-–—:|]\s*|\s+)(.+)$/.exec(l);
+          if(m) return +m[3]>59 || (m[1]!==undefined && +m[2]>59) ? (bad.push(l),null)
+            : { secs:(+m[1]||0)*3600 + +m[2]*60 + +m[3], title:m[4].trim() };
+          const z=/^0+\s+(.+)$/.exec(l);
+          if(z) return { secs:0, title:z[1].trim() };
+          bad.push(l); return null;
         }).filter(Boolean).sort((a,b)=>a.secs-b.secs);
         if(!rows.length) return setOut('Could not read any timestamps. Use "1:24 Title" per line.',true);
         const fmt=s=>{const h=Math.floor(s/3600),m2=Math.floor(s%3600/60),s2=s%60;
           return (h?h+':'+String(m2).padStart(2,'0'):String(m2))+':'+String(s2).padStart(2,'0');};
-        const problems=[];
+        const problems=bad.map(l=>'No time could be read in "'+l+'", so it was left out.');
         if(rows[0].secs!==0) problems.push('The first chapter must start at 0:00 — it starts at '+fmt(rows[0].secs)+'.');
         if(rows.length<3) problems.push('YouTube needs at least three chapters; there are '+rows.length+'.');
         rows.forEach((r,i)=>{ const next=rows[i+1]; if(next && next.secs-r.secs<10)
@@ -1106,17 +1147,22 @@ const IMPL = {
       $('go').onclick=()=>{
         const v=$('t').value.trim();
         if(!v) return setOut('');
-        setOut('WEBVTT\n\n'+v.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g,'$1.$2'));
+        setOut('WEBVTT\n\n'+v.replace(/\r/g,'').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g,'$1.$2'));
       };
       $('back').onclick=()=>{
-        const v=$('t').value.replace(/^WEBVTT.*\n+/i,'').trim();
+        const v=$('t').value.replace(/\r/g,'').replace(/^\uFEFF?WEBVTT.*(\n+|$)/i,'').trim();
         if(!v) return setOut('');
-        const blocks=v.split(/\n{2,}/).map((b,i)=>{
+        /* VTT may leave the hours out and may put a position after the time.
+           SRT wants the hours and does not know the position. */
+        const t=x=>(x.length<10?'00:':'')+x.replace('.',',');
+        let n=0;
+        const blocks=v.split(/\n{2,}/).map(b=>{
           const lines=b.split('\n').filter(Boolean);
           const ti=lines.findIndex(l=>l.includes('-->'));
-          if(ti<0) return null;
-          return (i+1)+'\n'+lines[ti].replace(/(\d{2}:\d{2}:\d{2})\.(\d{3})/g,'$1,$2')+'\n'+lines.slice(ti+1).join('\n');
+          const m=ti<0?null:/((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})\s*-->\s*((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})/.exec(lines[ti]);
+          return m ? (++n)+'\n'+t(m[1])+' --> '+t(m[2])+'\n'+lines.slice(ti+1).join('\n') : null;
         }).filter(Boolean);
+        if(!blocks.length) return setOut('No subtitle times found in that.',true);
         setOut(blocks.join('\n\n'));
       };
       $('copy').onclick=copyOut;
@@ -1269,7 +1315,7 @@ const IMPL = {
         const base=v*U[k][from];
         setOut(Object.entries(U[k]).map(([n,f])=>n.padEnd(10)+r(base/f)).join('\n'));
       };
-      const r=n=>Math.round(n*1e6)/1e6;
+      const r=small;
       $('k').onchange=fill; $('v').oninput=run; $('f').onchange=run; fill();
     }
   },
@@ -1320,7 +1366,9 @@ const IMPL = {
       '<div class="stats" id="st"></div>' + outBox,
     wire() {
       $('go').onclick=()=>{
-        const n=$('t').value.split(/[\s,]+/).map(Number).filter(x=>!isNaN(x));
+        /* Empty pieces go first: Number('') is 0, so one spare line at the
+           end used to add a zero to the list. */
+        const n=$('t').value.split(/[\s,;]+/).filter(Boolean).map(Number).filter(x=>isFinite(x));
         if(!n.length) return setOut('Add some numbers, one per line or comma separated.',true);
         const sorted=[...n].sort((a,b)=>a-b);
         const sum=n.reduce((a,b)=>a+b,0), mean=sum/n.length;
@@ -1415,11 +1463,11 @@ const IMPL = {
         /* The bands are the ones creators actually quote: under 2% is quiet,
            4%+ is strong. Stated as a rough guide because it varies hugely by
            niche and format, and a precise-looking benchmark would be invented. */
-        setOut(er<1?'Under 1% — quiet. Worth looking at the hook and the thumbnail.'
+        setOut((er<1?'Under 1% — quiet. Worth looking at the hook and the thumbnail.'
           :er<2?'1-2% — on the low side of normal.'
           :er<4?'2-4% — a healthy, normal range.'
           :er<8?'4-8% — strong. Whatever this was, do it again.'
-          :'Over 8% — unusually high. Often a small, very engaged audience.'
+          :'Over 8% — unusually high. Often a small, very engaged audience.')
           + '\n\nRough guide only: engagement varies a lot by niche and by format, and Shorts sit higher than long videos.');
       };
       ['v','l','c','s'].forEach(i=>$(i).oninput=run); run();
@@ -1498,7 +1546,10 @@ function drawTo(img, w, h, type, quality, cb) {
      the white everyone expects. */
   if (type === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
   ctx.drawImage(img, 0, 0, w, h);
-  c.toBlob(b => { if (!b) return setOut('The browser refused to encode that.', true); cb(b, URL.createObjectURL(b)); }, type, quality);
+  c.toBlob(b => { if (!b) return setOut('The browser refused to encode that.', true); 
+    /* Safari cannot write WebP and hands back a PNG without a word. */
+    if (b.type && b.type !== type) return setOut('This browser cannot save ' + type.split('/')[1].toUpperCase() + '. Choose another format.', true);
+    cb(b, URL.createObjectURL(b)); }, type, quality);
 }
 function dl(url, name) {
   const a = document.createElement('a');
@@ -2604,33 +2655,36 @@ const SOCIAL_CALC = [
   ['Watch time to hours', 'Minutes watched into the hours YouTube counts.',
    ['Average view duration (s)','Views'], (a,b)=>[[(a*b/3600),'h','total watch time']]],
   ['Hours to partner', 'How far 4,000 hours is at your current rate.',
-   ['Watch hours so far','Hours per week'], (a,b)=>b?[[((4000-a)/b),'wk','until 4,000 hours']]:null],
+   ['Watch hours so far','Hours per week'], (a,b)=>a>=4000?[[0,'wk','you already have 4,000 hours']]:b?[[((4000-a)/b),'wk','until 4,000 hours']]:null],
   ['Subs to partner', 'Weeks to 1,000 subscribers at your rate.',
-   ['Subscribers now','Gained per week'], (a,b)=>b?[[((1000-a)/b),'wk','until 1,000 subs']]:null],
+   ['Subscribers now','Gained per week'], (a,b)=>a>=1000?[[0,'wk','you already have 1,000 subs']]:b?[[((1000-a)/b),'wk','until 1,000 subs']]:null],
   ['Upload consistency', 'Videos per month from your gap between uploads.',
-   ['Days between uploads',''], a=>a?[[(30.44/a),'','videos per month']]:null]
+   ['Days between uploads',''], a=>a>0?[[(30.44/a),'','videos per month']]:[[0,'','enter the days between uploads']]]
 ];
 
 /* ---- one-input text utilities ---- */
 const SOCIAL_TEXT = [
-  ['Hashtag extractor','Pull every #tag out of a caption.', v=>(v.match(/#[\wÀ-ɏ]+/g)||[]).join('\n')||'No hashtags found.'],
+  ['Hashtag extractor','Pull every #tag out of a caption.', v=>(v.match(/#[\p{L}\p{N}_]+/gu)||[]).join('\n')||'No hashtags found.'],
   ['Mention extractor','Pull every @handle out of a caption.', v=>(v.match(/@[\w.]+/g)||[]).join('\n')||'No mentions found.'],
-  ['Hashtag formatter','Turn a list of words into clean hashtags.', v=>v.split(/[\s,\n]+/).filter(Boolean).map(w=>'#'+w.replace(/[^\w]/g,'').toLowerCase()).join(' ')],
-  ['Hashtag counter','Count tags against the platform caps.', v=>{const n=(v.match(/#[\w]+/g)||[]).length;
+  ['Hashtag formatter','Turn a list of words into clean hashtags.', v=>v.split(/[\s,\n]+/).filter(Boolean).map(w=>w.replace(/[^\p{L}\p{N}_]/gu,'').toLowerCase()).filter(Boolean).map(w=>'#'+w).join(' ')],
+  ['Hashtag counter','Count tags against the platform caps.', v=>{const n=(v.match(/#[\p{L}\p{N}_]+/gu)||[]).length;
     return n+' hashtags\n\nInstagram   max 30'+(n>30?'  OVER':'')+'\nTikTok      no hard cap, 3-5 works best'+
     '\nYouTube     max 15 (more and they are all ignored)'+(n>15?'  OVER':'')+'\nLinkedIn    3-5 recommended';}],
-  ['Emoji remover','Strip every emoji from text.', v=>v.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu,'').replace(/\s{2,}/g,' ').trim()],
+  ['Emoji remover','Strip every emoji from text.', v=>v.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu,'').replace(/ {2,}/g,' ').trim()],
   ['Emoji counter','How many emoji, and where.', v=>{const e=v.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu)||[];
     return e.length+' emoji'+(e.length?'\n\n'+[...new Set(e)].join(' '):'');}],
   ['Line break cleaner','Instagram eats blank lines — this uses a character it keeps.', v=>v.split('\n').map(l=>l.trim()===''?'⁣':l).join('\n')],
   ['Thread splitter','Break a long post into numbered 280-character parts.', v=>{
     const words=v.split(/\s+/), parts=[]; let cur='';
-    for(const w of words){ if((cur+' '+w).trim().length>265){ parts.push(cur.trim()); cur=w; } else cur+=' '+w; }
+    for(let w of words){
+      /* A single word (a long link) past the limit is cut, not left too long. */
+      while(w.length>265){ if(cur.trim()) parts.push(cur.trim()); parts.push(w.slice(0,265)); cur=''; w=w.slice(265); }
+      if((cur+' '+w).trim().length>265){ parts.push(cur.trim()); cur=w; } else cur+=' '+w; }
     if(cur.trim()) parts.push(cur.trim());
     return parts.map((p,i)=>(i+1)+'/'+parts.length+' '+p).join('\n\n');}],
   ['First comment builder','Move the hashtags out of the caption into a first comment.', v=>{
-    const tags=(v.match(/#[\w]+/g)||[]);
-    return 'CAPTION\n'+v.replace(/#[\w]+/g,'').replace(/\s{2,}/g,' ').trim()+
+    const tags=(v.match(/#[\p{L}\p{N}_]+/gu)||[]);
+    return 'CAPTION\n'+v.replace(/#[\p{L}\p{N}_]+/gu,'').replace(/ {2,}/g,' ').trim()+
       '\n\nFIRST COMMENT\n'+(tags.length?tags.join(' '):'(no hashtags found to move)');}],
   ['Title case for titles','Proper title case, small words kept lowercase.', v=>{
     const small=new Set(['a','an','the','and','but','or','for','nor','on','at','to','from','by','of','in','with','as','is']);
@@ -2646,9 +2700,9 @@ const SOCIAL_TEXT = [
       if(cur.trim()) out.push(cur.trim()); return out; }).join('\n')],
   ['Keyword density','Which words you actually repeat.', v=>{
     const stop=new Set(['the','and','a','to','of','in','is','it','you','that','for','on','with','this','my','i','are','be','was','as','at','but','or','so','if','we','they','not']);
-    const w=(v.toLowerCase().match(/[a-z']{3,}/g)||[]).filter(x=>!stop.has(x));
+    const w=(v.toLowerCase().match(/[\p{L}']{3,}/gu)||[]).filter(x=>!stop.has(x));
     if(!w.length) return 'Not enough words.';
-    const c={}; w.forEach(x=>c[x]=(c[x]||0)+1);
+    const c=Object.create(null); w.forEach(x=>c[x]=(c[x]||0)+1);
     return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,15)
       .map(([k,n])=>k.padEnd(18)+n+'  '+(n/w.length*100).toFixed(1)+'%').join('\n');}],
   ['Caption from filename','Turn my_video_final_v2.mp4 into something readable.', v=>
@@ -2656,7 +2710,7 @@ const SOCIAL_TEXT = [
       .replace(/\bfinal\b|\bv\d+\b|\bcopy\b/gi,'').replace(/\s+/g,' ').trim()
       .replace(/^\w/,c=>c.toUpperCase())).join('\n')],
   ['Duplicate hashtag finder','Repeated tags are wasted slots.', v=>{
-    const t=(v.match(/#[\w]+/g)||[]).map(x=>x.toLowerCase()), seen={}, dup=[];
+    const t=(v.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.toLowerCase()), seen=Object.create(null), dup=[];
     t.forEach(x=>{ seen[x]=(seen[x]||0)+1; });
     for(const k in seen) if(seen[k]>1) dup.push(k+'  ×'+seen[k]);
     return dup.length?'Repeated:\n'+dup.join('\n'):'No repeats — every tag is a different one.';}],
@@ -2664,41 +2718,48 @@ const SOCIAL_TEXT = [
     v.split(/\s+/).reduce((a,w)=>{ const l=a[a.length-1];
       if((l+' '+w).trim().length>30) a.push(w); else a[a.length-1]=(l+' '+w).trim(); return a; },['']).join('\n')],
   ['Strip formatting','Remove markdown and stray symbols for a plain caption.', v=>
-    v.replace(/[*_~`#>]/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/\s{2,}/g,' ').trim()],
+    v.replace(/[*_~`#>]/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/ {2,}/g,' ').trim()],
   ['Character count by line','Which line is too long.', v=>
     v.split('\n').map((l,i)=>String(i+1).padStart(3)+'  '+String(l.length).padStart(4)+'  '+l.slice(0,44)).join('\n')],
   ['Sentence splitter','One sentence per line, for scripting.', v=>
     v.replace(/\s+/g,' ').split(/(?<=[.!?])\s+/).filter(Boolean).join('\n')]
 ];
+/* Six decimals, but never 0 for something that is not: a byte is 0.000001 MB. */
+function small(n) {
+  if (n && Math.abs(n) < 1e-3) return String(parseFloat(n.toPrecision(6)));
+  return String(Math.round(n * 1e6) / 1e6);
+}
 function fmtMin(m){ const s=Math.round(m*60); return s<60? s+'s' : Math.floor(s/60)+'m '+(s%60)+'s'; }
 
 function stat(v, label) { return '<div class="stat"><b>' + v + '</b><span>' + label + '</span></div>'; }
 
-/* The AI tools do not get their own key. They hand the job to the assistant on
-   this site, which already has a backend and already knows the channel — one
-   place where prompts live, one place to fix when something is wrong. */
+/* The AI tools ask the same assistant as every other page, through ncAsk(), and
+   show the answer here. They used to open a chat bubble the site no longer has:
+   the page jumped to ai.html and what had been typed was gone. */
 const AI_PROMPTS = {
-  'ai-title': 'Give me 10 YouTube title options for a video about: ',
-  'ai-desc': 'Write a YouTube description with timestamps and a tag list for a video about: ',
-  'ai-hook': 'Write 5 opening lines that stop the scroll for a video about: '
+  'ai-title': 'Give me 10 YouTube title options, one per line and nothing else, for a video about: ',
+  'ai-desc': 'Write a YouTube description with example timestamps and a tag list for a video about: ',
+  'ai-hook': 'Write 5 opening lines that stop the scroll, one per line and nothing else, for a video about: '
 };
 function aiTool(t) {
   return {
     html: ta('t', 'What is the video about?') +
-      '<div class="btns"><button class="go" id="go">Ask the assistant</button></div>' +
-      '<p class="note">This opens the NovaClip assistant with your request. It runs on this site\'s own ' +
-      'backend and already knows your channel, so the answer is about <b>your</b> videos rather than a generic one.</p>',
+      '<div class="btns"><button class="go" id="go">Ask the assistant</button>' +
+      '<button class="alt" id="copy">Copy</button></div>' + outBox +
+      '<p class="note">What you type is sent to the NovaClip assistant to be answered. Check it before you use it.</p>',
     wire() {
-      $('go').onclick = () => {
-        const v = $('t').value.trim();
-        if (!v) return;
-        try { navigator.clipboard.writeText(AI_PROMPTS[t.id] + v); } catch (e) {}
-        close();
-        /* Open the widget if it is on the page; otherwise send them to the full
-           AI page rather than silently doing nothing. */
-        const toggle = document.querySelector('#n8n-chat .chat-window-toggle');
-        if (toggle) { toggle.click(); }
-        else location.href = 'ai.html';
+      $('copy').onclick = copyOut;
+      $('go').onclick = async () => {
+        const v = $('t').value.trim(), go = $('go'), out = $('out');
+        if (!v) return setOut('Say what the video is about first.', true);
+        if (typeof window.ncAsk !== 'function') return setOut('The assistant is not loaded yet. Try again in a moment.', true);
+        go.disabled = true; setOut('Thinking…');
+        let r = null;
+        try { r = await window.ncAsk(AI_PROMPTS[t.id] + v, { maxTokens: 900 }); } catch (e) {}
+        go.disabled = false;
+        if ($('out') !== out) return;                 // another tool was opened meanwhile
+        if (r && r.text) setOut(r.text.trim());
+        else setOut((r && r.err) || 'The assistant could not answer just now. Try again in a minute.', true);
       };
     }
   };
@@ -2729,7 +2790,7 @@ function setMeta(t) {
 }
 
 function open(id, fromUrl) {
-  const t = ALL.find(x => x.id === id);
+  const t = BY_ID[id];
   if (!t) return;
   /* A tool that is a page of its own. Checked before the history push so the
      back button returns to the tools list rather than to a URL that opens a
@@ -2752,9 +2813,9 @@ function close(fromUrl) {
 /* Back and forward move through the tools, which is what a URL per tool is for. */
 addEventListener('popstate', () => {
   const id = new URLSearchParams(location.search).get('t');
-  if (id && TOOLS.some(x => x.id === id)) open(id, true); else close(true);
+  if (id && BY_ID[id]) open(id, true); else close(true);
 });
-$('sClose').onclick = close;
+$('sClose').onclick = () => close();
 
 /* ---------------------------------------------------------------------------
    PICKED FOR YOU
@@ -2779,7 +2840,7 @@ $('sClose').onclick = close;
 
   function paint() {
     const ids = C.tools() || [];
-    const picks = ids.map(id => ALL.find(t => t.id === id)).filter(Boolean);
+    const picks = ids.map(id => BY_ID[id]).filter(Boolean);
     if (!picks.length) { sec.style.display = 'none'; return; }
     $('foryouTitle').textContent = 'Picked for ' + C.labelOf();
     $('foryouSub').textContent =
@@ -2789,14 +2850,14 @@ $('sClose').onclick = close;
     $('foryouGrid').querySelectorAll('.tool').forEach(b => { b.onclick = () => open(b.dataset.id); });
     sec.style.display = '';
   }
-  paint();
+  window.ncToolsForYou = paint;            /* drawn once gather() has run */
   /* Changing it on categories.html is a navigation, but the storage event
      fires in any other tab that has this page open. */
   addEventListener('nc-category', paint);
   addEventListener('storage', paint);
 })();
 $('sheet').onclick = e => { if (e.target === $('sheet')) close(); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('sheet').classList.contains('show')) close(); });
 
 
 /* ---- unit conversions as individual entries ----
@@ -2910,7 +2971,7 @@ const UNIT_TABLES = {
                 if (isNaN(v)) return setOut('');
                 const r = v * table[from] / table[to];
                 setOut(v.toLocaleString() + ' ' + from + '  =  ' +
-                  (Math.round(r * 1e6) / 1e6).toLocaleString() + ' ' + to);
+                  small(r) + ' ' + to);
               };
               $('v').oninput = run; run();
             } });
@@ -2995,6 +3056,8 @@ const UNIT_POP = {
      written in — which is the order these tables were reasoned about. */
   TOOLS.sort((a, b) => a.rank - b.rank);
 })();
+gather();
+if (window.ncToolsForYou) window.ncToolsForYou();
 
 
 render();
@@ -3003,7 +3066,7 @@ render();
    its own title, so a search result lands on the thing that was searched for. */
 (function () {
   const id = new URLSearchParams(location.search).get('t') || location.hash.replace(/^#\/?/, '');
-  if (id && TOOLS.some(x => x.id === id)) open(id, true); else setMeta(null);
+  if (id && BY_ID[id]) open(id, true); else setMeta(null);
 })();
 
 /* A one-line sitemap dump, so the file that search engines need can be produced
@@ -3014,7 +3077,7 @@ window.ncSitemap = function (base) {
   const today = new Date().toISOString().slice(0, 10);
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     '  <url><loc>' + base + '</loc><lastmod>' + today + '</lastmod><priority>1.0</priority></url>\n' +
-    TOOLS.filter(t => !t.ai).map(t =>
+    ALL.filter(t => !t.ai && !t.go && !t.gen).map(t =>
       '  <url><loc>' + base + '?t=' + t.id + '</loc><lastmod>' + today + '</lastmod><priority>0.7</priority></url>')
       .join('\n') + '\n</urlset>';
 };
