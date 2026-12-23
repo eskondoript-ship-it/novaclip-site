@@ -41,7 +41,9 @@ const SIZES = [
   { w: 768, h: 1024, m: true, label: 'tablet' },
   { w: 1280, h: 800, m: false, label: 'laptop' },
   { w: 1920, h: 1080, m: false, label: 'desktop' }
-];
+  /* node width-sweep.mjs phone,tablet   — just those, so the seven can be run
+     side by side */
+].filter((s) => !process.argv[2] || process.argv[2].split(',').includes(s.label));
 
 const CHECK = () => {
   const de = document.documentElement;
@@ -201,6 +203,9 @@ for (const s of SIZES) {
      "users" and 245 page views in the site's real Google Analytics. The pages
      now only measure on novaclip.org, but a test should not lean on that. */
   await ctx.route(/googletagmanager\.com|google-analytics\.com/, r => r.abort());
+  /* Nor the real servers: 245 page loads were making accounts and spending
+     the day's writes on the live site every time this ran. */
+  await ctx.route(/\.workers\.dev\//, r => r.abort());
 
   const page = await ctx.newPage();
   const lines = [];

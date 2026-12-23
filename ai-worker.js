@@ -1704,6 +1704,10 @@ async function isOwner(env, request) {
   } catch (e) { return false; }
 }
 
+async function addrTag(env, request) {
+  const salt = (env && (env.AI_TOKEN_SECRET || env.GEMINI_API_KEY)) || 'novaclip';
+  return (await hmacHexAI(salt, 'nc-address|' + (request.headers.get('CF-Connecting-IP') || 'unknown'))).slice(0, 24);
+}
 function ownerDayKey() { return 'own:' + dayKey(); }
 
 /* Returns { allow: true, … } when the request may proceed, or an object
@@ -1746,7 +1750,7 @@ async function budget(env, request, ip, path, body) {
        log line. */
     await alarm(env, 'daily-ceiling-hit',
       'One address has burned its whole ' + IP_DAY_CREDITS + '-credit day.\n' +
-      'IP: ' + ip + '\n' +
+      'Connection (scrambled): ' + ip + '\n' +
       'On a paid plan: ' + (claimsPaid(request) ? 'yes' : 'no') + '\n' +
       'Spending is now refused for this address until UTC midnight. The key is ' +
       'not exposed and nothing is broken — this is the cap doing its job.');
@@ -1997,7 +2001,7 @@ async function handle(request, env) {
     if (url.pathname === '/owner/login' && request.method === 'POST') {
       if (!ownerPass(env)) return json({ owner: false, set: false,
         detail: 'OWNER_PASS is not set on this worker, or is shorter than 8 characters' });
-      const addr = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const addr = await addrTag(env, request);
       const c = counters(env), key = 'ownchk:' + addr;
       let wrong = 0;
       try { wrong = parseInt((await c.get(key)) || '0', 10) || 0; } catch (e) { wrong = 0; }
@@ -2553,7 +2557,9 @@ async function handle(request, env) {
 
     if (request.method !== 'POST') return fail(405, 'Send a POST.');
 
-    const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+    /* Scrambled as soon as it arrives, as on the accounts worker: the counters
+       are kept for weeks and only need "the same place as before". */
+    const ip = await addrTag(env, request);
     /* The proven owner is not held to the per-minute connection limit either:
        "unlimited" that stops at twenty a minute is not unlimited. Only the
        salted passphrase hash gets this, the same proof budget() checks. */

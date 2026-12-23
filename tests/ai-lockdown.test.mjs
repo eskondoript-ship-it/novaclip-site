@@ -109,6 +109,7 @@ test('forty questions cost KV far fewer than one write each', async () => {
   const s = await setup({ BUDGET_CREDITS: '1000' });
   for (let i = 0; i < 19; i++) await s.post(say('q' + i));
   assert.ok(s.e.RL.writes <= 10, 'writes: ' + s.e.RL.writes);
+  assert.ok(!/198\.51/.test([...s.e.RL.map.keys()].join()), 'no address is kept as it came');
 });
 test('with METER bound the counters are exact and KV is not written', async () => {
   const mod = await load(), objs = new Map();
