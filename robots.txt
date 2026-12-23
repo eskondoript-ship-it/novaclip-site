@@ -12,6 +12,5 @@ Disallow: /app.html
 Disallow: /publish.html
 Disallow: /parent.html
 Disallow: /progress.html
-Disallow: /biometrics.html
 
 Sitemap: https://novaclip.org/sitemap.xml

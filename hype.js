@@ -820,7 +820,7 @@
     /* Audio: the clip's own track, plus the generated bed, mixed through one
        destination node so the recorder receives a single audio track. */
     var AC = window.AudioContext || window.webkitAudioContext;
-    var actx = null, dest = null;
+    var actx = null, dest = null, music = null;
     if (AC) {
       actx = new AC();
       dest = actx.createMediaStreamDestination();
@@ -831,8 +831,9 @@
         srcNode.connect(g); g.connect(dest);
       } catch (e) { /* no audio track, or already wired: not fatal */ }
 
-      var music = fx.filter(function (e) { return e.kind === 'music'; })[0];
-      if (music && opts.music !== false) {
+      music = fx.filter(function (e) { return e.kind === 'music'; })[0];
+      if (opts.music === false) music = null;
+      if (music) {
         var buf = await makeMusic(music.bpm, dur, actx.sampleRate);
         if (buf) {
           var bs = actx.createBufferSource();
@@ -840,8 +841,8 @@
           var mg = actx.createGain();
           mg.gain.value = music.bed;
           bs.connect(mg); mg.connect(dest);
-          bs.start();
-        }
+          music = bs;                  /* started with the picture, below */
+        } else music = null;
       }
       dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
     }
@@ -860,7 +861,33 @@
     v.currentTime = 0;
     v.muted = false;
     v.playbackRate = 1;
+
+    /* A HIDDEN TAB IS NOT PAINTED, so the picture stopped on one frame while the
+       sound went on, and the finished file had a frozen stretch in it. Both
+       stop now, and go on from the same place when the person comes back. */
+    var away = false;
+    function hold() {
+      var gone = document.visibilityState === 'hidden';
+      if (gone === away) return;
+      away = gone;
+      if (gone) {
+        try { v.pause(); } catch (e) {}
+        try { if (picked.recorder.state === 'recording') picked.recorder.pause(); } catch (e) {}
+        if (actx) actx.suspend().catch(function () {});
+        if (opts.onHold) opts.onHold(true);
+      } else {
+        (actx ? actx.resume().catch(function () {}) : Promise.resolve()).then(function () {
+          if (away) return;
+          try { if (picked.recorder.state === 'paused') picked.recorder.resume(); } catch (e) {}
+          var p = v.play(); if (p && p.catch) p.catch(function () {});
+          if (opts.onHold) opts.onHold(false);
+        });
+      }
+    }
+    document.addEventListener('visibilitychange', hold);
     await v.play();
+    if (music) music.start();
+    hold();
 
     await new Promise(function (resolve) {
       function tick() {
@@ -871,6 +898,7 @@
       }
       tick();
     });
+    document.removeEventListener('visibilitychange', hold);
 
     try { picked.recorder.stop(); } catch (e) {}
     await done;

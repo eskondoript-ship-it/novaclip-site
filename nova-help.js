@@ -683,7 +683,10 @@
        The host takes its button back on a hash change, when the panel it was
        standing down for has been left; whatever frame comes next announces
        itself the same way. */
-    if (window.parent && window.parent !== window) {
+    /* Not from a floating window. That one lies over a corner of the page and
+       hides its own button (see nova.js, float=1), so the page kept standing
+       down for a button nobody could see, and Help was gone until a reload. */
+    if (window.parent && window.parent !== window && !/[?&]float=1/.test(location.search)) {
       try { window.parent.postMessage({ nc: 'help-in-frame' }, '*'); } catch (e) {}
     }
     addEventListener('message', function (e) {

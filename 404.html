@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<!-- What this page may load and talk to, and nobody else's page around it. The
+     same three lines are on every page: tests/pages.test.mjs checks. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://apis.google.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: http://localhost:* http://127.0.0.1:* https://novaclip-server.eskondori-pt.workers.dev https://novaclip-ai.eskondori-pt.workers.dev https://novaclip-pay.eskondori-pt.workers.dev https://*.novaclip.org https://*.googleapis.com https://*.google-analytics.com https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.giphy.com https://*.giphy.com https://api.imgflip.com https://i.imgflip.com https://api.memegen.link https://*.wikimedia.org https://en.wikipedia.org https://game-api.k-id.com https://game-api.test.k-id.com https://kai-api.test.k-id.com https://openrouter.ai https://api.openai.com; frame-src 'self' blob: https://novaclip-eaf8c.firebaseapp.com https://www.youtube.com https://www.youtube-nocookie.com https://*.k-id.com; worker-src 'self' blob:; manifest-src 'self' https://novaclip.org; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com mailto:">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script>if(self!==top){try{if(top.location.origin!==location.origin)throw 0}catch(e){document.documentElement.style.display='none';try{top.location.replace(location.href)}catch(x){}}}</script>
+<script>/* A browser that blocks site storage throws on the word localStorage, and a page that trips on it stops there. Then a copy in memory stands in: nothing is kept, everything works. */
+['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){var m=new Map();try{Object.defineProperty(window,n,{configurable:true,value:{getItem:function(k){return m.has(String(k))?m.get(String(k)):null},setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},clear:function(){m.clear()},key:function(i){return Array.from(m.keys())[i]||null},get length(){return m.size}}})}catch(x){}}});</script>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<!-- Shown by GitHub Pages for every address that does not exist, at any depth, so
+     every link here starts with a slash. It loads nothing else from the site. -->
+<title>Page not found · NovaClip</title>
+<meta name='robots' content='noindex'>
+<link rel='icon' href='/favicon.svg'>
+<style>
+:root{color-scheme:dark light;--bg:#0E1117;--card:#171c29;--text:#F2F6FF;--dim:#aab4c9;--line:#2c3448;--go:#00F0FF}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fc;--card:#fff;--text:#111827;--dim:#4b5568;--line:#d5dbe7;--go:#00A6C8}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--text);font:16px/1.6 "Segoe UI",system-ui,sans-serif}
+main{width:100%;max-width:560px}
+h1{font-size:clamp(1.7rem,6vw,2.4rem);line-height:1.2;margin:0 0 8px}
+p{margin:0 0 22px;color:var(--dim)}
+nav{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+a{display:flex;align-items:center;min-height:48px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);text-decoration:none;font-weight:600}
+a:hover,a:focus-visible{border-color:var(--go);outline:none}
+a.on{background:var(--go);border-color:var(--go);color:#04121a}
+</style>
+</head>
+<body>
+<main>
+  <h1 data-w='h'>This page does not exist</h1>
+  <p data-w='p'>The link may be old, or a letter is missing. These all work:</p>
+  <nav>
+    <a class='on' href='/' data-w='home'>NovaClip home</a>
+    <a href='/editor.html' data-w='ed'>Video editor</a>
+    <a href='/tools.html' data-w='to'>Tools</a>
+    <a href='/game.html' data-w='ga'>Games</a>
+    <a href='/pricing.html' data-w='pr'>Prices</a>
+    <a href='/report.html' data-w='re'>Report a problem</a>
+  </nav>
+</main>
+<script>
+(function () {
+  var W = {
+    id: { h: 'Halaman ini tidak ada', p: 'Mungkin tautannya sudah lama, atau ada huruf yang kurang. Semua ini bisa dibuka:', home: 'Beranda NovaClip', ed: 'Editor video', to: 'Alat', ga: 'Game', pr: 'Harga', re: 'Laporkan masalah' },
+    pt: { h: 'Esta página não existe', p: 'O link pode ser antigo, ou falta uma letra. Estes funcionam:', home: 'Início do NovaClip', ed: 'Editor de vídeo', to: 'Ferramentas', ga: 'Jogos', pr: 'Preços', re: 'Comunicar um problema' }
+  };
+  var l = localStorage.getItem('nc_lang') || String(navigator.language || '').slice(0, 2).toLowerCase();
+  if (l === 'in') l = 'id';
+  if (!W[l]) return;
+  document.documentElement.lang = l;
+  document.querySelectorAll('[data-w]').forEach(function (e) { e.textContent = W[l][e.getAttribute('data-w')]; });
+})();
+</script>
+</body>
+</html>
