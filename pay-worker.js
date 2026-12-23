@@ -85,14 +85,32 @@
      4  wrangler deploy --name novaclip-pay
         Then in pricing.html set NC_PAY to that worker's URL.
 
-     5  Add a webhook endpoint in the Stripe dashboard pointing at
-        https://<this worker>/webhook, subscribed to checkout.session.completed
-        and customer.subscription.deleted. Stripe shows you the signing secret
-        once; that is STRIPE_WEBHOOK_SECRET.
+     5  THE WEBHOOK. NOTHING IS SOLD WITHOUT IT: /checkout refuses to open on a
+        live key until STRIPE_WEBHOOK_SECRET is set, because without it a
+        buyer who closes the tab gets nothing and a cancelled plan never stops.
 
-        The webhook is the one that matters. A buyer who closes the tab after
-        paying never loads the return page, and their entitlement has to work
-        anyway.
+        Stripe dashboard -> Developers -> Webhooks -> Add endpoint:
+            https://<this worker>/webhook
+        with exactly these events:
+            checkout.session.completed
+            checkout.session.async_payment_succeeded
+            invoice.paid
+            customer.subscription.updated
+            customer.subscription.deleted
+            charge.refunded
+            charge.dispute.created
+        Stripe shows a signing secret (whsec_...). Then:
+            wrangler secret put STRIPE_WEBHOOK_SECRET
+        Press "Send test webhook" and look for a 200.
+
+     5b CANCELLING. Stripe dashboard -> Settings -> Billing -> Customer portal:
+        switch on "Cancel subscriptions" and "Update payment methods", then
+        activate the LINK it offers (https://billing.stripe.com/p/login/...).
+        Put it here as a plain variable:
+            PORTAL_LINK = https://billing.stripe.com/p/login/...
+        The page sends people there to cancel or change a card. They sign in
+        with the email address they paid with, so no key and no permission is
+        needed for it.
 
      6  Optional but wise: put the plan table below into Stripe as Products and
         Prices and swap price_data for a price ID. Then prices change in the
@@ -243,8 +261,15 @@ const AI_TIERS = {
    with a stack trace. */
 const CURRENCIES = ['eur', 'usd', 'gbp', 'cny', 'chf', 'inr', 'bdt', 'idr'];
 
+/* The site and nobody else. ALLOW_ORIGINS adds a local copy for testing. */
+const SITE = 'https://novaclip.org';
+function originOk(env, o) {
+  return o === SITE || o === 'https://www.novaclip.org' ||
+    String((env && env.ALLOW_ORIGINS) || '').split(',').map((x) => x.trim()).filter(Boolean).includes(o);
+}
 const CORS = {
-  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Origin': SITE,
+  'Vary': 'Origin',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type'
 };
@@ -256,11 +281,66 @@ function json(body, status = 200) {
   });
 }
 
+/* ---------------------------------------------------------------------------
+   WHO MAY OPEN A CHECKOUT, AND HOW OFTEN
+   ---------------------------------------------------------------------------
+   /checkout used to open a session for anybody, as many as they liked, on a
+   live key. Now it takes a TICKET: the accounts worker makes one for a
+   signed-in account and signs it with GRANT_SECRET, which this worker also
+   has, so a made-up one is refused here without asking anybody. It also means
+   there is always an account for the money to buy something for.
+   ------------------------------------------------------------------------- */
+async function goodTicket(env, t) {
+  const m = /^tkt_([a-z0-9]{8,10}[a-z0-9]{20})([0-9a-f]{32})$/.exec(String(t || ''));
+  if (!m || !env.GRANT_SECRET) return false;
+  const made = parseInt(m[1].slice(0, -20), 36);
+  if (!(made > Date.now() - 86400000 && made < Date.now() + 600000)) return false;      /* start within a day */
+  const want = (await hmacHex(env.GRANT_SECRET, 'ticket|' + m[1])).slice(0, 32);
+  let d = 0;
+  for (let i = 0; i < 32; i++) d |= want.charCodeAt(i) ^ m[2].charCodeAt(i);
+  return d === 0;
+}
+/* Per isolate, which is enough here: a ticket already limits who. */
+const SEEN = new Map();
+function tooMany(key, most, ms) {
+  const now = Date.now(), t = SEEN.get(key);
+  if (SEEN.size > 5000) for (const [k, x] of SEEN) if (x.until < now) SEEN.delete(k);
+  if (!t || t.until < now) { SEEN.set(key, { n: 1, until: now + ms }); return false; }
+  return ++t.n > most;
+}
+/* The reason this checkout may not open, or null. */
+async function checkoutBar(request, env, body) {
+  if (!env.GRANT_URL || !env.GRANT_SECRET) {
+    return json({ error: 'not_configured', message: 'Payments are paused: this worker cannot switch on what is bought '
+      + '(GRANT_URL and GRANT_SECRET). Nothing was charged.' }, 503);
+  }
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (tooMany('ip:' + ip, 20, 600000)) return json({ error: 'slow_down', message: 'Too many checkouts from this connection. Wait ten minutes.' }, 429);
+  if (!(await goodTicket(env, body && body.ticket))) {
+    return json({ error: 'sign_in_first', message: 'We could not tell which NovaClip account this is for, so nothing was charged. Reload the page and try again.' }, 401);
+  }
+  if (tooMany('t:' + body.ticket, 8, 86400000)) return json({ error: 'slow_down', message: 'Too many tries. Reload the page and start again.' }, 429);
+  return null;
+}
+
 export default {
   async fetch(request, env) {
+    const res = await route(request, env);
+    const o = request.headers.get('Origin');
+    if (o && o !== SITE && originOk(env, o)) { try { res.headers.set('Access-Control-Allow-Origin', o); } catch (e) {} }
+    return res;
+  }
+};
+
+async function route(request, env) {
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+
+    /* Browsers name the page that is asking. Stripe and Xendit are not
+       browsers and sign what they send instead. */
+    const from = request.headers.get('Origin');
+    if (from && !originOk(env, from) && url.pathname !== '/health') return json({ error: 'wrong_site' }, 403);
 
     if (url.pathname === '/health') {
       /* Deliberately says whether the key is present and never what it is.
@@ -275,6 +355,8 @@ export default {
            what is wrong with it; this says whether it can be used. */
         configured: stripeKeyOK(env.STRIPE_SECRET_KEY),
         webhook: !!env.STRIPE_WEBHOOK_SECRET,
+        selling: sellable(env) || 'on',
+        portal: portalLink(env) ? 'ready' : 'not set — people cannot cancel by themselves; see step 5b',
         /* Both prefixes, because the key this should be given is a RESTRICTED
            one. Stripe's own advice is a restricted key (rk_) over a secret key
            (sk_) wherever possible: it carries only the permissions you tick,
@@ -317,9 +399,27 @@ export default {
     if (url.pathname === '/verify/local' && request.method === 'GET') return verifyLocal(url, env);
     if (url.pathname === '/webhook/xendit' && request.method === 'POST') return webhookXendit(request, env);
 
+    if (url.pathname === '/portal' && request.method === 'GET') {
+      const link = portalLink(env);
+      return link ? json({ url: link })
+        : json({ error: 'not_configured', message: 'The page for managing a plan is not set up yet. Write to novacliptools@gmail.com and it will be cancelled for you.' }, 503);
+    }
+
     return json({ error: 'Not found' }, 404);
+}
+
+function portalLink(env) {
+  const l = String((env && env.PORTAL_LINK) || '');
+  return /^https:\/\/billing\.stripe\.com\/p\/login\/[\w-]+$/.test(l) ? l : '';
+}
+/* '' when selling is fine, else why it is not. Live only: test mode is where
+   the webhook gets set up. */
+function sellable(env) {
+  if (/_live_/.test(env.STRIPE_SECRET_KEY || '') && !env.STRIPE_WEBHOOK_SECRET) {
+    return 'PAUSED — live key without STRIPE_WEBHOOK_SECRET. See step 5.';
   }
-};
+  return '';
+}
 
 /* ---------------------------------------------------------------------------
    POST /checkout   { plan, currency, email? }  ->  { url }
@@ -365,8 +465,14 @@ async function checkout(request, env) {
     }, 503);
   }
 
+  if (sellable(env)) {
+    return json({ error: 'not_configured', message: 'Payments are paused for a moment while we finish setting them up. Nothing was charged.' }, 503);
+  }
+
   let body;
   try { body = await request.json(); } catch (e) { return json({ error: 'bad_json' }, 400); }
+  const bar = await checkoutBar(request, env, body);
+  if (bar) return bar;
 
   /* A CART, NOT A PLAN.
      This took one plan id and nothing else, so a cart with a certificate and a
@@ -492,18 +598,18 @@ async function checkout(request, env) {
      only thing it is safe to grant from. */
   form.set('metadata[ai_tier]', tierCharged);
   if (plan.mode === 'subscription') form.set('metadata[cycle]', yearly ? 'year' : 'month');
-  if (lines.length > 1) form.set('metadata[plans]', lines.map((l) => l.id).join(','));
-  /* THE ONLY THING ABOUT THE BUYER THAT GOES TO STRIPE. A ticket is a random
-     string the server worker issued against the account a moment ago; it
-     expires in a day and buys nothing by itself. The NovaClip code is not sent
-     and must never be: it is the password reset, the second device and the
-     recovery route in one string, and a third party's logs are no place for
-     it. Without a ticket the checkout still works — the buyer is simply
-     granted on the device by the return page, as before. */
-  const ticket = String(body.ticket || '');
-  if (/^tkt_[a-z0-9]{20,64}$/.test(ticket)) {
-    form.set('metadata[nc_ticket]', ticket);
-    form.set('client_reference_id', ticket);
+  form.set('metadata[plans]', lines.map((l) => l.id).join(','));
+  /* THE ONLY THING ABOUT THE BUYER THAT GOES TO STRIPE. A random string the
+     accounts worker made a moment ago; it buys nothing and opens nothing. */
+  const ticket = String(body.ticket);
+  form.set('metadata[nc_ticket]', ticket);
+  form.set('client_reference_id', ticket);
+  /* The same on the subscription itself: renewals and cancellations are about
+     the subscription and never mention this checkout. */
+  if (plan.mode === 'subscription') {
+    form.set('subscription_data[metadata][nc_ticket]', ticket);
+    form.set('subscription_data[metadata][plans]', lines.map((l) => l.id).join(','));
+    form.set('subscription_data[metadata][ai_tier]', tierCharged);
   }
   /* An email is optional. If one is given Stripe prefills it and sends the
      receipt there; if not, Stripe asks. Either way it is Stripe holding it. */
@@ -540,7 +646,7 @@ async function checkout(request, env) {
 }
 
 /* ---------------------------------------------------------------------------
-   GET /verify?session_id=...  ->  { paid, plan, email }
+   GET /verify?session_id=...  ->  { paid, plan, plans }
    ---------------------------------------------------------------------------
    For the return page, so it can say "thank you" truthfully. It asks Stripe
    rather than trusting the query string, because a query string is typed by
@@ -560,10 +666,15 @@ async function verify(url, env) {
   if (!res.ok) return json({ error: 'stripe', message: (s.error && s.error.message) || '' }, res.status);
 
   return json({
-    paid: s.payment_status === 'paid' || s.status === 'complete',
+    /* PAID, not "complete". A session is complete as soon as the form is
+       finished, and a bank payment can still fail days after that. */
+    paid: isPaid(s),
+    waiting: s.status === 'complete' && !isPaid(s),
     plan: (s.metadata && s.metadata.plan) || null,
+    plans: plansOf(s.metadata),
     ai_tier: (s.metadata && s.metadata.ai_tier) || 'basic',
-    email: s.customer_details ? s.customer_details.email : null,
+    /* The buyer's email used to be here, readable by anybody with the
+       session's id. The page does not need it: Stripe sends the receipt. */
     amount: s.amount_total,
     currency: s.currency
   });
@@ -590,47 +701,79 @@ async function webhook(request, env) {
   let event;
   try { event = JSON.parse(raw); } catch (e) { return json({ error: 'bad_json' }, 400); }
 
-  if (event.type === 'checkout.session.completed') {
-    const s = event.data.object;
-    /* NovaClip's accounts live in the LEADERBOARD worker's KV, and this worker
-       still has no binding to it — that part of the old note stands, and
-       deliberately. Giving the worker that holds a payment key direct write
-       access to every account is a larger door than this needs.
+  /* NovaClip's accounts live in the accounts worker's KV, and this worker has
+     no binding to it, on purpose: it holds a payment key. It asks instead,
+     with a signed call that can switch plans on and off and nothing else.
 
-       It asks instead. One signed call to one endpoint that can do exactly one
-       thing: add a plan to the account a ticket names. If this worker were
-       taken over tomorrow, what the attacker gains is the ability to give
-       NovaClip plans away, not the ability to read or change accounts.
+     IF THE ASKING FAILS, SAY SO TO STRIPE. This used to answer 200 whatever
+     happened, so a grant lost to a bad minute was lost for good. A 500 makes
+     Stripe send the event again, for up to three days, and the accounts
+     worker counts the same event once. */
+  const note = meaningOf(event);
+  if (!note) return json({ received: true });
+  const told = await tellAccounts(env, note);
+  console.log('stripe', event.type, event.id, note.kind, note.plans.join(','), told.status, told.text);
+  return told.ok ? json({ received: true }) : json({ error: 'not_delivered' }, 500);
+}
 
-       Everything below is best-effort by design. The buyer has already paid at
-       this point; if the grant cannot be delivered, the right outcome is to
-       let the return page grant on the device as it always did, not to fail
-       the webhook and have Stripe redeliver it forever. */
-    const ticket = (s.metadata && s.metadata.nc_ticket) || s.client_reference_id || '';
-    const plan = (s.metadata && s.metadata.plan) || '';
-    if (ticket && plan && env.GRANT_URL && env.GRANT_SECRET) {
-      const ts = Date.now();
-      const sig = await hmacHex(env.GRANT_SECRET, [ticket, plan, s.id, ts].join('|'));
-      try {
-        const r = await fetch(String(env.GRANT_URL).replace(/\/+$/, '') + '/entitlement/grant', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ticket, plan, session: s.id, ts, sig })
-        });
-        /* Logged either way, and without the ticket in it: a log line is the
-           only trace of this that anybody will ever look at, and a ticket in
-           a log is a ticket outside the two places it belongs. */
-        console.log('grant', s.id, plan, r.status, (await r.text()).slice(0, 120));
-      } catch (e) {
-        console.log('grant failed', s.id, plan, String(e).slice(0, 120));
-      }
-    } else {
-      console.log('paid, not granted', s.id, plan,
-        !ticket ? 'no ticket on the session' : 'GRANT_URL or GRANT_SECRET missing');
-    }
+const GRACE = 3 * 86400000;                 /* a renewal that is retried over a weekend is not a cancellation */
+function isPaid(s) { return s.payment_status === 'paid' || s.payment_status === 'no_payment_required'; }
+function plansOf(m) {
+  return String((m && (m.plans || m.plan)) || '').split(',').map((x) => x.trim()).filter((x) => PLANS[x]);
+}
+const idOf = (x) => (typeof x === 'string' ? x : (x && x.id) || '');
+
+/* One Stripe event as a sentence for the accounts worker, or null when it
+   changes nothing. The shapes differ between Stripe's API versions — where an
+   invoice keeps its subscription, where a subscription keeps its period — so
+   both places are looked in. */
+function meaningOf(event) {
+  const o = (event.data && event.data.object) || {}, at = (Number(event.created) || 0) * 1000;
+  const say = (kind, meta, src, until) => ({ kind, event: event.id, at, ticket: (meta && meta.nc_ticket) || '',
+    plans: plansOf(meta), ai_tier: (meta && meta.ai_tier) || '', src, until: until || 0 });
+
+  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+    if (!isPaid(o) || !plansOf(o.metadata).length) return null;
+    /* Until the first invoice says exactly when, a period and the grace. */
+    const until = o.mode === 'subscription'
+      ? (at || Date.now()) + ((o.metadata || {}).cycle === 'year' ? 366 : 31) * 86400000 + GRACE : 0;
+    return say('paid', o.metadata, { sub: idOf(o.subscription), pi: idOf(o.payment_intent), cus: idOf(o.customer) }, until);
   }
+  if (event.type === 'invoice.paid') {
+    const d = (o.parent && o.parent.subscription_details) || o.subscription_details || {};
+    const sub = idOf(o.subscription) || idOf(d.subscription);
+    if (!sub) return null;
+    const ends = ((o.lines && o.lines.data) || []).map((l) => Number(l.period && l.period.end) || 0);
+    const end = Math.max(0, ...ends);
+    if (!end) return null;
+    return say('paid', d.metadata, { sub, pi: idOf(o.payment_intent), cus: idOf(o.customer) }, end * 1000 + GRACE);
+  }
+  if (event.type === 'customer.subscription.updated') {
+    const src = { sub: o.id, cus: idOf(o.customer) };
+    if (['canceled', 'unpaid', 'incomplete_expired', 'paused'].includes(o.status)) return say('end', o.metadata, src);
+    if (!['active', 'trialing'].includes(o.status)) return null;     /* past_due: Stripe is still trying */
+    const items = (o.items && o.items.data) || [];
+    const end = Number(o.current_period_end) || Math.max(0, ...items.map((x) => Number(x.current_period_end) || 0));
+    if (!end) return null;
+    return say('paid', o.metadata, src, end * 1000 + (o.cancel_at_period_end || o.cancel_at ? 0 : GRACE));
+  }
+  if (event.type === 'customer.subscription.deleted') return say('end', o.metadata, { sub: o.id, cus: idOf(o.customer) });
+  /* The whole amount back is the end of it. Part of it is not. */
+  if (event.type === 'charge.refunded') return o.refunded === true ? say('end', null, { pi: idOf(o.payment_intent), cus: idOf(o.customer) }) : null;
+  if (event.type === 'charge.dispute.created') return idOf(o.payment_intent) ? say('end', null, { pi: idOf(o.payment_intent) }) : null;
+  return null;
+}
 
-  return json({ received: true });
+async function tellAccounts(env, note) {
+  if (!env.GRANT_URL || !env.GRANT_SECRET) return { ok: false, status: 0, text: 'GRANT_URL or GRANT_SECRET missing' };
+  const p = JSON.stringify({ ...note, ts: Date.now() });
+  try {
+    const r = await fetch(String(env.GRANT_URL).replace(/\/+$/, '') + '/entitlement/sync', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p, sig: await hmacHex(env.GRANT_SECRET, 'sync|' + p) })
+    });
+    return { ok: r.ok, status: r.status, text: (await r.text()).slice(0, 120) };
+  } catch (e) { return { ok: false, status: 0, text: String(e).slice(0, 120) }; }
 }
 
 /* Stripe signs with HMAC-SHA256 over "timestamp.body". Web Crypto is available
@@ -699,6 +842,8 @@ async function checkoutLocal(request, env) {
   let body;
   try { body = await request.json(); } catch (e) { return json({ error: 'bad_json' }, 400); }
 
+  const bar = await checkoutBar(request, env, body);
+  if (bar) return bar;
   const want = Array.isArray(body.items) && body.items.length ? body.items : [{ plan: body.plan, qty: 1 }];
   if (want.length > 20) return json({ error: 'too_many_items' }, 400);
   const lines = [];
@@ -741,10 +886,9 @@ async function checkoutLocal(request, env) {
   const origin = env.SITE_ORIGIN || 'https://novaclip.org';
   const rnd = [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const ref = 'nc_' + Date.now().toString(36) + '_' + rnd;
-  const metadata = { plan: lines[0].id, ai_tier: tierCharged };
+  const metadata = { plan: lines[0].id, plans: lines.map((l) => l.id).join(','), ai_tier: tierCharged };
   if (sub) { metadata.cycle = cycle; metadata.days = String(prepaidDays(cycle)); }
-  const ticket = String(body.ticket || '');
-  if (/^tkt_[a-z0-9]{20,64}$/.test(ticket)) metadata.nc_ticket = ticket;
+  metadata.nc_ticket = String(body.ticket);
 
   const req = {
     reference_id: ref,
@@ -799,6 +943,7 @@ async function verifyLocal(url, env) {
     paid: s.status === 'COMPLETED',
     status: s.status || null,
     plan: m.plan || null,
+    plans: plansOf(m),
     ai_tier: m.ai_tier || 'basic',
     cycle: m.cycle || null,
     days: parseInt(m.days, 10) || null,
@@ -828,30 +973,12 @@ async function webhookXendit(request, env) {
   /* The body said it was paid; ask Xendit whether it was, and read the plan
      from Xendit's copy rather than from the body. */
   const { ok, s } = await getSession(env, id);
-  if (!ok || s.status !== 'COMPLETED') { console.log('xendit: not completed', id); return json({ received: true }); }
-  const m = s.metadata || {};
-  const ticket = m.nc_ticket || '';
-  const plan = m.plan || '';
-  const days = parseInt(m.days, 10) || 0;
-  if (ticket && plan && env.GRANT_URL && env.GRANT_SECRET) {
-    const ts = Date.now();
-    /* The days are signed with the rest, so nobody can turn a month into a
-       lifetime on the way to the account server. A grant with no days (a
-       course) signs exactly what the Stripe half signs. */
-    const parts = [ticket, plan, id, ts];
-    if (days) parts.push(days);
-    const sig = await hmacHex(env.GRANT_SECRET, parts.join('|'));
-    try {
-      const r = await fetch(String(env.GRANT_URL).replace(/\/+$/, '') + '/entitlement/grant', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(days ? { ticket, plan, session: id, ts, days, sig } : { ticket, plan, session: id, ts, sig })
-      });
-      console.log('grant', id, plan, days, r.status, (await r.text()).slice(0, 120));
-    } catch (e) {
-      console.log('grant failed', id, plan, String(e).slice(0, 120));
-    }
-  } else {
-    console.log('paid, not granted', id, plan, !ticket ? 'no ticket' : 'GRANT_URL or GRANT_SECRET missing');
-  }
-  return json({ received: true });
+  if (!ok) return json({ error: 'try_again' }, 500);
+  if (s.status !== 'COMPLETED') { console.log('xendit: not completed', id); return json({ received: true }); }
+  const m = s.metadata || {}, days = parseInt(m.days, 10) || 0;
+  if (!plansOf(m).length) return json({ received: true });
+  const told = await tellAccounts(env, { kind: days ? 'prepaid' : 'paid', event: id, at: Date.now(), ticket: m.nc_ticket || '',
+    plans: plansOf(m), ai_tier: m.ai_tier || '', src: { pi: id }, until: 0, ...(days ? { days } : {}) });
+  console.log('xendit', id, plansOf(m).join(','), days, told.status, told.text);
+  return told.ok ? json({ received: true }) : json({ error: 'not_delivered' }, 500);
 }

@@ -24,14 +24,25 @@
                         browser at all.
 
    HOW ACCOUNTS WORK
-     On first sync the browser generates a random 32-character KEY and keeps it
-     in localStorage. That key IS the account. The server also prints a short
-     RECOVERY CODE (like NOVA-7K2P-9QF4) that maps to the same account, so
-     signing in on a phone means typing nine characters. Anyone holding the
-     code holds the account — same as a Google Doc "anyone with the link" —
-     which is the right trade for points and badges and the wrong one for
-     anything you would be upset to lose. Say that plainly to your users
-     rather than implying the save is protected.
+     The browser asks for an account the first time there is something to keep
+     (not on arrival) and gets a random 32-character KEY. That key IS the
+     account and stays in localStorage. Three other names go with it, and they
+     are not the same thing:
+
+       CODE      NOVA-XXXX-XXXX. The account's number inside this worker: what
+                 its posts, friends and plans are filed under. It proves
+                 nothing and opens nothing by itself, and it is never sent to
+                 anybody but the account's own browser.
+       RECOVERY  NOVA-XXXX-XXXX-XXXX-XXXX. Made when the person asks for one.
+                 This one does open the account, so it is shown once, kept here
+                 only as a hash, and asking for a new one kills the old one.
+       HANDLE    NC-XXXX-XXXX. What you give a friend. It can ask to be friends
+                 and nothing else.
+
+     WHY THEY ARE SEPARATE. There used to be one code for all three. The page
+     told people to give it to friends, GET /feed printed it beside every
+     post, and /account/resolve exchanged it for the key: reading the feed was
+     enough to take over anybody who had ever posted.
 
      A PROFILE IS OPTIONAL, ON TOP OF THAT
      A username and password can be added to an existing account. It is a
@@ -45,12 +56,15 @@
 
    ENDPOINTS
      POST /account                  -> { key, code }         make a new account
-     POST /account/resolve {code}   -> { key }               sign in with a code
+     POST /account/resolve {recovery} -> { key, code }       sign in with a recovery code
+     POST /account/recovery         -> { recovery }          make a new one
+     POST /account/handle           -> { handle }            the name to give a friend
+     POST /account/rotate           -> { key, recovery }     swap the key for a new one
      GET  /account/salt?u=          -> { salt, rounds }      before deriving
      POST /account/register         -> { key, code }         add a username
      POST /account/login            -> { key }               sign in with one
      POST /account/password         -> { ok }                change it
-     GET  /save?key=...             -> { data, at }          load progress
+     GET  /save  (X-NC-Key header)  -> { data, at }          load progress
      POST /save {key, data}         -> { ok, at }            store progress
      GET  /board?map=&mode=         -> [ rows ]              top 25
      POST /board {name,kills,key?}  -> { ok, rank, board }   submit a run
@@ -117,11 +131,17 @@ const MODES = ['easy', 'medium', 'hard', 'ranked'];
      ALERT_WEBHOOK
    --------------------------------------------------------------------------- */
 const ALERT_EVERY = 60 * 60;
+const ALARM_MEM = new Map();
 
 async function alarm(env, kind, detail) {
   try {
     const on = (env.ALERT_PUSHOVER_TOKEN && env.ALERT_PUSHOVER_USER) || env.ALERT_WEBHOOK;
     if (!on || !env.DB) return;
+    /* Once an hour from this isolate, before KV is touched: a stranger
+       hammering a door must not be able to spend the day's writes on it. */
+    const told = ALARM_MEM.get(kind) || 0;
+    if (Date.now() - told < ALERT_EVERY * 1000) return;
+    ALARM_MEM.set(kind, Date.now());
     const seen = 'alm:' + kind;
     const n = (parseInt((await env.DB.get(seen)) || '0', 10) || 0) + 1;
     await env.DB.put(seen, String(n), { expirationTtl: ALERT_EVERY });
@@ -152,7 +172,8 @@ async function alarm(env, kind, detail) {
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type'
+  'Access-Control-Allow-Headers': 'Content-Type, X-NC-Key',
+  'Access-Control-Max-Age': '86400'
 };
 
 const json = (body, status = 200) =>
@@ -274,6 +295,78 @@ const validKey = (v) => typeof v === 'string' && /^[a-z0-9]{32}$/.test(v);
 const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
   .replace(/^NOVA/, '').slice(0, 8);
 
+/* ---- recovery codes, handles, and keys that have been changed ------------ */
+const cleanRecovery = (v) => {
+  const s = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^NOVA/, '');
+  return s.length === 16 ? s : '';
+};
+const cleanHandle = (v) => {
+  const s = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return /^NC[A-Z0-9]{8}$/.test(s) ? s : '';
+};
+const showHandle = (h) => h.slice(0, 2) + '-' + h.slice(2, 6) + '-' + h.slice(6);
+
+/* Sixteen characters from an alphabet of thirty-two is eighty bits: long
+   enough that the stored hash cannot be walked back by trying them all, which
+   is not true of the eight-character code. */
+async function newRecovery(env, code) {
+  const raw = randomFrom(CODE_ALPHABET, 16);
+  const h = await sha256Hex('nc-recovery|' + raw);
+  const old = await env.DB.get('recof:' + code);
+  await env.DB.put('rec:' + h, code);
+  await env.DB.put('recof:' + code, h);
+  if (old) await env.DB.delete('rec:' + old);
+  return 'NOVA-' + raw.match(/.{4}/g).join('-');
+}
+
+/* Made the first time it is needed, so an account that never uses the
+   community costs nothing. Random, not worked out from the code: anything
+   worked out from it could be worked back. */
+async function handleOf(env, code) {
+  const had = await env.DB.get('hof:' + code);
+  if (had) return had;
+  let h = '', tries = 0;
+  do { h = 'NC' + randomFrom(CODE_ALPHABET, 8); } while (await env.DB.get('hnd:' + h) && tries++ < 5);
+  await env.DB.put('hnd:' + h, code);
+  await env.DB.put('hof:' + code, h);
+  return h;
+}
+
+/* The code and its key, together. Nothing below believes a code alone. */
+async function proves(env, body) {
+  const code = cleanCode(body && body.code || '');
+  const key = String(body && body.key || '');
+  if (!code || !validKey(key)) return '';
+  const owner = await env.DB.get('code:' + code);
+  return owner && sameSecret(owner, key) ? code : '';
+}
+
+/* Which key replaced this one? Follows more than one change. Only ever used on
+   this side: nobody holding an old key is told the new one. */
+async function currentKey(env, key) {
+  let k = key;
+  for (let i = 0; i < 5; i++) {
+    const next = await env.DB.get('rot:' + k);
+    if (!next) break;
+    k = next;
+  }
+  return k;
+}
+
+/* What the feed may say about a post. The code it is filed under is not on
+   the list, and `mine` is worked out here because the page cannot. */
+const showPost = (p, me) => ({ id: p.id, name: p.name, face: p.face, text: p.text, at: p.at,
+                               ...(me && p.code === me ? { mine: true } : {}) });
+
+/* A friends list as its owner may see it. Rows written before handles existed
+   get one now, and the list is written back once so it is not done again. */
+async function showFriends(env, listKey, list) {
+  let changed = false;
+  for (const f of list) if (!f.h) { f.h = await handleOf(env, f.code); changed = true; }
+  if (changed) await env.DB.put(listKey, JSON.stringify(list));
+  return list.map((f) => ({ id: showHandle(f.h), name: f.name, face: f.face, at: f.at }));
+}
+
 /* ---- WHO OWNS A NAME ------------------------------------------------------
    A name is claimed by whoever first posts under it, and after that only they
    may use it. Without that, the boards key rows by name and anybody can
@@ -319,6 +412,11 @@ async function nameOwner(env, name, key, who, rawIp) {
     return { ok: true };
   }
   if (owner === claimant) return { ok: true };
+  /* Claimed with a key that has been changed since: still the same person. */
+  if (mine && validKey(owner) && (await currentKey(env, owner)) === key) {
+    await env.DB.put(nameKey, key);
+    return { ok: true };
+  }
 
   /* LEGACY RECORDS, UPGRADED IN PLACE RATHER THAN BROKEN.
      Every name claimed before this change is stored as 'anon:<the address>'.
@@ -366,37 +464,85 @@ async function visitorHash(env, ip) {
   return (await sha256Hex(pepper + '|visitor|' + String(ip || 'unknown'))).slice(0, 24);
 }
 
-/* RATE LIMITS COST NOTHING NOW, EXCEPT WHERE THEY GUARD A SECRET.
-   Every check used to write a KV key, so every allowed request spent one of
-   the free plan's 1,000 writes a day before doing its real work — two writes
-   for a save, one for an AI token or an account lookup that stores nothing.
-   The live server ran out of writes on 19 December 2026, and from then until
-   midnight UTC nothing could be saved at all.
+/* ---------------------------------------------------------------------------
+   RATE LIMITS, AND WHAT THEY COST
+   ---------------------------------------------------------------------------
+   The free plan allows 1,000 KV writes a day for everything together. The live
+   server ran out on 19 December 2026, and until midnight UTC nothing could be
+   saved. After that the ordinary limits moved into memory, but the ones that
+   guard a secret still wrote a key on EVERY try — two for a login. So about
+   five hundred wrong passwords from anywhere were enough to stop saving for
+   everybody. A limiter that can be used to break the thing it protects is
+   worse than none.
 
-   So the timer lives in this isolate's memory. That holds a burst from one
-   connection, which is what these limits are for. It is weaker across
-   Cloudflare's data centres, which is acceptable for a save cooldown and
-   not for a guess at a password: the buckets in RL_STRICT (logins,
-   passwords, sign-ups, parent emails, certificates, age passes, k-ID claims)
-   still go through KV as well, as before. A KV write that fails — the daily
-   limit again — no longer throws out of the check; the memory timer stands. */
+   Now:
+     METER bound     (a Durable Object, free plan, see wrangler.server.toml)
+                     the guarded buckets are counted there: exact, the same in
+                     every data centre, and no KV write at all.
+     METER not bound they are counted in this isolate's memory, and only when
+                     one passes its allowance is a lock written to KV, once,
+                     for ten minutes. A thousand tries cost a handful of
+                     writes.
+   Everything else stays in memory: it holds a burst from one connection,
+   which is all a save cooldown is for.
+   --------------------------------------------------------------------------- */
 const RL_MEM = new Map();
-const RL_STRICT = /^(login|loginip|pw|reg|acct|pmail|pmailto|cert|agepass|kidclaim):/;
+const RL_STRICT = /^(login|loginip|pw|reg|acct|pmail|pmailto|cert|agepass|kidclaim|resolve|recov|rotate|owner):/;
+/* An address can be a whole school or a mobile network, a username is one
+   person. So the address buckets are allowed a great many more. */
+const RL_WIDE = /^(loginip|reg|acct|kidclaim):/;
+const RL_LOCK_MS = 10 * 60 * 1000;
+const RL_TRIES = new Map();
 async function rateLimited(env, bucket, ms) {
   const now = Date.now();
   const last = RL_MEM.get(bucket);
   if (last && now - last < ms) return true;
   if (RL_STRICT.test(bucket)) {
-    let seen = null;
-    try { seen = await env.DB.get('rl:' + bucket); } catch (e) {}
-    if (seen && now - Number(seen) < ms) { RL_MEM.set(bucket, Number(seen)); return true; }
-    try { await env.DB.put('rl:' + bucket, String(now), { expirationTtl: 120 }); } catch (e) {}
+    const most = RL_WIDE.test(bucket) ? 120 : 12;
+    if (env.METER && typeof env.METER.idFromName === 'function') {
+      try {
+        const r = await env.METER.get(env.METER.idFromName(bucket)).fetch('https://meter/', {
+          method: 'POST', body: JSON.stringify({ gap: ms, most, over: RL_LOCK_MS }) });
+        if ((await r.json()).stop) return true;
+        RL_MEM.set(bucket, now);
+        return false;
+      } catch (e) { /* counted below instead */ }
+    }
+    let t = RL_TRIES.get(bucket);
+    if (!t || now - t.from > RL_LOCK_MS) { t = { n: 0, from: now, locked: 0 }; RL_TRIES.set(bucket, t); }
+    if (t.locked > now) return true;
+    if (t.n === 0 || t.n % 6 === 0) {
+      let until = 0;
+      try { until = Number(await env.DB.get('rl:' + bucket)) || 0; } catch (e) {}
+      if (until > now) { t.locked = until; return true; }
+    }
+    if (++t.n > most) {
+      t.locked = now + RL_LOCK_MS;
+      try { await env.DB.put('rl:' + bucket, String(t.locked), { expirationTtl: RL_LOCK_MS / 1000 }); } catch (e) {}
+      return true;
+    }
+    if (RL_TRIES.size > 5000) { for (const [k, x] of RL_TRIES) if (now - x.from > RL_LOCK_MS) RL_TRIES.delete(k); }
   }
   RL_MEM.set(bucket, now);
   if (RL_MEM.size > 5000) {
     for (const [k, t] of RL_MEM) if (now - t > 120000) RL_MEM.delete(k);
   }
   return false;
+}
+
+/* One bucket, counted in one place in the world. Bound as METER. */
+export class Meter {
+  constructor(state) { this.state = state; }
+  async fetch(request) {
+    const { gap, most, over } = await request.json();
+    const st = this.state.storage, now = Date.now();
+    let c = await st.get('c');
+    if (!c || now - c.from > over) c = { n: 0, from: now, last: 0 };
+    const stop = now - c.last < gap || c.n >= most;
+    if (!stop) { c.n++; c.last = now; await st.put('c', c); await st.setAlarm(c.from + over + 1000); }
+    return new Response(JSON.stringify({ stop }));
+  }
+  async alarm() { await this.state.storage.deleteAll(); }
 }
 
 
@@ -629,6 +775,17 @@ async function spamCheck(env, code, text) {
   return { spam: false };
 }
 
+/* Is this account on the exposed list and not changed yet? The list is one key,
+   kept in memory for ten minutes. */
+let exposedMem = { at: 0, set: null };
+async function mustRotate(env, code) {
+  if (!exposedMem.set || Date.now() - exposedMem.at > 600000) {
+    const row = await env.DB.get('exposed', 'json');
+    exposedMem = { at: Date.now(), set: new Set((row && row.codes) || []) };
+  }
+  return exposedMem.set.has(code) && !(await env.DB.get('rdone:' + code));
+}
+
 async function suspendedFor(env, code) {
   const until = parseInt((await env.DB.get('susp:' + code)) || '0', 10);
   return until > Date.now() ? until : 0;
@@ -645,6 +802,15 @@ async function suspend(env, code, reason) {
   return until;
 }
 
+/* A key that was changed gets told to sign in again, which is the one thing
+   its holder can do about it; any other gets the plain answer. */
+async function wrongKey(env, key) {
+  if (validKey(key) && await env.DB.get('rot:' + key)) {
+    return json({ error: 'signed_out', detail: 'This account was secured with a new key. Sign in again with your username, or with a new recovery code.' }, 401);
+  }
+  return json({ error: 'that code and key do not match' }, 403);
+}
+
 /* Every write goes through this. Returns null when the caller may proceed, or
    a Response when they may not. */
 async function gate(env, body) {
@@ -652,7 +818,7 @@ async function gate(env, body) {
   const key = String(body.key || '');
   if (!code || !key) return { stop: json({ error: 'sign in first' }, 401) };
   const owner = await env.DB.get('code:' + code);
-  if (!owner || owner !== key) return { stop: json({ error: 'that code and key do not match' }, 403) };
+  if (!owner || !sameSecret(owner, key)) return { stop: await wrongKey(env, key) };
   const until = await suspendedFor(env, code);
   if (until) return { stop: json({
     error: 'suspended', until,
@@ -1223,24 +1389,22 @@ async function firstLessonOf(env, sellerCode) {
    and opening it clears the wrong answer in that browser — and the mark on
    the account, if they were signed in — and asks the question once more.
 
-   WHO THE OWNER IS. The same proof the AI worker takes: the passphrase is a
-   secret here (OWNER_PASS, the same phrase as on the AI worker), and the
-   browser sends SHA-256("novaclip-owner-live:" + phrase), which it has kept
-   since the phrase was typed at #nc-owner. Never the phrase.
+   WHO THE OWNER IS. The same proof the AI worker takes: a session that worker
+   handed out after comparing the passphrase, signed with OWNER_PASS. Set the
+   same OWNER_PASS on both workers and one sign-in works on both. Never the
+   phrase, and never a hash of it. The checking code is the same in both
+   files; changing one means changing the other.
 
    WHAT A PASS IS NOT. It does not say anybody is any age, and it is not tied
    to a person: it is permission to answer again, for whoever holds the link.
    Nothing about the person is stored with it.
    =========================================================================== */
 const AGE_PASS_DAYS = 7;
-let ownerTokCache = { pass: null, tok: null };
-async function ownerTok(env) {
-  const pass = env && typeof env.OWNER_PASS === 'string' ? env.OWNER_PASS : '';
-  if (pass.length < 8) return null;
-  if (ownerTokCache.pass === pass) return ownerTokCache.tok;
-  const tok = await sha256Hex('novaclip-owner-live:' + pass);
-  ownerTokCache = { pass, tok };
-  return tok;
+const ownerSet = (env) => !!(env && typeof env.OWNER_PASS === 'string' && env.OWNER_PASS.length >= 8);
+async function isOwnerSession(env, sent) {
+  const m = /^o1\.(\d{13})\.([0-9a-f]{24})\.([0-9a-f]{64})$/.exec(String(sent || ''));
+  if (!m || !ownerSet(env) || Number(m[1]) < Date.now()) return false;
+  return sameSecret(await hmacHex(env.OWNER_PASS, 'nc-owner-session|o1|' + m[1] + '|' + m[2]), m[3]);
 }
 
 /* ===========================================================================
@@ -1423,6 +1587,8 @@ async function handle(request, env, ctx) {
             'the stored visitor tags cannot be walked back to IP addresses',
         /* One-time passes for somebody who chose the wrong age — see THE
            OWNER, AND LETTING SOMEBODY BACK IN. */
+        limiter: env.METER ? 'durable object (exact, no KV writes)'
+          : 'memory, with a KV lock after too many tries — bind METER to make it exact (see wrangler.server.toml)',
         agePasses: (typeof env.OWNER_PASS === 'string' && env.OWNER_PASS.length >= 8)
           ? 'ready'
           : 'not set — add a Worker secret called OWNER_PASS here, the same phrase as on the AI worker, '
@@ -1511,19 +1677,12 @@ async function handle(request, env, ctx) {
 
     /* ---------- age passes ---------- */
     if (path === '/age/pass/mint' && request.method === 'POST') {
-      const tok = await ownerTok(env);
-      if (!tok) {
+      if (!ownerSet(env)) {
         return json({ error: 'the owner passphrase is not set on this server',
           detail: 'add a Worker secret called OWNER_PASS on this worker, the same phrase as on the AI worker' }, 503);
       }
-      /* A yes/no on a secret invites guessing: eight wrong tries from one
-         address and it stops answering for ten minutes. */
-      const wrongKey = 'rl:ownchk:' + who;
-      const wrong = parseInt((await env.DB.get(wrongKey)) || '0', 10) || 0;
-      if (wrong >= 8) return json({ error: 'too many wrong tries; wait ten minutes' }, 429);
-      const sent = String(body.owner || '');
-      if (!/^[0-9a-f]{64}$/.test(sent) || !sameSecret(sent, tok)) {
-        await env.DB.put(wrongKey, String(wrong + 1), { expirationTtl: 600 });
+      if (!(await isOwnerSession(env, body.owner))) {
+        if (await rateLimited(env, 'owner:' + who, 500)) return json({ error: 'too many wrong tries; wait ten minutes' }, 429);
         return json({ error: 'that is not the owner' }, 403);
       }
       const pass = randomFrom(CODE_ALPHABET, 20);
@@ -1610,7 +1769,7 @@ async function handle(request, env, ctx) {
 
     // ---------- accounts ----------
     if (path === '/account' && request.method === 'POST') {
-      if (await rateLimited(env, 'acct:' + who, 10000)) return json({ error: 'slow down' }, 429);
+      if (await rateLimited(env, 'acct:' + who, 1500)) return json({ error: 'slow down' }, 429);
       const key = newKey();
       let code = newCode(), tries = 0;
       // a collision here would hand someone else's save to a stranger
@@ -1650,7 +1809,8 @@ async function handle(request, env, ctx) {
       if (key && !(await env.DB.get('save:' + key))) key = null;   // key we have never seen
 
       if (key) {
-        code = String(body.code || '') || null;
+        /* The code is only believed when it belongs to that key. */
+        code = (await proves(env, { code: body.code, key })) ? String(body.code).toUpperCase() : null;
       } else {
         key = newKey();
         code = newCode();
@@ -1663,7 +1823,7 @@ async function handle(request, env, ctx) {
       const salt = (await saltFor(env, user)).salt;
       const hash = await sha256Hex(body.authKey + '|' + salt);
       await env.DB.put('user:' + user, JSON.stringify({
-        key, salt, rounds: PBKDF2_ROUNDS, hash, at: Date.now()
+        key, code: code ? cleanCode(code) : undefined, salt, rounds: PBKDF2_ROUNDS, hash, at: Date.now()
       }));
       return json({ ok: true, key, code, username: user });
     }
@@ -1689,7 +1849,14 @@ async function handle(request, env, ctx) {
       if (!row || !sameSecret(expect, got)) {
         return json({ error: 'that username and password do not match' }, 401);
       }
-      return json({ ok: true, key: row.key, username: user });
+      /* The key may have been changed since this row was written. */
+      const key = await currentKey(env, row.key);
+      const code = row.code || (await env.DB.get('k2c:' + key)) || (await env.DB.get('k2c:' + row.key)) || '';
+      if (key !== row.key || (code && !row.code)) {
+        row.key = key; if (code) row.code = code;
+        await env.DB.put('user:' + user, JSON.stringify(row));
+      }
+      return json({ ok: true, key, username: user, code: code ? 'NOVA-' + code.slice(0, 4) + '-' + code.slice(4) : undefined });
     }
 
     /* Changing a password re-derives from the SAME salt, so the browser does
@@ -1714,21 +1881,100 @@ async function handle(request, env, ctx) {
       return json({ ok: true });
     }
 
+    /* SIGNING IN WITH A RECOVERY CODE. Sixteen characters, made on request.
+       The old eight-character code is refused: it was printed in the public
+       feed and handed to friends, so holding it proves nothing. */
     if (path === '/account/resolve' && request.method === 'POST') {
-      if (await rateLimited(env, 'resolve:' + who, 2000)) return json({ error: 'slow down' }, 429);
-      const code = cleanCode(body.code);
-      if (code.length !== 8) return json({ error: 'that code does not look right' }, 400);
-      const key = await env.DB.get('code:' + code);
+      if (await rateLimited(env, 'resolve:' + who, 1500)) return json({ error: 'too many tries just now — wait a moment' }, 429);
+      const raw = cleanRecovery(body.recovery || body.code);
+      if (!raw) {
+        const old = String(body.recovery || body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^NOVA/, '');
+        if (old.length === 8) {
+          return json({ error: 'Those short codes no longer sign anybody in. On the device where you are still signed in, '
+            + 'open Profile and make a new recovery code, or sign in with your username and password.', old_code: true }, 410);
+        }
+        return json({ error: 'that code does not look right' }, 400);
+      }
+      const code = await env.DB.get('rec:' + await sha256Hex('nc-recovery|' + raw));
+      const key = code ? await env.DB.get('code:' + code) : null;
       if (!key) return json({ error: 'no account with that code' }, 404);
-      return json({ key });
+      return json({ key, code: 'NOVA-' + code.slice(0, 4) + '-' + code.slice(4) });
+    }
+
+    if (path === '/account/recovery' && request.method === 'POST') {
+      const code = await proves(env, body);
+      if (!code) return wrongKey(env, String(body.key || ''));
+      if (await rateLimited(env, 'recov:' + code, 5000)) return json({ error: 'slow down' }, 429);
+      return json({ ok: true, recovery: await newRecovery(env, code) });
+    }
+
+    if (path === '/account/handle' && request.method === 'POST') {
+      const code = await proves(env, body);
+      if (!code) return wrongKey(env, String(body.key || ''));
+      return json({ ok: true, handle: showHandle(await handleOf(env, code)) });
+    }
+
+    /* A NEW KEY FOR THE SAME ACCOUNT. Everything filed under the code stays
+       where it is; the save moves; the old key opens nothing from here on. The
+       page calls this by itself when /account/state says `rotate`, which it
+       does for the accounts on the list /admin/exposed made.
+
+       WHOEVER CALLS FIRST KEEPS THE ACCOUNT. If somebody already took the key
+       through the hole this closes, they hold the same key the owner does and
+       nothing here can tell them apart. A username and password can: the
+       owner signs in with those and gets the current key, whatever it is. */
+    if (path === '/account/rotate' && request.method === 'POST') {
+      const code = await proves(env, body);
+      const old = String(body.key || '');
+      if (!code) return wrongKey(env, old);
+      if (await rateLimited(env, 'rotate:' + code, 10000)) return json({ error: 'slow down' }, 429);
+      const key = newKey();
+      const save = (await env.DB.get('save:' + old)) || JSON.stringify({ data: {}, at: Date.now() });
+      /* The new save first: if anything after it fails, the old key still works. */
+      await env.DB.put('save:' + key, save);
+      await env.DB.put('rot:' + old, key);
+      await env.DB.put('code:' + code, key);
+      await env.DB.put('rdone:' + code, '1');
+      await env.DB.delete('save:' + old);
+      return json({ ok: true, key, recovery: await newRecovery(env, code) });
+    }
+
+    /* The owner's one-time job after this is deployed: find every account whose
+       code was shown to somebody else — in a feed, or on a friends list — and
+       put them on the list. Reads a lot, writes one key. Changes no account by
+       itself. */
+    if (path === '/admin/exposed' && request.method === 'POST') {
+      if (!(await isOwnerSession(env, body.owner))) {
+        if (await rateLimited(env, 'owner:' + who, 500)) return json({ error: 'wait ten minutes' }, 429);
+        return json({ error: 'that is not the owner' }, 403);
+      }
+      const codes = new Set(((await env.DB.get('exposed', 'json')) || {}).codes || []);
+      for (const prefix of ['feed:', 'fr:', 'frq:']) {
+        let cursor;
+        do {
+          const page = await env.DB.list({ prefix, cursor });
+          for (const k of page.keys) {
+            for (const row of (await env.DB.get(k.name, 'json')) || []) if (row && row.code) codes.add(row.code);
+          }
+          cursor = page.list_complete ? null : page.cursor;
+        } while (cursor);
+      }
+      if (body.apply === true) await env.DB.put('exposed', JSON.stringify({ codes: [...codes], at: Date.now() }));
+      return json({ ok: true, accounts: codes.size, applied: body.apply === true });
     }
 
     // ---------- saves ----------
     if (path === '/save' && request.method === 'GET') {
-      const key = url.searchParams.get('key');
+      /* The key belongs in a header. In the address it ends up in logs and
+         histories. Copies of the page from before 23 December 2026 still send
+         ?key=; take this fallback out once they have aged out (March 2027). */
+      const key = request.headers.get('X-NC-Key') || url.searchParams.get('key');
       if (!validKey(key)) return json({ error: 'bad key' }, 400);
       const row = await env.DB.get('save:' + key, 'json');
-      if (!row) return json({ error: 'no such save' }, 404);
+      if (!row) {
+        if (await env.DB.get('rot:' + key)) return wrongKey(env, key);
+        return json({ error: 'no such save' }, 404);
+      }
       return json(row);
     }
 
@@ -1998,7 +2244,9 @@ async function handle(request, env, ctx) {
       const id = cleanLine(body.id, 24);
       const row = await env.DB.get('lst:' + id, 'json');
       if (!row || row.hidden) return json({ error: 'no such lesson' }, 404);
-      const code = cleanCode(body.code || '');
+      /* The code alone used to be enough here, and being "the owner" of a
+         lesson shows the name on the certificate. */
+      const code = await proves(env, body);
       const owner = code && code === row.code;
       const ord = code ? await env.DB.get('ord:' + code + ':' + id, 'json') : null;
       const bought = !!ord;
@@ -2166,7 +2414,9 @@ async function handle(request, env, ctx) {
        "the holder started a checkout for this account", expires in a day, and
        is useless for anything else. That is what travels.
        ====================================================================== */
-    const GRANT_TTL = 86400;               /* a ticket is good for a day */
+    /* Thirty days. A bank transfer can take days to clear, and a ticket that
+       died before the money arrived meant somebody paid and got nothing. */
+    const GRANT_TTL = 30 * 86400;
     const GRANT_SKEW = 10 * 60 * 1000;     /* how stale a signed call may be */
 
     /* The browser asks for one of these just before it sends somebody to
@@ -2177,7 +2427,15 @@ async function handle(request, env, ctx) {
       if (!code || !key) return json({ error: 'sign in first' }, 401);
       const owner = await env.DB.get('code:' + code);
       if (!owner || owner !== key) return json({ error: 'that code and key do not match' }, 403);
-      const ticket = 'tkt_' + randomFrom('abcdefghijklmnopqrstuvwxyz0123456789', 32);
+      if (await rateLimited(env, 'ticket:' + code, 2000)) return json({ error: 'slow down' }, 429);
+      /* SIGNED, so the pay worker can tell a ticket this worker made from 32
+         random characters without asking. It refuses to open a checkout
+         without one: that is what stops a script opening thousands of them on
+         a live key, and it means every payment has an account to go to. */
+      const body0 = Date.now().toString(36) + randomFrom('abcdefghijklmnopqrstuvwxyz0123456789', 20);
+      const ticket = env.GRANT_SECRET
+        ? 'tkt_' + body0 + (await hmacHex(env.GRANT_SECRET, 'ticket|' + body0)).slice(0, 32)
+        : 'tkt_' + body0;
       await env.DB.put('tkt:' + ticket, code, { expirationTtl: GRANT_TTL });
       return json({ ticket, expires: GRANT_TTL });
     }
@@ -2234,7 +2492,6 @@ async function handle(request, env, ctx) {
         await alarm(env, 'forged-entitlement-grant',
           'Somebody tried to grant themselves a paid plan with a bad signature.\n' +
           'Plan asked for: ' + plan + '\n' +
-          'From: ' + (request.headers.get('CF-Connecting-IP') || 'unknown') + '\n' +
           'It was REFUSED — GRANT_SECRET held. Nothing was given away.\n' +
           'If this repeats, rotate GRANT_SECRET on both workers.');
         return json({ error: 'bad signature' }, 403);
@@ -2272,6 +2529,89 @@ async function handle(request, env, ctx) {
       await env.DB.put('pro:' + code, JSON.stringify(pro));
       await env.DB.put('gsess:' + session, '1', { expirationTtl: 60 * 60 * 24 * 90 });
       return json({ ok: true, granted: true, plans: pro.plans, until: pro.until || null });
+    }
+
+    /* ======================================================================
+       WHAT HAPPENED TO A SUBSCRIPTION AFTERWARDS
+       ======================================================================
+       /entitlement/grant above can only add. So a plan, once given, was for
+       ever: a cancelled subscription, a refund and a card that stopped paying
+       all left it switched on. This says what is true now, for as long as it
+       is true.
+
+       The pay worker sends { p, sig }: p is a JSON string and sig is its HMAC
+       with GRANT_SECRET, so every field is covered by the signature.
+
+         kind    'paid'   these plans, until `until` (ms) — or with no end when
+                          until is 0, which is only ever a one-off purchase
+                 'prepaid' these plans, `days` more days (the wallets)
+                 'end'    whatever this payment gave is over, now
+         ticket  whose account (the first time only)
+         src     the payment's own ids: subscription, payment intent, customer
+         event   Stripe's event id; the same one twice is once
+         at      when Stripe says it happened. Events arrive out of order, and
+                 an old "paid" must not undo a newer "end".
+
+       pro:<code> gains `src`: which payment each plan came from, so ending one
+       subscription cannot take away a plan another one is paying for.
+       ====================================================================== */
+    if (path === '/entitlement/sync' && request.method === 'POST') {
+      if (!env.GRANT_SECRET) return json({ error: 'entitlement granting is not switched on' }, 503);
+      const p = String(body.p || '');
+      if (!p || p.length > 4000 || !sameSecret(String(body.sig || ''), await hmacHex(env.GRANT_SECRET, 'sync|' + p))) {
+        await alarm(env, 'forged-entitlement-sync', 'Somebody called /entitlement/sync with a bad signature. It was refused.');
+        return json({ error: 'bad signature' }, 403);
+      }
+      let m; try { m = JSON.parse(p); } catch (e) { return json({ error: 'bad json' }, 400); }
+      if (Math.abs(Date.now() - Number(m.ts)) > GRANT_SKEW) return json({ error: 'stale' }, 400);
+      const event = cleanLine(m.event, 90), at = Number(m.at) || 0;
+      if (!event || !['paid', 'prepaid', 'end'].includes(m.kind)) return json({ error: 'incomplete' }, 400);
+      if (await env.DB.get('gsess:' + event)) return json({ ok: true, already: true });
+
+      const ids = ['sub', 'pi', 'cus'].map((k) => cleanLine(m.src && m.src[k], 90)).filter(Boolean);
+      /* The most particular id first: a customer can have two subscriptions. */
+      let known = null;
+      for (const id of ids) { known = await env.DB.get('src:' + id, 'json'); if (known) break; }
+      const code = (m.ticket ? await env.DB.get('tkt:' + String(m.ticket).slice(0, 90)) : null) || (known && known.code) || '';
+      if (!code) {
+        await alarm(env, 'paid-without-account', 'A payment event (' + m.kind + ', ' + event + ') matches no account. Check it in Stripe.');
+        return json({ ok: true, applied: false, reason: 'no account for this payment' });
+      }
+      const plans = (Array.isArray(m.plans) && m.plans.length ? m.plans : (known && known.plans) || [])
+        .map((x) => cleanLine(x, 40)).filter(Boolean).slice(0, 20);
+      if (!plans.length) return json({ error: 'no plans' }, 400);
+      if (known && at && known.at > at) return json({ ok: true, applied: false, reason: 'older than what is already known' });
+
+      const main = (known && known.main) || ids[0] || event;
+      const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], updated: 0 };
+      pro.until = pro.until || {}; pro.src = pro.src || {};
+      for (const plan of plans) {
+        if (m.kind === 'end') {
+          /* Only what this payment gave. */
+          if (pro.src[plan] && pro.src[plan] !== main) continue;
+          pro.plans = pro.plans.filter((x) => x !== plan);
+          delete pro.until[plan]; delete pro.src[plan];
+          continue;
+        }
+        const had = pro.plans.includes(plan), was = pro.until[plan] || 0;
+        const forGood = had && !was;                      /* bought outright, or before end dates existed */
+        if (!had) pro.plans.push(plan);
+        if (m.kind === 'prepaid') {
+          if (!forGood) pro.until[plan] = Math.max(Date.now(), was) + Math.max(1, Math.min(400, parseInt(m.days, 10) || 30)) * 86400000;
+        } else if (Number(m.until) > 0) {
+          /* A record from before end dates existed gets one the first time its
+             own subscription renews: that is this event. */
+          pro.until[plan] = pro.src[plan] && pro.src[plan] !== main ? Math.max(was, Number(m.until)) : Number(m.until);
+        } else delete pro.until[plan];
+        if (!pro.src[plan] || pro.src[plan] === main || !(was > Number(m.until))) pro.src[plan] = main;
+      }
+      if (m.ai_tier) pro.ai = m.kind === 'end' ? undefined : cleanLine(m.ai_tier, 20);
+      pro.updated = Date.now();
+      await env.DB.put('pro:' + code, JSON.stringify(pro));
+      const rec = JSON.stringify({ code, plans, main, at: at || Date.now() });
+      for (const id of ids) await env.DB.put('src:' + id, rec);
+      await env.DB.put('gsess:' + event, '1', { expirationTtl: 60 * 60 * 24 * 90 });
+      return json({ ok: true, applied: true, plans: livePlans(pro), until: pro.until });
     }
 
     /* ======================================================================
@@ -2350,10 +2690,14 @@ async function handle(request, env, ctx) {
       const key = String(body.key || '');
       if (!code || !key) return json({ error: 'sign in first' }, 401);
       const owner = await env.DB.get('code:' + code);
-      if (!owner || owner !== key) return json({ error: 'that code and key do not match' }, 403);
+      if (!owner || owner !== key) return wrongKey(env, key);
       const minor = await env.DB.get('minor:' + code, 'json');
       const rules = await env.DB.get('rules:' + code, 'json');
+      /* So that signing in with a username on a second device can be told which
+         account it is. Written once per key. */
+      if (!(await env.DB.get('k2c:' + key))) await env.DB.put('k2c:' + key, code);
       return json({
+        rotate: await mustRotate(env, code),
         blocked: !!(minor && minor.blocked),
         age: minor ? minor.age : 0,
         rules: rules || null,
@@ -2365,7 +2709,7 @@ async function handle(request, env, ctx) {
            loaded, and including a second device that was never used to buy
            anything. Null when nothing has been bought, so a page can tell
            "free" from "could not reach the server". */
-        pro: (await env.DB.get('pro:' + code, 'json')) || null
+        pro: await showPro(env, code)
       });
     }
 
@@ -2906,12 +3250,20 @@ async function handle(request, env, ctx) {
            name owns it, and after that only that account may post under it.
            Without this, one row per name means anybody can overwrite anybody. */
         const wanted = cleanName(body.name);
+        const rows = (await env.DB.get(scoreKey(g), 'json')) || [];
+        const better = (a, b) => (spec.dir === 'low' ? a < b : a > b);
+        /* A go that would not show on the board writes nothing: not the board,
+           and not a claim on the name. Most goes are like that. */
+        const own = rows.find((r) => r.name === wanted);
+        const last = rows[rows.length - 1];
+        const onIt = own ? better(score, own.score) : (rows.length < TOP_N || better(score, last.score));
+        if (!onIt) {
+          return json({ ok: true, improved: false, rank: own ? rows.indexOf(own) + 1 : null,
+                        dir: spec.dir, label: spec.label, board: rows });
+        }
         if (!(await nameOwner(env, wanted, body.key, who, ip)).ok) {
           return json({ error: 'the name "' + wanted + '" belongs to another player', taken: true }, 409);
         }
-
-        const rows = (await env.DB.get(scoreKey(g), 'json')) || [];
-        const better = (a, b) => (spec.dir === 'low' ? a < b : a > b);
 
         const best = new Map();
         for (const r of rows) {
@@ -2965,27 +3317,42 @@ async function handle(request, env, ctx) {
        ==================================================================== */
     const modKeys = String(env.MOD_KEYS || '').split(',').map((s) => s.trim()).filter(Boolean);
     const isMod = (k) => validKey(k) && modKeys.includes(k);
+    /* The shape of every id randomFrom() makes for a post. */
+    const POST_ID = /^[a-z0-9]{10}$/;
 
     /* Anybody may report. A report is a request for a human to look, so it is
        deliberately cheap to make and rate limited rather than gated. */
     if (path === '/report' && request.method === 'POST') {
       if (await rateLimited(env, 'rep:' + who, 10000)) return json({ error: 'slow down' }, 429);
-      const id = String(body.postId || '').slice(0, 64);
-      if (!id) return json({ error: 'which post?' }, 400);
+      /* An id this server made, for a post that is there. It used to be any 64
+         characters, printed into a moderator's page; and a report about
+         nothing is a write and a row in somebody's queue for nothing. */
+      const id = String(body.postId || '');
+      if (!POST_ID.test(id)) return json({ error: 'which post?' }, 400);
+      const room = String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
+      const post = ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === id);
+      if (!post) return json({ error: 'that post is not there any more' }, 404);
 
       const queue = (await env.DB.get('mod:queue', 'json')) || [];
       /* One row per post. Ten people reporting the same thing is one job for a
-         moderator, not ten — but the count is what tells them it is urgent. */
+         moderator, not ten — but the count is what tells them it is urgent.
+         Ten people, not one person ten times. */
       const found = queue.find((r) => r.postId === id);
       if (found) {
+        found.by = Array.isArray(found.by) ? found.by : [];
+        if (found.by.includes(who) || found.by.length >= 25) return json({ ok: true, already: true });
+        found.by.push(who);
         found.count = (found.count || 1) + 1;
         found.at = Date.now();
       } else {
         queue.unshift({
-          postId: id,
+          postId: id, room,
           reason: cleanName(body.reason || 'Not specified').slice(0, 60),
           note: String(body.note || '').replace(/[\x00-\x1f]/g, '').slice(0, 200),
-          count: 1, at: Date.now(), state: 'open'
+          /* What was reported, as it was: deleting the post does not empty the
+             report. Never whose it is — see /mod/act. */
+          text: String(post.text || '').slice(0, 400), name: post.name,
+          by: [who], count: 1, at: Date.now(), state: 'open'
         });
       }
       await env.DB.put('mod:queue', JSON.stringify(queue.slice(0, 200)));
@@ -3002,7 +3369,9 @@ async function handle(request, env, ctx) {
       const queue = (await env.DB.get('mod:queue', 'json')) || [];
       const log = (await env.DB.get('mod:log', 'json')) || [];
       const hidden = (await env.DB.get('mod:hidden', 'json')) || [];
-      return json({ ok: true, queue, log: log.slice(0, 50), hidden });
+      /* Rows from before ids were checked are left out rather than shown. */
+      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).map(({ by, ...r }) => r),
+                    log: log.slice(0, 50), hidden });
     }
 
     if (path === '/mod/act' && request.method === 'POST') {
@@ -3023,8 +3392,12 @@ async function handle(request, env, ctx) {
       } else if (act === 'dismiss') {
         if (row) row.state = 'dismissed';
       } else if (act === 'suspend') {
-        const code = cleanCode(body.code || '');
-        if (!code) return json({ error: 'which account?' }, 400);
+        /* By the reported post, or by a friend code. A moderator never needs
+           to see an account's own code, so nothing here asks for one. */
+        const room = (row && row.room) || 'main';
+        const post = POST_ID.test(id) ? ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === id) : null;
+        const code = (post && post.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend || body.code))) || '';
+        if (!code) return json({ error: 'which account? Use the post, or their NC- friend code.' }, 400);
         await suspend(env, code, 'Moderator review: ' + (body.reason || 'community guidelines'));
         if (row) row.state = 'actioned';
       } else {
@@ -3040,7 +3413,7 @@ async function handle(request, env, ctx) {
                     reason: String(body.reason || '').slice(0, 80) });
       await env.DB.put('mod:log', JSON.stringify(log.slice(0, 200)));
 
-      return json({ ok: true, queue });
+      return json({ ok: true });
     }
 
     /* The feed asks for this so a hidden post stays hidden for everybody, not
@@ -3052,16 +3425,27 @@ async function handle(request, env, ctx) {
 
     // ---------- suspension status ----------
     if (path === '/me' && request.method === 'POST') {
-      const code = cleanCode(body.code || '');
+      const code = await proves(env, body);
       const until = code ? await suspendedFor(env, code) : 0;
       return json({ ok: true, suspended: !!until, until,
                     why: until ? (await env.DB.get('suspwhy:' + code)) || '' : '' });
     }
 
     // ---------- comments ----------
-    if (path === '/feed' && request.method === 'GET') {
-      const room = (url.searchParams.get('room') || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
-      return json({ ok: true, room, posts: (await env.DB.get('feed:' + room, 'json')) || [] });
+    /* POST with the code and key to have your own posts marked `mine`; GET for
+       everybody else. Neither says whose any other post is. */
+    if (path === '/feed') {
+      const room = String((request.method === 'POST' ? body.room : url.searchParams.get('room')) || 'main')
+        .replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
+      const me = request.method === 'POST' ? await proves(env, body) : '';
+      /* A group's posts are for its members, to read as well as to write. */
+      if (room.startsWith('g-')) {
+        const grp = await env.DB.get('grp:' + room.slice(2), 'json');
+        if (!grp) return json({ error: 'no such group' }, 404);
+        if (!me || !grp.members.includes(me)) return json({ error: 'join the group first' }, 403);
+      }
+      const posts = (await env.DB.get('feed:' + room, 'json')) || [];
+      return json({ ok: true, room, posts: posts.map((p) => showPost(p, me)) });
     }
 
     if (path === '/post' && request.method === 'POST') {
@@ -3099,7 +3483,7 @@ async function handle(request, env, ctx) {
                       code: g.code, name: cleanName(body.name), face: String(body.face || '⭐').slice(0, 8),
                       text, at: Date.now() });
       await env.DB.put('feed:' + room, JSON.stringify(posts.slice(0, 120)));
-      return json({ ok: true, posts: posts.slice(0, 120) });
+      return json({ ok: true, posts: posts.slice(0, 120).map((p) => showPost(p, g.code)) });
     }
 
     if (path === '/post/delete' && request.method === 'POST') {
@@ -3109,25 +3493,32 @@ async function handle(request, env, ctx) {
       const posts = (await env.DB.get('feed:' + room, 'json')) || [];
       // you can delete your own; nobody else's
       const left = posts.filter(p => !(p.id === body.id && p.code === g.code));
-      await env.DB.put('feed:' + room, JSON.stringify(left));
-      return json({ ok: true, posts: left });
+      if (left.length !== posts.length) await env.DB.put('feed:' + room, JSON.stringify(left));
+      return json({ ok: true, posts: left.map((p) => showPost(p, g.code)) });
     }
 
     // ---------- friends ----------
+    /* Everybody on these lists is named by HANDLE on the way out and on the way
+       in. The codes they are filed under stay in the store. */
     if (path === '/friends' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      return json({ ok: true,
-        friends: (await env.DB.get('fr:' + g.code, 'json')) || [],
-        requests: (await env.DB.get('frq:' + g.code, 'json')) || [] });
+      return json({ ok: true, handle: showHandle(await handleOf(env, g.code)),
+        friends: await showFriends(env, 'fr:' + g.code, (await env.DB.get('fr:' + g.code, 'json')) || []),
+        requests: await showFriends(env, 'frq:' + g.code, (await env.DB.get('frq:' + g.code, 'json')) || []) });
     }
 
     if (path === '/friends/add' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const them = cleanCode(body.friend || '');
-      if (!them || them === g.code) return json({ error: 'that is not someone else\'s code' }, 400);
-      if (!(await env.DB.get('code:' + them))) return json({ error: 'no account with that code' }, 404);
+      const h = cleanHandle(body.friend);
+      if (!h) {
+        return json({ error: 'A friend code starts with NC-. If yours starts with NOVA, ask them to open Community and read you the new one.' }, 400);
+      }
+      if (await rateLimited(env, 'fadd:' + g.code, 1500)) return json({ error: 'slow down' }, 429);
+      const them = await env.DB.get('hnd:' + h);
+      if (!them) return json({ error: 'nobody has that friend code' }, 404);
+      if (them === g.code) return json({ error: 'that is your own code' }, 400);
 
       /* A request, not an add. Being added to a stranger's friends list without
          agreeing is how a "friends" feature becomes a way to bother someone. */
@@ -3135,7 +3526,7 @@ async function handle(request, env, ctx) {
       const mine = (await env.DB.get('fr:' + g.code, 'json')) || [];
       if (mine.some(f => f.code === them)) return json({ error: 'already friends' }, 400);
       if (theirQ.some(f => f.code === g.code)) return json({ ok: true, already: true });
-      theirQ.push({ code: g.code, name: cleanName(body.name), face: String(body.face || '⭐').slice(0, 8), at: Date.now() });
+      theirQ.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: String(body.face || '⭐').slice(0, 8), at: Date.now() });
       await env.DB.put('frq:' + them, JSON.stringify(theirQ.slice(-40)));
       return json({ ok: true, sent: true });
     }
@@ -3143,35 +3534,36 @@ async function handle(request, env, ctx) {
     if (path === '/friends/accept' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const them = cleanCode(body.friend || '');
+      const them = await env.DB.get('hnd:' + cleanHandle(body.friend));
       const q = (await env.DB.get('frq:' + g.code, 'json')) || [];
-      const req = q.find(f => f.code === them);
+      const req = them && q.find(f => f.code === them);
       if (!req) return json({ error: 'no request from them' }, 404);
 
       const mine = (await env.DB.get('fr:' + g.code, 'json')) || [];
       const theirs = (await env.DB.get('fr:' + them, 'json')) || [];
-      if (!mine.some(f => f.code === them)) mine.push({ code: them, name: req.name, face: req.face, at: Date.now() });
+      if (!mine.some(f => f.code === them)) mine.push({ code: them, h: req.h, name: req.name, face: req.face, at: Date.now() });
       if (!theirs.some(f => f.code === g.code))
-        theirs.push({ code: g.code, name: cleanName(body.name), face: String(body.face || '⭐').slice(0, 8), at: Date.now() });
+        theirs.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: String(body.face || '⭐').slice(0, 8), at: Date.now() });
       await env.DB.put('fr:' + g.code, JSON.stringify(mine.slice(-100)));
       await env.DB.put('fr:' + them, JSON.stringify(theirs.slice(-100)));
       await env.DB.put('frq:' + g.code, JSON.stringify(q.filter(f => f.code !== them)));
-      return json({ ok: true, friends: mine });
+      return json({ ok: true });
     }
 
     if (path === '/friends/remove' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const them = cleanCode(body.friend || '');
+      const them = await env.DB.get('hnd:' + cleanHandle(body.friend));
+      if (!them) return json({ error: 'nobody has that friend code' }, 404);
       /* Removed from BOTH sides. A one-sided unfriend leaves the other person
-         still seeing you on their list, which is worse than not having it. */
-      const mine = ((await env.DB.get('fr:' + g.code, 'json')) || []).filter(f => f.code !== them);
-      const theirs = ((await env.DB.get('fr:' + them, 'json')) || []).filter(f => f.code !== g.code);
-      const q = ((await env.DB.get('frq:' + g.code, 'json')) || []).filter(f => f.code !== them);
-      await env.DB.put('fr:' + g.code, JSON.stringify(mine));
-      await env.DB.put('fr:' + them, JSON.stringify(theirs));
-      await env.DB.put('frq:' + g.code, JSON.stringify(q));
-      return json({ ok: true, friends: mine, requests: q });
+         still seeing you on their list, which is worse than not having it.
+         Only the lists they were actually on are written. */
+      for (const [k, drop] of [['fr:' + g.code, them], ['fr:' + them, g.code], ['frq:' + g.code, them]]) {
+        const was = (await env.DB.get(k, 'json')) || [];
+        const left = was.filter(f => f.code !== drop);
+        if (left.length !== was.length) await env.DB.put(k, JSON.stringify(left));
+      }
+      return json({ ok: true });
     }
 
     // ---------- groups ----------
@@ -3239,11 +3631,19 @@ async function handle(request, env, ctx) {
       return json({ ok: true });
     }
 
-    return json({ error: 'not found', endpoints: ['/account', '/account/resolve', '/save', '/board',
+    return json({ error: 'not found', endpoints: ['/account', '/account/resolve', '/account/recovery', '/account/handle', '/save', '/board',
       '/me', '/feed', '/post', '/post/delete', '/friends', '/friends/add', '/friends/accept',
       '/friends/remove', '/groups', '/groups/create', '/groups/join', '/groups/leave'] }, 404);
   }
 };
+
+/* What the page is told. An expired plan is left out here, so no copy of the
+   page has to know how to read an end date to be right. */
+async function showPro(env, code) {
+  const pro = await env.DB.get('pro:' + code, 'json');
+  if (!pro) return null;
+  return { plans: livePlans(pro), until: pro.until || {}, ai: pro.ai || 'basic', updated: pro.updated };
+}
 
 /* The plans an account holds right now: a plan paid in advance for a period
    (pro.until[plan], a time in ms) drops out once that time has passed. Plans

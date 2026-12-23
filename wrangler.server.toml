@@ -40,6 +40,17 @@ compatibility_date = "2026-10-01"
 binding = "DB"
 id = "b180c6d1b2a948af90d7252f029c6463"
 
+#  The limiter for passwords, sign-ups and recovery codes: exact, on the free
+#  plan, and it writes nothing to KV, which allows 1,000 writes a day for all
+#  three workers together. The worker runs without it and says so on /health.
+[[durable_objects.bindings]]
+name = "METER"
+class_name = "Meter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Meter"]
+
 #  No [vars] block on purpose. SITE_ORIGIN belongs to the pay worker; PEPPER
 #  is handled by --keep-vars above; CERT_SECRET, GRANT_SECRET, MAIL_KEY and
 #  the rest are secrets, set with `wrangler secret put` (see push-secrets.sh)
