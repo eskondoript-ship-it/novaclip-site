@@ -9011,7 +9011,7 @@ window.addEventListener('DOMContentLoaded', () => {
     o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-labelledby', 'ncpausedt');
     o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(4,8,16,.72)';
     o.innerHTML = '<div style="width:100%;max-width:440px;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:24px;font:15px/1.6 system-ui,sans-serif">' +
-      '<h2 id="ncpausedt" style="margin:0 0 8px;font-size:1.2rem">Posting is paused</h2>' +
+      '<h2 id="ncpausedt" style="margin:0 0 8px;font-size:1.2rem;color:#EAF2FF">Posting is paused</h2>' +
       '<p style="margin:0 0 6px"><span>Until</span> <b id="ncpuntil"></b></p><p id="ncpwhy" style="margin:0 0 14px;color:#B8C3DA"></p>' +
       '<p style="margin:0 0 12px">Everything else on NovaClip still works.</p>' +
       '<div id="ncpask"><label for="ncptext" style="display:block;font-weight:700;margin-bottom:6px">Think this is wrong? A person will read it.</label>' +
@@ -9220,7 +9220,7 @@ window.addEventListener('DOMContentLoaded', () => {
     o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-labelledby', 'ncAgeQ');
     o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.96);color:#EAF2FF;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Segoe UI,sans-serif;backdrop-filter:blur(8px);';
     o.innerHTML = '<div style="width:100%;max-width:360px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
-      '<h2 id="ncAgeQ" style="margin-bottom:14px;font-size:1.5rem">' + tr('ui_age_q') + '</h2>' +
+      '<h2 id="ncAgeQ" style="margin-bottom:14px;font-size:1.5rem;color:#EAF2FF">' + tr('ui_age_q') + '</h2>' +
       '<div id="ncWheelWrap" style="position:relative">' +
         '<div id="ncWheelBand"></div>' +
         '<div id="ncWheel" tabindex="0" role="listbox" aria-label="' + tr('ui_age_aria') + '"></div>' +
@@ -9359,7 +9359,7 @@ window.addEventListener('DOMContentLoaded', () => {
         o.dataset.sure = String(a);
         [].forEach.call(card.children, function (el) { el.style.display = 'none'; });
         const q = document.createElement('div');
-        q.innerHTML = '<h2 style="margin-bottom:18px;font-size:1.5rem">' + a + '?</h2>' +
+        q.innerHTML = '<h2 style="margin-bottom:18px;font-size:2rem;color:#EAF2FF">' + a + '?</h2>' +
           '<button id="ncAgeYes" style="width:100%;padding:14px;border:none;border-radius:30px;font-weight:800;cursor:pointer;background:linear-gradient(90deg,#00F0FF,#4CC9F0);color:#04121a;font-size:1rem">' + tr('ui_age_yes').replace('{n}', a) + '</button>' +
           '<button id="ncAgeNo" style="width:100%;margin-top:10px;padding:13px;border:1px solid rgba(255,255,255,.25);border-radius:30px;font-weight:700;cursor:pointer;background:transparent;color:#EAF2FF;font-size:.95rem">' + tr('ui_age_no') + '</button>';
         card.appendChild(q);
