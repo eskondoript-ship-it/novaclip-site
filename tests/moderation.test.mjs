@@ -3,8 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-const block = (s) => s.slice(s.indexOf('/* NC-SCREEN-BEGIN */'), s.indexOf('/* NC-SCREEN-END */'));
+const block = (s) => s.slice(s.indexOf('/* NC-CARE-BEGIN'), s.indexOf('/* NC-CARE-END */')) + s.slice(s.indexOf('/* NC-SCREEN-BEGIN */'), s.indexOf('/* NC-SCREEN-END */'));
 const screen = new Function(block(read('moderation-rules.js')) + '; return NC_SCREEN;')();
 
 export const FINE = [
@@ -77,7 +78,7 @@ test('a swear word is not a punishment; three messages meant to hurt are', async
   assert.equal(third.j.error, 'suspended');
   assert.equal((await s.call('/post', { ...a, text: 'hello' })).j.error, 'suspended');
   /* the rest of the site goes on, and so do the parent pages */
-  assert.equal((await s.call('/parent/pin/set', { ...a, pin: '12345', device: true })).status, 200);
+  assert.equal((await s.call('/parent/pin/set', { ...a, pin: '12345' })).j.needmail, true);
   assert.equal((await s.call('/feed', { ...a, room: 'main' })).j.posts.length, 1);
 });
 test('an appeal reaches a person, who can lift it', async () => {
@@ -141,7 +142,7 @@ test('deleting an account leaves nothing of it behind', async () => {
   await s.call('/account/recovery', a); await s.call('/account/state', a);
   await s.call('/groups/create', { ...a, groupName: 'Editors' }); await s.call('/post', { ...a, text: 'hello' }); await s.call('/post', { ...b, text: 'hi' });
   await s.call('/scores', { ...a, game: 'aim', score: 50 });
-  await s.call('/parent/pin/set', { ...a, pin: '12345', device: true });
+  s.map.set('rpin:' + s.bare(a.code), createHash('sha256').update('novaclip-salt-v1:12345').digest('hex'));
   assert.equal((await s.call('/account/delete', a)).status, 403, 'not without the parent');
   assert.equal((await s.call('/account/delete', { ...a, pin: '12345' })).j.deleted, true);
   const left = [...s.map].filter(([k, v]) => (k + v).includes(s.bare(a.code)) || (k + v).includes(a.key) || /\bAna\b/.test(v));

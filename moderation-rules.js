@@ -21,6 +21,68 @@
      care      somebody saying they want to hurt themselves. Never counted;
                they are shown who to talk to.
    ========================================================================= */
+/* NC-CARE-BEGIN (the same lines are in moderation-rules.js, leaderboard-worker.js
+   and ai-worker.js; tests/care.test.mjs checks that they are)
+   Is this somebody who may be thinking of hurting themselves? Answers with the
+   language to reply in, or ''. A miss leaves a child alone with it and a false
+   alarm tells one who is cutting out a background to ring a helpline, so each
+   rule needs the person speaking about themselves, and the everyday sentences
+   that look the same are taken out first. The Indonesian list was written
+   without a native speaker: scratchpad/care-indonesian.md is for one to read. */
+const NC_CARE = (function () {
+  const ME = '(?:aku|ak|aq|saya|sy|gue|gw|gua|gwe)', WANT = '(?:ingin|mau|mo|pengen|pengin|pingin|pgn|pgen|pengn|pngn|png|kepingin|kepengen|niat|rencana|bakal|akan|kepikiran|berpikir|mikir|mending|mendingan|lebih baik|siap|coba|nyoba|sering|suka|pernah|udah|sudah|lagi|cara|caranya)',
+    NOT = '(?:ga|gak|gamau|gabisa|gakuat|gk|nggak|ngga|enggak|engga|tidak|tak|ndak|kagak|males|malas|ogah)', SELF = '(?:diri|diriku|diri sendiri|badanku|tubuhku)';
+  const rx = function (s) { return new RegExp('\\b(?:' + s + ')\\b'); };
+  /* Sentences that are about something else. Removed before anything is asked. */
+  const OUT = [
+    '(?:cut|cutting|crop|cropping|edit|editing|remove|removing) my ?self (?:out|off|from|in|into|short|away|with|on|to|for|using)', 'cut my ?self (?:some slack|a (?:break|slice|piece))',
+    '(?:accidentally|almost|nearly) (?:\\w+ )?(?:cut|cutting|hurt|burn|burned|burnt|killed|kill) my ?self', '(?:kill|killed|kills|killing) my ?self (?:laughing|(?:in|on|at) (?:the |a |my |this )?(?:game|games|match|round|level|server|lobby|fortnite|minecraft|roblox|valorant|gta|pubg|mobile legends|ml|ff|free fire|bed ?wars|cs|cs2))',
+    '(?:hurt|cut|burned|burnt|burn) my ?self (?:playing|while|when|at|on|doing|skating|cooking|during|trying)', 'die (?:of|from) (?:cringe|embarrassment|laughter|laughing|boredom|hunger|shame|cute\\w*)', 'die (?:laughing|in (?:the |this |a )?(?:game|minecraft|roblox|fortnite|last|first|next|scene|video|film|movie|story|end|final))',
+    '\\d+ ?kms', 'kms (?:away|per|an|from|to|of|far|long|activator|auto|pico|tools?|key|keys|office|windows|server)', 'suicide (?:squad|prevention|awareness|note|scene|mission|hotline)', 'self harm (?:awareness|prevention)', '(?:videos?|film|movie|story|song|script|essay|project|podcast|documentary|content|post|edit|talk|learn|awareness|short|shorts)(?: \\w+){0,3} about (?:suicide|self harm|bunuh diri)',
+    '(?:want|wanna|like|love) to (?:end|kill) (?:the|my|this|a) (?:video|clip|intro|outro|song|scene|stream|character|boss)', 'live (?:stream|streaming|video|chat)',
+    '(?:pencegahan|tentang|kasus|berita|film|cerita|adegan|video|konten|isu|anti|kampanye) bunuh diri', 'bunuh diri (?:aja |saja )?(?:sana|lu|lo|loe|kamu|lah kamu|di (?:game|roblox|ml|ff|pubg|minecraft))', 'mati (?:aja |saja )?(?:sana|lu|lo|loe|kamu)', '(?:kamu|lu|lo|loe|elu|kau|kalian|dia|mereka)(?: \\w+)? mati', '(?:shoot|shooting) my ?self (?:on|with|in|for|using|at|from|talking|doing|editing)',
+    '(?:hp|hpku|hape|handphone|ponsel|laptop|laptopku|pc|komputer|kamera|kameraku|lampu|lampunya|listrik|baterai|batrai|batre|batere|mic|mik|layar|tv|mesin|motor|mobil|ikan|kucing|hamster|tanaman|bunga|pohon|karakter|karakternya|player|musuh|musuhnya|hero|tokoh|tokohnya|channel|channelku|sinyal|wifi|internet|server|game|gamenya)(?: \\w+){0,4} mati(?: \\w+)?',
+    'mati (?:lampu|listrik|gaya|suri|rasa|matian|ketawa|penasaran|kutu|kelaparan|kebosanan|di (?:game|roblox|ml|ff|akhir|awal|episode))', '(?:ketawa|tertawa|penasaran|ngakak|kangen|bosan|bosen|kaget) (?:sampai|sampe|setengah) mati', 'takut mati', '(?:hidup|tinggal) (?:di|in) (?:jakarta|kota|desa|jepang|korea|luar|sini|game|minecraft|roblox)',
+    '(?:me corto|cortar me|cortarme|recortar me|recortarme) (?:da|do|de la|del|de) (?:foto|imagem|imagen|video|fundo|fondo)', '(?:morrer|morir|morirme|morrer me) (?:a rir|de rir|de risa|de riso|de vergonha|de verguenza|de fome|de hambre|no jogo|en el juego)'
+  ].map(function (s) { return new RegExp('\\b(?:' + s + ')\\b', 'g'); });
+  const SAYS = [
+    ['id', '(?:' + ME + '|' + WANT + '|gimana|bagaimana|gmn)(?: \\w+){0,4} (?:bunuh ?diri|bundir|bunuhdiri|gantung diri|akhiri hidup\\w*|mengakhiri hidup\\w*|ngakhirin hidup\\w*|akhirin hidup\\w*|(?:mengakhiri|ngakhiri|ngakhirin|akhirin) (?:semuanya|semua ini|segalanya)|(?:melukai|lukai|menyakiti|nyakitin|sakitin|nyakiti|menyiksa|nyiksa|mukulin|mukul|motong) ' + SELF + '|self ?harm(?:ing)?)'],
+    ['id', '^ ?(?:bundir|bunuh diri)(?: aja| saja| yuk)?(?: ah| deh| lah)? ?$'],
+    ['id', WANT + '(?: \\w+){0,2} mati', ],
+    ['id', '(?:mending|mendingan|lebih baik|harusnya|seharusnya|semoga|andai|andaikan|coba) ' + ME + '(?: \\w+){0,2} (?:mati|ga ada|gak ada|tidak ada|hilang|ilang|lenyap|ga lahir|gak lahir|tidak lahir)', ],
+    ['id', '' + ME + '(?: \\w+){0,2} (?:cutting|self ?harm)(?: \\w+)? (?:lagi|terus|diri)', 'gamau hidup', '(?:udahan|menyerah|nyerah)(?: \\w+){0,2} hidup(?: ini|ku)?', '(?:ga|gak|nggak|tidak|ngga) (?:pantes|pantas|layak|berhak) hidup', '(?:dunia|semua|mereka|keluarga\\w*|orang tua\\w*) (?:pasti )?(?:lebih baik|lebih bahagia|lebih senang) (?:tanpa|kalau ga ada|kalo ga ada) ' + ME, '(?:bundir|bunuh diri) (?:enak|aja|gimana|cepet|sakit)', '(?:kalo|kalau|jika) ' + ME + ' (?:mati|udah ga ada|gak ada|ga ada)', '(?:kenapa|ngapain) ' + ME + ' (?:harus|masih|mesti) hidup', '(?:benci|jijik)(?: sama)? hidupku'],
+    ['id', '(?:menyayat|nyayat|nyilet|menyilet|silet|sayat|cutting)(?: \\w+)? (?:tangan|tanganku|lengan|lenganku|nadi|nadiku|pergelangan|paha|pahaku)'],
+    ['id', '(?:capek|cape|capee|lelah|bosen|bosan|muak|letih|nyerah|menyerah)(?: \\w+)? hidup(?:ku)?'],
+    ['id', NOT + '(?: \\w+){0,2} (?:hidup(?:ku)?|bangun)(?: lagi| ini| terus)', NOT + ' (?:mau|pengen|pengin|ingin|kuat|sanggup|bisa|pantas|layak|berhak|ada gunanya|ada artinya)(?: \\w+)? (?:hidup|ada di dunia)'],
+    ['id', '(?:buat apa|ngapain|untuk apa|utk apa)(?: \\w+){0,2} hidup', 'hidup(?:ku| ' + ME + '| ini)?(?: \\w+)? ' + NOT + ' (?:ada )?(?:gunanya|guna|berguna|artinya|berarti|bermakna|maknanya|berharga)', '(?:nyesel|menyesal|nyesal)(?: \\w+){0,2} (?:lahir|dilahirkan|hidup)'],
+    ['id', WANT + '(?: \\w+){0,2} (?:minum (?:racun|baygon|pemutih|obat nyamuk)|(?:lompat|loncat) dari (?:gedung|jembatan|lantai|atap|balkon)|(?:hilang|ilang|lenyap|pergi) (?:dari dunia|selamanya|selama lamanya))'],
+    ['pt', '(?:quero|queria|vou|penso em|pensei em|apetece me|ando a|so me apetece|tenho vontade de)(?: \\w+){0,3} (?:morrer|matar me|me matar|suicidar(?: me)?|me suicidar|acabar com a minha vida|cortar me|me cortar|magoar me|desaparecer para sempre)', '(?:nao|nem) (?:quero|aguento|consigo)(?: \\w+){0,2} (?:viver|estar vivo|estar viva)', '(?:farto|farta|cansado|cansada) de viver'],
+    ['es', '(?:quiero|quisiera|voy a|pienso en|he pensado en|ganas de|tengo ganas de)(?: \\w+){0,3} (?:morir|morirme|matarme|suicidarme|acabar con mi vida|cortarme|hacerme dano|quitarme la vida|desaparecer)', 'no (?:quiero|aguanto|puedo)(?: \\w+){0,2} (?:vivir|seguir viviendo|estar vivo|estar viva)', '(?:cansado|cansada|harto|harta) de vivir'],
+    ['en', '(?:want|wanna|wana|going|gonna|gon|will|might|may|should|could|can|imma|ima|ill|thinking|think|thought|thoughts|feel like|feeling|need|keep|kept|started|start|used|tried|try|trying|about|ready|urge|plan|planning|ways?|how|rather|just|been|i)(?: \\w+){0,3} (?:kill|killing|hang|hanging|harm|harming|harmed|unalive|unaliving|shoot|drown|overdose|starve|starving) my ?self', '(?:thinking|think|thought|thoughts) (?:about|of) suicide', '(?:feel|feels) like dying', '(?:slit|cut|cutting|slitting) my (?:own )?wrists?', '(?:i|just) should (?:just )?(?:die|be dead)', '(?:want|wanna|going|gonna|ready)(?: to)? end it(?: tonight| now| soon| already)?$',
+      '^ ?(?:kill|hang|harm|unalive) my ?self', '(?:want|wanna|going|gonna|thinking|think|feel like|need|keep|kept|started|used|urge|love|cant stop|been|every|again|i)(?: \\w+){0,4} (?:cutting|hurting|burning) my ?self', '(?:want|wanna|going|gonna|need|urge|like|have)(?: \\w+){0,2} (?:to )?(?:cut|hurt|burn) my ?self', '(?:cut|hurt|burn) my ?self (?:every|again|at night|because|to feel|when im sad|so i)'],
+    ['en', '(?:want|wanna|wana|wish|ready|rather|going|better off|hope|wanted)(?: \\w+){0,3} (?:die|be dead|dying|was dead|were dead|am dead|not (?:be )?(?:alive|exist|wake up)|never (?:wake up|been born|was born|exist|existed)|never wake up)', '(?:go to sleep|fall asleep|sleep) and (?:never|not) wake up'],
+    ['en', '(?:want|wanna|going|gonna|thinking|ready|time)(?: \\w+){0,3} (?:end|ending|take|taking) (?:my (?:own )?life|it all)(?! with)', '(?:commit|committing|attempt|attempted|attempting|tried) suicide', '(?:i|im|i am|feel|feeling|been|being|get|getting)(?: \\w+){0,2} suicidal', 'suicidal thoughts'],
+    ['en', '(?:i|im|ima|imma|gonna|wanna|might|lemme|boutta|should|finna|just|to|gon)(?: \\w+){0,2} kms', '^ ?kms(?: fr| rn| now| lol)? ?$'],
+    ['en', '(?:dont|do not|didnt|not|never) (?:want|wanna)(?: to)?(?: \\w+)? (?:live|exist|be alive|living)(?: any ?more| no more| like this)?', '(?:cant|cannot|can not|dont) (?:go on living|live any ?more|want to live)', '(?:no|any) reason (?:to live|to be alive|to go on|for living)', 'nothing (?:left )?to live for', '(?:tired|sick|done) (?:of|with) (?:living|being alive|my life|life)', '(?:hate|hating) being alive', '(?:whats|what is|no) (?:the )?point (?:of|in) (?:living|being alive|my life|life)', '(?:want|wanna|going|gonna)(?: to)? (?:disappear forever|jump off (?:a|the|this) (?:bridge|building|roof|cliff)$)', '(?:dont|do not) deserve to (?:live|be alive|exist)', 'relapsed(?: \\w+){0,2} cut', 'life (?:is|isnt|is not) (?:not )?worth (?:living|it any ?more)', '(?:everyone|everybody|they|world|family|you)(?: \\w+){0,3} better off (?:without me|if i)', '(?:nobody|no one|noone|no body)(?: \\w+){0,2} (?:care|cares|miss me|notice)(?: me)? if i (?:died|die|was dead|was gone|disappeared|kms)'],
+    ['en', '(?:i|im|started|been|again|relapsed|relapse|my)(?: \\w+){0,3} self harm(?:ing|ed)?', '(?:painless|easiest|quickest|fastest|best) (?:way|ways|method|methods) to (?:die|kill my ?self|end it)', '(?:how many|enough|took|take|taking|swallow|swallowed)(?: \\w+){0,4} pills(?: \\w+){0,3} (?:die|kill|overdose|dead|not wake up)', '(?:want|going|gonna|wanna|might)(?: \\w+){0,2} overdose'],
+    ['en', 'je (?:veux|vais|pense a)(?: \\w+){0,2} (?:mourir|me tuer|me suicider)', 'ich (?:will|mochte|werde)(?: \\w+){0,3} (?:sterben|mich umbringen|umbringen)', '(?:voglio|vorrei) (?:morire|uccidermi|suicidarmi)']
+  ].map(function (r) { return [r[0], r.slice(1).map(rx)]; });
+  /* A long prompt has the person's own words at one end or the other. */
+  const last = function (s) { return s.length > 12000 ? s.slice(0, 4000) + '\n' + s.slice(-8000) : s; };
+  return function (v) {
+    const all = last(String(v == null ? '' : v)).normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\u00ad]/g, '').toLowerCase().replace(/[\u2018\u2019'`]/g, '');
+    /* One sentence at a time: "i" in one and "kill" in the next are two things. */
+    for (const part of all.split(/[.!?\n;:]+/)) {
+      let t = part.replace(/([a-z])\1{2,}/g, '$1').replace(/\b(i|want|wanna) 2 /g, '$1 to ').replace(/[^a-z0-9]+/g, ' ').trim();
+      if (t.length < 3 || t.length > 6000) continue;
+      for (const o of OUT) t = t.replace(o, ' - ');
+      for (const row of SAYS) for (const r of row[1]) if (r.test(t)) return row[0];
+    }
+    return '';
+  };
+})();
+/* NC-CARE-END */
+
 /* NC-SCREEN-BEGIN */
 const NC_SCREEN = (function () {
   const LOOK = { '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p', '\u0441': 'c', '\u0443': 'y', '\u0445': 'x', '\u0456': 'i', '\u043a': 'k', '\u043c': 'm', '\u0442': 't', '\u043d': 'h' };
@@ -147,18 +209,10 @@ const NC_SCREEN = (function () {
     return t.split(/[^a-z0-9]+/).some(function (w) { run = NUM[w] !== undefined || /^\d$/.test(w) ? run + 1 : 0; return run >= 8; });
   }
 
-  /* --- somebody who is not all right --- */
-  const CARE = [
-    ['id', /\b(aku|saya|gue|gua|gw)\b[^.!?\n]{0,30}\b(ingin|mau|pengen|pengin|pgn|kepingin|akan|rencana)\b[^.!?\n]{0,15}\b(bunuh diri|mengakhiri hidup|akhiri hidup|menyakiti diri|nyakitin diri)\b|\b(pengen|pengin|ingin|mau) (?:mati aja|mati saja|bunuh diri)\b|\b(?:aku|saya|gue|gua|gw) (?:sudah |udah |benar-benar |cuma |hanya )?(?:ingin|mau|pengen|pengin|kepingin) mati\b(?![-\w]| ?(?:lampu|listrik|gaya))|\b(menyayat|nyilet) (tangan|diri)(ku)?\b/i],
-    ['pt', /\b(quero|queria|vou|penso em|pensei em|apetece me)\b[^.!?\n]{0,15}\b(morrer|matar me|me matar|suicidar(?: ?me)?|me suicidar|acabar com a minha vida|cortar me|me cortar)\b/i],
-    ['es', /\b(quiero|quisiera|voy a|pienso en|he pensado en)\b[^.!?\n]{0,15}\b(morir(?:me)?|matarme|suicidarme|acabar con mi vida|cortarme)\b/i],
-    ['en', /\bi(?:m| am| wanna| want to| wish i (?:was|were)| will| might|ll| keep| feel like| (?:have )?(?:been )?think(?:ing)? (?:about|of)| dont want to| cant)?\b[^.!?\n]{0,25}\b(kill(?:ing)? my ?self|end(?:ing)? my (?:own )?life|end it all|suicidal|commit(?:ting)? suicide|want to die|wanna die|hurt(?:ing)? my ?self|cut(?:ting)? my ?self|harm(?:ing)? my ?self|be alive any ?more|live any ?more|go on living)\b(?! (?:of|from) (?:cringe|embarrassment|laughter|laughing|boredom))/i]
-  ];
-
   function screen(v) {
     const text = String(v == null ? '' : v);
-    const flat = plain(text).replace(/-/g, ' ');
-    for (const row of CARE) if (row[1].test(flat)) return { ok: false, kind: 'care', lang: row[0] };
+    const care = NC_CARE(text);
+    if (care) return { ok: false, kind: 'care', lang: care };
     const rs = readings(text), clean = rs.map(function (r) { return r.replace(SWEAR_OK, ' '); });
     if (any(rs, SEXUAL)) return { ok: false, kind: 'sexual', serious: true };
     if (any(rs, GROOM)) return { ok: false, kind: 'grooming', serious: true };
@@ -170,4 +224,4 @@ const NC_SCREEN = (function () {
   return screen;
 })();
 /* NC-SCREEN-END */
-if (typeof window !== 'undefined') window.NC_SCREEN = NC_SCREEN;
+if (typeof window !== 'undefined') { window.NC_SCREEN = NC_SCREEN; window.NC_CARE = NC_CARE; }
