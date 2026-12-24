@@ -855,10 +855,7 @@
     return box;
   }
 
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
+  function esc(s) { return window.ncEscape(s); }
   function say(el, kind, html) {
     if (!el) return;
     el.className = 'say' + (kind ? ' ' + kind : '');

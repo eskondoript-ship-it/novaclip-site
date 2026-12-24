@@ -39,11 +39,7 @@
     } : undefined);
   }
 
-  function esc(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-    });
-  }
+  function esc(t) { return window.ncEscape(t); }
 
   /* Stars drawn rather than typed. The text star renders as an emoji on some
      phones and a glyph on others, at two different sizes, and a rating that

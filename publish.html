@@ -459,7 +459,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
     s.className = 'say ' + kind; s.style.display = 'block';
     s.innerHTML = '<b>' + title + '</b>' + esc(body);
   }
-  function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function esc(t) { return window.ncEscape(t); }
 
   /* ---- 3. the edit plan -------------------------------------------------- */
   $('skipPlan').onclick = () => { state.plan = 'me'; drawPick(); openSteps();

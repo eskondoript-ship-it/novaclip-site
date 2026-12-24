@@ -87,11 +87,7 @@
   function tidyName(v) {
     return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24);
   }
-  function esc(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (m) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
-    });
-  }
+  function esc(t) { return window.ncEscape(t); }
 
   var CSS =
     /* TWO BOARDS SIDE BY SIDE. A game with two boards is asking one question

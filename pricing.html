@@ -679,11 +679,7 @@ try {
    written by another teenager — screened and stripped of angle brackets by the
    worker, and escaped here as well, because "the server already cleaned it" is
    the sentence that precedes every injection. */
-function esc(t) {
-  return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-  });
-}
+function esc(t) { return window.ncEscape(t); }
 
 let CART = [];
 try { CART = JSON.parse(localStorage.getItem('nc_cart') || '[]'); } catch (e) { CART = []; }
@@ -1195,14 +1191,14 @@ function renderCert(tier, rec) {
     '<div class="ctitle">' + c.title + '</div>' +
     '<div class="clevel">' + c.level + '</div>' +
     '<div class="cfor">This certifies that</div>' +
-    '<div class="cname">' + name + '</div>' +
+    '<div class="cname">' + esc(name) + '</div>' +
     '<div class="cskills">' + c.skills.map(s => '<span>' + s + '</span>').join('') + '</div>' +
     '<div class="cfoot">' +
       '<div><b>' + d.toLocaleDateString(undefined, { day:'numeric', month:'long', year:'numeric' }) + '</b>Date of issue</div>' +
       /* The signed number when the worker has given us one, the local
          reference when it has not — and labelled differently, because one of
          them can be checked by a stranger and the other cannot. */
-      '<div><b class="ccode">' + (rec.serial || code) + '</b>' +
+      '<div><b class="ccode">' + esc(rec.serial || code) + '</b>' +
         (rec.serial ? 'Verify at novaclip.org/verify.html' : 'Reference (not yet verifiable)') + '</div>' +
       '<div class="cseal">' + c.icon + '</div>' +
     '</div>';
@@ -2120,11 +2116,7 @@ else { initCheckout(); wireManage(); }
               : '<p class="ct-done">Everything on the list is done. Buying it issues it.</p>');
     });
   }
-  function esc(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-      return ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c];
-    });
-  }
+  function esc(t) { return window.ncEscape(t); }
   /* nova.js defines certProgress and may land after this file, so wait for it
      rather than assuming a load order. */
   var tries = 0;

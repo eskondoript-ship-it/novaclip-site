@@ -45,11 +45,7 @@
     var o = $('o'); if (o) o.textContent = v;
     var n = $('n'); if (n && note != null) n.textContent = note;
   }
-  function esc(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (m) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
-    });
-  }
+  function esc(t) { return window.ncEscape(t); }
   /* Wire every input in the panel to one handler. Almost every tool here is
      "type and see", which is the right default for something this small. */
   function live(ids, fn) {

@@ -324,9 +324,7 @@
     if (!s) return;
     s.className = 'say ' + kind;
     s.style.display = 'block';
-    s.innerHTML = '<b>' + title + '</b>' + String(body).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
+    s.innerHTML = '<b>' + title + '</b>' + window.ncEscape(body);
   }
 
   function rsay(r, text) {

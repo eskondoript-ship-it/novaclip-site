@@ -110,11 +110,7 @@
     if (html != null) e.innerHTML = html;
     return e;
   }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
   /* Hours only once there are hours. A clip reads 0:42, a two-hour stream
      reads 2:00:00 — the first version printed that as 120:00, which is a
      number nobody has ever written down about a video. */

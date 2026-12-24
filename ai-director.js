@@ -53,11 +53,7 @@
   function store() { return window.__ncStore; }
   function ed() { return window.NC_AI_EDIT; }
 
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
   function fmt(t) {
     t = Math.max(0, +t || 0);
     var m = Math.floor(t / 60), s = t - m * 60;

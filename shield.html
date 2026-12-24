@@ -331,7 +331,7 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
     if (id) pairWith(String(id).toLowerCase(), 'auto');
   }
   window.addEventListener('message', function (e) {
-    if (e.source !== window) return;
+    if (e.source !== window || e.origin !== location.origin) return;
     var d = e.data;
     if (d && d.source === 'novaclip-family-shield' && d.id) pairWith(String(d.id).toLowerCase(), 'auto');
   }, false);

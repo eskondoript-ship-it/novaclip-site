@@ -323,10 +323,7 @@
 
      Escaped, because a written-in category can reach these labels and any
      string a person typed is a string that can contain a bracket. */
-  function esc(t) {
-    return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
+  function esc(t) { return window.ncEscape(t); }
   function chipHTML() {
     var rows = (window.NC_CATEGORY && window.NC_CATEGORY.chips)
       ? window.NC_CATEGORY.chips()

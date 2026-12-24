@@ -808,11 +808,7 @@
     body.scrollTop = body.scrollHeight;
   }
 
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
 
   /* ==========================================================================
      CATCHING AN IMPORT

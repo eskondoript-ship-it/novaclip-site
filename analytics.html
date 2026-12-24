@@ -793,7 +793,7 @@ async function boot() {
          and it is wrong as often as it is right — a disabled API, a revoked scope
          and a used-up quota all land here, and all three need a different fix. */
       const why = d.error && d.error.message ? d.error.message : 'The connection expired.';
-      connectRow('Reconnect', 'YouTube would not return your channel: ' + String(why).replace(/</g, '&lt;'));
+      connectRow('Reconnect', 'YouTube would not return your channel: ' + ncEsc(why));
     }
   } catch (e) {
     connectRow('Reconnect', 'Could not reach YouTube. Try connecting again.');
@@ -1215,7 +1215,7 @@ async function renderPerformance() {
       ? '<b>This section needs one more permission.</b> Your connection was made before NovaClip asked for analytics access. ' +
         'Press <a href="#" onclick="ncReconnect();return false;" style="color:#00F0FF">reconnect</a> — the Google screen will ask for ' +
         '“View YouTube Analytics reports”. Everything above still works without it.'
-      : 'YouTube would not return your analytics: ' + String(e.message).replace(/</g, '&lt;'), true);
+      : 'YouTube would not return your analytics: ' + ncEsc(e.message), true);
     document.getElementById('perfKpis').innerHTML = '';
     document.getElementById('moneyBox').innerHTML = '';
     perfEmpty(true);
@@ -1333,7 +1333,7 @@ async function renderPerformance() {
     money.innerHTML = /scope|permission|insufficient|forbidden/i.test(e.message || '') || e.code === 403
       ? 'Earnings are hidden because the money permission was not granted. That is a fine choice — ' +
         '<a href="#" onclick="ncReconnect(\'money\');return false;" style="color:#00F0FF">allow earnings</a> if you want them here.'
-      : 'Earnings unavailable: ' + String(e.message).replace(/</g, '&lt;');
+      : 'Earnings unavailable: ' + ncEsc(e.message);
   }
 }
 
@@ -1381,11 +1381,7 @@ function kpi(n, l) { return '<div class="kpi"><div class="n">' + n + '</div><div
 
 /* Titles come from YouTube and are somebody else's text, so they are escaped
    before going near innerHTML. */
-function ncEsc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-  });
-}
+function ncEsc(s) { return window.ncEscape(s); }
 
 /* ============================================================================
    FAIR FIGHT — size-normalised comparison on real channels
@@ -1794,7 +1790,7 @@ function renderReview() {
     cell('Comments', sum(cur, 'comments'), sum(prev, 'comments')) +
     (rivalName
       ? '<div class="rvcell" style="grid-column:1/-1">' +
-        '<div class="l">Closest competitor · ' + rivalName + '</div>' +
+        '<div class="l">Closest competitor · ' + ncEsc(rivalName) + '</div>' +
         '<div class="n" style="font-size:1rem;margin-top:6px">' +
         rivalCur.length + ' videos · ' + sum(rivalCur, 'views').toLocaleString() + ' views' +
         '</div>' +
@@ -2073,7 +2069,7 @@ function signedInUI(name) {
   const p = document.getElementById('uname');
   if (p) {
     p.style.display = 'block';
-    p.innerHTML = String(name || '').replace(/</g, '&lt;') +
+    p.innerHTML = ncEsc(name || '') +
       ' &nbsp; <a href="#" class="signoutlink" style="color:#7E8AA6;font-size:0.85rem;">Sign out</a>';
     const so = p.querySelector('.signoutlink');
     if (so) so.onclick = (e) => {
@@ -2147,8 +2143,8 @@ async function afterSignIn(result) {
     window.__ncWantChannel = null;
     if (want && got.id !== want) {
       const wanted = (window.NC_CH ? NC_CH.list() : []).filter(c => c.id === want)[0];
-      note('Google signed you in to <b>' + String(got.snippet.title).replace(/</g, '&lt;') + '</b>' +
-           (wanted ? ', not ' + String(wanted.title).replace(/</g, '&lt;') : '') +
+      note('Google signed you in to <b>' + ncEsc(got.snippet.title) + '</b>' +
+           (wanted ? ', not ' + ncEsc(wanted.title) : '') +
            '. The dashboard below is for that channel. To get the other one, switch channels again and ' +
            'pick it on Google’s screen — if it is not offered there, it is on a different Google account.');
     }

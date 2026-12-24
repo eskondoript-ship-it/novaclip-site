@@ -1504,11 +1504,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     'exclusion', 'hue', 'saturation', 'color', 'luminosity'];
   var BLEND_LABEL = { 'source-over': 'Normal' };
 
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
 
   function paintLayers() {
     var box = $('layerList'); if (!box) return;

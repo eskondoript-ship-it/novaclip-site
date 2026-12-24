@@ -157,9 +157,7 @@
      anybody's: a post that talked the AI into writing a script would otherwise
      have run here. */
   function safe(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    }).replace(/&amp;(#?[a-z0-9]{2,8};)/gi, '&$1').replace(/&lt;(\/?)(b|i|em|strong|code|kbd|br)&gt;/gi, '<$1$2>');
+    return window.ncEscape(t).replace(/&amp;(#?[a-z0-9]{2,8};)/gi, '&$1').replace(/&lt;(\/?)(b|i|em|strong|code|kbd|br)&gt;/gi, '<$1$2>');
   }
 
   /* PAGES WITH PEOPLE ON THEM ARE NOT READ AT ALL. Posts, friends, a parent's
@@ -687,10 +685,12 @@
        hides its own button (see nova.js, float=1), so the page kept standing
        down for a button nobody could see, and Help was gone until a reload. */
     if (window.parent && window.parent !== window && !/[?&]float=1/.test(location.search)) {
-      try { window.parent.postMessage({ nc: 'help-in-frame' }, '*'); } catch (e) {}
+      try { window.parent.postMessage({ nc: 'help-in-frame' }, location.origin); } catch (e) {}
     }
     addEventListener('message', function (e) {
-      if (!e || !e.data || e.data.nc !== 'help-in-frame') return;
+      /* Only from this site: any page that can hold a window open to this one
+         can post to it. */
+      if (!e || e.origin !== location.origin || !e.data || e.data.nc !== 'help-in-frame') return;
       if (btn) btn.style.display = 'none';
       close();
     });

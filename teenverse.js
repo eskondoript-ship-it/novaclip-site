@@ -119,11 +119,7 @@
   };
 
   /* ---- helpers ----------------------------------------------------------- */
-  function esc(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (m) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
-    });
-  }
+  function esc(t) { return window.ncEscape(t); }
   function ls(k, d) { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } }
   function set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function server() { try { return typeof ncServer === 'function' ? ncServer() : ''; } catch (e) { return ''; } }

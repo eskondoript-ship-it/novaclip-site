@@ -121,11 +121,7 @@
     if (html != null) n.innerHTML = html;
     return n;
   }
-  function esc(s) {
-    return String(s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
 
   /* --------------------------------------------------------------------------
      THE SEARCH

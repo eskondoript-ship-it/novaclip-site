@@ -348,7 +348,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
     v.innerHTML = '<b>' + title + '</b>' + esc(body) +
       (alt ? '<div class="alt2">' + esc(alt) + '</div>' : '');
   }
-  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function esc(s) { return window.ncEscape(s); }
 
   let file = '';
 

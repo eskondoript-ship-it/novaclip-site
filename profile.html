@@ -441,11 +441,7 @@ a { color:var(--pt-text); }
     s.innerHTML = (title ? '<b>' + esc(title) + '</b>' : '') + esc(body || '');
   }
   function clear(id) { $(id).className = 'say'; $(id).innerHTML = ''; }
-  function esc(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
+  function esc(t) { return window.ncEscape(t); }
 
   document.querySelectorAll('[data-see]').forEach(function (b) {
     b.onclick = function () {
@@ -501,7 +497,7 @@ a { color:var(--pt-text); }
         $('whoCode').innerHTML = 'Your new recovery code <code>' + esc(r) + '</code><br>Write it down now. It is not shown again, and whoever has it can open your account.';
       } catch (e) {
         $('recGo').disabled = false;
-        say('inSay', 'no', 'That did not work', esc(e && e.message ? e.message : String(e)));
+        say('inSay', 'no', 'That did not work', e && e.message ? e.message : String(e));
       }
     };
   }
@@ -515,7 +511,7 @@ a { color:var(--pt-text); }
   $('freshGo').onclick = async function () {
     if (!confirm('Start with a new, empty account?\n\nYour old account stays where it is and opens with its username or recovery code. Your projects stay in this browser.')) return;
     try { await ncStartFresh(); $('iUser').value = ''; tab('new'); paint(); }
-    catch (e) { say('inFormSay', 'no', 'That did not work', esc(e.message || String(e))); }
+    catch (e) { say('inFormSay', 'no', 'That did not work', e.message || String(e)); }
   };
   $('tabNew').onclick = function () { tab('new'); };
   $('tabIn').onclick = function () { tab('in'); };
@@ -685,8 +681,7 @@ const btn = document.getElementById('gGo');
    own function scope — and say() writes with innerHTML, so anything coming
    from Google or from a text field has to be escaped before it goes in. A
    display name is whatever the person typed into their Google account. */
-const esc = (t) => String(t == null ? '' : t)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const esc = t => window.ncEscape(t);
 
 const say = (kind, title, body) => {
   const el = document.getElementById('gSay');

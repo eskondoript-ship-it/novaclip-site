@@ -403,11 +403,11 @@ setInterval(renderStreak, 60000);
      fills is above this tag and therefore already parsed, so it renders in
      place with no load event to wait for. With the full ladder: this is the
      page where the whole ladder belongs. -->
-<script src='creator-level.js'></script>
 <script>if (window.NC_CREATOR) NC_CREATOR.render('ncCreatorLevel', true);</script>
 <script src='category-scene.js'></script>
 <script src='categories.js'></script>
 <script src='nova.js'></script>
+<script src='creator-level.js'></script>   <!-- after nova.js: it uses its ncEscape -->
 <script src='nova-ask.js' defer></script>
 <script src='nova-mascot.js' defer></script>
 <script src='nova-guide.js' defer></script>

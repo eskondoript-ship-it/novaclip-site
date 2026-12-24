@@ -341,7 +341,10 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
     row.querySelector('.clr').onclick = () => { it.s = []; repaint(); };
   }
 
-  function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function esc(s) { return window.ncEscape(s); }
+  function isSong(v) {
+    try { var u = new URL(String(v)); return /^https?:$/.test(u.protocol) && /^((www|m|music)\.)?youtube\.com$|^youtu\.be$/.test(u.hostname); } catch (e) { return false; }
+  }
   function fail(m) { $('err').textContent = m; $('err').style.display = 'block'; }
 
   /* base64url so the fragment survives being pasted anywhere */
@@ -374,7 +377,7 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       if (it.k === 'points') pts += +it.v || 0;
       if ((it.k === 'note' || it.k === 'reason' || it.k === 'dare') && !String(it.v).trim())
         return fail('One of the notes is still blank.');
-      if (it.k === 'song' && !/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(it.v))
+      if (it.k === 'song' && !isSong(it.v))
         return fail('The song needs to be a YouTube link, or take it out of the box.');
       if (it.k === 'doodle' && !it.s.length) return fail('The doodle is still blank.');
     }
@@ -475,8 +478,11 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       if (it.k === 'reason') body = '<div class="lb">Why you’re great</div><div class="big">' + esc(it.v) + '</div>';
       if (it.k === 'dare')   body = '<div class="lb">A challenge</div><div class="big">' + esc(it.v) + '</div>';
       if (it.k === 'badge')  body = '<div class="lb">A badge</div><div class="huge">' + esc(it.v) + '</div>';
-      if (it.k === 'song')   body = '<div class="lb">Listen to this</div><div class="big"><a href="' +
-        esc(it.v) + '" target="_blank" rel="noopener noreferrer">' + esc(it.v) + '</a></div>';
+      /* The page that MAKES a gift only takes a YouTube link, but a gift is just
+         text in an address and anybody can write one by hand. So it is asked again
+         here, or "listen to this" could be a script or any site at all. */
+      if (it.k === 'song')   body = '<div class="lb">Listen to this</div><div class="big">' + (isSong(it.v)
+        ? '<a href="' + esc(it.v) + '" target="_blank" rel="noopener noreferrer">' + esc(it.v) + '</a>' : 'This link was not a YouTube link, so it was left out.') + '</div>';
       if (it.k === 'points') {
         body = '<div class="lb">Points</div><div class="huge">💎 ' + (+it.v || 0) + '</div>';
         body += '<div class="lb gsay" style="margin-top:8px">' + (already ? 'Already added to your balance.' : '') + '</div>';

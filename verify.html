@@ -151,11 +151,7 @@ button.go { padding:14px 26px; border-radius:12px; border:0; cursor:pointer; fon
   /* Its own escape rather than nova.js's. Everything printed below comes off
      the wire, and nova.js loads at the end of the page — a helper that is not
      there yet is a helper that is not escaping anything. */
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
 
   function pretty(iso) {
     try {

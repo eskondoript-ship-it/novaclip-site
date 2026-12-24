@@ -305,11 +305,7 @@
     document.head.appendChild(st);
   }
 
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
   function band(score) {
     return score >= 8.5 ? 'ncrk-s9' : score >= 7 ? 'ncrk-s7' : score >= 5 ? 'ncrk-s5' : 'ncrk-s3';
   }

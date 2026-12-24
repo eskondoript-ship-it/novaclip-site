@@ -386,7 +386,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = t => window.ncEscape(t);
 
   /* ---- tabs + quick-launch cards ---- */
   const TOOLS = [

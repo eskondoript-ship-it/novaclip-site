@@ -224,11 +224,7 @@
      text into a video description. */
   var veil = null;
 
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
 
   function styles() {
     if (document.getElementById('nccr-css')) return;

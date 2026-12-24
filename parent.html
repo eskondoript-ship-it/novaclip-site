@@ -1009,9 +1009,7 @@ window.addEventListener('DOMContentLoaded', async () => {
    and stops. */
 let emailConfirmed = false;
 function esc2(t) {
-  return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-  });
+  return window.ncEscape(t);
 }
 
 // read the kid's connected YouTube channel email/title, if Studio connected one
@@ -1238,8 +1236,7 @@ function unlock() {
   /* Replacing "<" alone stops a tag, which is most of it — but this is the
      page a parent reads about someone else's activity, so it uses the same
      full escape as everywhere else rather than a near-miss of one. */
-  const esc = window.ncEscape || (t => String(t == null ? '' : t).replace(/[&<>"']/g, c =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+  const esc = t => window.ncEscape(t);
   for (const s in hist) { chats += hist[s].length; hist[s].slice(-4).forEach(x => lines.push('<b>' + esc(s) + ':</b> ' + esc(x[0]))); }
   document.getElementById('s_chats').textContent = chats;
   document.getElementById('s_scans').textContent = (JSON.parse(localStorage.getItem('nc_recent_scans') || '[]')).length;
@@ -1432,9 +1429,7 @@ const OFFER_PRICES = {
    not reach here. Plan names come from nc_pro, which arrives over the sync
    Worker — not something to drop into innerHTML unescaped. */
 function offerEsc(t) {
-  return window.ncEscape ? ncEscape(t)
-    : String(t == null ? '' : t).replace(/[&<>"']/g, c =>
-        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return window.ncEscape(t);
 }
 
 function offerCur() {
@@ -1839,10 +1834,7 @@ function ncClassify(html) {
   if (v.kind === 'swear') return { tier: 'negative', word: '' };
   return null;
 }
-function ncEsc(t) {
-  return String(t == null ? '' : t).replace(/[&<>"']/g, c =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-}
+function ncEsc(t) { return window.ncEscape(t); }
 
 function tokenOK() { try { const s = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null'); if (s && s.exp > Date.now()) return s.t; } catch (e) {} return null; }
 /* Throws with YouTube's own reason attached, so a failure can be reported as
@@ -2086,7 +2078,7 @@ var fSettings = null;
     if (typeof pdShieldState === 'function') pdShieldState();
   }
   window.addEventListener('message', function (e) {
-    if (e.source !== window) return;
+    if (e.source !== window || e.origin !== location.origin) return;
     var d = e.data;
     if (d && d.source === 'novaclip-family-shield' && d.id) adopt(d.id);
   }, false);

@@ -238,11 +238,7 @@
     document.head.appendChild(st);
   }
 
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
 
   /* withLadder shows every rung, which is the point on progress.html and is
      noise inside the Studio dashboard, so it is a flag rather than always on. */

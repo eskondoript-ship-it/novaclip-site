@@ -270,7 +270,7 @@ html[data-embed] .step:first-of-type{margin-top:0}
     if (!kind) return;
     var d = document.createElement('div');
     d.className = 'say ' + kind;
-    d.innerHTML = '<b>' + title + '</b>' + (body ? '<br><span class="muted">' + body + '</span>' : '');
+    d.innerHTML = '<b>' + window.ncEscape(title) + '</b>' + (body ? '<br><span class="muted">' + window.ncEscape(body) + '</span>' : '');
     el.appendChild(d);
   }
   function bar(id, v) {

@@ -51,11 +51,7 @@
   var D = { stats: null, uploads: [], days: 28, totals: null, yta: null, nfmt: null, hms: null };
 
   function $(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function fmt(n) { return D.nfmt ? D.nfmt(n) : String(Math.round(n)); }
 
@@ -316,11 +312,7 @@
 
   function chipClass(ten) { return ten >= 7.5 ? 'good' : (ten >= 5 ? 'mid' : 'bad'); }
 
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
+  function esc(s) { return window.ncEscape(s); }
 
   function optimizeBoot() {
     var grid = $('nxoGrid');

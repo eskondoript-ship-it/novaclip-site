@@ -68,11 +68,7 @@
     if (html != null) e.innerHTML = html;
     return e;
   }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
   function clock(sec) {
     sec = Math.max(0, sec || 0);
     var m = Math.floor(sec / 60), s = sec % 60;

@@ -760,7 +760,7 @@
       }).catch(function (err) {
         bar.style.display = 'none';
         $('ncMtRun').disabled = false;
-        say('no', '<b>Could not read that.</b> ' + (err && err.message ? err.message : ''));
+        say('no', '<b>Could not read that.</b> ' + window.ncEscape(err && err.message));
       });
     };
 

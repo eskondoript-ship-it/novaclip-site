@@ -77,11 +77,7 @@
   function t(key, fallback) {
     return (typeof window.tr === 'function' && window.tr(key)) || fallback;
   }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-    });
-  }
+  function esc(s) { return window.ncEscape(s); }
   function el(sel) { return BOX ? BOX.querySelector(sel) : null; }
 
   function say(kind, title, detail) {

@@ -42,11 +42,7 @@
     document.head.appendChild(s);
   }
 
-  function esc(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-    });
-  }
+  function esc(t) { return window.ncEscape(t); }
 
   function close() { if (el) { el.remove(); el = null; } }
 

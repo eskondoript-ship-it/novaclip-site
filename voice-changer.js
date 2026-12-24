@@ -574,7 +574,7 @@
         au.play().catch(function () {});
       } catch (e) {
         $('ncVcGo').disabled = false;
-        say('no', '<b>That did not work.</b> ' + (e && e.message ? e.message : ''));
+        say('no', '<b>That did not work.</b> ' + window.ncEscape(e && e.message));
       }
     }, 30);
   }
