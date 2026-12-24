@@ -2803,6 +2803,9 @@ async function handle(request, env) {
     /* Frames, if there are any. Refused here with a reason rather than passed
        upstream to come back as a vendor error the page cannot explain. */
     const img = inspectImages(body.payload);
+    if (hasVideoPart(body.payload) && provider !== 'gemini') {
+      return fail(400, 'Only Gemini can watch a video.');
+    }
     if (img.count) {
       if (provider !== 'gemini') {
         return fail(400, 'Only the Gemini adapter on this worker takes images.');
@@ -2975,7 +2978,7 @@ async function handle(request, env) {
        asking GEMINI to ground. One we grounded ourselves is only text by the
        time it leaves here, so it may fail over to another vendor like anything
        else — which is a second, quieter win from doing the search ourselves. */
-    let pinned = grounded || img.count > 0;
+    let pinned = grounded || img.count > 0 || hasVideoPart(payload);   /* nobody else can watch one: they would make the clips up */
     let dropped = false;            /* did we give up the live search to answer? */
 
     const tried = new Set();        /* vendors asked */
@@ -3091,7 +3094,7 @@ async function handle(request, env) {
          error, and the response says which it was. */
       if (!next && grounded && !dropped && (SWITCHABLE.has(lastStatus) || gone)) {
         grounded = false;
-        pinned = img.count > 0;
+        pinned = img.count > 0 || hasVideoPart(payload);
         dropped = true;
         triedM.delete(at + '/' + atModel);   /* not yet asked WITHOUT the tool */
         upstream = null;

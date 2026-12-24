@@ -181,3 +181,16 @@ test('an open model\'s answer is checked before anybody reads it', async () => {
   const bad = await run(say('hi'), { google: { [MAIN]: 503, [LITE]: 503 }, ai: { [GUARD]: { response: 'unsafe\nS1' } } });
   assert.notEqual(bad.status, 200); assert.ok(!/from cloudflare/.test(JSON.stringify(bad.j)));
 });
+
+/* R3I-03: a model that never saw the video answered as if it had. */
+test('a question about a video is answered by Google or by nobody', async () => {
+  const ask = (provider, model) => ({ provider, model, payload: { contents: [{ role: 'user', parts: [{ text: 'find the clips' }, { file_data: { file_uri: 'https://www.youtube.com/watch?v=abcdefghijk' } }] }], generationConfig: {} } });
+  for (const st of [429, 500, 503]) {
+    const r = await run(ask('gemini', MAIN), { google: { [MAIN]: st, [LITE]: st }, env: { OPENAI_API_KEY: 'k', OPENROUTER_API_KEY: 'k' } });
+    assert.ok(r.status >= 400, 'refused at ' + st); assert.ok(r.log.every((m) => /^gemini/.test(m)), 'only Google was asked: ' + r.log); assert.ok(r.error);
+  }
+  const two = await run(ask('gemini', MAIN), { google: { [MAIN]: 503 } });
+  assert.equal(two.text, 'from ' + LITE);
+  const other = await run(ask('openai', 'gpt-4o-mini'), { env: { OPENAI_API_KEY: 'k' } });
+  assert.equal(other.status, 400); assert.deepEqual(other.log, []);
+});

@@ -12,7 +12,7 @@
   'use strict';
   if (!window.NC_AI_EDIT) return;
 
-  var plan = null, snapshot = null, el = null;
+  var plan = null, snapshot = null, last = null, el = null;
 
   function css() {
     if (document.getElementById('ncae-css')) return;
@@ -118,7 +118,15 @@
       card('<h4>Could not apply it <button class="x">&times;</button></h4><p>' + esc(out.err) + '</p>');
       return;
     }
-    snapshot = out.before;
+    /* CARRIED OUT, SO NO LONGER WAITING. This was only forgotten when "Done" was
+       pressed; closed with the cross, or with a reload, the same plan was
+       offered again and went on top of itself. */
+    window.NC_AI_EDIT.clear();
+    snapshot = out.before; last = out;
+    report(out);
+  }
+
+  function report(out) {
     /* SHOW THE RESULT. Applying an edit and leaving the playhead wherever it
        was means the reader has to go and find what changed. Rewind and play:
        the answer to "did it work" should be the video, not a list. */
@@ -252,7 +260,7 @@
       }
     };
     var back = document.getElementById('ncaeBack');
-    if (back) back.onclick = run;
+    if (back) back.onclick = function () { report(last); };       /* back to the list, not through the plan again */
     document.getElementById('ncaeDone').onclick = function () { window.NC_AI_EDIT.clear(); close(); };
   }
 

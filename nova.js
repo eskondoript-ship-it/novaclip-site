@@ -8219,6 +8219,11 @@ function ncRoutes(provider, model, opts) {
                  label: 'the model on this machine' };
   const want = [];
 
+  /* ONLY GOOGLE CAN WATCH A VIDEO. Any other model is handed the question and
+     not the video, and answers anyway: clips, times and quotes made up from
+     nothing. So a video question goes to Google or fails and says so. */
+  if (opts.video) return [shared('gemini')];
+
   if (provider === 'local') {
     /* A model on your own machine has no quota to run out of, so the only
        reason to leave it is that it is not running. */
@@ -8331,7 +8336,7 @@ window.ncCareCard = ncCareCard; window.ncCareShow = ncCareShow;
 async function ncAsk(prompt, opts) {
   opts = opts || {};
   if (window.ncOff && window.ncOff('ai')) return { text: '', image: '', err: tr('ui_lock_b') };
-  const provider = opts.provider || ncActiveProvider();
+  const provider = opts.video ? 'gemini' : opts.provider || ncActiveProvider();
   const model = opts.model || ncDefaultModel(provider);
   const body = {
     contents: [{ parts: [{ text: prompt }] }],

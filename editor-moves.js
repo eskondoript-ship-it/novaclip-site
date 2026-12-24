@@ -630,10 +630,8 @@
     var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!Ctx) return Promise.resolve(null);
     return blob.arrayBuffer().then(function (buf) {
-      return new Promise(function (res) {
-        try { var ctx = new Ctx(2, 48000, 48000); var p = ctx.decodeAudioData(buf, res, function () { res(null); }); if (p && p.catch) p.catch(function () { res(null); }); }
-        catch (e) { res(null); }
-      });
+      try { return window.ncDecodeSound(new Ctx(2, 48000, 48000), buf).catch(function () { return null; }); }
+      catch (e) { return null; }
     }).then(function (ab) {
       if (!ab || !ab.numberOfChannels) return null;
       var sr = ab.sampleRate, a = Math.max(0, Math.floor(from * sr)), b = Math.min(ab.length, Math.ceil(to * sr)), n = b - a;

@@ -239,7 +239,7 @@
     var ctx = new AC();
     var audio;
     try {
-      audio = await ctx.decodeAudioData(buf.slice(0));
+      audio = await window.ncDecodeSound(ctx, buf.slice(0));   /* late-sound.js */
     } catch (e) {
       try { ctx.close(); } catch (e2) {}
       return out;                          /* silent, or a container we cannot open */
@@ -614,12 +614,20 @@
      and a soft two-chord pad. It is deliberately plain — it sits under the
      clip rather than competing with it, and it is mixed low when the clip
      already has its own audio. */
+  /* ONE TURN OF THE PROGRESSION, PLAYED ROUND AND ROUND.
+     It used to be written out for the whole length of the clip, and that went
+     wrong twice. The bed was exactly as long as the clip, so a phone that fell
+     a little behind while recording ran out of music before it ran out of
+     picture and the video ended in silence. And the work grew with the square
+     of the length: three minutes of it took most of a minute to prepare.
+     Eight bars are written once; what rings on past the last one is folded back
+     over the first, so the join cannot be heard. */
   async function makeMusic(bpm, seconds, sampleRate) {
     var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!OAC) return null;
     var sr = sampleRate || 44100;
-    var ctx = new OAC(2, Math.ceil(seconds * sr), sr);
-    var beat = 60 / (bpm || 110);
+    var beat = 60 / (bpm || 110), turn = Math.round(32 * beat * sr);
+    var ctx = new OAC(2, turn + Math.ceil((beat * 4 + 0.5) * sr), sr);
 
     var master = ctx.createGain();
     master.gain.value = 0.9;
@@ -675,21 +683,27 @@
     /* Two chords, four bars each — i then VI, which is the least attention-
        seeking progression there is, and that is what a bed should be. */
     var roots = [110, 87.31];
-    var bars = Math.ceil(seconds / (beat * 4));
+    var bars = 8;
     for (var b = 0; b < bars; b++) {
       var barAt = b * beat * 4;
-      if (barAt > seconds) break;
       var root = roots[Math.floor(b / 4) % roots.length];
       pad(barAt, root * 2, beat * 4);
       for (var q = 0; q < 4; q++) {
         var at = barAt + q * beat;
-        if (at > seconds) break;
         if (q === 0 || q === 2) kick(at);
         hat(at + beat / 2);
         if (q % 2 === 0) bass(at, root, beat * 0.8);
       }
     }
-    try { return await ctx.startRendering(); } catch (e) { return null; }
+    try {
+      var all = await ctx.startRendering(), loop = ctx.createBuffer(2, turn, sr);
+      for (var c = 0; c < 2; c++) {
+        var from = all.getChannelData(c), to = loop.getChannelData(c);
+        to.set(from.subarray(0, turn));
+        for (var i = turn; i < from.length; i++) to[i - turn] += from[i];
+      }
+      return loop;
+    } catch (e) { return null; }
   }
 
   /* ======================================================================
@@ -838,6 +852,7 @@
         if (buf) {
           var bs = actx.createBufferSource();
           bs.buffer = buf;
+          bs.loop = true;              /* however long the picture takes */
           var mg = actx.createGain();
           mg.gain.value = music.bed;
           bs.connect(mg); mg.connect(dest);

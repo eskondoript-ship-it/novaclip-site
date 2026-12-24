@@ -1359,6 +1359,13 @@
           if (!(want > 0) || !isFinite(want)) { patch = Object.assign({}, patch); delete patch.rate; }
           else if (want < .1 || want > 10) patch = Object.assign({}, patch, { rate: Math.min(10, Math.max(.1, want)) });
         }
+        /* FREEZE HOLDS THE FRAME ON SCREEN. The button only ever said "freeze",
+           with no frame, so the clip jumped to the first frame of the whole
+           file however far in the playhead was. */
+        if (patch && patch.freezeFrame && patch.freezeAt == null && before && !(before.speed && before.speed.freezeFrame)) {
+          var ph = +state().playhead || 0, inside = ph >= before.start && ph < before.start + before.duration;
+          patch = Object.assign({}, patch, { freezeAt: +((+before.sourceStart || 0) + (inside ? (ph - before.start) * r0 : 0)).toFixed(3) });
+        }
         var r = speedInner.call(this, id, patch);
         try {
           var c = clipOf(id), a = c && c.assetId ? assetOf(c.assetId) : null;

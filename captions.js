@@ -55,12 +55,8 @@
     if (!AC) return Promise.reject(new Error('no audio support'));
     return fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
       var ctx = new AC();
-      return new Promise(function (ok, no) {
-        /* Both callback and promise forms, because Safari still answers to the
-           first one and the editor is meant to run on a phone. */
-        var p = ctx.decodeAudioData(buf, ok, no);
-        if (p && p.then) p.then(ok, no);
-      }).then(function (audio) {
+      /* late-sound.js: a caption belongs on the word, not ahead of it */
+      return window.ncDecodeSound(ctx, buf).then(function (audio) {
         try { ctx.close(); } catch (e) {}
         return audio;
       });

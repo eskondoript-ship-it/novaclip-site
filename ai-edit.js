@@ -173,7 +173,32 @@
   function clipAt(st, t) {
     var vids = st.clips.filter(function (c) { return c.kind === 'video' || c.kind === 'image'; });
     var hit = vids.filter(function (c) { return t >= c.start && t < c.start + c.duration; })[0];
-    return hit || vids.sort(function (a, b) { return a.start - b.start; })[0] || null;
+    return hit || nearest(vids, t);
+  }
+  /* A time just past the end is about the clip it is just past, not about the
+     first one in the video. */
+  function nearest(list, t) {
+    var far = function (c) { return t < c.start ? c.start - t : t - (c.start + c.duration); };
+    return list.sort(function (a, b) { return far(a) - far(b) || a.start - b.start; })[0] || null;
+  }
+  /* WHOSE SOUND. "Turn the music down" used to turn the video down, because only
+     pictures were ever looked at. The plan may say it outright ("on"); an older
+     one says it in the sentence, where the first thing named is the thing being
+     changed: "lower the music under the voice" is about the music, and "lower
+     the clip so the music is heard" is about the clip. */
+  var SOUND = /\b(?:music|songs?|soundtrack|background (?:sound|audio|track)|bgm|beat|voice ?-?over|narration|sound effects?|sfx|audio (?:track|clip)|m[uú]sica|musik|lagu)\b/i;
+  var PICTURE = /\b(?:video|clips?|footage|shot|scene|original (?:sound|audio)|camera|v[ií]deo|klip)\b/i;
+  function soundAt(st, s, t, a) {
+    var on = String(a.on || a.target || '').toLowerCase(), said = String(s['do'] || '');
+    var m = said.search(SOUND), v = said.search(PICTURE);
+    var music = on ? SOUND.test(on) || on === 'audio' : m >= 0 && (v < 0 || m < v);
+    if (!music) return { clip: clipAt(st, t), name: 'clip' };
+    var list = st.clips.filter(function (c) { return c.kind === 'audio'; });
+    var hit = list.filter(function (c) { return t >= c.start && t < c.start + c.duration; });
+    /* two at once: the long one is the music, the short one a sound effect */
+    var small = /effect|sfx/i.test(on || said);
+    hit.sort(function (x, y) { return small ? x.duration - y.duration : y.duration - x.duration; });
+    return { clip: hit[0] || nearest(list, t), name: 'music' };
   }
   var EFFECTS = ['blur', 'glow', 'vignette', 'noise', 'rgbSplit', 'sharpen', 'pixelate', 'vintage',
     'filmGrain', 'emboss', 'chromaticAberration', 'glitch', 'mirror', 'kaleidoscope', 'posterize',
@@ -256,7 +281,8 @@
       return ok('Applied the ' + key + ' filter to the clip at ' + fmt(t) + '.');
     },
     'volume per clip and fade in / out': function (st, s, t, a) {
-      var c = clipAt(st, t);
+      var who = soundAt(st, s, t, a), c = who.clip;
+      if (!c && who.name === 'music') return no('There is no music on the timeline to change.', 'audio');
       if (!c) return no('There is no clip on the timeline at ' + fmt(t) + '.');
       var set = {};
       if (a.volume !== undefined) set.volume = clamp(a.volume, 0, 2, 1);
@@ -264,7 +290,7 @@
       if (a.fadeOut !== undefined) set.fadeOut = clamp(a.fadeOut, 0, 5, 0);
       if (!Object.keys(set).length) { set.fadeIn = 0.4; set.fadeOut = 0.4; }
       st.updateClip(c.id, set);
-      return ok('Set volume and fades on the clip at ' + fmt(t) + '.');
+      return ok('Set volume and fades on the ' + who.name + ' at ' + fmt(t) + '.');
     },
     'split at the playhead': function (st, s, t, a) {
       var c = clipAt(st, t);
@@ -340,7 +366,13 @@
        took a plan back a sliver at a time. The panel's own "put it back"
        still works; this makes Ctrl+Z agree with it. */
     var all = function () {
-    steps.forEach(function (step) {
+    /* EVERY TIME IN THE PLAN IS A TIME IN THE VIDEO AS IT WAS. Changing a clip's
+       speed changes its length and moves whatever follows, so a speed step in
+       the middle put every later step in the wrong place. They go last, from
+       the end backwards; the report still reads in the plan's own order. */
+    var isSpeed = function (x) { return String((x && x.tool) || '').toLowerCase().trim() === 'speed up or slow down'; };
+    steps.filter(function (x) { return x && !isSpeed(x); })
+      .concat(steps.filter(isSpeed).sort(function (x, y) { return secs(y.at) - secs(x.at); })).forEach(function (step) {
       var t = secs(step.at);
       var tool = String(step.tool || '').toLowerCase().trim();
       var args = (step.args && typeof step.args === 'object') ? step.args : {};
@@ -362,6 +394,7 @@
     });
     };
     if (window.__ncOneStep) window.__ncOneStep(all); else all();
+    results.sort(function (x, y) { return steps.indexOf(x.step) - steps.indexOf(y.step); });
     return { results: results, before: before };
   }
 

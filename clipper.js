@@ -395,21 +395,64 @@
     });
   }
 
+  /* Seconds, however the model wrote them: 754, "754", "12:34" or "1:02:03". */
+  function secsOf(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : NaN;
+    var s = String(v == null ? '' : v).trim().replace(/s$/i, '');
+    if (/^\d+(?::\d{1,2}){1,2}(?:\.\d+)?$/.test(s)) return s.split(':').reduce(function (n, x) { return n * 60 + (+x); }, 0);
+    return s === '' ? NaN : +s;
+  }
+
   /* Fold one pass into what is already there, moving its times into the whole
      video's clock. Chapters are kept separate rather than merged by name: two
      passes an hour apart can both be called "the run", and collapsing them
-     would put clips from 0:20 and 3:40 under one heading. */
-  function absorb(into, part, from) {
-    var chapters = (part && part.chapters) || [];
-    chapters.forEach(function (ch) {
-      var clips = (ch.clips || []).map(function (c) {
-        var a = (+c.start || 0) + from, b = (+c.end || 0) + from;
-        return Object.assign({}, c, { start: a, end: b });
-      }).filter(function (c) { return c.end > c.start; });
-      if (!clips.length) return;
-      into.chapters.push({ name: ch.name || '', clips: clips, from: from });
+     would put clips from 0:20 and 3:40 under one heading.
+
+     THE TIMES ARE CHECKED, because the model is guessing at them. A clip has to
+     be inside the stretch that was watched and inside the video; one that runs
+     over the end is cut there. A pass that answered in the whole video's clock,
+     which it is told not to do, is recognised and not moved twice. And the same
+     moment found again, in the next pass or under another chapter, is kept
+     once, with the better score. */
+  var LONGEST = { '15-30': 30, '30-60': 60, '60-90': 90 };
+  function absorb(into, part, from, to) {
+    var len = Math.max(0, (to || from + WINDOW) - from), most = LONGEST[S.want] || 60;
+    var chapters = (part && Array.isArray(part.chapters)) ? part.chapters : [], all = [];
+    chapters.forEach(function (ch, n) {
+      ((ch && Array.isArray(ch.clips)) ? ch.clips : []).forEach(function (c) {
+        if (!c || typeof c !== 'object') return;
+        var a = secsOf(c.start), b = secsOf(c.end);
+        if (isFinite(a) && isFinite(b) && a >= 0 && b > a) all.push({ n: n, a: a, b: b, c: c });
+      });
     });
-    if (!into.video && part && part.video) into.video = part.video;
+    var whole = from > 0 && all.length > 0 && all.every(function (x) { return x.a >= from - 1; }) &&
+                all.some(function (x) { return x.a > len; });
+    var kept = {};
+    all.forEach(function (x) {
+      var a = x.a + (whole ? 0 : from), b = x.b + (whole ? 0 : from);
+      if (a >= from + len) return;
+      b = Math.min(b, from + len);
+      if (b - a > most * 2) b = a + most;            /* asked for a short clip, given a chapter */
+      if (b - a < 3) return;
+      var score = Math.max(0, Math.min(100, Math.round(+x.c.score) || 0));
+      var clip = Object.assign({}, x.c, { start: a, end: b, score: score }), beaten = false;
+      function again(list) {
+        return list.filter(function (o) {
+          var over = Math.min(o.end, b) - Math.max(o.start, a);
+          if (over <= Math.min(o.end - o.start, b - a) / 2) return true;
+          if (o.score >= score) { beaten = true; return true; }
+          return false;
+        });
+      }
+      into.chapters.forEach(function (ch) { ch.clips = again(ch.clips); });
+      Object.keys(kept).forEach(function (k) { kept[k] = again(kept[k]); });
+      if (!beaten) (kept[x.n] = kept[x.n] || []).push(clip);
+    });
+    Object.keys(kept).forEach(function (k) {
+      if (kept[k].length) into.chapters.push({ name: chapters[k].name || '', clips: kept[k], from: from });
+    });
+    into.chapters = into.chapters.filter(function (ch) { return ch.clips.length; });
+    if (!into.video && part && part.video) into.video = String(part.video);
   }
 
   function run() {
@@ -436,9 +479,9 @@
     /* The first pass does double duty: it reports how long the whole video is,
        which is what decides whether there are any more passes to run. */
     watch(id, 0, WINDOW).then(function (first) {
-      merged.seconds = +first.seconds || 0;
+      merged.seconds = Math.max(0, secsOf(first.seconds) || 0);
       S.total = merged.seconds;
-      absorb(merged, first, 0);
+      absorb(merged, first, 0, merged.seconds ? Math.min(WINDOW, merged.seconds) : WINDOW);
 
       var want = Math.ceil(merged.seconds / WINDOW) || 1;
       var passes = Math.max(1, Math.min(want, S.cap, HARD_PASSES));
@@ -455,7 +498,7 @@
             render();
             var from = n * WINDOW;
             var to = Math.min(from + WINDOW, merged.seconds || (from + WINDOW));
-            return watch(id, from, to).then(function (part) { absorb(merged, part, from); });
+            return watch(id, from, to).then(function (part) { absorb(merged, part, from, to); });
           });
         })(i);
       }
@@ -685,7 +728,9 @@
         esc(msg) + ' <b>' + clock(secs) + '</b> so far.'));
       return;
     }
-    if (S.err) { host.appendChild(el('p', 'ncclip-msg', esc(S.err))); return; }
+    /* A pass that failed is said, and the clips the others found are still
+       shown: this used to stop at the sentence promising them. */
+    if (S.err) host.appendChild(el('p', 'ncclip-msg', esc(S.err)));
     if (!S.data) return;
 
     var flat = allClips();

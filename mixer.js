@@ -100,11 +100,10 @@
 
   /* ---- a room, made out of noise ------------------------------------------ */
   var irCache = {};
-  function impulse(room) {
+  function impulse(room, c) {
     var key = Math.round(room / 10) * 10;
-    if (irCache[key]) return irCache[key];
-    var c = audioCtx();
-    if (!c) return null;
+    var slot = key + '/' + c.sampleRate;       /* a convolver takes only its own rate */
+    if (irCache[slot]) return irCache[slot];
     /* 0.18s at the small end to 2.6s at the large. Longer than that stops
        sounding like a room and starts sounding like a fault. */
     var secs = 0.18 + (key / 100) * 2.4;
@@ -114,29 +113,28 @@
     /* A bigger room is also a darker one: the decay exponent falls as the
        room grows, so the tail hangs on instead of snapping shut. */
     var decay = 2.6 - (key / 100) * 1.4;
+    /* The same noise every time, so the room in the file is the room that was
+       heard while mixing. */
+    var seed = 20260 + key;
     for (var ch = 0; ch < 2; ch++) {
       var d = buf.getChannelData(ch);
       for (var i = 0; i < len; i++) {
         var t = i / len;
-        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay);
+        d[i] = ((seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1) * Math.pow(1 - t, decay);
       }
     }
-    irCache[key] = buf;
+    irCache[slot] = buf;
     return buf;
   }
 
   /* ---- one graph per media element ---------------------------------------- */
   var graphs = new WeakMap();
 
-  function build(elem) {
-    var c = audioCtx();
-    if (!c) return null;
-    var src;
-    try { src = c.createMediaElementSource(elem); }
-    catch (e) { return null; }        /* already sourced, or cross-origin */
-
+  /* The rack itself, on whichever context is asking: the preview's, or an
+     export's. Sound goes in at g.hp and comes out of g.out. */
+  function rack(c) {
     var g = {
-      src: src,
+      c: c,
       hp: c.createBiquadFilter(),
       low: c.createBiquadFilter(),
       mid: c.createBiquadFilter(),
@@ -156,14 +154,28 @@
     g.high.type = 'highshelf'; g.high.frequency.value = 4200;
     g.lp.type = 'lowpass';    g.lp.frequency.value = 20000;
 
-    g.src.connect(g.hp); g.hp.connect(g.low); g.low.connect(g.mid);
+    g.hp.connect(g.low); g.low.connect(g.mid);
     g.mid.connect(g.high); g.high.connect(g.lp); g.lp.connect(g.comp);
     g.comp.connect(g.dry); g.dry.connect(g.out);
     g.comp.connect(g.conv); g.conv.connect(g.wet); g.wet.connect(g.out);
-    g.out.connect(c.destination);
 
     g.dry.gain.value = 1;
     g.wet.gain.value = 0;
+    return g;
+  }
+
+  function build(elem) {
+    /* An export has its own context and its own rack. Taking the element here
+       first left the export with nothing to record: a mixed clip came out
+       silent. */
+    if (elem.__ncExport) return null;
+    var c = audioCtx();
+    if (!c) return null;
+    var src;
+    try { src = c.createMediaElementSource(elem); }
+    catch (e) { return null; }        /* already sourced, or cross-origin */
+    var g = rack(c);
+    src.connect(g.hp); g.out.connect(c.destination);
     graphs.set(elem, g);
     return g;
   }
@@ -177,11 +189,15 @@
       g = build(elem);
       if (!g) return;
     }
-    var c = audioCtx(); if (!c) return;
-    var t = c.currentTime;
+    dial(g, a, true);
+  }
+
+  function dial(g, a, live) {
+    var t = g.c.currentTime;
     /* setTargetAtTime rather than assignment: a parameter jumped in the
-       middle of a waveform is a click, and a rack of them is a crackle. */
-    function set(p, v) { try { p.setTargetAtTime(v, t, 0.02); } catch (e) { p.value = v; } }
+       middle of a waveform is a click, and a rack of them is a crackle. An
+       export sets them once, before the first sample. */
+    function set(p, v) { if (!live) { p.value = v; return; } try { p.setTargetAtTime(v, t, 0.02); } catch (e) { p.value = v; } }
 
     var d = num(a.denoise, 0) / 100;
     /* Rumble first. 20 Hz is "off"; 160 Hz is well above a room's hum and
@@ -205,7 +221,7 @@
     var w = num(a.reverb, 0) / 100;
     var rm = Math.round(num(a.room, 45));
     if (w > 0 && g.room !== rm) {
-      var ir = impulse(rm);
+      var ir = impulse(rm, g.c);
       if (ir) { g.conv.buffer = ir; g.room = rm; }
     }
     /* Equal-power, so turning the reverb up does not also turn the whole
@@ -214,6 +230,16 @@
     set(g.dry.gain, Math.cos(w * Math.PI / 2));
 
     set(g.out.gain, db(num(a.makeup, 0)));
+  }
+
+  /* FOR THE EXPORTS: put this clip's settings between `from` and `to`, on their
+     context. The mixer was only ever wired to the speakers, so everything set
+     here was heard in the editor and missing from the file. */
+  function insert(c, a, from, to) {
+    if (isDefault(a)) { from.connect(to); return; }
+    var g;
+    try { g = rack(c); dial(g, a, false); } catch (e) { from.connect(to); return; }
+    from.connect(g.hp); g.out.connect(to);
   }
 
   /* --------------------------------------------------------------------------
@@ -315,6 +341,7 @@
     /* The panel calls this after writing to the store so a change is heard
        immediately rather than up to a tenth of a second later. */
     refresh: tick,
-    context: audioCtx
+    context: audioCtx,
+    insert: insert
   };
 })();

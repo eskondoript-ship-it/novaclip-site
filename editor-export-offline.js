@@ -179,20 +179,9 @@
   function decodeAsset(ctx, asset) {
     if (decoded[asset.id]) return Promise.resolve(decoded[asset.id]);
     return fetch(asset.url).then(function (r) { return r.arrayBuffer(); })
-      .then(function (buf) {
-        return new Promise(function (res, rej) {
-          /* The callback form, because Safari and some Chromium builds still
-             do not return a promise from decodeAudioData. */
-          /* The promise this ALSO returns rejects for a clip with no sound,
-             and with nothing attached to it that is an unhandled rejection
-             logged on every silent export. The callbacks above are the
-             answer this code uses; this just stops the other one shouting. */
-          try {
-            var pr = ctx.decodeAudioData(buf, res, rej);
-            if (pr && typeof pr.catch === 'function') pr.catch(function () {});
-          } catch (e) { rej(e); }
-        });
-      })
+      /* late-sound.js: decodeAudioData, with the silence it drops from the front
+         of a sound track that starts late put back. */
+      .then(function (buf) { return window.ncDecodeSound(ctx, buf); })
       .then(function (b) { decoded[asset.id] = b; return b; })
       .catch(function () { return null; });   /* a clip with no decodable sound is silent */
   }
@@ -222,6 +211,9 @@
          of a flag this file invented: a separate flag would come out silent
          on export and still loud on screen. */
       if (typeof c.volume === 'number' && c.volume <= 0) continue;
+      /* A FROZEN CLIP IS SILENT. The preview stops it on its frame, sound and
+         all; the file held the picture still over the clip's own sound. */
+      if (c.speed && c.speed.freezeFrame) continue;
       var a = assetById(c.assetId);
       if (!a || !a.url) continue;
       if (a.kind !== 'video' && a.kind !== 'audio') continue;
@@ -328,7 +320,10 @@
             g.gain.linearRampToValueAtTime(0.0001, at + dur);
           }
 
-          src.connect(g); g.connect(ctx.destination);
+          src.connect(g);
+          /* what the Mixer was set to, on the way out (mixer.js) */
+          if (window.NC_MIX && window.NC_MIX.insert) window.NC_MIX.insert(ctx, c.audio, g, ctx.destination);
+          else g.connect(ctx.destination);
           /* sourceStart is where in the source the clip begins; the source is
              played for the clip's own length, scaled by speed because the
              clip's seconds are not the source's seconds when it is sped up. */

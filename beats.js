@@ -50,10 +50,7 @@
     if (!AC) return Promise.reject(new Error('no audio support'));
     return fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
       var ctx = new AC();
-      return new Promise(function (ok, no) {
-        var p = ctx.decodeAudioData(buf, ok, no);
-        if (p && p.then) p.then(ok, no);
-      }).then(function (a) { try { ctx.close(); } catch (e) {} return a; });
+      return window.ncDecodeSound(ctx, buf).then(function (a) { try { ctx.close(); } catch (e) {} return a; });
     });
   }
 
