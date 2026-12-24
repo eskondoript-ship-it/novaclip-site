@@ -80,8 +80,16 @@
     catch (e) { return {}; }
   }
   function writeAll(all) {
-    try { localStorage.setItem(KEY, JSON.stringify(all)); }
-    catch (e) { /* a full drawer must not take the editor down */ }
+    try { localStorage.setItem(KEY, JSON.stringify(all)); return true; }
+    catch (e) { return false; }      /* a full drawer must not take the editor down */
+  }
+  /* NOT KEPT IS NOT LEFT. Switching puts the timeline on the screen away and
+     brings another one in. With storage full the putting away failed and the
+     bringing in did not, and an evening's cut was gone. */
+  function stay() {
+    var msg = 'Nothing was changed: this browser has no room left, so this timeline could not be kept. Export your video, or delete an old project, then try again.';
+    try { if (window.NC_CORE && window.NC_CORE.say) { window.NC_CORE.say(msg, 9000); return; } } catch (e) {}
+    try { if (window.toast) window.toast(msg); } catch (e) {}
   }
 
   /* The live three fields, copied out. JSON rather than structuredClone
@@ -213,11 +221,12 @@
 
     var st = store().getState();
     /* the outgoing one, contents and undo stack both */
-    hist[b.active] = { past: st.past || [], future: st.future || [] };
+    var was = b.active;
+    hist[was] = { past: st.past || [], future: st.future || [] };
     stash(b);
 
     b.active = id;
-    writeAll(all);
+    if (!writeAll(all)) { delete hist[was]; stay(); return false; }
 
     var back = hist[id] || { past: [], future: [] };
     store().setState({
@@ -244,7 +253,7 @@
     var made = { id: uid(), name: 'Timeline ' + (b.list.length + 1),
                  tracks: freshTracks(), clips: [], markers: [] };
     b.list.push(made);
-    writeAll(all);
+    if (!writeAll(all)) { stay(); return; }
     switchTo(made.id);
   }
 

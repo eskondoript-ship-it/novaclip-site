@@ -1534,13 +1534,15 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         return row;
       }
 
+      /* True when what is on the screen is safely kept (or there is nothing to
+         keep), false when it is not. Whoever is about to clear the screen asks. */
       function save() {
-        var snap = snapshot();
-        if (!snap) return;
+        var snap = snapshot(), kept = true;
+        if (!snap) return true;
         var hasWork = (snap.clips && snap.clips.length) || (snap.assets && snap.assets.length);
         var id = currentId();
         if (!id) {
-          if (!hasWork) return;          // an empty editor is not a project
+          if (!hasWork) return true;     // an empty editor is not a project
           id = uid(); setCurrent(id);
           /* A NAME TYPED BEFORE THE FIRST SAVE WAS THROWN AWAY. Until this line
              runs there is no project to put a name on, so a title typed first
@@ -1573,14 +1575,14 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
              view moving (playhead, zoom, selection) is written without a new
              timestamp, for the same reason. */
           if (theirs && theirs.at && theirs.at === seenAt) {
-            if (!dirty && watching && !viewDirty) { saveMedia((store().getState().assets) || []); paintBtn(); return; }
+            if (!dirty && watching && !viewDirty) { saveMedia((store().getState().assets) || []); paintBtn(); return true; }
             if (!dirty) snap.at = seenAt;
           }
           if (theirs && theirs.at && theirs.at !== seenAt) {
             if (!dirty) {
               tell('tabs', 'This project was changed in another tab. Nothing here was saved over it: reload this tab to get the newer version.');
               paintBtn();
-              return;
+              return true;
             }
             var was = readList().filter(function (p) { return p.id === id; })[0];
             var copyName = String((was && was.name) || 'Untitled Project').slice(0, 44) + ' (second tab)';
@@ -1611,13 +1613,14 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             writeList(l);
             localStorage.setItem(snapKey(id), JSON.stringify(snap));
             seenAt = snap.at; baseBody = bodyOf(snap); viewDirty = false;
-          } catch (e2) { tell('full', MSG_FULL); }
+          } catch (e2) { kept = false; tell('full', MSG_FULL); }
         }
         if (hasWork && window.__ncNoStorage) tell('off', MSG_OFF);
         var s = store().getState();
         if (hasWork) saveMedia(s.assets || []);
         paintBtn();
         syncTitle();
+        return kept;
       }
       /* A list of five things all called "Untitled Project" is not a list. A
          project keeps whatever name it is given, but until it is given one it
@@ -1685,28 +1688,20 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
          own save two seconds later rather than waiting for the tick.
          ==================================================================== */
       (function autosave() {
-        var lastSig = '', pending = 0;
+        var pending = 0;
 
-        function signature() {
-          var st = store();
-          if (!st) return '';
-          var s = st.getState();
-          /* Cheap and sufficient: the counts and the ids move whenever
-             anything is added, removed or reordered, and the history length
-             moves on every edit that is undoable. Comparing whole snapshots
-             would mean serialising the project to decide whether to
-             serialise the project. */
-          return (s.assets || []).length + '/' + (s.clips || []).length + '/' +
-                 (s.tracks || []).length + '/' + (s.markers || []).length + '/' +
-                 (s.past || []).length + '/' + (s.assets || []).map(function (a) { return a.id; }).join(',');
-        }
-
+        /* WHICH OBJECTS, NOT HOW MANY. This used to count clips, lanes and undo
+           steps, and undo stops at fifty: from the fiftieth edit on, moving,
+           trimming or colouring a clip changed none of the counts and nothing was
+           saved until the page was closed. The store makes a new list for every
+           change, so the list being the same one IS "nothing happened". */
+        var seen = [];
         function run() {
           try {
-            var sig = signature();
-            if (!sig || sig === lastSig) return;
-            lastSig = sig;
-            save();
+            var st = store(); if (!st) return;
+            var s = st.getState(), now = [s.tracks, s.clips, s.markers, s.settings, s.assets];
+            if (now.every(function (x, i) { return x === seen[i]; })) return;
+            if (save()) seen = now;
           } catch (e) {}
         }
 
@@ -1755,6 +1750,20 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         if (!id) { var first = readList()[0]; id = first && first.id; }
         if (!id) return;
         var snap = readSnap(id);
+        /* The open project is one that never came to this device: start clean, or
+           the first edit here would be saved as that project and replace it. */
+        if (!snap && !explicitId && away(readList().filter(function (p) { return p.id === id; })[0])) { setCurrent(''); return; }
+        /* Clips that were waiting for their file ask again: this may be the device
+           that has it. */
+        if (snap && snap.lost && (snap.lost.clips || []).length) {
+          var sits = snap.clips || (snap.clips = []), wait = [];
+          snap.lost.clips.forEach(function (c) {
+            (sits.some(function (x) { return x.id === c.id || (x.trackId === c.trackId && x.start < c.start + c.duration - .001 && c.start < x.start + x.duration - .001); }) ? wait : sits).push(c);
+          });
+          snap.assets = (snap.assets || []).concat((snap.lost.assets || []).filter(function (a) { return a && !(snap.assets || []).some(function (x) { return x.id === a.id; }); })
+            .map(function (a) { return Object.assign({}, a, { __ncid: a.__ncid || assetId(a) }); }));
+          snap.lost = wait.length ? { clips: wait, assets: snap.lost.assets } : undefined;
+        }
         /* What this tab has seen of the project, for the two-tab check. */
         if (id === currentId()) seenAt = (snap && snap.at) || 0;
         if (!snap || !((snap.clips && snap.clips.length) || (snap.assets && snap.assets.length))) return;
@@ -1947,8 +1956,26 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
                  tracks: [lane('video', 'V1', 72), lane('video', 'V2', 72), lane('audio', 'A1', 64), lane('text', 'T1', 72)] };
       }
 
+      /* NOT SAVED IS NOT CLEARED. With the browser's storage full, New project and
+         opening another one emptied the editor all the same, and the edit that
+         had just failed to save was gone. Now they stay where they are and say so. */
+      function mayLeave() {
+        if (save()) return true;
+        toldAt.stay = 0;
+        tell('stay', 'Nothing was changed: this browser has no room left, so this project could not be saved and would have been lost. Export it, or delete an old project from the list, then try again.');
+        return false;
+      }
+      /* In the list, but the edit itself never came: it was too big to copy, or it
+         is from before projects like that said so. */
+      function away(row) { return !!row && (row.away || row.clips > 0) && !readSnap(row.id); }
+      function sayAway() {
+        toldAt.away = 0;
+        tell('away', 'That project is on the device where you made it. It is too big to copy here, so open it there.');
+      }
+
       function openProject(id) {
-        save();
+        if (away(readList().filter(function (p) { return p.id === id; })[0])) { sayAway(); return false; }
+        if (!mayLeave()) return false;
         var st = store(); if (!st) return;
         st.setState(ncFresh());
         setCurrent(id);
@@ -1956,7 +1983,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       }
 
       function newProject() {
-        save();
+        if (!mayLeave()) return false;
         var st = store(); if (!st) return;
         var id = uid();
         touchIndex(id, { name: freshName(), at: Date.now(), clips: 0, thumb: '' });
@@ -1993,6 +2020,8 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
                      '"? The clips and the media it used are removed. This cannot be undone.')) return;
         writeList(readList().filter(function (p) { return p.id !== id; }));
         try { localStorage.removeItem(snapKey(id)); } catch (e) {}
+        /* or the next device that still has it brings it back */
+        try { if (window.ncProjectGone) window.ncProjectGone(id); } catch (e) {}
         if (currentId() === id) {
           setCurrent('');
           var st = store();
@@ -2014,7 +2043,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             (p.thumb ? '<img src="' + esc(p.thumb) + '" alt="">' : '<span class="ncpj-noimg"></span>') +
             '<span class="ncpj-meta"><b>' + esc(p.name) + '</b>' +
             '<i>' + (p.clips || 0) + ' clip' + (p.clips === 1 ? '' : 's') + ' · ' + ago(p.at) +
-            (p.id === cur ? ' · open' : '') + '</i></span>' +
+            (p.id === cur ? ' · open' : away(p) ? ' · on another device' : '') + '</i></span>' +
             '<span class="ncpj-acts">' +
               '<button type="button" data-act="rename" title="Rename">Rename</button>' +
               '<button type="button" data-act="del" title="Delete">Delete</button>' +
@@ -2028,7 +2057,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             var id = r.dataset.id;
             if (act === 'rename') { e.stopPropagation(); renameProject(id); return; }
             if (act === 'del') { e.stopPropagation(); deleteProject(id); return; }
-            if (id !== currentId()) openProject(id);
+            if (id !== currentId() && openProject(id) === false) { close(); return; }
             close();
           };
         });

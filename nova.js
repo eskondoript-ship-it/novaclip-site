@@ -5251,7 +5251,7 @@ const NC_SYNC_KEYS = ['nc_username', 'nc_avatar_color', 'nc_avatar_emblem',
      are never sent to it. See ncProFromAccount. */
   /* New game bests, so they follow the code like the flap score does. */
   'nc_reaction_best', 'nc_aim_best',
-                      'nc_ideas', 'nc_unlocked', 'nc_lb', 'nc_name',
+                      'nc_proj_gone', 'nc_ideas', 'nc_unlocked', 'nc_lb', 'nc_name',
                       'nc_flap_best', 'nc_lang',
                       'nc_life_state', 'nc_life_time', 'nc_life_name', 'nc_life_ledger',
                       'nc_life_savings', 'nc_life_goal', 'nc_life_earn', 'nc_life_owned'];
@@ -5473,7 +5473,7 @@ window.ncParentSet = function () {
    when they return: put aside and not deleted, because the footage of a
    project exists nowhere but here. */
 function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
-const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url)/;
+const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url|proj_)/;
 function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
 function ncSwitchTo(code) {
   try {
@@ -5692,36 +5692,76 @@ function ncStripFrames(raw) {
   } catch (e) { return raw; }
 }
 
-/* Projects merge on `at`, the moment they were last saved — the one field that
-   actually says which copy is newer. The index is a list, so it merges entry
-   by entry on the same field, and a local thumbnail is kept because the remote
-   copy deliberately has none. */
-function ncMergeProject(key, mineRaw, theirsRaw) {
-  let a = null, b = null;
-  try { a = JSON.parse(mineRaw); } catch (e) {}
-  try { b = JSON.parse(theirsRaw); } catch (e) {}
-  if (b === null || b === undefined) return null;
-  if (a === null || a === undefined) return theirsRaw;
+/* PROJECTS, BETWEEN TWO DEVICES. Three things used to go wrong, and each lost work:
 
-  if (Array.isArray(a) && Array.isArray(b)) {            /* novaclip_projects */
-    const byId = {};
-    a.forEach(function (e) { if (e && e.id) byId[e.id] = e; });
-    b.forEach(function (e) {
-      if (!e || !e.id) return;
-      const mine = byId[e.id];
-      if (!mine) { byId[e.id] = e; return; }
-      if ((+e.at || 0) > (+mine.at || 0)) {
-        /* keep the picture this device already has: the other side has none */
-        byId[e.id] = mine.thumb ? Object.assign({}, e, { thumb: mine.thumb }) : e;
-      }
-    });
-    const out = Object.keys(byId).map(function (k) { return byId[k]; })
-      .sort(function (x, y) { return (+y.at || 0) - (+x.at || 0); });
-    const s = JSON.stringify(out);
-    return s === mineRaw ? null : s;
+   A project too big to send went over as a line in the list and nothing else. On
+   the second device it opened empty, and the first thing done there was newer, so
+   it replaced the real one on the first. Such a line says `away` now and the
+   editor will not open it.
+
+   The newer copy always won, even over changes the other device had never seen.
+   nc_proj_sent remembers the last version both sides had. Changed here since, and
+   changed there too: both are kept, and theirs gets a line of its own.
+
+   A deleted project came back from any device that still had it. nc_proj_gone
+   says what was deleted, and when; only something saved after that survives it. */
+function ncJson(k, d) { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } }
+const NC_SNAP = 'novaclip_project:';
+function ncSentNote(data) {
+  const sent = ncJson('nc_proj_sent', {});
+  for (const k in data) if (k.indexOf(NC_SNAP) === 0) { try { sent[k.slice(NC_SNAP.length)] = +JSON.parse(data[k]).at || 0; } catch (e) {} }
+  try { localStorage.setItem('nc_proj_sent', JSON.stringify(sent)); } catch (e) {}
+}
+/* For the editor, when a project is deleted. */
+window.ncProjectGone = function (id) {
+  const gone = ncJson('nc_proj_gone', {}); gone[id] = Date.now();
+  const keep = Object.keys(gone).sort((a, b) => gone[b] - gone[a]).slice(0, 120), out = {};
+  keep.forEach((k) => { out[k] = gone[k]; });
+  try { localStorage.setItem('nc_proj_gone', JSON.stringify(out)); } catch (e) {}
+  ncSyncSoon();
+};
+function ncMergeProjects(remote) {
+  let n = 0;
+  const parse = (v) => { try { return JSON.parse(v); } catch (e) { return null; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+  const gone = ncJson('nc_proj_gone', {}), sent = ncJson('nc_proj_sent', {}), theirGone = parse(remote.nc_proj_gone || '{}') || {};
+  for (const id in theirGone) gone[id] = Math.max(+gone[id] || 0, +theirGone[id] || 0);
+  const rows = {}, theirs = {};
+  ncJson('novaclip_projects', []).forEach((r) => { if (r && r.id) rows[r.id] = r; });
+  (parse(remote.novaclip_projects || '[]') || []).forEach((r) => { if (r && r.id) theirs[r.id] = r; });
+  const before = JSON.stringify(rows), snapOf = (id) => localStorage.getItem(NC_SNAP + id);
+  const dead = (id, at) => (+gone[id] || 0) >= (+at || 0) && !!gone[id];
+
+  for (const id in gone) {
+    const mine = parse(snapOf(id) || 'null');
+    if ((rows[id] || mine) && dead(id, mine ? mine.at : rows[id].at)) { delete rows[id]; if (mine) localStorage.removeItem(NC_SNAP + id); n++; }
   }
-  if (typeof a !== 'object' || typeof b !== 'object') return null;  /* _current */
-  return (+b.at || 0) > (+a.at || 0) ? theirsRaw : null;
+  for (const id in theirs) {
+    const row = theirs[id], raw = remote[NC_SNAP + id], snap = raw ? parse(raw) : null, mine = parse(snapOf(id) || 'null');
+    if (dead(id, snap ? snap.at : row.at)) continue;
+    const face = (r) => Object.assign({}, r, rows[id] && rows[id].thumb ? { thumb: rows[id].thumb } : {});
+    if (!snap) {                                    /* only its name came */
+      if (!mine && !rows[id]) rows[id] = Object.assign({}, row, { away: true });
+      continue;
+    }
+    if (!mine) { if (put(NC_SNAP + id, raw)) { rows[id] = face(row); delete rows[id].away; sent[id] = +snap.at || 0; n++; } continue; }
+    const a = +mine.at || 0, b = +snap.at || 0;
+    if (b === a) { sent[id] = a; continue; }
+    if (b < a) continue;
+    if (a <= (+sent[id] || 0)) { if (put(NC_SNAP + id, raw)) { rows[id] = face(row); sent[id] = b; n++; } continue; }
+    /* both changed */
+    const copy = 'p' + b.toString(36) + ncSig(id).slice(0, 6);
+    if (!snapOf(copy) && !gone[copy] && !put(NC_SNAP + copy, raw)) continue;           /* no room: touch neither */
+    rows[copy] = Object.assign({}, row, { id: copy, name: String(row.name || 'Untitled Project').slice(0, 44) + ' (other device)', at: b });
+    mine.at = b + 1; put(NC_SNAP + id, JSON.stringify(mine));
+    rows[id] = Object.assign({}, rows[id] || row, { at: b + 1 }); n++;
+  }
+  if (JSON.stringify(rows) !== before) { put('novaclip_projects', JSON.stringify(Object.values(rows).sort((x, y) => (+y.at || 0) - (+x.at || 0)))); n++; }
+  const cur = remote.novaclip_project_current;
+  if (cur && localStorage.getItem('novaclip_project_current') === null && snapOf(cur)) put('novaclip_project_current', cur);
+  put('nc_proj_sent', JSON.stringify(sent));
+  if (Object.keys(theirGone).length) put('nc_proj_gone', JSON.stringify(gone));
+  return n;
 }
 
 /* WHEN EACH OF THESE LAST CHANGED, HERE. Two copies used to be settled by
@@ -5735,6 +5775,18 @@ function ncStamp(k) {
   const at = ncStamps(); at[k] = Date.now();
   ncStamping = false;
   try { localStorage.setItem('nc_key_at', JSON.stringify(at)); } catch (e) {} finally { ncStamping = true; }
+}
+
+/* Once a day at most, and only about something that is really being left out. */
+function ncTooBig(keys) {
+  if (!keys.length) return;
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    if (localStorage.getItem('nc_big_told') === day) return;
+    localStorage.setItem('nc_big_told', day);
+    toast(keys.indexOf('nc_ideas') >= 0 ? 'Your saved ideas are too long to copy to your other devices. They stay on this one; everything else still syncs.'
+      : 'Some of your progress is too big to copy to your other devices. It stays on this one; everything else still syncs.');
+  } catch (e) {}
 }
 
 function ncCollect() {
@@ -5759,6 +5811,16 @@ function ncCollect() {
   try {
     const BUDGET = 58000;                       /* under the server's 64 KB, with room for the wrapper */
     const size = function () { return JSON.stringify(data).length; };
+    /* AND NEITHER MAY ANYTHING ELSE. A very long list of ideas alone could pass
+       the limit, and then nothing went up at all and nobody was told. What is too
+       big stays on this device; the rest still goes. */
+    const big = [];
+    while (size() > BUDGET) {
+      const k = Object.keys(data).filter((x) => x !== 'nc_key_at').sort((a, b) => data[b].length - data[a].length)[0];
+      if (!k) break;
+      delete data[k]; big.push(k);
+    }
+    ncTooBig(big);
     const keys = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -5787,6 +5849,17 @@ function ncCollect() {
       if (used + cost > BUDGET) return;
       data[k] = lean; used += cost;
     });
+    /* A line whose project did not fit says so, or the other device opens an
+       empty one. */
+    if (data.novaclip_projects) {
+      data.novaclip_projects = JSON.stringify(JSON.parse(data.novaclip_projects).map((r) => {
+        const x = Object.assign({}, r); delete x.away;
+        if (!data[NC_SNAP + r.id]) x.away = true;
+        return x;
+      }));
+      const open = data.novaclip_project_current;
+      if (open && !data[NC_SNAP + open]) delete data.novaclip_project_current;
+    }
   } catch (e) {}
   return data;
 }
@@ -5842,15 +5915,11 @@ function ncMergeNow(remote) {
     const put = { nc_points_lifetime: life, nc_points_spent: spent, nc_points: life - spent };
     for (const k in put) if (localStorage.getItem(k) !== String(put[k]) && (put[k] || localStorage.getItem(k) !== null)) { localStorage.setItem(k, String(put[k])); changed++; }
   }
+  changed += ncMergeProjects(remote);
   for (const k in remote) {
-    if (!ncIsSyncable(k) || /^nc_points/.test(k)) continue;
+    if (!ncIsSyncable(k) || /^nc_points|^nc_proj_/.test(k) || NC_PROJECT_KEY.test(k)) continue;
     const mine = localStorage.getItem(k), theirs = remote[k];
     if (mine === theirs) continue;
-    if (NC_PROJECT_KEY.test(k)) {
-      const merged = mine === null ? theirs : ncMergeProject(k, mine, theirs);
-      if (merged !== null && merged !== mine) { localStorage.setItem(k, merged); changed++; }
-      continue;
-    }
     if (numeric[k]) {
       const a = parseInt(mine, 10) || 0, b = parseInt(theirs, 10) || 0;
       /* Direction matters. Everything here is "keep the bigger number" except
@@ -5890,6 +5959,12 @@ async function ncPull() {
   /* In a header: an address ends up in histories and logs. */
   const out = await ncApi('/save', { headers: { 'X-NC-Key': ncKey() }, cache: 'no-store' });
   const n = ncMerge(out.data);
+  /* The account has lost a project this device still has (another one wrote over
+     it): send it again, even though nothing changed here. */
+  try {
+    const mine = ncCollect(), at = (v) => { try { return +JSON.parse(v).at || 0; } catch (e) { return -1; } };
+    if (Object.keys(mine).some((k) => k.indexOf(NC_SNAP) === 0 && at(mine[k]) > at((out.data || {})[k]))) localStorage.removeItem('nc_push_sig');
+  } catch (e) {}
   if (n) { refreshPanels(); ncPaintBadge(); }
   return n;
 }
@@ -5914,10 +5989,16 @@ function ncPending() {
 }
 async function ncPush() {
   if (!ncSyncOn() || !ncKey()) return false;
+  if (!ncPending()) return false;
+  /* LOOK BEFORE WRITING. A save replaces the whole of the last one, so a device
+     that had been open for an hour put back an hour-old account and took off
+     whatever another one had added since. Reading is free; writing is not. */
+  try { await ncPull(); } catch (e) {}
   const p = ncPending();
   if (!p) return false;
   await ncApi('/save', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ key: ncKey(), data: p.data }) });
+  ncSentNote(p.data);
   localStorage.setItem('nc_push_sig', p.sig);
   localStorage.setItem('nc_synced_at', String(Date.now()));
   return true;
@@ -5969,6 +6050,7 @@ async function ncSyncBoot() {
     if (!p) return;
     if (navigator.sendBeacon(ncServer() + '/save',
       new Blob([JSON.stringify({ key: ncKey(), data: p.data })], { type: 'application/json' }))) {
+      ncSentNote(p.data);
       try { localStorage.setItem('nc_push_sig', p.sig); } catch (e) {}
     }
   });
