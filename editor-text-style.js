@@ -269,32 +269,35 @@
     }
   }
 
-  /* Newly added text takes the remembered font and size. The bundle writes
-     its own defaults when the clip is created, so this runs just after and
-     only for a clip that has not been styled by hand yet. */
-  var seen = {};
-  function dressNew() {
-    var st = state();
-    if (!st) return;
-    var r = remembered();
-    for (var i = 0; i < st.clips.length; i++) {
-      var c = st.clips[i];
-      if (c.kind !== 'text' || seen[c.id]) continue;
-      seen[c.id] = true;
-      if (!c.text) continue;
-      var want = {};
-      if (r.family && c.text.fontFamily !== r.family) want.fontFamily = r.family;
-      if (r.size && c.text.fontSize !== r.size) want.fontSize = clamp(r.size);
-      if (!want.fontFamily && !want.fontSize) continue;
-      try { st.updateClipText(c.id, want); } catch (e) {}
-    }
+  /* Newly added text takes the remembered font and size. ADDED, by the button or
+     by a tool: this used to go by "a clip I have not seen before", and when a
+     project was opened that was every title in it. A film with four typefaces came
+     back from a reload in one. So it is done where text is added and nowhere else. */
+  function hook() {
+    var st = state(), add = st && st.addTextClip;
+    if (!add || add.__ncDress) return;
+    var mine = function () {
+      var out = add.apply(this, arguments), now = state(), r = remembered();
+      try {
+        for (var i = 0; i < now.clips.length; i++) {
+          var c = now.clips[i], want = {};
+          if (c.id !== now.selectedClipId || c.kind !== 'text' || !c.text) continue;
+          if (r.family && c.text.fontFamily !== r.family) want.fontFamily = r.family;
+          if (r.size && c.text.fontSize !== r.size) want.fontSize = clamp(r.size);
+          if (want.fontFamily || want.fontSize) now.updateClipText(c.id, want);
+        }
+      } catch (e) {}
+      return out;
+    };
+    mine.__ncDress = true;
+    try { store().setState({ addTextClip: mine }); } catch (e) {}
   }
 
   function start() {
     var tries = 0;
     (function wait() {
       if (state()) {
-        try { store().subscribe(function () { build(); sync(); dressNew(); }); } catch (e) {}
+        try { hook(); store().subscribe(function () { hook(); build(); sync(); }); } catch (e) {}
         /* The Text panel is mounted and unmounted by the rail, which is React
            work the store never hears about. */
         setInterval(function () { build(); sync(); }, 450);

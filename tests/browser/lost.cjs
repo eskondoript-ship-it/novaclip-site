@@ -58,5 +58,31 @@ const editor = async (c) => { const p = await c.newPage(); await seed(p, { nc_la
     await a.evaluate(() => { localStorage.setItem('nc_history', 'h'.repeat(200000)); localStorage.setItem('nc_ideas', JSON.stringify(['i'.repeat(90000)])); localStorage.setItem('nc_flap_best', '77'); }); const res = await sync(a); await b.evaluate(() => ncPull());
     say(res[0] === true && (await b.evaluate(() => localStorage.nc_flap_best)) === '77', 'R3N1-05 long lists do not stop everything else from syncing', res); say(/too long to copy/.test(await a.evaluate(() => (document.getElementById('nctoast') || {}).textContent || '')), 'R3N1-05 and it says so');
   }
+  if (!only || only === 'text') {
+    const p = await editor(await r.newCtx());
+    await p.evaluate(() => { addWord('A'); S().updateClipText(S().clips[0].id, { fontFamily: 'Georgia, "Times New Roman", serif', fontSize: 40 }); addWord('B'); S().updateClipText(S().clips[1].id, { fontFamily: 'Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif', fontSize: 200 }); localStorage.setItem('nc_text_style', JSON.stringify({ family: 'Verdana, Geneva, sans-serif', size: 77 })); document.dispatchEvent(new Event('visibilitychange')); });
+    await p.waitForTimeout(12500); await p.reload(); await p.waitForFunction(() => window.__ncStore && __ncStore.getState().clips.length === 2, null, { timeout: 15000 }); await p.waitForTimeout(3500);
+    const f = await p.evaluate(() => __ncStore.getState().clips.map((c) => c.text.fontFamily.split(',')[0] + c.text.fontSize)); say(f.join() === 'Georgia40,Impact200', 'R3F-10 every title keeps its own font after a reload', f);
+    const g = await p.evaluate(() => { const S = () => __ncStore.getState(); S().addTextClip(S().tracks.find((t) => t.kind === 'text').id, 20, 'C'); const c = S().clips[2]; return c.text.fontFamily.split(',')[0] + c.text.fontSize; }); say(g === 'Verdana77', 'and new text still takes the last one used', g); await p.close();
+  }
+  if (!only || only === 'plane') {
+    const p = await editor(await r.newCtx());
+    const bad = await p.evaluate(async () => { const style = { shadow: { c: '#000', a: .6, blur: 20, x: 8, y: 8 }, glow: { c: '#0ff', a: .8, size: 20 }, outline: { c: '#fff', w: 6 } };
+      const pic = document.createElement('canvas'); pic.width = 320; pic.height = 180; const pg = pic.getContext('2d'); pg.fillStyle = '#ffffff'; pg.fillRect(0, 0, 320, 180);
+      S().addAssets([{ id: 'w', name: 'w.png', kind: 'image', url: pic.toDataURL(), duration: 5, width: 320, height: 180, thumbnail: '', createdAt: 1 }]); const t = S().tracks.find((x) => x.kind === 'video').id; S().addClipFromAsset('w', t, 0); S().updateClip(S().clips[0].id, { duration: 5, ncStyle: style, scale: .5, transform: Object.assign({}, S().clips[0].transform, { scale: .5 }) }); S().setPlayhead(1);
+      await new Promise((r) => setTimeout(r, 900)); const out = [], box = [...document.querySelectorAll('canvas')].filter((c) => c.isConnected).sort((a, b) => b.width * b.height - a.width * a.height)[0], wrap = box.parentElement;
+      for (let i = 0; i < 14; i++) { wrap.style.width = (300 + i * 17) + 'px'; wrap.style.maxWidth = 'none'; dispatchEvent(new Event('resize')); await new Promise((r) => setTimeout(r, 160)); S().setPlayhead(1 + i / 100); await new Promise((r) => setTimeout(r, 160)); const c = [...document.querySelectorAll('canvas')].filter((x) => x.isConnected).sort((a, b) => b.width * b.height - a.width * a.height)[0]; const d = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data; out.push(c.width + ':' + d[0]); }
+      return out; });
+    const sizes = new Set(bad.map((x) => x.split(':')[0])).size; say(sizes >= 8 && bad.every((x) => +x.split(':')[1] > 200), 'R3F-16 a clip with a shadow is still there after ' + sizes + ' preview sizes', bad); await p.close();
+  }
+  if (!only || only === 'photo') {
+    const c = await r.newCtx(), p = await c.newPage(); await seed(p); await p.goto('https://novaclip.org/photo.html'); await p.waitForFunction(() => window.ncEscape); const png = (rgb) => p.evaluate((rgb) => { const k = document.createElement('canvas'); k.width = k.height = 60; const g = k.getContext('2d'); g.fillStyle = rgb; g.fillRect(0, 0, 60, 60); return k.toDataURL().split(',')[1]; }, rgb);
+    const open = async (rgb) => { await p.setInputFiles('#file', { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(await png(rgb), 'base64') }); await p.waitForTimeout(500); }, mid = () => p.evaluate(() => { const c = [...document.querySelectorAll('#wrap canvas')][0], d = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data; return d[0]; });
+    await open('#646464'); await p.evaluate(() => { const t = [...document.querySelectorAll('button,[data-tab],[role=tab]')].find((b) => /^adjust/i.test(b.textContent.trim())); if (t) t.click(); }); await p.waitForTimeout(200);
+    const was = await mid(), drag = (v) => p.evaluate((v) => { const r = document.querySelector('[data-adj]'); for (const x of [v / 3, v / 2, v]) { r.value = x; r.dispatchEvent(new Event('input')); } r.dispatchEvent(new Event('change')); }, v); await drag(60); await p.waitForTimeout(150); const lit = await mid(); await p.click('#undo'); await p.waitForTimeout(200); const back = await mid();
+    say(lit !== was && back === was, 'R3Q-14 Undo takes back a slider', [was, lit, back]);
+    await drag(60); let asked = ''; p.once('dialog', (d) => { asked = d.message(); d.dismiss(); }); const kept = await mid(); await open('#ff0000'); say(/have? changes|has changes/.test(asked) && (await mid()) === kept, 'R3Q-21 Open asks before replacing an edited picture', [asked, kept, await mid()]);
+    p.once('dialog', (d) => d.accept()); await open('#ff0000'); say((await mid()) === 255, 'and opens it on a yes', await mid());
+  }
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

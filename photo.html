@@ -587,8 +587,14 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     };
   }
 
+  /* The first move of a drag keeps the picture as it was; the rest do not. */
+  function before(el) { if (!el.__held) { el.__held = true; push(); } }
+  /* Changed since it was opened or exported: something to lose. */
+  var edited = false;
+
   function push() {
     if (!loaded) return;
+    edited = true;
     undoStack.push(snapshot());
     if (undoStack.length > MAX_UNDO) undoStack.shift();
     redoStack.length = 0;
@@ -720,7 +726,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
           return l;
         });
         doc.active = Math.max(0, Math.min(data.active || 0, doc.layers.length - 1));
-        loaded = true;
+        loaded = true; edited = true;
         $('empty').style.display = 'none';
         $('wrap').style.display = '';
         fitZoom(); render(); paintDock(); syncBar();
@@ -753,6 +759,10 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         ctxOf(l).drawImage(img, (doc.w - w) / 2, (doc.h - h) / 2, w, h);
         doc.layers.push(l); doc.active = doc.layers.length - 1;
       } else {
+        /* It used to be replaced without a word, and what was there cannot be
+           brought back: the undo list starts again with the new picture. */
+        if (loaded && edited && !confirm('Open this picture instead? The one you are working on has changes you have not exported, and they will be gone. To keep them, cancel and use "Place image", or export first.')) return;
+        edited = false;
         doc.w = img.width; doc.h = img.height;
         doc.layers = []; nextId = 1;
         var bg = newLayer('Background');
@@ -1461,6 +1471,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       if (!b) { alert('The browser refused to encode ' + fmt.toUpperCase() + '.'); return; }
       var a = document.createElement('a');
       a.href = URL.createObjectURL(b);
+      edited = false;
       a.download = 'novaclip-photo.' + (fmt === 'jpeg' ? 'jpg' : fmt);
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
@@ -1777,11 +1788,12 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     on('lFlat', 'onclick', flatten);
 
     on('lOpacity', 'oninput', function () {
+      before(this);
       l.opacity = this.value / 100;
       this.nextElementSibling.textContent = this.value + '%';
       render();
     });
-    on('lOpacity', 'onchange', push);
+    on('lOpacity', 'onchange', function () { this.__held = false; scheduleSave(); });
     on('lBlend', 'onchange', function () { push(); l.blend = this.value; render(); paintLayers(); });
     on('lName', 'onchange', function () { l.name = this.value.slice(0, 40) || l.name; paintLayers(); });
 
@@ -1854,15 +1866,18 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       touch(l); render(); paintDock();
     });
 
-    /* adjustments: live while dragging, one history entry when released */
+    /* adjustments: live while dragging, one history entry per drag. Taken BEFORE
+       the first change: it was taken when the slider was let go, so the step Undo
+       went back to was the changed picture, and Undo did nothing. */
     $('dock').querySelectorAll('[data-adj]').forEach(function (r) {
       r.oninput = function () {
+        before(r);
         l.adj[r.dataset.adj] = +r.value;
         var v = $('dock').querySelector('[data-val="' + r.dataset.adj + '"]');
         if (v) v.textContent = r.value;
         touch(l); render();
       };
-      r.onchange = push;
+      r.onchange = function () { r.__held = false; scheduleSave(); };
     });
     on('aReset', 'onclick', function () {
       push(); l.adj = Object.assign({}, DEFAULT_ADJ); touch(l); render(); paintDock();

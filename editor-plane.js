@@ -103,13 +103,19 @@
     var key = name + '.' + curSlot + '@' + w + 'x' + h, c = pool[key];
     if (!c) {
       c = pool[key] = document.createElement('canvas'); c.width = w; c.height = h;
+      /* NEVER ONE THIS FRAME IS USING. The new one had no time on it yet, so it
+         was always the least recently used: past the limit, every canvas made was
+         emptied in the line after it was made, and the clip it was for was drawn
+         on nothing. Changing the preview's size a few times was enough. */
+      c.__ncUsed = ++poolTick; c.__ncFrame = window.__ncDrawN | 0;
       var keys = Object.keys(pool);
       if (keys.length > POOL_MAX) {
+        keys = keys.filter(function (k) { return pool[k].__ncFrame !== c.__ncFrame; });
         keys.sort(function (x, y) { return (pool[x].__ncUsed || 0) - (pool[y].__ncUsed || 0); });
-        for (var i = 0; i < keys.length - POOL_MAX; i++) { try { pool[keys[i]].width = pool[keys[i]].height = 0; } catch (e) {} delete pool[keys[i]]; }
+        for (var i = 0, over = Object.keys(pool).length - POOL_MAX; i < over && i < keys.length; i++) { try { pool[keys[i]].width = pool[keys[i]].height = 0; } catch (e) {} delete pool[keys[i]]; }
       }
     }
-    c.__ncUsed = ++poolTick;
+    c.__ncUsed = ++poolTick; c.__ncFrame = window.__ncDrawN | 0;
     return c;
   }
   function layer(w, h) {
