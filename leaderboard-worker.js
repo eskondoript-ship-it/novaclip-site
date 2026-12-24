@@ -1414,6 +1414,19 @@ const COIN_PACKS = [
   { id: 'c2000', coins: 2000, eur: 14.99 }
 ];
 
+/* What an account has bought. The orders are one row each and always were; the
+   list of them is new, and is made from the rows the first time it is wanted. */
+async function lessonsOf(env, code) {
+  const had = await env.DB.get('got:' + code, 'json');
+  if (had) return had;
+  const l = await env.DB.list({ prefix: 'ord:' + code + ':', limit: 100 });
+  return l.keys.map((k) => k.name.slice(('ord:' + code + ':').length));
+}
+async function keepLesson(env, code, id) {
+  const l = await lessonsOf(env, code);
+  await env.DB.put('got:' + code, JSON.stringify([id, ...l.filter((x) => x !== id)].slice(0, 200)));
+}
+const coinsOnSale = (env) => /^on$/i.test(String(env.SELL_COINS || ''));
 async function wallet(env, code) {
   return (await env.DB.get('wal:' + code, 'json')) ||
          { bal: 0, bought: 0, earned: 0, spent: 0 };
@@ -2564,7 +2577,7 @@ async function handle(request, env, ctx) {
       if (h) await drop('hnd:' + h);
       if (kid) await drop('kid:s:' + kid);
       for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
-      for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
+      for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'got:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
         'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'code:']) await drop(k + code);
       return json({ ok: true, deleted: true, paying });
     }
@@ -2631,9 +2644,8 @@ async function handle(request, env, ctx) {
       const plan = ['family', 'tools', 'bundle'].includes(body.plan) ? body.plan : '';
       const months = Math.min(24, Math.max(1, parseInt(body.months, 10) || 0));
       if (!plan || !parseInt(body.months, 10)) return json({ error: 'say which plan and for how many months' }, 400);
-      const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], until: {}, ai: 'basic' };
-      if (!pro.plans.includes(plan)) pro.plans.push(plan);
-      pro.until = Object.assign({}, pro.until, { [plan]: Date.now() + months * 31 * 86400000 });
+      const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], until: {} };
+      payer(pro, plan, 'owner', Date.now() + months * 31 * 86400000);
       pro.updated = Date.now();
       await env.DB.put('pro:' + code, JSON.stringify(pro));
       return json({ ok: true, plan, until: pro.until[plan] });
@@ -2950,13 +2962,27 @@ async function handle(request, env, ctx) {
     if (path === '/academy/item' && request.method === 'POST') {
       const id = cleanLine(body.id, 24);
       const row = await env.DB.get('lst:' + id, 'json');
-      if (!row || row.hidden) return json({ error: 'no such lesson' }, 404);
+      if (!row) return json({ error: 'no such lesson' }, 404);
       /* The code alone used to be enough here, and being "the owner" of a
          lesson shows the name on the certificate. */
       const code = await proves(env, body);
       const owner = code && code === row.code;
       const ord = code ? await env.DB.get('ord:' + code + ':' + id, 'json') : null;
       const bought = !!ord;
+      /* TAKEN DOWN IS NOT TAKEN BACK. The teacher stopped selling it; whoever has
+         it keeps it. It used to vanish for them as well, coins and all. When a
+         moderator took it down nobody reads it again, and the coins go back, once. */
+      if (row.hidden && bought && row.pulled) {
+        let back = 0;
+        if (ord.coins > 0 && !ord.back) {
+          back = ord.coins; ord.back = Date.now();
+          await env.DB.put('ord:' + code + ':' + id, JSON.stringify(ord));
+          const w = await wallet(env, code); w.bal += back; w.spent = Math.max(0, w.spent - back);
+          await walletPut(env, code, w);
+        }
+        return json({ error: 'that lesson was taken down', detail: ord.coins > 0 ? 'the ' + ord.coins + ' NovaCoins you paid for it are back in your wallet' : '', refunded: back }, 410);
+      }
+      if (row.hidden && !(bought || owner)) return json({ error: 'no such lesson' }, 404);
       const mine = code ? await env.DB.get('rate:' + code + ':' + id, 'json') : null;
       const teach = await publicTeacher(env, row.code);
       const free = !row.price && !row.coins;
@@ -2976,7 +3002,7 @@ async function handle(request, env, ctx) {
         id: row.id, title: row.title, blurb: row.blurb, desc: row.desc || '',
         cat: row.cat, level: row.level,
         price: row.price, coins: row.coins, coinsOnly: row.coinsOnly, by: teach.by, tier: row.tier,
-        at: row.at, owner, bought, open, wasFree: !!(ord && ord.free),
+        at: row.at, owner, bought, open, down: !!row.hidden, wasFree: !!(ord && ord.free),
         firstFree, freeLeft: !claim, claimedOn,
         /* Only the owner is ever told the name on the certificate, and only the
            owner the certificate's number: the public verify page answers a
@@ -3050,6 +3076,7 @@ async function handle(request, env, ctx) {
       const net = row.coins - fee;
       await env.DB.put('ord:' + g.code + ':' + id,
         JSON.stringify({ at: Date.now(), coins: row.coins, fee, net, price: 0 }));
+      await keepLesson(env, g.code, id);
       if (net > 0) {
         const sellerW = await wallet(env, row.code);
         sellerW.bal += net;
@@ -3138,114 +3165,36 @@ async function handle(request, env, ctx) {
          and only the page ever checked. */
       const no = await parentOnly(env, code, body);
       if (no) return no;
-      if (await rateLimited(env, 'ticket:' + code, 2000)) return json({ error: 'slow down' }, 429);
+      /* PAID FOR ALREADY? A second subscription to the same thing is money for
+         nothing, every month. Only a card plan that renews by itself says no: a
+         cancelled one, and one paid for by the month, can be bought again. */
+      const pro0 = await env.DB.get('pro:' + code, 'json');
+      for (const plan of (Array.isArray(body.plans) ? body.plans : []).slice(0, 20).map(String)) {
+        const by = renewing(pro0, plan);
+        if (by) return json({ error: 'you already have that plan', detail: 'it renews by itself on this account, so nothing was charged. Buying it again would charge you twice every month', have: by }, 409);
+      }
       /* SIGNED, so the pay worker can tell a ticket this worker made from 32
          random characters without asking. It refuses to open a checkout
          without one: that is what stops a script opening thousands of them on
          a live key, and it means every payment has an account to go to. */
-      const body0 = Date.now().toString(36) + randomFrom('abcdefghijklmnopqrstuvwxyz0123456789', 20);
+      /* ONE TICKET PER ACCOUNT PER HALF HOUR, worked out rather than drawn, so that
+         pressing twice asks Stripe the same question and gets the same page. */
+      const made = Math.floor(Date.now() / 1800000) * 1800000;
+      const body0 = made.toString(36) + (env.GRANT_SECRET ? (await hmacHex(env.GRANT_SECRET, 'whose|' + code + '|' + made)).slice(0, 20) : randomFrom('abcdefghijklmnopqrstuvwxyz0123456789', 20));
       const ticket = env.GRANT_SECRET
         ? 'tkt_' + body0 + (await hmacHex(env.GRANT_SECRET, 'ticket|' + body0)).slice(0, 32)
         : 'tkt_' + body0;
-      await env.DB.put('tkt:' + ticket, code, { expirationTtl: GRANT_TTL });
+      if (!(await env.DB.get('tkt:' + ticket))) {
+        if (await rateLimited(env, 'ticket:' + code, 2000)) return json({ error: 'slow down' }, 429);
+        await env.DB.put('tkt:' + ticket, code, { expirationTtl: GRANT_TTL });
+      }
       return json({ ticket, expires: GRANT_TTL });
-    }
-
-    /* Called by the pay worker, never by a browser.
-
-       THE SIGNATURE IS THE WHOLE DOOR. This endpoint hands out paid plans for
-       free to anybody who can call it, so it is not enough that the caller
-       knows a ticket — a ticket travels through Stripe and is not a secret.
-       The caller must hold GRANT_SECRET, which only the two workers have, and
-       must have signed this exact ticket, plan and session with it.
-
-       It is also replay-proof twice over: the timestamp must be recent, and a
-       Stripe session that has already been granted is accepted and ignored
-       rather than granted again, because Stripe retries a webhook it did not
-       get a 200 from and a retry must not become a second purchase. */
-    if (path === '/entitlement/grant' && request.method === 'POST') {
-      if (!env.GRANT_SECRET) {
-        return json({ error: 'entitlement granting is not switched on',
-          detail: 'set a Worker secret called GRANT_SECRET on this worker AND on the pay '
-                + 'worker, with the same value — it is what proves a grant came from the '
-                + 'pay worker and not from a stranger' }, 503);
-      }
-      const ticket = String(body.ticket || '');
-      const plan = cleanLine(body.plan, 40);
-      const session = cleanLine(body.session, 90);
-      const ts = parseInt(body.ts, 10) || 0;
-      const sig = String(body.sig || '');
-      /* DAYS: a plan paid in advance for a period (the Indonesian wallets,
-         which cannot be charged again on a schedule). Signed with the rest
-         when present, so it cannot be dropped on the way here to make a month
-         permanent. Absent, the grant signs exactly what it always did. */
-      const days = body.days == null ? 0 : (parseInt(body.days, 10) || 0);
-      if (body.days != null && (days < 1 || days > 400)) return json({ error: 'bad days' }, 400);
-      if (!ticket || !plan || !session || !ts || !sig) return json({ error: 'incomplete' }, 400);
-
-      if (Math.abs(Date.now() - ts) > GRANT_SKEW) return json({ error: 'stale' }, 400);
-
-      const signed = [ticket, plan, session, ts];
-      if (days) signed.push(days);
-      const want = await hmacHex(env.GRANT_SECRET, signed.join('|'));
-      /* Compared whole, not prefix: a length-leaking compare on a signature is
-         how a signature stops being one. */
-      if (want.length !== sig.length || want !== sig) {
-        /* THE LOUDEST SIGNAL ON THIS WORKER. Nothing reaches this line by
-           accident: a wrong signature on the endpoint that hands out paid
-           plans means somebody found it, read what it wants, and tried to
-           forge the one thing they could not read. The pay worker never
-           fails this check, so a single occurrence is already news.
-
-           It is also safe to shout about, because the attempt FAILED — the
-           signature is the door and it held. This is the alarm telling you
-           somebody tried the handle, not that they got in. */
-        await alarm(env, 'forged-entitlement-grant',
-          'Somebody tried to grant themselves a paid plan with a bad signature.\n' +
-          'Plan asked for: ' + plan + '\n' +
-          'It was REFUSED — GRANT_SECRET held. Nothing was given away.\n' +
-          'If this repeats, rotate GRANT_SECRET on both workers.');
-        return json({ error: 'bad signature' }, 403);
-      }
-
-      /* Already done? Say so and stop — a Stripe retry is not a second sale. */
-      if (await env.DB.get('gsess:' + session)) return json({ ok: true, already: true });
-
-      const code = await env.DB.get('tkt:' + ticket);
-      /* An expired or unknown ticket is not an error worth retrying: the
-         purchase happened, there is simply nobody here to give it to. 200 so
-         Stripe stops redelivering, and said plainly so it shows up in a log.  */
-      if (!code) return json({ ok: true, granted: false, reason: 'ticket expired or unknown' });
-
-      const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], updated: 0 };
-      const had = pro.plans.indexOf(plan) >= 0;
-      const until = pro.until || {};
-      if (days) {
-        /* A plan already held with no end date (bought by card) stays as it
-           is: a prepaid month must not put an end date on it. Otherwise the
-           days run on from whichever is later, today or the current end, so
-           paying a few days early loses nothing. */
-        if (!had || until[plan]) {
-          const base = Math.max(Date.now(), until[plan] || 0);
-          until[plan] = base + days * 86400000;
-          pro.until = until;
-        }
-      } else if (until[plan]) {
-        /* Bought outright now, after a prepaid period: no end date any more. */
-        delete until[plan];
-        pro.until = until;
-      }
-      if (!had) pro.plans.push(plan);
-      pro.updated = Date.now();
-      await env.DB.put('pro:' + code, JSON.stringify(pro));
-      await env.DB.put('gsess:' + session, '1', { expirationTtl: 60 * 60 * 24 * 90 });
-      return json({ ok: true, granted: true, plans: pro.plans, until: pro.until || null });
     }
 
     /* ======================================================================
        WHAT HAPPENED TO A SUBSCRIPTION AFTERWARDS
        ======================================================================
-       /entitlement/grant above can only add. So a plan, once given, was for
+       The first version of this could only add. So a plan, once given, was for
        ever: a cancelled subscription, a refund and a card that stopped paying
        all left it switched on. This says what is true now, for as long as it
        is true.
@@ -3276,52 +3225,95 @@ async function handle(request, env, ctx) {
       let m; try { m = JSON.parse(p); } catch (e) { return json({ error: 'bad json' }, 400); }
       if (Math.abs(Date.now() - Number(m.ts)) > GRANT_SKEW) return json({ error: 'stale' }, 400);
       const event = cleanLine(m.event, 90), at = Number(m.at) || 0;
-      if (!event || !['paid', 'prepaid', 'end'].includes(m.kind)) return json({ error: 'incomplete' }, 400);
+      if (!event || !['paid', 'prepaid', 'end', 'link'].includes(m.kind)) return json({ error: 'incomplete' }, 400);
       if (await env.DB.get('gsess:' + event)) return json({ ok: true, already: true });
+      const done = () => env.DB.put('gsess:' + event, '1', { expirationTtl: 60 * 60 * 24 * 90 });
 
-      const ids = ['sub', 'pi', 'cus'].map((k) => cleanLine(m.src && m.src[k], 90)).filter(Boolean);
-      /* The most particular id first: a customer can have two subscriptions. */
+      const id = (k) => cleanLine(m.src && m.src[k], 90), sub = id('sub'), pi = id('pi'), inv = id('inv'), cus = id('cus');
+      const src = (x) => env.DB.get('src:' + x, 'json');
+      /* A payment that says which invoice it paid. Whichever of the two arrives
+         first, `pi` ends up leading to the subscription. */
+      if (m.kind === 'link') {
+        if (!pi || !inv) return json({ error: 'incomplete' }, 400);
+        await env.DB.put('src:' + pi, JSON.stringify((await src(inv)) || { inv }), { expirationTtl: 400 * 86400 });
+        return json({ ok: true, linked: true });
+      }
+
       let known = null;
-      for (const id of ids) { known = await env.DB.get('src:' + id, 'json'); if (known) break; }
-      const code = (m.ticket ? await env.DB.get('tkt:' + String(m.ticket).slice(0, 90)) : null) || (known && known.code) || '';
+      for (const x of [sub, pi, inv]) {
+        if (!x) continue;
+        known = await src(x);
+        if (known && known.inv && !known.code) known = await src(known.inv);
+        if (known && known.code) break;
+        known = null;
+      }
+      /* THE CUSTOMER SAYS WHO, NOT WHAT. One person can hold a subscription and
+         buy a course. This used to be read as "the same purchase", so the course
+         took over the subscription's record, and the next renewal renewed the
+         course and let the plan run out. */
+      const whose = known || !cus ? null : await src(cus);
+      const code = (m.ticket ? await env.DB.get('tkt:' + String(m.ticket).slice(0, 90)) : null) || (known && known.code) || (whose && whose.code) || '';
       if (!code) {
         await alarm(env, 'paid-without-account', 'A payment event (' + m.kind + ', ' + event + ') matches no account. Check it in Stripe.');
         return json({ ok: true, applied: false, reason: 'no account for this payment' });
       }
-      const plans = (Array.isArray(m.plans) && m.plans.length ? m.plans : (known && known.plans) || [])
-        .map((x) => cleanLine(x, 40)).filter(Boolean).slice(0, 20);
-      if (!plans.length) return json({ error: 'no plans' }, 400);
-      if (known && at && known.at > at) return json({ ok: true, applied: false, reason: 'older than what is already known' });
-
-      const main = (known && known.main) || ids[0] || event;
-      const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], updated: 0 };
-      pro.until = pro.until || {}; pro.src = pro.src || {};
-      for (const plan of plans) {
-        if (m.kind === 'end') {
-          /* Only what this payment gave. */
-          if (pro.src[plan] && pro.src[plan] !== main) continue;
-          pro.plans = pro.plans.filter((x) => x !== plan);
-          delete pro.until[plan]; delete pro.src[plan];
-          continue;
-        }
-        const had = pro.plans.includes(plan), was = pro.until[plan] || 0;
-        const forGood = had && !was;                      /* bought outright, or before end dates existed */
-        if (!had) pro.plans.push(plan);
-        if (m.kind === 'prepaid') {
-          if (!forGood) pro.until[plan] = Math.max(Date.now(), was) + Math.max(1, Math.min(400, parseInt(m.days, 10) || 30)) * 86400000;
-        } else if (Number(m.until) > 0) {
-          /* A record from before end dates existed gets one the first time its
-             own subscription renews: that is this event. */
-          pro.until[plan] = pro.src[plan] && pro.src[plan] !== main ? Math.max(was, Number(m.until)) : Number(m.until);
-        } else delete pro.until[plan];
-        if (!pro.src[plan] || pro.src[plan] === main || !(was > Number(m.until))) pro.src[plan] = main;
+      const clean = (l) => (Array.isArray(l) ? l : []).map((x) => cleanLine(x, 40)).filter(Boolean).slice(0, 20);
+      let plans = clean(m.plans), main = (known && known.main) || sub || '';
+      if (!plans.length && known) plans = clean(known.plans);
+      if (!plans.length && whose) {
+        /* An invoice of a subscription can only be about the subscription. Anything
+           else is only clear when this customer has ever bought one thing. */
+        if (sub && !whose.subs) plans = clean(whose.plans).filter((x) => SUB_PLANS.includes(x));
+        else if (!sub && !whose.many) { plans = clean(whose.plans); main = whose.main; }
       }
-      if (m.ai_tier) pro.ai = m.kind === 'end' ? undefined : cleanLine(m.ai_tier, 20);
+      if (!main) main = pi || inv || event;
+      if (!plans.length) {
+        await alarm(env, 'payment-unclear', 'A payment event (' + m.kind + ', ' + event + ') does not say which plan it is for. Look at it in Stripe, then set the plan by hand.');
+        return json({ ok: true, applied: false, reason: 'cannot tell which plan' });
+      }
+
+      const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], updated: 0 };
+      pro.until = pro.until || {}; pro.src = pro.src || {}; pro.by = pro.by || {}; pro.at = pro.at || {};
+      if (at && Math.max(pro.at[main] || 0, (known && known.at) || 0) > at) return json({ ok: true, applied: false, reason: 'older than what is already known' });
+
+      /* COINS are counted, not held. */
+      const packs = COIN_PACKS.filter((c) => plans.includes(c.id)); plans = plans.filter((x) => !packs.some((c) => c.id === x));
+      if (packs.length) {
+        const w = await wallet(env, code), n = packs.reduce((a, c) => a + c.coins, 0);
+        if (m.kind === 'end') { w.bal = Math.max(0, w.bal - n); w.bought = Math.max(0, w.bought - n); }
+        else { w.bal += n; w.bought += n; }
+        await done(); await walletPut(env, code, w);
+      }
+
+      for (const plan of plans) {
+        const had = pro.plans.includes(plan), was = pro.until[plan] || 0;
+        if (m.kind === 'end') payer(pro, plan, main, null);
+        else if (m.kind === 'prepaid') {
+          if (!(had && !was)) payer(pro, plan, main, Math.max(Date.now(), was) + Math.max(1, Math.min(400, parseInt(m.days, 10) || 30)) * 86400000);
+        } else payer(pro, plan, main, Number(m.until) > 0 ? Number(m.until) : 0);
+      }
+      pro.at[main] = at || Date.now();
+      /* Cancelled, but paid up to a day: may be bought again. */
+      pro.stops = (pro.stops || []).filter((x) => x !== main); if (m.stops) pro.stops.push(main);
+      const live = new Set(Object.values(pro.by).flatMap((x) => Object.keys(x)));
+      for (const k of Object.keys(pro.at)) if (!live.has(k) && pro.at[k] < Date.now() - 40 * 86400000) delete pro.at[k];
+      delete pro.ai;
       pro.updated = Date.now();
       await env.DB.put('pro:' + code, JSON.stringify(pro));
-      const rec = JSON.stringify({ code, plans, main, at: at || Date.now() });
-      for (const id of ids) await env.DB.put('src:' + id, rec);
-      await env.DB.put('gsess:' + event, '1', { expirationTtl: 60 * 60 * 24 * 90 });
+      const all = plans.concat(packs.map((c) => c.id)), rec = JSON.stringify({ code, plans: all, main });
+      for (const x of [sub, pi, inv]) if (x && !(known && known.main === main && (await env.DB.get('src:' + x)) === rec)) await env.DB.put('src:' + x, rec, x === sub ? {} : { expirationTtl: 400 * 86400 });
+      if (cus) {
+        const c = await src(cus);
+        if (!c) await env.DB.put('src:' + cus, rec);
+        else if (c.main !== main) {
+          /* The record keeps the subscription, whatever else is bought. `many`: more
+             than one thing. `subs`: more than one subscription. */
+          const held = clean(c.plans).some((x) => SUB_PLANS.includes(x));
+          const next = JSON.stringify({ ...(sub && !held ? JSON.parse(rec) : c), many: true, ...(c.subs || (sub && held && /^sub_/.test(c.main)) ? { subs: true } : {}) });
+          if (next !== JSON.stringify(c)) await env.DB.put('src:' + cus, next);
+        }
+      }
+      await done();
       return json({ ok: true, applied: true, plans: livePlans(pro), until: pro.until });
     }
 
@@ -3620,7 +3612,7 @@ async function handle(request, env, ctx) {
 
     /* ---------- NovaCoins you can buy ---------- */
     if (path === '/coins/packs' && request.method === 'GET') {
-      return json({ packs: COIN_PACKS, fee: ACADEMY_FEE, buyable: !!env.COIN_LINKS,
+      return json({ packs: COIN_PACKS, fee: ACADEMY_FEE, buyable: coinsOnSale(env),
                     coinShare: COIN_SHARE, coinsPerEur: COINS_PER_EUR });
     }
 
@@ -3630,59 +3622,20 @@ async function handle(request, env, ctx) {
       return json(await wallet(env, g.code));
     }
 
-    /* Where to send somebody who wants to buy coins. COIN_LINKS is a JSON map
-       of pack id to a payment link, set as a Worker secret — the links are not
-       in the repo because the repo is public, and a payment link in a public
-       file is somebody else's checkout page. */
+    /* COINS GO THROUGH THE SAME TILL AS EVERYTHING ELSE. They used to have
+       payment links of their own and a door here that nothing ever knocked on:
+       somebody could pay and no coins would come. Now the page opens the pay
+       worker's checkout with the ordinary ticket, and the ordinary signed
+       message (/entitlement/sync) puts the coins in the wallet, and takes them
+       out again if the payment is refunded. This says whether that may start.
+       Off until SELL_COINS is set to "on" on this worker. */
     if (path === '/coins/checkout' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const pack = COIN_PACKS.filter(p => p.id === String(body.pack))[0];
-      if (!pack) return json({ error: 'no such pack' }, 400);
-      const no = env.COIN_LINKS ? await parentOnly(env, g.code, body) : null;
-      if (no) return no;
-      let links = null;
-      try { links = env.COIN_LINKS ? JSON.parse(env.COIN_LINKS) : null; } catch (e) {}
-      if (!links || !links[pack.id]) {
-        return json({
-          error: 'buying coins is not switched on yet',
-          detail: 'set a Worker secret called COIN_LINKS holding {"' + pack.id + '":"<payment link>"}'
-        }, 503);
-      }
-      /* A ticket travels with the payment so the webhook knows who to credit.
-         Not the account's code, which has no business in a payment company's
-         records. */
-      const tkt = 'tktc' + randomFrom('abcdefghijklmnopqrstuvwxyz0123456789', 24);
-      await env.DB.put('tkt:' + tkt, g.code, { expirationTtl: 30 * 86400 });
-      const sep = links[pack.id].indexOf('?') === -1 ? '?' : '&';
-      return json({ url: links[pack.id] + sep + 'client_reference_id=' + tkt,
-                    pack });
-    }
-
-    /* The payment processor says a pack was paid for. THIS IS THE ONLY WAY
-       COINS ARE CREATED: a request from the browser cannot mint anything, and
-       a request that cannot be verified is refused rather than trusted. */
-    if (path === '/coins/paid' && request.method === 'POST') {
-      if (!env.COIN_SECRET) return json({ error: 'no COIN_SECRET set on this worker' }, 503);
-      const given = String(body.sig || '');
-      /* The ticket the checkout was opened with; a code in the older payments. */
-      const code = /^tktc[a-z0-9]{24}$/.test(String(body.code || ''))
-        ? (await env.DB.get('tkt:' + body.code)) || '' : cleanCode(body.code || '');
-      const packId = String(body.pack || '');
-      const ref = cleanLine(body.ref, 64);
-      const pack = COIN_PACKS.filter(p => p.id === packId)[0];
-      if (!code || !pack || !ref) return json({ error: 'bad call' }, 400);
-      const want = await hmacHex(env.COIN_SECRET, (code && String(body.code).startsWith('tktc') ? body.code : code) + '|' + packId + '|' + ref);
-      if (!sameSecret(given, want)) return json({ error: 'signature does not match' }, 403);
-      /* Paid twice is credited once: the processor retries webhooks, and a
-         retry that credits again is free coins for anybody who notices. */
-      if (await env.DB.get('paid:' + ref)) return json({ ok: true, already: true });
-      await env.DB.put('paid:' + ref, String(Date.now()));
-      const w = await wallet(env, code);
-      w.bal += pack.coins;
-      w.bought += pack.coins;
-      await walletPut(env, code, w);
-      return json({ ok: true, coins: pack.coins, balance: w.bal });
+      if (!COIN_PACKS.some((p) => p.id === String(body.pack))) return json({ error: 'no such pack' }, 400);
+      if (!coinsOnSale(env)) return json({ error: 'coins are not on sale at the moment', detail: 'you can still earn them by making things' }, 503);
+      const no = await parentOnly(env, g.code, body);
+      return no || json({ ok: true, pack: body.pack });
     }
 
     /* ---------- proving sixteen ---------- */
@@ -3878,6 +3831,7 @@ async function handle(request, env, ctx) {
          sample. */
       await env.DB.put('ord:' + g.code + ':' + id,
         JSON.stringify({ at: Date.now(), coins: 0, fee: 0, net: 0, price: 0, free: true }));
+      await keepLesson(env, g.code, id);
       const earned = (await env.DB.get('earn:' + row.code, 'json')) ||
                      { coins: 0, fee: 0, money: 0, sales: 0 };
       earned.free = (earned.free || 0) + 1;
@@ -3904,7 +3858,13 @@ async function handle(request, env, ctx) {
       }
       const earned = (await env.DB.get('earn:' + g.code, 'json')) ||
                      { coins: 0, fee: 0, money: 0, sales: 0 };
-      return json({ listings: rows, earned, wallet: await wallet(env, g.code), fee: ACADEMY_FEE,
+      /* The ones they bought, whether or not they are still on the shelf. */
+      const mineToo = [];
+      for (const id of (await lessonsOf(env, g.code)).slice(0, 60)) {
+        const row = await env.DB.get('lst:' + id, 'json');
+        if (row) mineToo.push({ id: row.id, title: row.pulled ? '' : row.title, cat: row.cat, down: !!row.hidden });
+      }
+      return json({ listings: rows, bought: mineToo, earned, wallet: await wallet(env, g.code), fee: ACADEMY_FEE,
                     profile: await profileOf(env, g.code) });
     }
 
@@ -4550,12 +4510,47 @@ async function trialOf(env, code, key, hint) {
 async function showPro(env, code) {
   const pro = await env.DB.get('pro:' + code, 'json');
   if (!pro) return null;
-  return { plans: livePlans(pro), until: pro.until || {}, ai: pro.ai || 'basic', updated: pro.updated };
+  return { plans: livePlans(pro), until: pro.until || {}, updated: pro.updated };
 }
 
 /* The plans an account holds right now: a plan paid in advance for a period
    (pro.until[plan], a time in ms) drops out once that time has passed. Plans
    with no end date are kept, which is every plan bought by card. */
+/* WHO IS PAYING FOR THIS PLAN: pro.by[plan] = { payment: until }, 0 for no end.
+   One payment ending (until null) takes the plan away only when nobody else is
+   paying for it. A record from before that gets its one payer, or '?' when
+   nobody wrote it down. pro.until and pro.src are worked out from it. */
+function payer(pro, plan, main, until) {
+  pro.until = pro.until || {}; pro.src = pro.src || {}; pro.by = pro.by || {};
+  const by = pro.by[plan] || (pro.plans.includes(plan) ? { [pro.src[plan] || '?']: pro.until[plan] || 0 } : {});
+  if (until === null) { if (main in by) delete by[main]; else if (Object.keys(by).join() === '?') delete by['?']; }
+  else {
+    by[main] = until;
+    /* A subscription from before end dates existed: this is it, renewing. */
+    if (until && by['?'] === 0) delete by['?'];
+  }
+  const who = Object.keys(by).filter((k) => !by[k] || by[k] > Date.now() || k === main);
+  pro.plans = pro.plans.filter((x) => x !== plan);
+  delete pro.until[plan]; delete pro.src[plan]; delete pro.by[plan];
+  if (!who.length) return;
+  pro.plans.push(plan); pro.by[plan] = {};
+  for (const k of who) pro.by[plan][k] = by[k];
+  const best = who.sort((x, y) => (by[y] || Infinity) - (by[x] || Infinity))[0];
+  if (by[best]) pro.until[plan] = by[best];
+  if (best !== '?') pro.src[plan] = best;
+}
+const SUB_PLANS = ['family', 'tools', 'bundle'];
+/* The plan, when a card is being charged for it again and again. The bundle is
+   the other two together, so holding it is holding them. */
+function renewing(pro, plan) {
+  if (!SUB_PLANS.includes(plan) || !pro) return '';
+  for (const p of [plan, 'bundle']) {
+    for (const [who, until] of Object.entries((pro.by || {})[p] || {})) {
+      if (/^sub_/.test(who) && until > Date.now() && !(pro.stops || []).includes(who)) return p;
+    }
+  }
+  return '';
+}
 function livePlans(pro) {
   const plans = (pro && Array.isArray(pro.plans)) ? pro.plans : [];
   const until = (pro && pro.until) || {};

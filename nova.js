@@ -5440,13 +5440,24 @@ function ncPinSays(e) {
 }
 /* Coins cost money, so a parent types the PIN first. */
 async function ncBuyCoins(pack) {
-  let pass;
-  try { location.href = (await ncParentApi('/coins/checkout', { pack: pack })).url; return; }
+  /* Through the same till as a plan: a ticket for this account, then the pay
+     worker's checkout, and the coins arrive with the payment's own message. */
+  const open = async (pass) => {
+    await ncParentApi('/coins/checkout', { pack: pack, pass: pass });
+    const t = await ncParentApi('/entitlement/ticket', { pass: pass });
+    const r = await fetch('https://novaclip-pay.eskondori-pt.workers.dev/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ plan: pack }], currency: 'eur', ticket: t.ticket }) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok || !out.url) throw new Error(out.message || 'The payment service refused the request. Nothing was charged.');
+    location.href = out.url;
+  };
+  try { return await open(); }
   catch (e) { if (!(e.body && e.body.needpin)) throw e; if (e.body.nopin) throw new Error('A parent has to set up the Family Dashboard first. Every purchase needs their PIN.'); }
   const pin = prompt('A parent needs to approve this. Family Dashboard PIN:');
   if (!pin) return;
+  let pass;
   try { pass = await ncParentPin(pin.trim()); } catch (e) { throw new Error(ncPinSays(e)); }
-  location.href = (await ncParentApi('/coins/checkout', { pack: pack, pass: pass })).url;
+  return open(pass);
 }
 window.ncBuyCoins = ncBuyCoins;
 window.ncParentPin = ncParentPin; window.ncParentApi = ncParentApi; window.ncPinSays = ncPinSays; window.ncForgetOldPin = ncForgetOldPin;
@@ -9771,7 +9782,6 @@ window.addEventListener('DOMContentLoaded', () => {
         /* An end date only when every plan has one. */
         if (ends.length && ends.every(Boolean)) rec.expires = new Date(Math.max.apply(null, ends)).toISOString();
         localStorage.setItem('nc_pro', JSON.stringify(rec));
-        if (pro.ai) localStorage.setItem('nc_ai_tier', String(pro.ai));
       } else if (trial && trial.until > Date.now()) {
         const until = new Date(trial.until).toISOString();
         localStorage.setItem('nc_pro', JSON.stringify({ tier: 'bundle', family: true, tools: true, trial: true, until: until,

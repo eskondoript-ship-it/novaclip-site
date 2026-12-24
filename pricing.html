@@ -145,35 +145,6 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 .coplan { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05);
   border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 13px 15px; margin-bottom: 16px; }
 .coplan small { display: block; color: var(--nc-dim,#7E8AA6); font-size: .74rem; margin-top: 2px; }
-/* THE AI TIER, PICKED BEFORE STRIPE AND NOT AFTER.
-   Asked for directly: the monthly plan should ask which AI you want before
-   the redirect, with Basic leaving the price alone and the two above it
-   raising it. It goes in step 1 under the plan line, because once the buyer
-   is on Stripe's page the amount is fixed and the only way back is to
-   abandon the checkout. */
-.cotier { margin: 14px 0 4px; }
-.cotier > .colab { margin-bottom: 8px; }
-.cotier-opt { display: block; width: 100%; text-align: left; cursor: pointer;
-  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.14);
-  border-radius: 13px; padding: 12px 14px; margin-bottom: 8px; color: inherit;
-  font: inherit; transition: border-color .15s, background .15s; }
-.cotier-opt:hover { border-color: rgba(0,240,255,0.45); }
-.cotier-opt[aria-pressed="true"] { border-color: var(--nc-cyan,#00F0FF);
-  background: rgba(0,240,255,0.08); }
-.cotier-top { display: flex; align-items: baseline; gap: 8px; }
-.cotier-top b { font-size: .96rem; }
-.cotier-add { margin-left: auto; font-weight: 800; font-size: .9rem;
-  color: var(--nc-cyan,#00F0FF); white-space: nowrap; }
-.cotier-add.free { color: var(--nc-lime,#B6FF3C); }
-.cotier-opt ul { list-style: none; margin: 8px 0 0; padding: 0; }
-.cotier-opt li { font-size: .79rem; color: var(--nc-dim,#b8bccb); padding: 2px 0;
-  line-height: 1.45; padding-left: 15px; position: relative; }
-.cotier-opt li::before { content: '\2713'; position: absolute; left: 0;
-  color: var(--nc-lime,#B6FF3C); font-weight: 800; }
-.cotier-tot { display: flex; justify-content: space-between; align-items: baseline;
-  margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.12);
-  font-size: .88rem; }
-.cotier-tot b { font-size: 1.15rem; color: var(--nc-cyan,#00F0FF); }
 .coprice { font-size: 1.35rem; font-weight: 900; color: var(--nc-cyan,#00F0FF); }
 .colab { display: block; font-size: .74rem; color: var(--nc-dim,#7E8AA6); margin: 10px 0 5px; letter-spacing: .5px; }
 #checkout input { width: 100%; padding: 11px 13px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16);
@@ -421,7 +392,6 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 </div>
 <p id='billnote' style='text-align:center;color:#7E8AA6;font-size:0.85rem;margin:-6px auto 22px;max-width:52ch;line-height:1.6'></p>
 
-<p id='ainote' style='text-align:center;color:var(--nc-dim,#9fb0cc);font-size:.88rem;margin:0 auto 18px;max-width:62ch;line-height:1.6'></p>
 <div class='grid'>
     <div class='plan' data-plan='family' data-kind='sub'>
       <h3 data-t='fam_dash'>Family Dashboard</h3>
@@ -631,7 +601,7 @@ function renderPrices(cur) {
       : 'Save ' + fmt(cur, base) + ' every month';
   }
   document.getElementById('curpick').value = cur;
-  try { paintAiNote(); } catch (e) {}
+  try { cartFollowsPage(); } catch (e) {}      /* the cart is read further down, on the first run */
 }
 document.querySelectorAll('.bt').forEach(btn => {
   btn.onclick = () => {
@@ -682,7 +652,8 @@ try {
 function esc(t) { return window.ncEscape(t); }
 
 let CART = [];
-try { CART = JSON.parse(localStorage.getItem('nc_cart') || '[]'); } catch (e) { CART = []; }
+try { CART = JSON.parse(localStorage.getItem('nc_cart') || '[]') || []; CART.forEach((i) => { i.qty = 1; }); } catch (e) { CART = []; }
+setTimeout(cartFollowsPage, 0);
 function saveCart() { localStorage.setItem('nc_cart', JSON.stringify(CART)); updateCartCount(); }
 function updateCartCount() {
   const n = CART.reduce((s, i) => s + i.qty, 0);
@@ -690,13 +661,27 @@ function updateCartCount() {
   if (el) el.textContent = n;
 }
 
-function planUnitPrice(card) {
-  const p = card.querySelector('.price');
-  if (!p) return 0;
-  const cur = localStorage.getItem('nc_currency') || 'eur';
-  let v = parseFloat(p.dataset[cur]);
-  if (p.querySelector('.per') && billCycle === 'year') v = Math.round(v * 10 * 100) / 100;
+/* WHAT ONE THING IN THE CART COSTS, IN THE CURRENCY ON THE PAGE NOW. The price
+   used to be written into the cart when the button was pressed and never looked
+   at again, so a cart filled in euros and read in rupiah said "Rp 11". A lesson
+   keeps its own: it is in euros and nothing else. */
+function unitPrice(it) {
+  if (it.kind === 'lesson') return Number(it.unit) || 0;
+  const id = it.id || planIdFor(it.name), card = id && document.querySelector('.plan[data-plan="' + id + '"]');
+  const p = card && card.querySelector('.price');
+  let v = p ? parseFloat(p.dataset[localStorage.getItem('nc_currency') || 'eur']) : Number(it.unit);
+  if (p && it.sub && it.cycle === 'year') v = Math.round(v * 10 * 100) / 100;
   return isFinite(v) ? v : 0;
+}
+const cartTotal = () => Math.round(CART.reduce((s, i) => s + unitPrice(i), 0) * 100) / 100;
+/* Monthly and Yearly are two ways to pay for the same plan, so a plan in the
+   cart goes along when the switch is moved: the page and the cart can never ask
+   for two different amounts. */
+function cartFollowsPage() {
+  if (!CART.length) return;
+  if (billCycle !== 'once') { CART.forEach((it) => { if (it.sub) it.cycle = billCycle; }); saveCart(); }
+  const c = document.getElementById('cart');
+  if (c && c.classList.contains('show')) renderCart();
 }
 
 function addToCart(card) {
@@ -708,9 +693,11 @@ function addToCart(card) {
      monthly" and treated it as something that renews. */
   const isSub = card.dataset.kind === 'sub';
   const cycle = isSub ? billCycle : 'once';
-  const unit = planUnitPrice(card);
-  const found = CART.find(i => i.name === name && i.cycle === cycle);
-  if (found) found.qty++;
+  const id = card.dataset.plan || '';
+  /* ONE OF EACH. Pressing the button twice used to put two of the plan in the
+     cart, and Stripe charged for two. There is no such thing as two of a plan. */
+  const found = CART.find(i => (i.id || planIdFor(i.name)) === id);
+  if (found) { found.cycle = cycle; found.qty = 1; }
   /* THE ID, NOT ONLY THE NAME. The cart used to carry the heading text and
      nothing else, and checkout found the plan by matching that text against
      the headings on the page. Both are the same string right up until the
@@ -718,7 +705,7 @@ function addToCart(card) {
      the stored copy matches nothing and the buyer is told "Could not work
      out which plan this is" on a cart they filled correctly. Reproduced by
      adding in English and returning in Portuguese. data-plan never moves. */
-  else CART.push({ id: card.dataset.plan || '', name: name, cycle: cycle, unit: unit, qty: 1, sub: isSub });
+  else CART.push({ id: id, name: name, cycle: cycle, qty: 1, sub: isSub });
   saveCart();
   openCart();
 }
@@ -750,17 +737,12 @@ function renderCart() {
               ? ' · ' + it.lesson.useCoins + ' NovaCoins off' : '')
           : (it.sub ? (it.cycle === 'year' ? 'Billed yearly' : 'Billed monthly') : 'One-time payment')) +
         '</small></div>' +
-      (it.kind === 'lesson' ? '<div class="cqty"></div>' :
-      '<div class="cqty">' +
-        '<button onclick="cartQty(' + i + ',-1)">−</button>' +
-        '<span>' + it.qty + '</span>' +
-        '<button onclick="cartQty(' + i + ',1)">+</button>' +
-      '</div>') +
-      '<div class="cprice">' + itemPrice(it, cur, it.unit * it.qty) + '</div>' +
+      '<div class="cqty"></div>' +
+      '<div class="cprice">' + itemPrice(it, cur, unitPrice(it)) + '</div>' +
       '<button class="crm" aria-label="Remove ' + esc(it.name) + ' from the cart" ' +
         'onclick="cartRemove(' + i + ')"></button>' +
     '</div>').join('');
-  const total = CART.reduce((s, i) => s + i.unit * i.qty, 0);
+  const total = cartTotal();
   /* All-lesson carts total in euros, for the reason above. A mixed cart cannot
      be checked out at all, so it never has to be totalled in two currencies at
      once. */
@@ -841,12 +823,6 @@ function stripeLinkFor(item) {
   return entry[key] || '';
 }
 
-window.cartQty = function (i, d) {
-  if (!CART[i]) return;
-  CART[i].qty += d;
-  if (CART[i].qty <= 0) CART.splice(i, 1);
-  saveCart(); renderCart();
-};
 window.cartRemove = function (i) { CART.splice(i, 1); saveCart(); renderCart(); };
 
 /* WHO IS BUYING THIS.
@@ -950,12 +926,12 @@ function wireCartPay() {
   }
   // no links configured -> demo checkout for the whole cart
   const cur = localStorage.getItem('nc_currency') || 'eur';
-  const total = CART.reduce((s, i) => s + i.unit * i.qty, 0);
+  const total = cartTotal();
   closeCart();
   openCheckout(
     CART.length === 1 ? CART[0].name : CART.length + ' items',
     fmt(cur, Math.round(total * 100) / 100),
-    CART.some(i => i.sub) ? (billCycle === 'year' ? 'Yearly' : 'Monthly') : 'One-time payment',
+    CART.some(i => i.sub) ? (CART.some(i => i.sub && i.cycle === 'year') ? 'Yearly' : 'Monthly') : 'One-time payment',
     CART.length === 1 ? (CART[0].id || '') : ''
   );
   };
@@ -1020,7 +996,7 @@ function wirePinGate() {
     pinApproved = true;
     // log the approval so a parent can see what was authorised
     const log = JSON.parse(localStorage.getItem('nc_purchase_log') || '[]');
-    log.push({ at: Date.now(), items: CART.map(i => i.name + ' ×' + i.qty) });
+    log.push({ at: Date.now(), items: CART.map(i => i.name) });
     localStorage.setItem('nc_purchase_log', JSON.stringify(log.slice(-30)));
     closePinGate();
     if (pinNext) { const n = pinNext; pinNext = null; n(); }
@@ -1291,157 +1267,8 @@ window.addEventListener('DOMContentLoaded', () => { issueEarned(); renderMyTrain
 
 // ---------- CHECKOUT ----------
 let coCurrent = null;
-/* ===========================================================================
-   THE AI TIER
-   ===========================================================================
-   Which AI the subscription comes with, chosen at the checkout before the
-   redirect rather than on a page afterwards — once the buyer is on Stripe the
-   amount is fixed and the only way back is to abandon the payment.
-
-   WHY THE TIERS SPLIT WHERE THEY DO. They are drawn straight off what each
-   feature actually costs to run, measured from the token caps in this repo:
-   text answers are fractions of a cent, images are about 3.6 cents each, and
-   video generation is the one that cannot be given away — modelled out, video
-   for every free user needs sixty-three machines where customers-only needs
-   eight. So video and character animation sit in Pro, images sit in Premium,
-   and everything made of text is in Basic for nothing extra.
-
-   BASIC DOES NOT CHANGE THE PRICE. That is the point of it: the plan costs
-   what the plan costs, and the two above it are additions somebody opts into.
-
-   The surcharge is monthly. The yearly cycle multiplies by ten, the same two-
-   months-free arithmetic the plan cards use, so the tier cannot quietly be a
-   better or worse deal than the plan it is attached to. */
-const AI_TIERS = [
-  { id: 'basic', name: 'Basic AI', add: 0,
-    blurb: 'Everything made of words. No extra cost.',
-    feats: ['Ask Nova, scripts, titles and video ideas',
-            'Editor suggestions and the help cards',
-            'One live trend scan a week',
-            'AI Clipper on videos up to 20 minutes'] },
-  { id: 'premium', name: 'Premium AI', add: { eur: 2.99, usd: 3.49, gbp: 2.59, cny: 21.29, chf: 2.95, inr: 259, bdt: 349, idr: 49000 },
-    blurb: 'The pictures, and the limits come off.',
-    feats: ['Everything in Basic',
-            'Unlimited trend scans',
-            'AI Clipper on the full two hours',
-            'Thumbnail and image generation',
-            'Up to 60 pictures a month',
-            'Hype Lab retention analysis'] },
-  { id: 'pro', name: 'Pro AI', add: { eur: 6.99, usd: 7.99, gbp: 5.99, cny: 49.9, chf: 6.90, inr: 599, bdt: 799, idr: 119000 },
-    blurb: 'The things that need a graphics card to themselves.',
-    feats: ['Everything in Premium',
-            'Video generation',
-            'Character animation',
-            'The Coder, with the long context',
-            'Your jobs skip the evening queue'] }
-];
-
-let coTier = 'basic';
-
-/* SAID BEFORE THE CART, NOT ONLY INSIDE IT. The two dearer AI choices used to
-   be a surprise in the checkout. */
-function paintAiNote() {
-  const el = document.getElementById('ainote');
-  if (!el) return;
-  const id = String(localStorage.getItem('nc_lang') || '').slice(0, 2) === 'id', per = billCycle === 'year' ? (id ? '/tahun' : '/year') : (id ? '/bulan' : '/month');
-  if (billCycle === 'once') { el.textContent = ''; return; }
-  const a = coMoney(coCur(), coTierAdd('premium', billCycle)) + per, b = coMoney(coCur(), coTierAdd('pro', billCycle)) + per;
-  el.textContent = id ? 'Harga di bawah sudah termasuk AI Basic. Kalau mau, kamu bisa menambah Premium AI (+' + a + ') atau Pro AI (+' + b + ') saat membayar.'
-    : 'The prices below include Basic AI. If you want, you can add Premium AI (+' + a + ') or Pro AI (+' + b + ') when you pay.';
-}
-try { paintAiNote(); } catch (e) {}
-
-/* The plan's own price, as a number, out of whatever the card printed. The
-   page writes prices in several currencies and this has to survive all of
-   them, so it takes the digits and nothing else. */
-function coBasePrice(text) {
-  /* A currency with no decimals is its digits and nothing else: "Rp 189.000"
-     is 189000, and read as a decimal it was 189. */
-  const zc = CUR[coCur()];
-  if (zc && zc.dec === 0) { const z = parseInt(String(text || '').replace(/[^0-9]/g, ''), 10); return isFinite(z) ? z : 0; }
-  const m = String(text || '').replace(/[^0-9.,]/g, '').replace(/,(\d{2})$/, '.$1').replace(/,/g, '');
-  const n = parseFloat(m);
-  return isFinite(n) ? n : 0;
-}
-function coCurrencySymbol(text) {
-  const m = String(text || '').match(/[^\d\s.,]+/);
-  return m ? m[0] : '\u20ac';
-}
-
-/* THE ADD-ON WAS IN EUROS WHATEVER THE PAGE WAS IN. `add` used to be one
-   number, 2.99 or 6.99, printed after whichever symbol the plan's price
-   carried: "+₹2.99/month" on a plan of ₹949, with a total of ₹951.99 — and
-   then Stripe, which reads the worker's table, charged ₹259 for it. In
-   dollars the page said +$2.99 and the charge was $3.49. Every currency but
-   the euro was shown one figure and charged another, which is the thing the
-   note in pay-worker.js calls by its name.
-   The amounts are per currency now and mirror AI_TIERS in pay-worker.js
-   exactly. If one changes, both change. */
-function coCur() {
-  let c = 'eur';
-  try { c = (localStorage.getItem('nc_currency') || 'eur').toLowerCase(); } catch (e) {}
-  return CUR[c] ? c : 'eur';
-}
-/* An exact price: no rounding to one decimal, which fmt() does for the yuan
-   and would turn 21.29 into 21.3. */
-function coMoney(cur, val) {
-  const c = CUR[cur] || CUR.eur;
-  if (c.dec === 0) { const r = Math.round(val); return c.sym + (c.group ? grouped(r, c.group) : r); }
-  const r = Math.round(val * 100) / 100;
-  return c.sym + (r % 1 === 0 ? String(r) : r.toFixed(2));
-}
-function coTierAdd(id, cycle) {
-  const t = AI_TIERS.find(x => x.id === id) || AI_TIERS[0];
-  const cur = coCur();
-  const add = !t.add ? 0 : (typeof t.add === 'number' ? t.add : (t.add[cur] != null ? t.add[cur] : t.add.eur));
-  /* Yearly is ten months, like every other price on this page. */
-  return /year/i.test(cycle || '') ? Math.round(add * 10 * 100) / 100 : add;
-}
-
-function coPaintTiers() {
-  const box = document.getElementById('coTierOpts');
-  if (!box) return;
-  const cycle = (coCurrent && coCurrent.cycle) || '';
-  const sym = coCurrencySymbol(coCurrent && coCurrent.price);
-  const per = /year/i.test(cycle) ? '/year' : '/month';
-  box.innerHTML = '';
-  AI_TIERS.forEach(t => {
-    const add = coTierAdd(t.id, cycle);
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'cotier-opt';
-    b.setAttribute('aria-pressed', t.id === coTier ? 'true' : 'false');
-    b.innerHTML =
-      '<div class="cotier-top"><b>' + t.name + '</b>' +
-      '<span class="cotier-add' + (add ? '' : ' free') + '">' +
-        (add ? '+' + coMoney(coCur(), add) + per : 'included') + '</span></div>' +
-      '<div style="font-size:.79rem;color:var(--nc-dim,#7E8AA6);margin-top:3px">' + t.blurb + '</div>' +
-      '<ul>' + t.feats.map(f => '<li>' + f + '</li>').join('') + '</ul>';
-    b.onclick = function () { coTier = t.id; coPaintTiers(); };
-    box.appendChild(b);
-  });
-
-  const base = coBasePrice(coCurrent && coCurrent.price);
-  const add = coTierAdd(coTier, cycle);
-  const what = document.getElementById('coTierWhat');
-  const tot = document.getElementById('coTierTot');
-  if (what) what.textContent = add
-    ? ((coCurrent && coCurrent.plan) || 'Plan') + ' + ' +
-      (AI_TIERS.find(x => x.id === coTier) || {}).name
-    : ((coCurrent && coCurrent.plan) || 'Plan');
-  if (tot) tot.textContent = coMoney(coCur(), base + add) + per;
-  /* The headline price at the top of the dialog moves too. Leaving it on the
-     plan-only figure while the total underneath says something else is how a
-     buyer arrives at Stripe surprised, which is the thing this step exists to
-     prevent. */
-  const head = document.getElementById('coPrice');
-  if (head) head.textContent = coMoney(coCur(), base + add) + per;
-}
-
-/* What the worker is told. Sent with the checkout so the amount is decided
-   server-side from the tier id, never from a number this page hands over. */
-window.ncAiTier = function () { return coTier; };
-
+/* THE TWO DEARER AI CHOICES ARE GONE. They cost 2.99 and 6.99 more a month and
+   nothing on the site gave anybody more for them. The pay worker refuses them. */
 function openCheckout(planName, priceText, cycle, planId) {
   coCurrent = { plan: planName, price: priceText, cycle: cycle, id: planId || '' };
   /* Whatever this modal was last used for, it is a plan now. The Pay button is
@@ -1461,16 +1288,6 @@ function openCheckout(planName, priceText, cycle, planId) {
   document.getElementById('coStep2').style.display = 'none';
   document.getElementById('coErr').textContent = '';
   refreshLocalPay(true);
-
-  /* A subscription has a monthly AI to choose; a certificate does not. The
-     cycle is the only thing that tells them apart here, and it is the string
-     the card printed, so it is matched rather than compared. */
-  const tierBox = document.getElementById('coTier');
-  const isSub = /month|year/i.test(cycle || '');
-  if (tierBox) {
-    tierBox.style.display = isSub ? 'block' : 'none';
-    if (isSub) { coTier = 'basic'; coPaintTiers(); }
-  }
 
   document.getElementById('checkout').classList.add('show');
   document.documentElement.classList.add('nc-co-open');
@@ -1514,11 +1331,9 @@ document.addEventListener('keydown', function (e) {
 let coLesson = null;
 function openLessonCheckout(item) {
   const cur = localStorage.getItem('nc_currency') || 'eur';
-  const shown = itemPrice(item, cur, item.unit);
+  const shown = itemPrice(item, cur, unitPrice(item));
   coLesson = item;
   coCurrent = { plan: item.name, price: shown, cycle: 'Academy lesson' };
-  const tierBox = document.getElementById('coTier');
-  if (tierBox) tierBox.style.display = 'none';
   document.getElementById('coName').textContent = item.name;
   document.getElementById('coCycle').textContent =
     'Academy lesson' + (item.lesson && item.lesson.by ? ' · ' + item.lesson.by : '');
@@ -1672,15 +1487,33 @@ function needsParent(e) {
   document.getElementById('coErr').textContent = 'A parent has to approve this first. Enter the PIN, then press pay again.';
   return true;
 }
-async function payTicket() {
+/* ONE CHECKOUT AT A TIME, whichever button. */
+let paying = false;
+/* Coming back with the back button brings the page back exactly as it was left:
+   buttons off, "Opening Stripe…". */
+window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+const cartPlans = () => CART.map((i) => i.id || planIdFor(i.name)).filter(Boolean);
+/* Held already and renewing: the server says so before anything is opened. */
+function haveIt(e, err) {
+  if (!(e && e.status === 409)) return false;
+  err.textContent = payLang() === 'id' ? 'Akunmu sudah punya paket ini dan diperpanjang otomatis, jadi tidak ada yang ditagih. Membeli lagi berarti membayar dua kali.'
+    : 'This account already has that plan and it renews by itself, so nothing was charged. Buying it again would charge you twice.';
+  return true;
+}
+async function payTicket(plans) {
   const a = await window.ncNeedAccount(true);
   const t = await window.ncApi('/entitlement/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: a.code, key: a.key, pass: pinPassed }) });
+    body: JSON.stringify({ code: a.code, key: a.key, pass: pinPassed, plans: plans }) });
   if (!t || !t.ticket) throw new Error('no ticket');
   return t.ticket;
 }
 
 async function startStripeCheckout() {
+  if (paying) return; paying = true;
+  /* Stays shut once the payment page is opening; opens again after anything else. */
+  try { if (await openStripeCheckout() !== 'opening') paying = false; } catch (e) { paying = false; throw e; }
+}
+async function openStripeCheckout() {
   const err = document.getElementById('coErr');
   const btn = document.getElementById('coPay');
   const email = (document.getElementById('coEmail').value || '').trim();
@@ -1733,7 +1566,7 @@ async function startStripeCheckout() {
     /* A TICKET SAYS WHICH ACCOUNT THIS IS FOR. The payment worker will not
        open a checkout without one: a purchase with nowhere to go is money
        taken for nothing. It is not the account's code; it opens nothing. */
-    const ticket = await payTicket();
+    const ticket = await payTicket(CART.length ? cartPlans() : [plan]);
 
     const res = await fetch(NC_PAY.replace(/\/$/, '') + '/checkout', {
       method: 'POST',
@@ -1751,18 +1584,11 @@ async function startStripeCheckout() {
          the return page both still read it for a single-item cart. */
       body: JSON.stringify({ plan: plan,
                              items: CART.map(function (i) {
-                               return { plan: i.id || planIdFor(i.name), qty: i.qty || 1 };
+                               return { plan: i.id || planIdFor(i.name) };
                              }).filter(function (i) { return !!i.plan; }),
                              currency: (localStorage.getItem('nc_currency') || 'eur'),
                              /* month or year — the worker multiplies, the page does not send a price */
                              cycle: payCycle,
-                             /* The tier ID, never the surcharge. The page knows what the
-                                extra costs because it has to print it, but a browser that
-                                sends an amount is a browser that can send 0.01 — the
-                                worker looks the figure up from this id. Only meaningful on
-                                a subscription; it is sent as 'basic' otherwise and the
-                                worker adds nothing for that. */
-                             aiTier: (typeof window.ncAiTier === 'function' ? window.ncAiTier() : 'basic'),
                              email: email || undefined, ticket: ticket })
     });
     const out = await res.json();
@@ -1775,8 +1601,6 @@ async function startStripeCheckout() {
        session id in the URL is what proves it was paid for; this is only the
        shopping list. */
     try {
-      localStorage.setItem('nc_ai_tier', (typeof window.ncAiTier === 'function'
-                                          ? window.ncAiTier() : 'basic'));
       localStorage.setItem('nc_pending_order', JSON.stringify({
         plan: plan, cart: CART.slice(), cycle: coCurrent ? coCurrent.cycle : '',
         price: coCurrent ? coCurrent.price : '', at: Date.now()
@@ -1794,8 +1618,9 @@ async function startStripeCheckout() {
       });
     } catch (e) {}
     location.href = out.url;
+    return 'opening';
   } catch (e) {
-    if (!needsParent(e)) err.textContent = 'Could not reach the payment service. Check the connection and try again.';
+    if (!needsParent(e) && !haveIt(e, err)) err.textContent = 'Could not reach the payment service. Check the connection and try again.';
     btn.disabled = false; btn.textContent = was;
   }
 }
@@ -1853,6 +1678,11 @@ async function refreshLocalPay(show) {
 }
 
 async function startLocalCheckout() {
+  if (paying) return; paying = true;
+  /* Stays shut once the payment page is opening; opens again after anything else. */
+  try { if (await openLocalCheckout() !== 'opening') paying = false; } catch (e) { paying = false; throw e; }
+}
+async function openLocalCheckout() {
   const err = document.getElementById('coErr');
   const btn = document.getElementById('coPayLocal');
   const id = payLang() === 'id';
@@ -1875,13 +1705,12 @@ async function startLocalCheckout() {
   btn.disabled = true;
   btn.textContent = id ? 'Membuka Xendit…' : 'Opening Xendit…';
   try {
-    const ticket = await payTicket();
+    const ticket = await payTicket(CART.length ? cartPlans() : [plan]);
     const res = await fetch(NC_PAY.replace(/\/$/, '') + '/checkout/local', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ plan: plan,
-        items: CART.map(function (i) { return { plan: i.id || planIdFor(i.name), qty: i.qty || 1 }; }).filter(function (i) { return !!i.plan; }),
+        items: CART.map(function (i) { return { plan: i.id || planIdFor(i.name) }; }).filter(function (i) { return !!i.plan; }),
         cycle: payCycle,
-        aiTier: (typeof window.ncAiTier === 'function' ? window.ncAiTier() : 'basic'),
         lang: payLang(), ticket: ticket })
     });
     const out = await res.json();
@@ -1893,7 +1722,6 @@ async function startLocalCheckout() {
     /* The return page needs the session id to ask Xendit whether it was
        paid; Xendit's return address does not carry one. */
     try {
-      localStorage.setItem('nc_ai_tier', (typeof window.ncAiTier === 'function' ? window.ncAiTier() : 'basic'));
       localStorage.setItem('nc_pending_order', JSON.stringify({
         plan: plan, cart: CART.slice(), cycle: payCycle, price: coCurrent ? coCurrent.price : '',
         local: out.id, at: Date.now()
@@ -1905,8 +1733,9 @@ async function startLocalCheckout() {
       });
     } catch (e) {}
     location.href = out.url;
+    return 'opening';
   } catch (e) {
-    if (!needsParent(e)) err.textContent = id ? 'Tidak bisa menghubungi layanan pembayaran. Periksa koneksi lalu coba lagi.'
+    if (!needsParent(e) && !haveIt(e, err)) err.textContent = id ? 'Tidak bisa menghubungi layanan pembayaran. Periksa koneksi lalu coba lagi.'
                          : 'Could not reach the payment service. Check the connection and try again.';
     btn.disabled = false; btn.textContent = was;
   }
@@ -1998,12 +1827,6 @@ else { initCheckout(); wireManage(); }
       </div>
       <!-- Hidden for certificates and Academy lessons: a one-off purchase has
            no monthly AI to choose. openCheckout() decides. -->
-      <div class='cotier' id='coTier' style='display:none'>
-        <label class='colab'>Which AI do you want with it?</label>
-        <div id='coTierOpts'></div>
-        <div class='cotier-tot'><span id='coTierWhat'>Total</span><b id='coTierTot'>—</b></div>
-      </div>
-
       <label class='colab'>Parent / guardian email</label>
       <input type='email' id='coEmail' name='email' autocomplete='email' placeholder='parent@example.com'>
 
@@ -2188,13 +2011,14 @@ else { initCheckout(); wireManage(); }
           p.coins.toLocaleString() + '</h3>' +
           '<div style="font-size:1.4rem;font-weight:800;margin-bottom:4px">' + money(p.eur) + '</div>' +
           '<p style="font-size:.8rem;opacity:.7;margin:0 0 10px">' + per + ' coins per euro, charged in euros</p>' +
-          '<button class="cta" data-pack="' + p.id + '">Buy</button></div>';
+          (r.buyable ? '<button class="cta" data-pack="' + p.id + '">Buy</button>' : '<p class="sub" style="margin:0">Not on sale yet</p>') + '</div>';
       }).join('');
       [].forEach.call(grid.querySelectorAll('button[data-pack]'), function (b) {
         b.onclick = function () {
           var key = localStorage.getItem('nc_key'), code = localStorage.getItem('nc_code');
           if (!key || !code) { alert('Sign in on the Profile page first, so the coins reach your account.'); return; }
-          ncBuyCoins(b.getAttribute('data-pack')).catch(function (e) { alert(e.message); });
+          b.disabled = true;
+          ncBuyCoins(b.getAttribute('data-pack')).catch(function (e) { alert(e.message); }).then(function () { b.disabled = false; });
         };
       });
     }).catch(function () {

@@ -95,6 +95,7 @@
             checkout.session.completed
             checkout.session.async_payment_succeeded
             invoice.paid
+            invoice_payment.paid
             customer.subscription.updated
             customer.subscription.deleted
             charge.refunded
@@ -160,6 +161,9 @@
 
         Then in Xendit's webhook settings point "Payment Session" events at
         https://<this worker>/webhook/xendit.
+
+        BOTH secrets, or this half stays closed: without the token the message
+        that says "paid" is refused, and the buyer would pay for nothing.
 
         These are ONE-TIME payments. Wallets like OVO and DANA cannot be charged
         again on a schedule the way a card can, so a monthly plan bought this
@@ -228,32 +232,27 @@ const PLANS = {
     name: 'Creator Course — Master',
     mode: 'payment',
     price: { eur: 9999, usd: 10999, gbp: 8999, cny: 79900, chf: 9990, inr: 799900, bdt: 1099900, idr: 169900000 }
-  }
+  },
+  /* NovaCoins, in euros only. How many coins each pack holds, and whether they
+     are on sale at all (SELL_COINS), is the accounts worker's to say: COIN_PACKS
+     there and these three prices are one table in two files. */
+  c300: { name: '300 NovaCoins', mode: 'payment', coins: true, price: { eur: 299 } },
+  c800: { name: '800 NovaCoins', mode: 'payment', coins: true, price: { eur: 699 } },
+  c2000: { name: '2,000 NovaCoins', mode: 'payment', coins: true, price: { eur: 1499 } }
 };
 
-/* ---------------------------------------------------------------------------
-   THE AI TIER SURCHARGE
-   ---------------------------------------------------------------------------
-   pricing.html asks which AI the subscription comes with before it sends
-   anybody to Stripe, and the two paid tiers raise the monthly figure. The
-   amounts live HERE and not there, for the same reason every other amount
-   does: the browser sends a tier id, this file decides what it costs. A page
-   that could send its own surcharge is a page that could send 0.01.
-
-   These mirror the three tiers in pricing.html. If one changes, both change —
-   a page that advertises +2.99 and charges +3.99 is fraud, not a bug.
-
-   basic is zero and adds no line at all, which is the point of it: the plan
-   costs what the plan costs. Pro's surcharge is deliberately the same row as
-   the Family plan's price, an amount this table has already been using.
-   ------------------------------------------------------------------------- */
-const AI_TIERS = {
-  basic:   { name: 'Basic AI', price: null },
-  premium: { name: 'Premium AI',
-             price: { eur: 299, usd: 349, gbp: 259, cny: 2129, chf: 295, inr: 25900, bdt: 34900, idr: 4900000 } },
-  pro:     { name: 'Pro AI',
-             price: { eur: 699, usd: 799, gbp: 599, cny: 4990, chf: 690, inr: 59900, bdt: 79900, idr: 11900000 } }
+/* THE AI ADD-ON IS NOT SOLD. Two dearer AI choices (+2.99, +6.99) used to be
+   added to a subscription here. Nothing anywhere gave a buyer more for them:
+   the AI worker goes by the plan and never by the add-on. A page from before
+   that still asks for one is refused, so nobody pays for it. */
+const noAddOn = (body) => {
+  const t = String((body && body.aiTier) || 'basic').toLowerCase();
+  return t === 'basic' ? null : json({ error: 'not_sold', message: 'That AI add-on is not for sale. Nothing was charged. Reload the page and choose the plan again.' }, 400);
 };
+/* ONE OF EACH. A plan is on an account or it is not, and a course is taken
+   once: pressing the button twice used to put two in the cart, and Stripe
+   charged for two. */
+const oneOfEach = (want) => { const got = new Set(); return want.filter((it) => { const id = String((it && it.plan) || ''); return got.has(id) ? false : got.add(id); }); };
 
 /* Stripe will not take a subscription in every currency in every account, and
    zero-decimal currencies behave differently again. Keeping the list explicit
@@ -319,7 +318,7 @@ async function checkoutBar(request, env, body) {
   if (!(await goodTicket(env, body && body.ticket))) {
     return json({ error: 'sign_in_first', message: 'We could not tell which NovaClip account this is for, so nothing was charged. Reload the page and try again.' }, 401);
   }
-  if (tooMany('t:' + body.ticket, 8, 86400000)) return json({ error: 'slow_down', message: 'Too many tries. Reload the page and start again.' }, 429);
+  if (tooMany('t:' + body.ticket, 8, 86400000)) return json({ error: 'slow_down', message: 'Too many tries. Nothing was charged. Wait half an hour, then try again.' }, 429);
   return null;
 }
 
@@ -383,7 +382,7 @@ async function route(request, env) {
           : 'off — set the variable STRIPE_TAX = on once Stripe Tax is set up in the dashboard',
         /* The Indonesian half — step 8. Present and shaped like a key, never
            the key itself. */
-        local: xenditKeyOK(env.XENDIT_SECRET_KEY),
+        local: xenditKeyOK(env.XENDIT_SECRET_KEY) && !!env.XENDIT_CALLBACK_TOKEN,
         localMode: /^xnd_production_/.test(env.XENDIT_SECRET_KEY || '') ? 'live'
                  : /^xnd_development_/.test(env.XENDIT_SECRET_KEY || '') ? 'test'
                  : env.XENDIT_SECRET_KEY ? 'unrecognised' : 'unset',
@@ -471,7 +470,7 @@ async function checkout(request, env) {
 
   let body;
   try { body = await request.json(); } catch (e) { return json({ error: 'bad_json' }, 400); }
-  const bar = await checkoutBar(request, env, body);
+  const bar = await checkoutBar(request, env, body) || noAddOn(body);
   if (bar) return bar;
 
   /* A CART, NOT A PLAN.
@@ -492,11 +491,10 @@ async function checkout(request, env) {
   if (want.length > 20) return json({ error: 'too_many_items' }, 400);
 
   const lines = [];
-  for (const it of want) {
+  for (const it of oneOfEach(want)) {
     const p = PLANS[String((it && it.plan) || '')];
     if (!p) return json({ error: 'unknown_plan', detail: String((it && it.plan) || '') }, 400);
-    const qty = Math.min(Math.max(parseInt(it.qty, 10) || 1, 1), 20);
-    lines.push({ id: String(it.plan), plan: p, qty });
+    lines.push({ id: String(it.plan), plan: p });
   }
   const modes = [...new Set(lines.map((l) => l.plan.mode))];
   if (modes.length > 1) {
@@ -548,7 +546,7 @@ async function checkout(request, env) {
      in is still charged the real price. */
   lines.forEach((l, i) => {
     const a = l.plan.price[currency] * (l.plan.mode === 'subscription' ? times : 1);
-    form.set(`line_items[${i}][quantity]`, String(l.qty));
+    form.set(`line_items[${i}][quantity]`, '1');
     form.set(`line_items[${i}][price_data][currency]`, currency);
     form.set(`line_items[${i}][price_data][unit_amount]`, String(a));
     form.set(`line_items[${i}][price_data][product_data][name]`, l.plan.name);
@@ -558,45 +556,10 @@ async function checkout(request, env) {
     }
   });
 
-  /* THE AI TIER, AS ITS OWN RECURRING LINE.
-     A separate line rather than an adjusted plan price, so the buyer sees on
-     Stripe's own page what the plan costs and what the AI costs — the same two
-     numbers the checkout showed them, rather than one total they have to take
-     on trust. Only on a subscription, and only above basic: a certificate has
-     no monthly AI and basic adds nothing.
-
-     An unknown tier id is treated as basic rather than refused. The checkout
-     only ever sends one of three strings, so anything else is a stale tab or
-     somebody poking at the endpoint, and neither is worth failing a payment
-     over — it just does not get the upgrade it did not pay for. */
-  const tierId = String((body && body.aiTier) || 'basic').toLowerCase();
-  const tier = AI_TIERS[tierId] || AI_TIERS.basic;
-  let tierCharged = 'basic';
-  if (plan.mode === 'subscription' && tier.price) {
-    const amount = tier.price[currency];
-    if (amount) {
-      const i = lines.length;
-      form.set(`line_items[${i}][quantity]`, '1');
-      form.set(`line_items[${i}][price_data][currency]`, currency);
-      form.set(`line_items[${i}][price_data][unit_amount]`, String(amount * times));
-      form.set(`line_items[${i}][price_data][product_data][name]`, tier.name);
-      if (taxOn(env)) form.set(`line_items[${i}][price_data][tax_behavior]`, taxInclusive(env) ? 'inclusive' : 'exclusive');
-      form.set(`line_items[${i}][price_data][recurring][interval]`, yearly ? 'year' : plan.interval);
-      tierCharged = tierId;
-    }
-    /* No amount in this currency: the plan still sells, at basic. Refusing the
-       whole checkout over an upgrade would lose the sale as well as the
-       upgrade, and tierCharged staying 'basic' is what the webhook grants. */
-  }
   /* The webhook grants what this names, so it names all of them. The first is
      kept under `plan` as well because that is the key the grant call and the
      return page already read. */
   form.set('metadata[plan]', lines[0].id);
-  /* What the AI tier actually got charged, not what was asked for. The webhook
-     grants from this, so a tier that fell back to basic for want of a price in
-     this currency grants basic — the record says what was paid, which is the
-     only thing it is safe to grant from. */
-  form.set('metadata[ai_tier]', tierCharged);
   if (plan.mode === 'subscription') form.set('metadata[cycle]', yearly ? 'year' : 'month');
   form.set('metadata[plans]', lines.map((l) => l.id).join(','));
   /* THE ONLY THING ABOUT THE BUYER THAT GOES TO STRIPE. A random string the
@@ -609,7 +572,6 @@ async function checkout(request, env) {
   if (plan.mode === 'subscription') {
     form.set('subscription_data[metadata][nc_ticket]', ticket);
     form.set('subscription_data[metadata][plans]', lines.map((l) => l.id).join(','));
-    form.set('subscription_data[metadata][ai_tier]', tierCharged);
   }
   /* An email is optional. If one is given Stripe prefills it and sends the
      receipt there; if not, Stripe asks. Either way it is Stripe holding it. */
@@ -626,10 +588,14 @@ async function checkout(request, env) {
      of an address as that needs. */
   if (taxOn(env)) form.set('automatic_tax[enabled]', 'true');
 
+  /* THE SAME ACCOUNT ASKING FOR THE SAME THING AGAIN GETS THE SAME PAGE, and one
+     page can be paid once. The ticket stays the same for half an hour, so two
+     tabs, or an impatient second press, cannot become two subscriptions. */
   const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+      'Idempotency-Key': 'nc-' + (await hmacHex(env.GRANT_SECRET, 'once|' + form)).slice(0, 40),
       'Content-Type': 'application/x-www-form-urlencoded'
     },
     body: form
@@ -672,7 +638,6 @@ async function verify(url, env) {
     waiting: s.status === 'complete' && !isPaid(s),
     plan: (s.metadata && s.metadata.plan) || null,
     plans: plansOf(s.metadata),
-    ai_tier: (s.metadata && s.metadata.ai_tier) || 'basic',
     /* The buyer's email used to be here, readable by anybody with the
        session's id. The page does not need it: Stripe sends the receipt. */
     amount: s.amount_total,
@@ -730,14 +695,14 @@ const idOf = (x) => (typeof x === 'string' ? x : (x && x.id) || '');
 function meaningOf(event) {
   const o = (event.data && event.data.object) || {}, at = (Number(event.created) || 0) * 1000;
   const say = (kind, meta, src, until) => ({ kind, event: event.id, at, ticket: (meta && meta.nc_ticket) || '',
-    plans: plansOf(meta), ai_tier: (meta && meta.ai_tier) || '', src, until: until || 0 });
+    plans: plansOf(meta), src, until: until || 0 });
 
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     if (!isPaid(o) || !plansOf(o.metadata).length) return null;
     /* Until the first invoice says exactly when, a period and the grace. */
     const until = o.mode === 'subscription'
       ? (at || Date.now()) + ((o.metadata || {}).cycle === 'year' ? 366 : 31) * 86400000 + GRACE : 0;
-    return say('paid', o.metadata, { sub: idOf(o.subscription), pi: idOf(o.payment_intent), cus: idOf(o.customer) }, until);
+    return say('paid', o.metadata, { sub: idOf(o.subscription), pi: idOf(o.payment_intent), inv: idOf(o.invoice), cus: idOf(o.customer) }, until);
   }
   if (event.type === 'invoice.paid') {
     const d = (o.parent && o.parent.subscription_details) || o.subscription_details || {};
@@ -746,16 +711,30 @@ function meaningOf(event) {
     const ends = ((o.lines && o.lines.data) || []).map((l) => Number(l.period && l.period.end) || 0);
     const end = Math.max(0, ...ends);
     if (!end) return null;
-    return say('paid', d.metadata, { sub, pi: idOf(o.payment_intent), cus: idOf(o.customer) }, end * 1000 + GRACE);
+    return say('paid', d.metadata, { sub, pi: idOf(o.payment_intent), inv: o.id, cus: idOf(o.customer) }, end * 1000 + GRACE);
+  }
+  /* WHICH PAYMENT PAID WHICH INVOICE. Since 2025 Stripe leaves the payment's id
+     off the invoice, and a dispute or a refund names only the payment. Without
+     this line nobody could tell which plan a disputed payment was for. */
+  if (event.type === 'invoice_payment.paid') {
+    const pi = idOf(o.payment && o.payment.payment_intent), inv = idOf(o.invoice);
+    return pi && inv ? say('link', null, { pi, inv }) : null;
   }
   if (event.type === 'customer.subscription.updated') {
     const src = { sub: o.id, cus: idOf(o.customer) };
     if (['canceled', 'unpaid', 'incomplete_expired', 'paused'].includes(o.status)) return say('end', o.metadata, src);
-    if (!['active', 'trialing'].includes(o.status)) return null;     /* past_due: Stripe is still trying */
+    /* ACTIVE IS NOT PAID. At renewal Stripe moves the subscription on to its new
+       period first and takes the money afterwards, so "active until next month"
+       arrives for a card that is about to fail. Only invoice.paid gives time. This
+       event is listened to for one thing: the buyer pressing cancel, or taking it
+       back, which moves the end of the period they have already paid for. */
+    const was = (event.data && event.data.previous_attributes) || {}, stops = !!(o.cancel_at_period_end || o.cancel_at);
+    if (o.status !== 'active' || !('cancel_at_period_end' in was || 'cancel_at' in was)) return null;
     const items = (o.items && o.items.data) || [];
-    const end = Number(o.current_period_end) || Math.max(0, ...items.map((x) => Number(x.current_period_end) || 0));
-    if (!end) return null;
-    return say('paid', o.metadata, src, end * 1000 + (o.cancel_at_period_end || o.cancel_at ? 0 : GRACE));
+    const paid = Number(o.current_period_end) || Math.max(0, ...items.map((x) => Number(x.current_period_end) || 0));
+    const end = Math.min(paid || Infinity, Number(o.cancel_at) || Infinity);
+    if (!isFinite(end)) return null;
+    return { ...say('paid', o.metadata, src, end * 1000 + (stops ? 0 : GRACE)), stops };
   }
   if (event.type === 'customer.subscription.deleted') return say('end', o.metadata, { sub: o.id, cus: idOf(o.customer) });
   /* The whole amount back is the end of it. Part of it is not. */
@@ -839,19 +818,25 @@ async function checkoutLocal(request, env) {
       message: 'Indonesian payment methods are not switched on yet: XENDIT_SECRET_KEY is not set '
              + 'on the payment worker. See step 8 of DEPLOYING in pay-worker.js.' }, 503);
   }
+  /* Xendit's "this was paid" arrives with a token, and without one of our own to
+     compare it to it is refused. So: no token, no checkout. It used to open, take
+     the money and switch nothing on. */
+  if (!env.XENDIT_CALLBACK_TOKEN) {
+    return json({ error: 'not_configured', message: 'Indonesian payment methods are paused: XENDIT_CALLBACK_TOKEN is not set on the payment worker. Nothing was charged.' }, 503);
+  }
   let body;
   try { body = await request.json(); } catch (e) { return json({ error: 'bad_json' }, 400); }
 
-  const bar = await checkoutBar(request, env, body);
+  const bar = await checkoutBar(request, env, body) || noAddOn(body);
   if (bar) return bar;
   const want = Array.isArray(body.items) && body.items.length ? body.items : [{ plan: body.plan, qty: 1 }];
   if (want.length > 20) return json({ error: 'too_many_items' }, 400);
   const lines = [];
-  for (const it of want) {
+  for (const it of oneOfEach(want)) {
     const p = PLANS[String((it && it.plan) || '')];
     if (!p) return json({ error: 'unknown_plan', detail: String((it && it.plan) || '') }, 400);
     if (!p.price.idr) return json({ error: 'no_price_for_currency', detail: String(it.plan) }, 400);
-    lines.push({ id: String(it.plan), plan: p, qty: Math.min(Math.max(parseInt(it.qty, 10) || 1, 1), 20) });
+    lines.push({ id: String(it.plan), plan: p });
   }
   /* One payment could carry both kinds, but the grant below names one plan,
      as the Stripe half does — so the same rule, the same sentence. */
@@ -869,16 +854,8 @@ async function checkoutLocal(request, env) {
   let amount = 0;
   const names = [];
   for (const l of lines) {
-    amount += (l.plan.price.idr / 100) * (sub ? times : 1) * l.qty;
-    names.push(l.plan.name + (l.qty > 1 ? ' x' + l.qty : ''));
-  }
-  const tierId = String(body.aiTier || 'basic').toLowerCase();
-  const tier = AI_TIERS[tierId] || AI_TIERS.basic;
-  let tierCharged = 'basic';
-  if (sub && tier.price && tier.price.idr) {
-    amount += (tier.price.idr / 100) * times;
-    names.push(tier.name);
-    tierCharged = tierId;
+    amount += (l.plan.price.idr / 100) * (sub ? times : 1);
+    names.push(l.plan.name);
   }
   amount = Math.round(amount);
   if (!(amount > 0)) return json({ error: 'bad_amount' }, 400);
@@ -886,7 +863,7 @@ async function checkoutLocal(request, env) {
   const origin = env.SITE_ORIGIN || 'https://novaclip.org';
   const rnd = [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const ref = 'nc_' + Date.now().toString(36) + '_' + rnd;
-  const metadata = { plan: lines[0].id, plans: lines.map((l) => l.id).join(','), ai_tier: tierCharged };
+  const metadata = { plan: lines[0].id, plans: lines.map((l) => l.id).join(',') };
   if (sub) { metadata.cycle = cycle; metadata.days = String(prepaidDays(cycle)); }
   metadata.nc_ticket = String(body.ticket);
 
@@ -944,7 +921,6 @@ async function verifyLocal(url, env) {
     status: s.status || null,
     plan: m.plan || null,
     plans: plansOf(m),
-    ai_tier: m.ai_tier || 'basic',
     cycle: m.cycle || null,
     days: parseInt(m.days, 10) || null,
     /* In hundredths, like the Stripe half, so the return page formats both
@@ -978,7 +954,7 @@ async function webhookXendit(request, env) {
   const m = s.metadata || {}, days = parseInt(m.days, 10) || 0;
   if (!plansOf(m).length) return json({ received: true });
   const told = await tellAccounts(env, { kind: days ? 'prepaid' : 'paid', event: id, at: Date.now(), ticket: m.nc_ticket || '',
-    plans: plansOf(m), ai_tier: m.ai_tier || '', src: { pi: id }, until: 0, ...(days ? { days } : {}) });
+    plans: plansOf(m), src: { pi: id }, until: 0, ...(days ? { days } : {}) });
   console.log('xendit', id, plansOf(m).join(','), days, told.status, told.text);
   return told.ok ? json({ received: true }) : json({ error: 'not_delivered' }, 500);
 }

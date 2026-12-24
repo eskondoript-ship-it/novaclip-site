@@ -79,6 +79,26 @@
     return '<span class="price coins">Free</span>';
   }
 
+  /* LESSONS YOU HAVE, on the shelf or not. A lesson its teacher took down was
+     gone for the people who had paid for it too. Asked for, not loaded. */
+  function mineToo() {
+    var b = $('gotgo'), box = $('gotlist');
+    if (!b) return;
+    if (!signedIn()) { b.hidden = true; return; }
+    b.onclick = function () {
+      b.disabled = true;
+      api('/academy/mine', {}).then(function (r) {
+        b.disabled = false; box.hidden = false;
+        box.innerHTML = (r.bought || []).map(function (l) {
+          return '<div class="mine"><span class="grow">' + esc(l.title || 'A lesson that was taken down') + '</span>' +
+            (l.down ? '<span class="pill">off the shelf</span>' : '') + '<button data-got="' + esc(l.id) + '">Open</button></div>';
+        }).join('') || '<p class="muted">You have no lessons yet.</p>';
+        [].forEach.call(box.querySelectorAll('button[data-got]'), function (x) { x.onclick = function () { read(x.getAttribute('data-got')); }; });
+      }).catch(function (e) { b.disabled = false; box.hidden = false; box.textContent = 'Could not reach the Academy: ' + e.message; });
+    };
+  }
+  mineToo();
+
   /* --------------------------------------------------------------- the shelf */
   function shelf() {
     var cat = $('cat').value;
@@ -141,7 +161,7 @@
       var out = $('r-out');
       out.innerHTML = '';
       if (row.open) {
-        out.innerHTML = '<p class="muted">' + (row.owner ? 'This is yours.' : 'Yours to keep.') + '</p>';
+        out.innerHTML = '<p class="muted">' + (row.owner ? 'This is yours.' : row.down ? 'Yours to keep. It is not on the shelf any more, but you still have it.' : 'Yours to keep.') + '</p>';
         /* Rating belongs to the person who has the lesson, and belongs here,
            where they have just read it. */
         if (!row.owner && row.bought) {
@@ -214,7 +234,8 @@
       $('readcard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }).catch(function (e) {
       $('readcard').hidden = false;
-      $('r-body').textContent = 'Could not open that lesson: ' + e.message;
+      $('r-title').textContent = ''; $('r-who').textContent = ''; $('r-teacher').textContent = ''; $('r-out').textContent = '';
+      $('r-body').textContent = 'Could not open that lesson: ' + e.message + (e.detail ? ' \u2014 ' + e.detail : '');
     });
   }
 
