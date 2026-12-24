@@ -29,7 +29,7 @@
  *
  * settings[id] is now the effect's defaults, which is what a fresh drop of it
  * starts from and what the editor edits when no clip is selected.
- * settings[id + '@' + clipId] is what one clip asked for. See PER CLIP, NOT
+ * What one clip asked for is on the clip itself, in `ncFx`. See PER CLIP, NOT
  * PER EFFECT further down.
  *
  * Duration is the exception and is genuinely per clip, because the bundle
@@ -151,20 +151,32 @@
      changing a single painter signature.
 
      So settings[id] stays as the effect's own defaults — what a fresh drop of
-     that effect starts from — and settings[id + '@' + clipId] holds what one
-     clip asked for. Reads prefer the clip's copy and fall back to the
-     default; the editor writes to the clip's copy whenever a clip is
-     selected, created from the default the first time it is touched.
+     that effect starts from — and the clip holds what it asked for. Reads
+     prefer the clip's copy and fall back to the default; the editor writes to
+     the clip's copy whenever a clip is selected.
 
      This makes the old behaviour reachable rather than lost: with no clip
      selected the editor still edits the effect's defaults, which is what you
      want when setting up a look before applying it anywhere. */
 
-  var paintClip = null;      /* whose frame is being painted, during a paint */
-  var gradeHooked = false;
-
+  /* WHERE A CLIP'S OWN COPY LIVES: ON THE CLIP (`ncFx`), in the project.
+     It used to be in this browser's storage under effect@clip, and to be looked
+     up by an id remembered while __ncGrade ran. Painting happens after that hook
+     has returned (editor-fx.js borrows the drawImage that follows), so by then
+     the id was forgotten and every clip was painted with the defaults: moving a
+     slider on a clip changed nothing. The painter now says whose frame it is
+     (__ncPaintClip). And because the copy is part of the clip it is redrawn at
+     once, comes along when the clip is split, copied or opened on another
+     device, and goes back with Undo. */
   function keyFor(id, clipId) { return clipId ? id + '@' + clipId : id; }
 
+  function clipById(clipId) {
+    try {
+      var list = window.__ncStore.getState().clips;
+      for (var i = 0; i < list.length; i++) if (list[i].id === clipId) return list[i];
+    } catch (e) {}
+    return null;
+  }
   function selectedClipId() {
     try {
       var st = window.__ncStore.getState();
@@ -173,43 +185,58 @@
   }
 
   /* Reading. The clip's own copy if it has one, otherwise the effect's. */
-  function cfgFor(id, clipId) {
-    if (clipId) {
-      var k = keyFor(id, clipId);
-      if (settings[k]) return settings[k];
-    }
-    return cfg(id);
+  function own(clip, id) {
+    if (!clip) return null;
+    var c = clip.ncFx && clip.ncFx[id];
+    if (c && c.params && c.curve) return c;
+    return settings[keyFor(id, clip.id)] || null;            /* kept from before */
   }
+  function cfgFor(id, clipId) { return own(clipId ? clipById(clipId) : null, id) || cfg(id); }
+  function cfgNow(id) { return own(window.__ncPaintClip, id) || cfg(id); }
 
-  /* Writing. With a clip selected this hands back that clip's copy, made from
-     the effect's defaults the first time it is asked for — so opening the
-     editor on a clip shows what it already looks like rather than resetting
-     it, and the first slider drag is the thing that forks it. */
-  function cfgForEdit(id) {
-    var clipId = selectedClipId();
+  /* A copy to work on, starting from what the clip looks like now: its own
+     strength or length wins over a remembered one. */
+  function cfgForEdit(id, clipId) {
+    if (clipId === undefined) clipId = selectedClipId();
     if (!clipId) return cfg(id);
-    var k = keyFor(id, clipId);
-    if (!settings[k]) {
-      var base = cfg(id);
-      var copy = { duration: base.duration, delay: base.delay,
-                   curve: base.curve.slice(), params: {} };
-      if (typeof base.strength === 'number') copy.strength = base.strength;
-      for (var pk in base.params) {
-        if (Object.prototype.hasOwnProperty.call(base.params, pk)) copy.params[pk] = base.params[pk];
-      }
-      settings[k] = copy;
-    }
-    return settings[k];
+    var base = cfgFor(id, clipId), clip = clipById(clipId);
+    var copy = { duration: base.duration, delay: base.delay, curve: base.curve.slice(), params: Object.assign({}, base.params) };
+    if (typeof base.strength === 'number') copy.strength = base.strength;
+    if (clip && clip.effects && clip.effects[id] > 0) copy.strength = clip.effects[id];
+    ends(clip, id).forEach(function (e) { if (clip[e[1]].duration > 0) copy.duration = clip[e[1]].duration; });
+    return copy;
+  }
+  /* The ends of a clip this transition is on. */
+  function ends(clip, id) {
+    return [['in', 'transitionIn'], ['out', 'transitionOut']].filter(function (e) { return clip && clip[e[1]] && clip[e[1]].type === id; });
   }
 
-  /* A clip's settings outlive the clip otherwise: delete a clip and its entry
-     sits in localStorage for ever, and a project with a lot of cutting would
-     grow this without limit. Only runs when the store is readable, so a save
-     during startup never throws anything away. */
+  /* Writing. `what` is the slider that moved: strength and length are the
+     clip's own fields, changed if the effect is on it, and everything else
+     goes into its copy. With no clip it is the effect's default, as before. */
+  function commit(id, clipId, c, what) {
+    var clip = clipId && clipById(clipId);
+    if (!clip) { save(); return; }
+    var st = window.__ncStore.getState(), done = false;
+    try {
+      if (what === 'strength' && clip.effects && clip.effects[id] > 0) {
+        var one = {}; one[id] = c.strength; st.updateClipEffects(clipId, one); done = true;
+      } else if (what === 'duration') {
+        ends(clip, id).forEach(function (e) { st.setClipTransition(clipId, e[0], Object.assign({}, clip[e[1]], { duration: c.duration })); done = true; });
+      }
+      if (done) return;
+      var mine = {}; mine[id] = { duration: c.duration, delay: c.delay, curve: c.curve.slice(), params: Object.assign({}, c.params) };
+      if (typeof c.strength === 'number') mine[id].strength = c.strength;
+      st.updateClip(clipId, { ncFx: Object.assign({}, clip.ncFx || {}, mine) });
+    } catch (e) {}
+  }
+
+  /* A clip's settings from before outlive the clip otherwise. Only runs when the
+     store is readable, so a save during startup never throws anything away. */
   function prune() {
     var st;
     try { st = window.__ncStore && window.__ncStore.getState(); } catch (e) { return; }
-    if (!st || !st.clips) return;
+    if (!st || !st.clips || !st.clips.length) return;
     var alive = {};
     for (var i = 0; i < st.clips.length; i++) alive[st.clips[i].id] = true;
     for (var k in settings) {
@@ -219,29 +246,6 @@
       if (!alive[k.slice(at + 1)]) delete settings[k];
     }
   }
-
-  /* The hook that makes all of the above possible. __ncGrade is the per-frame
-     render hook and it is handed the clip; everything a painter does happens
-     inside this call, so a module-scoped id set here is readable from any
-     painter without passing anything through. Restored in a finally, and the
-     previous value is saved rather than nulled because grade hooks nest. */
-  function hookGrade() {
-    if (gradeHooked) return true;
-    var prev = window.__ncGrade;
-    if (typeof prev !== 'function') return false;
-    window.__ncGrade = function (ctx, clip) {
-      var before = paintClip;
-      paintClip = (clip && clip.id) || null;
-      try { return prev.apply(this, arguments); }
-      finally { paintClip = before; }
-    };
-    gradeHooked = true;
-    return true;
-  }
-  (function waitGrade() {
-    if (hookGrade()) return;
-    setTimeout(waitGrade, 200);
-  })();
 
   /* ---- the curve ---------------------------------------------------------
      cubic-bezier(x1,y1,x2,y2) with P0 at (0,0) and P3 at (1,1), exactly as
@@ -279,7 +283,7 @@
       var real = fx.PAINT[id];
       if (typeof real !== 'function') return;
       fx.PAINT[id] = function (g, w, h, v) {
-        window.NC_FX_EDIT.current = cfgFor(id, paintClip).params;
+        window.NC_FX_EDIT.current = cfgNow(id).params;
         return real(g, w, h, v);
       };
     });
@@ -288,7 +292,7 @@
       var real = fx.TPAINT[id];
       if (typeof real !== 'function') return;
       fx.TPAINT[id] = function (g, w, h, p, dir) {
-        var c = cfgFor(id, paintClip);
+        var c = cfgNow(id);
         window.NC_FX_EDIT.current = c.params;
         /* Delay first, then easing. The delay eats the front of the run, so
            a 0.2 delay means nothing happens for the first fifth and the
@@ -311,7 +315,7 @@
      the fallback and behaves exactly as it did before. */
   function param(id, key, fallback) {
     try {
-      var c = cfgFor(id, paintClip);
+      var c = cfgNow(id);
       var p = c && c.params;
       if (p && typeof p[key] === 'number') return p[key];
     } catch (e) {}
@@ -320,7 +324,7 @@
 
   window.NC_FX_EDIT = {
     PARAMS: PARAMS, CURVES: CURVES,
-    cfg: cfg, cfgFor: cfgFor, cfgForEdit: cfgForEdit, keyFor: keyFor,
+    cfg: cfg, cfgFor: cfgFor, cfgNow: cfgNow, cfgForEdit: cfgForEdit, keyFor: keyFor,
     save: save, param: param, solve: solve, wrap: wrap,
     current: {}
   };
@@ -464,9 +468,10 @@
     var ui = window.NC_TRANS_UI;
     var meta = (kind === 'tr' ? ui.list[id] : ui.effects[id]) || [id, '', 0, ''];
     var label = meta[0], blurb = kind === 'tr' ? meta[3] : meta[1];
-    /* Per clip when one is selected. Every handler below mutates this object
-       and calls save(), so scoping this single lookup scopes all of them. */
-    var c = cfgForEdit(id);
+    /* The clip that was selected when this opened, for as long as it is open.
+       Every handler below changes this copy and commits it to that clip. */
+    var clipId = selectedClipId(), c = cfgForEdit(id, clipId);
+    function put(what) { commit(id, clipId, c, what); }
 
     var box = document.createElement('div');
     box.className = 'ncfe';
@@ -592,21 +597,21 @@
     if (cv) {
       drawCurve(cv, c.curve, -1);
       wireCurve(cv, c.curve, function () {
-        save();
+        put('curve');
         box.querySelectorAll('.ncfe-pre button').forEach(function (b) { b.className = ''; });
       });
       box.querySelectorAll('.ncfe-pre button').forEach(function (b) {
         var name = b.getAttribute('data-c');
         if (CURVES[name].join() === c.curve.join()) b.className = 'on';
         b.onclick = function () {
-          c.curve = CURVES[name].slice();
-          /* cfg(id) returned the live object, so the editor's own reference
-             has to be repointed too or the canvas keeps drawing the old one. */
-          cfg(id).curve = c.curve;
+          /* Written into the same array: the handles hold on to it, and a new one
+             left them dragging a curve nobody drew. It also used to be given to
+             every clip, by way of the defaults. */
+          for (var n = 0; n < 4; n++) c.curve[n] = CURVES[name][n];
           drawCurve(cv, c.curve, -1);
           box.querySelectorAll('.ncfe-pre button').forEach(function (x) { x.className = ''; });
           b.className = 'on';
-          save();
+          put('curve');
         };
       });
     }
@@ -623,7 +628,7 @@
         } else if (tk === 'duration') { c.duration = v; out.textContent = v.toFixed(2) + 's'; }
         else if (tk === 'delay')      { c.delay = v;    out.textContent = v.toFixed(2); }
         else if (tk === 'strength')   { c.strength = v; out.textContent = Math.round(v * 100) + '%'; }
-        save();
+        put(tk || 'param');
       };
     });
 
@@ -631,14 +636,14 @@
     box.querySelector('.ncfe-x').onclick = shut;
     box.querySelector('.back').onclick = shut;
     box.querySelector('.go').onclick = function () {
-      var ok = window.NC_FX_EDIT.applyNow(id, kind);
+      var ok = window.NC_FX_EDIT.applyNow(id, kind, c);
       if (ok) shut();
     };
   }
 
   /* Applying uses the panel's own store wiring where it can, so history and
      undo behave exactly as they do from a tile click. */
-  function applyNow(id, kind) {
+  function applyNow(id, kind, shaped) {
     var st;
     try { st = window.__ncStore && window.__ncStore.getState(); } catch (e) {}
     if (!st) return false;
@@ -648,10 +653,11 @@
     } catch (e) {}
     if (!clip) { alert('Pick a clip on the timeline first.'); return false; }
     try { if (typeof st.pushHistory === 'function') st.pushHistory(); } catch (e) {}
-    var c = cfgForEdit(id);
+    var c = shaped || cfgForEdit(id);
+    if (shaped) commit(id, clip.id, c, 'param');
     try {
       if (kind === 'tr') {
-        st.setClipTransition(clip.id, 'out', { type: id, duration: c.duration });
+        if (!ends(clip, id).length) st.setClipTransition(clip.id, 'out', { type: id, duration: c.duration });
       } else {
         var one = {}; one[id] = (c.strength || 0.7);
         st.updateClipEffects(clip.id, one);

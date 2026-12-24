@@ -539,7 +539,7 @@
         var prog = dir === 'out' ? p : 1 - p;
         var ps = {};
         try {
-          var c = window.NC_FX_EDIT && window.NC_FX_EDIT.cfg(id);
+          var c = window.NC_FX_EDIT && window.NC_FX_EDIT.cfgNow(id);
           if (c && c.params) ps = c.params;
         } catch (e) {}
         if (!R.draw(name, def.glsl, g.canvas, blank, prog, w, h, ps)) return;
@@ -616,7 +616,7 @@
         src.getContext('2d').drawImage(g.canvas, 0, 0);
         var ps = {};
         try {
-          var c = window.NC_FX_EDIT && window.NC_FX_EDIT.cfg(id);
+          var c = window.NC_FX_EDIT && window.NC_FX_EDIT.cfgNow(id);
           if (c && c.params) ps = c.params;
         } catch (e) {}
         /* The frame's own time while a frame is painted (editor-fx.js, THE CLOCK). */

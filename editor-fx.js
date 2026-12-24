@@ -1608,7 +1608,16 @@
          straight through rather than being guessed at. */
       if (arguments.length !== 5) return orig.apply(ctx, arguments);
       var W2 = Math.max(1, Math.round(Math.abs(c))), H2 = Math.max(1, Math.round(Math.abs(d)));
-      if (W2 * H2 > 4200000) return orig.apply(ctx, arguments);   /* absurd size: don't */
+      /* NEVER WITHOUT THE EFFECT. Over 4.2 million pixels this used to give up and
+         draw the plain picture, and a 3840x2160 or 3440x1440 export is over it:
+         the effect was in the preview and not in the file. Up to 4K it is painted
+         at full size; past that at 4K, and enlarged. */
+      var big = Math.sqrt(8847360 / (W2 * H2));
+      if (big < 1) { W2 = Math.max(1, Math.round(W2 * big)); H2 = Math.max(1, Math.round(H2 * big)); }
+      /* Whose frame this is, for the settings made for one clip (editor-fx-edit.js).
+         The painting happens here, after the hook that was handed the clip is over. */
+      var wasClip = window.__ncPaintClip;
+      window.__ncPaintClip = clip;
       try {
         var off = scratch(0, W2, H2), og = off.getContext('2d');
         og.setTransform(1, 0, 0, 1, 0, 0);
@@ -1627,7 +1636,7 @@
         ctx.filter = keep;
       } catch (e) {
         try { orig.apply(ctx, arguments); } catch (e2) {}
-      }
+      } finally { window.__ncPaintClip = wasClip; }
     };
   }
 
@@ -1729,7 +1738,12 @@
         ctx.scale(msx, msy);
       }
       if (!act || !act.id) return;
+      transit(ctx, act, parts, w, h);
+    } catch (e) { /* a broken transition must never take the preview down */ }
+  };
 
+  /* The movement half of a transition, put on whatever is about to be drawn. */
+  function transit(ctx, act, parts, w, h) {
       /* Reversed, the movement runs the other way: see THE REVERSE above. */
       var step = tstep(act.id, act.p, act.rev ? (act.dir === 'out' ? 'in' : 'out') : act.dir);
       if (act.rev && step.clip && step.clip.kind !== 'wipe') {
@@ -1740,7 +1754,80 @@
       ctx.globalAlpha = Math.max(0, Math.min(1, base * step.a));
       var extra = applyStep(ctx, step, w, h);
       for (var i = 0; i < extra.length; i++) parts.push(extra[i]);
-    } catch (e) { /* a broken transition must never take the preview down */ }
+  }
+
+  /* ==========================================================================
+     TRANSITIONS ON WORDS
+     ==========================================================================
+     Text is drawn with fillText, straight onto the frame, and never passed any
+     of the hooks above: whichever of the hundreds of transitions was chosen,
+     the words simply faded. During a transition they are now drawn onto a sheet
+     of their own, the size of the frame, and that sheet is treated as a picture.
+
+     A picture fills its box and words do not. A transition that paints colour
+     of its own (a glow, a burning edge) would paint it over the video all round
+     the letters, so for those the result is cut back to the letters. Which ones
+     they are is found by painting on an empty sheet and seeing if it stays empty.
+     ========================================================================== */
+  var sheets = {}, colours = {};
+  function sheet(name, w, h) {
+    var c = sheets[name] || (sheets[name] = document.createElement('canvas'));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    var g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none'; g.globalCompositeOperation = 'source-over';
+    g.shadowColor = 'transparent'; g.shadowBlur = 0;
+    g.clearRect(0, 0, w, h);
+    return g;
+  }
+  function ownColour(id) {
+    if (id in colours) return colours[id];
+    var out = false;
+    try {
+      ['in', 'out'].forEach(function (dir) {
+        [.2, .5, .8].forEach(function (p) {
+          if (out) return;
+          var g = sheet('try', 96, 54);
+          paintTransition(g, 96, 54, id, p, dir, false);
+          var d = g.getImageData(0, 0, 96, 54).data;
+          for (var i = 3; i < d.length; i += 4) if (d[i] > 6) { out = true; break; }
+        });
+      });
+    } catch (e) { out = true; }
+    return (colours[id] = out);
+  }
+  window.__ncText = function (ctx, clip, W, H, u, draw) {
+    var act = null, lg = null, m = null;
+    try {
+      act = activeTransition(clip, (clip.start || 0) + u);
+      if (act && act.id && ctx.canvas) {
+        var w = ctx.canvas.width, h = ctx.canvas.height, own = !!TPAINT[act.id] && ownColour(act.id);
+        m = ctx.getTransform();
+        lg = sheet('words', w, h);
+        lg.save();
+        lg.setTransform(m);
+        draw(lg, clip, W, H, u);
+        lg.restore();
+        if (TPAINT[act.id]) {
+          var kept = null, was = window.__ncPaintClip;
+          if (own) { kept = sheet('kept', w, h); kept.drawImage(lg.canvas, 0, 0); }
+          window.__ncPaintClip = clip;
+          try { lg.save(); paintTransition(lg, w, h, act.id, act.p, act.dir, act.rev); } catch (e) {} finally { lg.restore(); window.__ncPaintClip = was; }
+          if (kept) {
+            lg.save(); lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalAlpha = 1; lg.filter = 'none';
+            lg.globalCompositeOperation = 'destination-in'; lg.drawImage(kept.canvas, 0, 0); lg.restore();
+          }
+        }
+      }
+    } catch (e) { lg = null; }
+    if (!lg) return draw(ctx, clip, W, H, u);
+    ctx.save();
+    try {
+      var parts = [];
+      ctx.setTransform(1, 0, 0, 1, m.e, m.f);       /* about the middle of the words */
+      transit(ctx, act, parts, w, h);
+      ctx.filter = parts.length ? parts.join(' ') : 'none';
+      ctx.drawImage(lg.canvas, -m.e, -m.f);
+    } catch (e) {} finally { ctx.restore(); }
   };
 
   /* ==========================================================================

@@ -189,16 +189,11 @@
   /* ==========================================================================
      THE GATE
      ========================================================================== */
-  function managed() {
-    var m = {};
-    for (var i = 0; i < bars.length; i++) m[bars[i].fx] = true;
-    return m;
-  }
-
   function gatedEffects(own, t) {
+    /* A bar ADDS its effect for its own stretch. It used to switch that effect
+       off everywhere first, so one second of glitch at the end took away the
+       glitch a clip at the start had been given. */
     var out = Object.assign({}, own || {});
-    var m = managed();
-    for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) out[k] = 0;
     for (var i = 0; i < bars.length; i++) {
       var b = bars[i];
       if (t < b.start || t >= b.start + b.dur) continue;
