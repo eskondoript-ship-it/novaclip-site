@@ -106,9 +106,18 @@
       var c = on[i], a = c.start || 0;
       if (a < from - EPS) continue;             /* before the hole: untouched */
       if (Math.abs(a - edge) > EPS) break;      /* a real gap: the run ends here */
-      moves.push({ id: c.id, from: a, to: q(a - by), dur: c.duration || 0 });
+      moves.push({ id: c.id, from: a, to: 0, dur: c.duration || 0 });
       edge = a + (c.duration || 0);
     }
+    if (!moves.length) return null;
+    /* NEVER INTO A CLIP THAT IS STAYING. The hole is as long as the clip that
+       left it only when nothing else was in it. */
+    var mine = {}, wall = 0;
+    moves.forEach(function (m) { mine[m.id] = 1; });
+    on.forEach(function (c) { if (!mine[c.id] && (c.start || 0) < from) wall = Math.max(wall, (c.start || 0) + (c.duration || 0)); });
+    by = Math.min(by, moves[0].from - wall);
+    if (!(by > EPS)) return null;
+    moves.forEach(function (m) { m.to = q(m.from - by); });
     return applyMoves(moves);
   }
 
@@ -233,11 +242,15 @@
         var track = clip && joined(clip) ? clip.trackId : null;
         var gone = clip ? { start: clip.start || 0, end: (clip.start || 0) + (clip.duration || 0) } : null;
         var out = origRipple.apply(this, arguments);
-        /* rippleDelete already pulls the rest of the track back by the
-           deleted clip's length. That leaves any gap that was there before
-           exactly where it was, so this still has something to do — and if it
-           does not, rippleFrom finds nothing to move and nothing happens. */
-        if (track) tidyAfterDelete(track, gone);
+        /* IT HAS CLOSED THE GAP ALREADY. This used to close it a second time: with
+           clips of one length the third one is exactly where the gap "ends", so it
+           went back again and landed on top of the second. Only the playhead is
+           left to look after. */
+        if (track && gone) {
+          var len = gone.end - gone.start;
+          followPlayhead((state().clips || []).filter(function (c) { return c.trackId === track && (c.start || 0) >= gone.start - EPS; })
+            .map(function (c) { return { id: c.id, from: (c.start || 0) + len, to: c.start || 0, dur: c.duration || 0 }; }), gone);
+        }
         return out;
       };
     }

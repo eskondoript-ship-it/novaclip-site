@@ -436,6 +436,11 @@
     e.stopPropagation();
     if (e.stopImmediatePropagation) e.stopImmediatePropagation();
 
+    /* Locked is locked, however long the key is held: the first press was refused
+       and the repeats after it went round the refusal. */
+    var on = st.tracks[trackIndex(st.tracks, clip.trackId)];
+    if (on && on.locked) { if (!e.repeat) st.moveClip(id, clip.start, clip.trackId); return; }
+
     if (k === 'ArrowLeft' || k === 'ArrowRight') {
       var fps = (st.settings && st.settings.fps) || 30;
       var step = e.shiftKey ? 1 : 1 / fps;

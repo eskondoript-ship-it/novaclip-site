@@ -377,7 +377,28 @@
       host.insertBefore(trLane, host.firstChild);
     }
     watch();
+    alignHeads();
     return true;
+  }
+
+  /* THE BUTTONS BELONG BESIDE THEIR TRACK. Lock, hide, mute and delete are in a
+     column of their own, with a scroll of its own. These two rows pushed the
+     tracks down and not the buttons, so the bin beside V1 was the bin of nothing
+     and the one beside V2 deleted V1's neighbour; and scrolling down the tracks
+     left the buttons where they were. */
+  var heads = null;
+  function alignHeads() {
+    var pane = host && host.parentElement, col = pane && pane.previousElementSibling, top = col && col.firstElementChild;
+    if (!top) return;
+    var h = (lane && lane.isConnected ? lane.offsetHeight : 0) + (trLane && trLane.isConnected ? trLane.offsetHeight : 0);
+    if (top.style.marginBottom !== h + 'px') { top.style.marginBottom = h + 'px'; top.style.position = 'sticky'; top.style.top = '0'; top.style.zIndex = '2'; top.className = top.className.replace(/ ?bg-ink-900\b/, '') + ' bg-ink-900'; }
+    if (heads === pane) return;
+    heads = pane;
+    /* the panel's sideways scroll bar takes height the column does not lose */
+    col.style.paddingBottom = Math.max(0, pane.offsetHeight - pane.clientHeight) + 'px';
+    pane.addEventListener('scroll', function () { if (Math.abs(col.scrollTop - pane.scrollTop) > 1) col.scrollTop = pane.scrollTop; }, { passive: true });
+    col.addEventListener('scroll', function () { if (Math.abs(col.scrollTop - pane.scrollTop) > 1) pane.scrollTop = col.scrollTop; }, { passive: true });
+    col.scrollTop = pane.scrollTop;
   }
 
   function watch() {
@@ -391,6 +412,7 @@
         if (lane && (lane.parentElement !== host || host.firstChild !== lane)) {
           host.insertBefore(lane, host.firstChild);
         }
+        alignHeads();
       });
     });
     obs.observe(host, { childList: true });

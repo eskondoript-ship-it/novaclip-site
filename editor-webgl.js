@@ -131,9 +131,12 @@
     'uniform vec2 RENDERSIZE;\n' +
     'void isf_vertShaderInit(){\n' +
     '  vec2 uv = p * 0.5 + 0.5;\n' +
-    /* flipped, because a texture uploaded from a canvas arrives upside down
-       relative to ISF's coordinate space */
-    '  isf_FragNormCoord = vec2(uv.x, 1.0 - uv.y);\n' +
+    /* THE RIGHT WAY UP, IN ONE PLACE. This was flipped here and again in some of
+       the macros below, so an effect that asked for "this pixel" was right and
+       one that worked out a position of its own was upside down: thirty of them.
+       Now the picture is turned over once, when it is handed to the card (see
+       drawISF), and every shader sees what the format promises: y going up. */
+    '  isf_FragNormCoord = uv;\n' +
     '  gl_Position = vec4(p, 0.0, 1.0);\n' +
     '}\n';
   var ISF_VERT_MAIN = 'void main(){ isf_vertShaderInit(); }\n';
@@ -181,8 +184,8 @@
       decl +
       '#define IMG_THIS_PIXEL(i) texture2D(i, isf_FragNormCoord)\n' +
       '#define IMG_THIS_NORM_PIXEL(i) texture2D(i, isf_FragNormCoord)\n' +
-      '#define IMG_NORM_PIXEL(i, uv) texture2D(i, vec2((uv).x, 1.0 - (uv).y))\n' +
-      '#define IMG_PIXEL(i, px) texture2D(i, vec2((px).x / RENDERSIZE.x, 1.0 - (px).y / RENDERSIZE.y))\n' +
+      '#define IMG_NORM_PIXEL(i, uv) texture2D(i, (uv))\n' +
+      '#define IMG_PIXEL(i, px) texture2D(i, (px) / RENDERSIZE)\n' +
       '#define IMG_SIZE(i) RENDERSIZE\n' +
       def.glsl + '\n';
   }
@@ -358,7 +361,9 @@
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.texA);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);      /* the transitions turn theirs over themselves */
     var iu = gl.getUniformLocation(pr, def.img || 'inputImage');
     if (iu) gl.uniform1i(iu, 0);
     var rs = gl.getUniformLocation(pr, 'RENDERSIZE');

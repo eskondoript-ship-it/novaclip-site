@@ -213,40 +213,32 @@
     say((by > 0 ? '→ ' : '← ') + Math.abs(frames) + (Math.abs(frames) === 1 ? ' frame' : ' frames'));
   }
 
+  /* THE CLIP ITSELF, NOT ITS NAME. Only the id was kept, so a clip that had been
+     copied and then removed could not be pasted, and V went through "duplicate",
+     which makes room for the copy beside the original: everything after it moved
+     along, and stayed there when the copy was then carried off to the playhead. */
   var copied = null;
+  function hold(c) { copied = JSON.parse(JSON.stringify(c)); }
   function copy() {
     var c = needClip();
     if (!c) return;
-    copied = c.id;
+    hold(c);
     say('Copied · V drops it at the playhead');
   }
   function paste() {
     var s = S();
     if (!s) return;
-    var src = copied || s.selectedClipId;
-    if (!src || !s.clips.some(function (x) { return x.id === src; })) {
-      say('Nothing to paste'); return;
-    }
-    var had = s.clips.map(function (x) { return x.id; });
-    s.duplicateClip(src);
-    var made = S().clips.filter(function (x) { return had.indexOf(x.id) === -1; })[0];
-    if (!made) { say('Could not paste'); return; }
-    /* Not on top of what is already there: with the playhead inside the clip
-       that was copied, "at the playhead on its own lane" is exactly on top of
-       it. editor-core.js finds the lane that is free, or the first place
-       after whatever is in the way. */
-    var at = S().playhead, lane = made.trackId, where = 'at the playhead';
-    try {
-      if (window.NC_CORE && NC_CORE.place) {
-        var spot = NC_CORE.place(made.trackId, at, made.duration, made.id);
-        if (spot.trackId !== lane) where = 'at the playhead, on a free lane';
-        else if (Math.abs(spot.start - at) > 1e-3) where = 'after the clip that was in the way';
-        at = spot.start; lane = spot.trackId;
-      }
-    } catch (e) {}
-    S().moveClip(made.id, at, lane);
+    var sel = s.clips.filter(function (x) { return x.id === s.selectedClipId; })[0];
+    if (!copied && sel) hold(sel);
+    if (!copied) { say('Nothing to paste'); return; }
+    var had = s.clips.length, at = s.playhead, lane = copied.trackId;
+    /* addClip finds the lane that is free, or the first place after whatever is in
+       the way (editor-core.js, 18). One step for Undo. */
+    s.addClip(Object.assign(JSON.parse(JSON.stringify(copied)), { id: 'clip_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), start: at, selected: false }));
+    if (S().clips.length === had) return;                       /* it has said why */
+    var made = S().clips[S().clips.length - 1];
     S().selectClip(made.id);
-    say('Pasted ' + where);
+    say('Pasted ' + (Math.abs(made.start - at) > 1e-3 ? 'after the clip that was in the way' : made.trackId !== lane ? 'at the playhead, on a free lane' : 'at the playhead'));
   }
   function duplicate() {
     var c = needClip();
@@ -261,8 +253,9 @@
   function lift() {
     var c = needClip();
     if (!c) return;
+    hold(c);
     S().rippleDelete(c.id);
-    say('Removed, gap closed');
+    say('Removed, gap closed · V puts it back at the playhead');
   }
 
   /* --------------------------------------------------------------- the looks */
