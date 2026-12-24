@@ -583,6 +583,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         child's account, so they apply on their phone, their school laptop and anywhere else they
         sign in.</small></h3>
 
+      <p class='sthint' id='rulesWho' style='margin-top:0'></p>
       <div class='field'>
         <label for='ruleMins'>Daily limit, in minutes — 0 for no limit</label>
         <input type='number' id='ruleMins' min='0' max='600' step='15' placeholder='90'>
@@ -598,7 +599,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         </div>
       </div>
       <p class='sthint' style='margin-top:0'>Quiet hours may cross midnight — 22 to 7 is the usual one.
-         Leave both empty for none.</p>
+         Fill in both, or leave both empty for none.</p>
 
       <div class='field'>
         <label>Switch parts of NovaClip off</label>
@@ -1159,6 +1160,13 @@ document.getElementById('pinbtn').onclick = async () => {
     msg.style.display = 'block';
     msg.textContent = ncPinSays(e);
     document.getElementById('pin').value = '';
+    /* No PIN on the server for this account: the first steps, not a locked door. */
+    if (e.body && (e.body.oldpin || e.body.nopin)) {
+      try { ncForgetOldPin(); localStorage.removeItem('nc_parent_set'); } catch (x) {}
+      document.getElementById('setuponly').style.display = 'block';
+      ['pinfield', 'pinbtn', 'forgotbtn'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
+      gsteps(1);
+    }
   }
   btn.disabled = false;
 };
@@ -1766,6 +1774,8 @@ const BAD = {
 };
 const TIER = {
   abuse:    { label: 'Harassment', colour: '#FF2E97' },
+  reach:    { label: 'Sexual, or trying to reach your child privately', colour: '#FF2E97' },
+  care:     { label: 'Somebody who may need help', colour: '#B6FF3C' },
   insult:   { label: 'Personal insult', colour: '#FFB443' },
   negative: { label: 'Unkind about the work — not harassment', colour: '#8FB2FF' },
   held:     { label: 'YouTube held this for review', colour: '#FFB443' }
@@ -1817,6 +1827,16 @@ function ncClassify(html) {
       }
     }
   }
+  /* The rules the community is held to know Indonesian, Portuguese and Spanish,
+     and what somebody writes when they want to meet a child. This list is
+     English. */
+  /* Parsed as a document of its own, where nothing loads and nothing runs. */
+  const raw = new DOMParser().parseFromString(String(html || '').replace(/<br\s*\/?>/gi, ' '), 'text/html').body;
+  const v = window.NC_SCREEN ? window.NC_SCREEN(raw.textContent) : { ok: true };
+  if (v.kind === 'abuse') return { tier: 'abuse', word: '' };
+  if (v.kind === 'sexual' || v.kind === 'grooming' || v.kind === 'contact') return { tier: 'reach', word: '' };
+  if (v.kind === 'care') return { tier: 'care', word: '' };
+  if (v.kind === 'swear') return { tier: 'negative', word: '' };
   return null;
 }
 function ncEsc(t) {
@@ -2002,11 +2022,11 @@ document.getElementById('scanBtn').onclick = async () => {
   }
   if (!flags.length) {
     out.innerHTML = '<span class="ok">Scanned ' + read + ' comment' + (read === 1 ? '' : 's') +
-      ' — nothing flagged.</span>' + noteHtml;
+      ' and found no words on our lists.</span> <span class="sub">The lists know English and Indonesian best, and some Portuguese and Spanish. They can miss things, so have a look yourself now and then.</span>' + noteHtml;
     return;
   }
 
-  const rank = { abuse: 0, insult: 1, held: 2, negative: 3 };
+  const rank = { reach: 0, abuse: 1, care: 2, insult: 3, held: 4, negative: 5 };
   flags.sort((a, b) => rank[a.tier] - rank[b.tier]);
   const worst = TIER[flags[0].tier];
   const email = document.getElementById('parentEmail').value || '';
@@ -2241,6 +2261,7 @@ function fShieldNote() {
 </script>
 <!-- The rail, the language picker and the points badge all come from here.
      This page never had it, which is why its sidebar was an empty column. -->
+<script src='moderation-rules.js'></script>
 <script src='family-filter.js'></script>
 <script src='shield-state.js'></script>
 <script src='category-scene.js'></script>
@@ -2302,22 +2323,45 @@ function fShieldNote() {
       if (el) el.checked = !!(r.locks && r.locks[k]);
     });
   }
+  /* SAVE IS CLOSED UNTIL THE RULES HAVE BEEN READ. The form starts empty, and an
+     empty form saved over real rules is every rule gone. */
+  var ready = false, sure = false;
+  function lock(on) { ready = !on; $('rulesSave').disabled = on; }
   function load() {
     var w = who();
-    if (!w.key || !w.code || !window.ncApi) return;
+    if (!w.key || !w.code || !window.ncApi) { lock(true); say('Nobody is signed in on this device. Sign in as your child on the Profile page, or open this page on the device they use.'); return; }
+    lock(true); say('Reading the rules\u2026');
     window.ncApi('/account/state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(w) }).then(function (st) { fill(st.rules); }).catch(function () {});
+      body: JSON.stringify(w) }).then(function (st) {
+        fill(st.rules); lock(false); say('');
+        var name = window.NC_NAME_SAFE || localStorage.getItem('nc_username') || '', age = st.age || 0;
+        $('rulesWho').textContent = 'These rules go to the account signed in on this device' + (name ? ': ' + name : '') +
+          (age ? ', age ' + age : '') + '. ' + (age >= 13 && age < 19 ? '' : 'That does not look like your child\u2019s account.');
+      }).catch(function () {
+        say('The rules on this account could not be read, so nothing can be saved over them yet. ');
+        var b = document.createElement('button'); b.type = 'button'; b.id = 'rulesAgain'; b.className = 'btn'; b.style.width = 'auto'; b.textContent = 'Try again';
+        b.onclick = load; $('rulesOut').appendChild(b);
+      });
+  }
+  function hours() {
+    var a = $('ruleFrom').value.trim(), b = $('ruleTo').value.trim();
+    if (a === '' && b === '') return { from: null, to: null };
+    if (a === '' || b === '') return { bad: 'Quiet hours need both: a \u201cfrom\u201d and an \u201cuntil\u201d. Nothing was saved.' };
+    a = Number(a); b = Number(b);
+    if (!(a >= 0 && a <= 23 && a % 1 === 0 && b >= 0 && b <= 23 && b % 1 === 0)) return { bad: 'Quiet hours are whole hours from 0 to 23. Nothing was saved.' };
+    if (a === b) return { bad: 'Quiet hours that start and end at the same hour would never close anything. Nothing was saved.' };
+    return { from: a, to: b };
   }
   document.addEventListener('DOMContentLoaded', function () {
     if (!$('rulesSave')) return;
     load();
     $('rulesSave').onclick = async function () {
-      var w = who();
+      var w = who(), q = hours();
       if (!w.key || !w.code) return say('Your child needs to be signed in on this device first.');
+      if (!ready) return load();
+      if (q.bad) return say(q.bad);
       var rules = {
-        dailyMinutes: parseInt($('ruleMins').value, 10) || 0,
-        quietFrom: $('ruleFrom').value === '' ? null : parseInt($('ruleFrom').value, 10),
-        quietTo: $('ruleTo').value === '' ? null : parseInt($('ruleTo').value, 10),
+        dailyMinutes: parseInt($('ruleMins').value, 10) || 0, quietFrom: q.from, quietTo: q.to,
         tz: (function () { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })(),
         locks: {
           ai: $('lockAi').checked, academy: $('lockAcademy').checked, games: $('lockGames').checked,
@@ -2328,12 +2372,20 @@ function fShieldNote() {
         var r = await withPass(function (pass) {
           return window.ncApi('/parent/rules', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(Object.assign({}, w, { pass: pass, rules: rules }))
+            body: JSON.stringify(Object.assign({}, w, { pass: pass, rules: rules, sure: sure || undefined }))
           });
         });
         fill(r.rules);
         say('Saved to the account. It applies on every device they sign in on, next time a page opens.');
-      } catch (e) { say(e.message); }
+      } catch (e) {
+        if (!(e.body && e.body.error === 'not_child')) return say(e.message);
+        /* Said before anything is saved, with both ways on. */
+        say('Nothing was saved. This device is not signed in as your child' + (e.body.age ? ': the account here is somebody of ' + e.body.age : '') +
+          ', so the rules would not reach them. Open this page on the device your child uses, or sign in here with their username. ');
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.style.width = 'auto'; b.textContent = 'It is my child\u2019s account, save anyway';
+        b.onclick = function () { sure = true; $('rulesSave').click(); };
+        $('rulesOut').appendChild(b);
+      }
     };
   });
 })();

@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { createHmac } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
 
 let n = 0;
 const load = (f) => import('data:text/javascript;base64,' + Buffer.from(readFileSync(new URL('../' + f, import.meta.url), 'utf8') + '\n//' + (++n)).toString('base64'));
@@ -17,6 +17,8 @@ function kv() {
     put: async (k, v) => { w.n++; map.set(k, String(v)); }, delete: async (k) => { map.delete(k); },
     list: async ({ prefix }) => ({ keys: [...map.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) };
 }
+/* a PIN as the oldest accounts have it; a new one takes an email, tested elsewhere */
+const setPin = (map, u, pin) => map.set('rpin:' + u.code.replace(/^NOVA|-/g, ''), createHash('sha256').update('novaclip-salt-v1:' + pin).digest('hex'));
 const GRANT = 'grant-secret-for-tests', HOOK = 'whsec_test', OWNER = 'the owner phrase';
 async function setup() {
   const srv = (await load('leaderboard-worker.js')).default, payMod = (await load('pay-worker.js')).default;
@@ -31,7 +33,7 @@ async function setup() {
   const user = async (name) => {
     const u = { ...(await call('/account', {})).j, name };
     await call('/account/age', { ...u, age: 15 });
-    await call('/parent/pin/set', { ...u, pin: '24680', device: true });
+    setPin(DB.map, u, '24680');
     return u;
   };
   const stripe = [];

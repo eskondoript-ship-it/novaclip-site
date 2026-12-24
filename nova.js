@@ -5420,13 +5420,13 @@ async function ncParentPin(pin) {
     ncForgetOldPin();
     return r.pass;
   } catch (e) {
-    /* A PIN from before it was kept on the server: checked here one last time
-       and handed over. */
+    /* A PIN from before it was kept on the server. Being right about it here
+       proves nothing to the server, so the emailed code comes first. */
     const old = localStorage.getItem('nc_parent_pin_h');
     if (!(e.body && e.body.nopin) || !old || old !== await ncOldPinHash(pin)) throw e;
-    const r = await ncParentApi('/parent/pin/set', { pin: pin, device: true });
-    ncForgetOldPin();
-    return r.pass;
+    const m = new Error('That is your old PIN. PINs are kept on the server now, so confirm your email once to move it.');
+    m.body = { oldpin: true };
+    throw m;
   }
 }
 /* What to tell somebody whose PIN was not taken. */
@@ -5434,6 +5434,7 @@ function ncPinSays(e) {
   const b = (e && e.body) || {};
   if (b.locked) return 'Too many wrong tries. Try again in ' + (b.wait > 90 ? Math.ceil(b.wait / 60) + ' hours' : (b.wait || 15) + ' minutes') + '.';
   if (typeof b.left === 'number') return 'Wrong PIN. ' + b.left + (b.left === 1 ? ' try' : ' tries') + ' left.';
+  if (b.oldpin) return e.message;
   if (b.nopin) return 'No parent PIN is set on this account yet.';
   return (e && e.status) ? String(e.detail || e.message) : 'The PIN is checked online, and the server could not be reached. Check the connection and try again.';
 }
@@ -6240,6 +6241,12 @@ function ncMediaPlaying() {
     for (let i = 0; i < m.length; i++) {
       if (m[i].id === 'ncbgvid') continue;
       if (!m[i].paused && !m[i].ended && m[i].currentTime > 0 && !m[i].muted) return true;
+    }
+    /* and in the panels: the editor and the photo tool are pages in a frame */
+    const f = document.querySelectorAll('iframe');
+    for (let i = 0; i < f.length; i++) {
+      let inner = null; try { inner = f[i].contentWindow && f[i].contentWindow.ncMediaPlaying; } catch (e) {}
+      if (inner && f[i].offsetWidth && inner()) return true;
     }
   } catch (e) {}
   return false;
@@ -9054,7 +9061,7 @@ window.addEventListener('DOMContentLoaded', () => {
   /* Inside a panel: the page around it keeps the clock, and is told that
      somebody is busy in here. Typing in a panel used to count as nobody there. */
   else ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev =>
-    addEventListener(ev, () => { try { window.parent.ncTouched(); } catch (e) {} }, { passive: true }));
+    addEventListener(ev, () => { try { (window.top.ncTouched || window.parent.ncTouched)(); } catch (e) {} }, { passive: true }));
   /* The channel cache used to be warmed here so the chat widget's first
      message already had the numbers in hand. ncYTToken() and
      ncChannelSnapshot() both belonged to that widget and went with it, and
@@ -9108,7 +9115,7 @@ window.addEventListener('DOMContentLoaded', () => {
     return { ok: r.ok, severity: r.ok ? 'clean' : r.serious ? 'abuse' : r.kind, kind: r.kind, hits: r.ok ? [] : [r.kind] };
   };
   function ncRulesLoad() {
-    if (document.getElementById('ncrulesjs') || !document.head) return;
+    if (window.NC_SCREEN || document.getElementById('ncrulesjs') || !document.head) return;
     const x = document.createElement('script');
     x.id = 'ncrulesjs'; x.src = 'moderation-rules.js'; x.async = true;
     document.head.appendChild(x);
