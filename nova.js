@@ -3599,8 +3599,10 @@ ncMotionStyle.textContent =
 /* ---- scroll reveal ----
    Elements are marked by script (never by CSS alone), so a page whose script
    fails never ends up with permanently invisible content. */
-".nc-reveal{opacity:0;transform:translate3d(0,16px,0)}" +
-".nc-reveal.nc-in{animation:nc-rise .42s cubic-bezier(.22,.7,.3,1) both}" +
+/* nc-rv, not nc-reveal: that name is the trends page's own, and most of its
+   sections were hidden by this rule for good. */
+".nc-rv{opacity:0;transform:translate3d(0,16px,0)}" +
+".nc-rv.nc-in{animation:nc-rise .42s cubic-bezier(.22,.7,.3,1) both}" +
 
 /* ---- hover ----
    Cards lift a little and the shadow deepens with them, which is what makes it
@@ -3641,7 +3643,7 @@ ncMotionStyle.textContent =
   "*,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;" +
     "transition-duration:.001ms !important;scroll-behavior:auto !important}" +
   /* the reveal starts hidden, so it has to be put back */
-  ".nc-reveal,.nc-reveal.nc-in{opacity:1 !important;transform:none !important}" +
+  ".nc-rv,.nc-rv.nc-in{opacity:1 !important;transform:none !important}" +
   "body{animation:none}" +
 "}";
 document.head.appendChild(ncMotionStyle);
@@ -3688,7 +3690,7 @@ function ncReveal() {
          reader is looking at. */
       const r = el.getBoundingClientRect();
       if (r.top < innerHeight && r.bottom > 0) return;
-      el.classList.add('nc-reveal');
+      el.classList.add('nc-rv');
       io.observe(el);
     });
   }
@@ -3876,7 +3878,7 @@ function ncPatternPhrase(key, cur) {
    element, for tooltips and placeholders), and when the language changes the
    page is put back into English first. A node the page has since rewritten is
    left alone: it no longer says what was put there. */
-const ncSwapped = new WeakMap();      /* text node -> { en, as } */
+const ncSwapped = window.__ncSwapped || new WeakMap();      /* i18n-id-early.js may have begun */ //     /* text node -> { en, as } */
 const ncSwappedAttr = new WeakMap();  /* element   -> { title: { en, as }, ... } */
 let ncPhraseLang = null;              /* the language the swapped words are in */
 function ncUnphrase() {
@@ -5267,12 +5269,50 @@ function ncCode() { return localStorage.getItem('nc_code') || ''; }
    server configured". */
 function ncSyncOn() { return !!ncServer(); }
 
+/* NOTHING WAITS FOR EVER, AND WHAT WENT WRONG IS SAID IN WORDS.
+   On a phone that has a signal but no data, a request neither arrives nor fails:
+   the button said "One moment…" until the page was closed. And when it did fail,
+   what came back was the browser's own "Failed to fetch", in English, or "you are
+   offline" to somebody who was not. Every call to our own three workers goes
+   through here; anything else is left as it was. */
+(function () {
+  const real = window.fetch;
+  if (!real || real.__ncTimed) return;
+  const ours = (u) => /^https:\/\/novaclip-(server|ai|pay)\./.test(u) || (ncServer() && u.indexOf(ncServer()) === 0);
+  const words = (kind) => {
+    const id = lang() === 'id';
+    return kind === 'slow' ? (id ? 'Tidak ada jawaban. Koneksinya terlalu lambat atau terputus. Coba lagi sebentar lagi.' : 'No answer came back. The connection is too slow or has dropped. Try again in a moment.')
+      : kind === 'off' ? (id ? 'Kamu sedang offline. Sambungkan ke internet, lalu coba lagi.' : 'You are offline. Connect to the internet and try again.')
+      : (id ? 'Server NovaClip tidak bisa dihubungi. Periksa koneksimu, lalu coba lagi.' : 'NovaClip\u2019s server could not be reached. Check your connection and try again.');
+  };
+  const timed = function (input, init) {
+    const url = String((input && input.url) || input || '');
+    if (!ours(url) || typeof AbortController !== 'function') return real.apply(this, arguments);
+    const mine = !(init && init.signal), ctl = mine ? new AbortController() : null;
+    /* An AI answer can take a minute and more; everything else is a few lines of text. */
+    const wait = window.__ncFetchWait || (/^https:\/\/novaclip-ai\./.test(url) ? 150000 : 30000);
+    let late = false;
+    const t = mine ? setTimeout(() => { late = true; ctl.abort(); }, wait) : 0;
+    return real.call(this, input, mine ? Object.assign({}, init, { signal: ctl.signal }) : init).then((r) => r, (e) => {      /* the clock runs on: an answer can stop halfway */
+      clearTimeout(t);
+      if (!mine && e && e.name === 'AbortError') throw e;                /* the caller stopped it */
+      const err = new Error(words(late ? 'slow' : navigator.onLine === false ? 'off' : 'gone'));
+      /* `error` too: some pages read that, and with none there they said "the
+         server refused it" about a server that had never been asked. */
+      err.unreachable = true; err.error = err.message; err.cause = e;
+      throw err;
+    });
+  };
+  timed.__ncTimed = true;
+  window.fetch = timed;
+})();
+
 async function ncApi(path, opts) {
   const base = ncServer();
   if (!base) throw new Error('No community server configured. Set NC_SERVER in nova.js, ' +
     "or run localStorage.setItem('nc_server','https://your-worker.workers.dev') to try one.");
   const r = await fetch(base + path, opts);
-  const body = await r.json().catch(() => ({}));
+  const body = await r.json().catch((e) => { if (e && e.name === 'AbortError') throw new Error(lang() === 'id' ? 'Koneksi terputus sebelum jawabannya lengkap. Coba lagi.' : 'The connection dropped before the whole answer came. Try again.'); return {}; });
   if (!r.ok) {
     /* THE SECOND SENTENCE WAS BEING THROWN AWAY. The worker answers a refusal
        with `error` — a short line — and often a `detail` that says what to do
@@ -10758,7 +10798,7 @@ window.addEventListener('DOMContentLoaded', () => {
       } catch (e) {
         var m = (e && e.message) || String(e);
         /* A worker that cannot be reached must not hold the door shut. */
-        if (/failed to fetch|networkerror|load failed|no community server/i.test(m)) {
+        if ((e && e.unreachable) || /failed to fetch|networkerror|load failed|no community server/i.test(m)) {
           tell(tr('ui_su_off'));
           setTimeout(done, 2200);
           return;
@@ -12478,7 +12518,20 @@ function ncCookieBanner() {
   box.id = 'nccookie';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'Cookies');
-  box.innerHTML =
+  /* ASKED IN THE LANGUAGE OF THE PAGE. It was English for everybody, and most of
+     the people asked are in Indonesia. A yes to a question somebody could not
+     read is not a yes. Written here and not looked up, so that it is never the
+     English one for want of a file that has not arrived. */
+  if (lang() === 'id') box.innerHTML =
+    '<p>Boleh kami menghitung halaman mana yang dikunjungi? Alatnya satu, Google Analytics, ' +
+    'dan alat itu tidak pernah melihat namamu, kode akunmu, atau apa pun yang kamu ketik. ' +
+    'Tidak ada yang dihitung sampai kamu menjawab ya. ' +
+    '<a href="/privacy-id.html">Apa yang dicatat</a>.</p>' +
+    '<div class="ncbtns">' +
+      '<button type="button" class="yes" id="nccookieyes">Ya, boleh</button>' +
+      '<button type="button" class="no" id="nccookieno">Tidak, terima kasih</button>' +
+    '</div>';
+  else box.innerHTML =
     '<p>Can we count which pages get visited? It is one tool, Google Analytics, ' +
     'and it never sees your name, your account code or anything you type. ' +
     'Nothing is counted until you say yes. ' +

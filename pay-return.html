@@ -9,6 +9,8 @@
 <script>if(self!==top){try{if(top.location.origin!==location.origin)throw 0}catch(e){document.documentElement.style.display='none';try{top.location.replace(location.href)}catch(x){}}}</script>
 <script>/* A browser that blocks site storage throws on the word localStorage, and a page that trips on it stops there. Then a copy in memory stands in: nothing is kept, everything works. */
 ['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){var m=new Map();try{Object.defineProperty(window,n,{configurable:true,value:{getItem:function(k){return m.has(String(k))?m.get(String(k)):null},setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},clear:function(){m.clear()},key:function(i){return Array.from(m.keys())[i]||null},get length(){return m.size}}})}catch(x){}}});</script>
+<script>/* Indonesian first: see i18n-id-early.js. The same choice nova.js makes. */
+(function(){try{var s=localStorage,l=s.getItem('nc_lang');if(!l||s.getItem('nc_lang_auto')==='1'){l='en';(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en']).some(function(x){x=String(x).toLowerCase().split(/[-_]/)[0];x={'in':'id',iw:'he'}[x]||x;return/^(en|zh|hi|es|ar|fr|bn|pt|ru|ur|id|de|ja|tr|ko|fa|uk|it|pl|vi)$/.test(x)&&(l=x)})}if(l!=='id')return;var e=document.createElement('script');e.src='i18n-id-early.js';e.async=true;e.fetchPriority='high';document.head.appendChild(e)}catch(e){}})()</script>
 <script>(function(){try{var p=localStorage.getItem('nc_theme')||'system';
 var s=localStorage.getItem('nc_skin')||'';
 var t=(p==='light'||p==='dark')?p:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');

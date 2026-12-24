@@ -250,9 +250,10 @@
     }
     return null;
   }
-  function canTake() { return !!fileInput(); }
+  function canTake() { return typeof window.__ncImportFiles === 'function' || !!fileInput(); }
 
   function take(file) {
+    if (file && typeof window.__ncImportFiles === 'function') { window.__ncImportFiles([file]); return true; }
     var input = fileInput();
     if (!input || !file) return false;
     try {

@@ -76,6 +76,12 @@
   'use strict';
   if (window.NC_CLIPPER) return;
 
+  var WINDOW     = 7200;       /* seconds one pass may watch */
+  /* six hours, before anyone asks for more. Up here because the line below uses
+     it: declared further down it was still nothing when it was read, so a five
+     hour stream was watched for two and called finished. */
+  var MAX_PASSES = 3;
+
   var S = { url: '', id: '', busy: false, err: '', data: null,
             sort: 'score', want: '30-60', mine: false,
             /* multi-pass: which pass is running, how many there are, and what
@@ -312,8 +318,6 @@
      costs — there is no trick that makes five hours cost two. What there is
      instead is a passes control, so somebody can say "just the first two
      hours" and pay for that deliberately rather than by surprise. */
-  var WINDOW      = 7200;      /* seconds one pass may watch */
-  var MAX_PASSES  = 3;         /* six hours, before anyone asks for more */
   var HARD_PASSES = 6;         /* twelve; past this it is not a stream */
   var MIN_SECONDS = 120;       /* under this there is nothing to find */
   var MAX_SECONDS = WINDOW;    /* kept: what ONE pass covers */

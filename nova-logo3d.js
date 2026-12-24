@@ -363,7 +363,7 @@
 
   function frame() {
     raf = 0;
-    if (!visible) return;
+    if (!visible || resting) return;
     if (drag === null) {
       rotY += spin + vel;
       vel *= 0.94;
@@ -373,6 +373,27 @@
     draw();
     raf = requestAnimationFrame(frame);
   }
+
+  /* NOBODY IS WATCHING A PAGE THEY HAVE NOT TOUCHED FOR A WHILE. The mark, the
+     stars, the grid and the glows ran for as long as the page was open: a third
+     of a processor on a phone, warm in the hand and flat by the afternoon. After
+     fifteen seconds without a touch they hold still, and go on from the same
+     place at the next one. */
+  var resting = false, restAt = 0;
+  function wake() {
+    clearTimeout(restAt);
+    restAt = setTimeout(function () { resting = true; document.documentElement.classList.add('nc-rest'); }, 15000);
+    if (!resting) return;
+    resting = false; document.documentElement.classList.remove('nc-rest'); start();
+  }
+  (function () {
+    var s = document.createElement('style');
+    s.textContent = '.nc-rest *,.nc-rest *::before,.nc-rest *::after{animation-play-state:paused !important}';
+    document.head.appendChild(s);
+    ['pointermove', 'pointerdown', 'touchstart', 'scroll', 'wheel', 'keydown', 'focus'].forEach(function (e) { window.addEventListener(e, wake, { passive: true, capture: true }); });
+    document.addEventListener('visibilitychange', wake);
+    wake();
+  })();
 
   function start() { if (!raf && !reduced) raf = requestAnimationFrame(frame); }
   function stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }

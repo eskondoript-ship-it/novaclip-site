@@ -105,9 +105,14 @@ body{background:var(--ink);color:var(--txt);
    toolbar goes with them — that was for the coin badge, which on a phone is
    up in the top bar and no longer over this shell at all. */
 @media (max-width:760px){
-  .shell{left:0;top:52px;bottom:74px}
-  .bar{padding-right:16px}
+  .shell{left:0;top:52px;bottom:0}      /* the strip along the bottom is gone too */
+  .bar{padding:6px 8px;gap:6px}
 }
+/* THE PICTURE GOT SIXTEEN PIXELS OF A 640 PIXEL PHONE. Three things took the rest:
+   nova.js puts the Editor/Photo switch in here as a first row, so the row meant
+   for the picture went to the buttons; the buttons took four lines; and the panel
+   under it took what was left. */
+.shell:has(> #ncpairtabs){grid-template-rows:auto auto minmax(0,1fr)}
 .pill{display:inline-block;font-size:.7rem;padding:2px 8px;border-radius:20px;
   background:rgba(0,240,255,.12);color:var(--cyan);font-weight:700}
 .pill.warn{background:rgba(255,180,67,.14);color:var(--amber)}
@@ -128,6 +133,23 @@ button.danger:hover{border-color:var(--pink);color:var(--pink)}
 @media (max-width:820px){
   .body{grid-template-columns:48px 1fr;grid-template-rows:1fr auto}
   .dock{grid-column:1/-1;max-height:44vh}
+}
+@media (max-width:760px){
+  .shell>#ncpairtabs{margin:4px 8px !important;padding:3px;width:max-content}
+  .shell>#ncpairtabs .ncpt{padding:7px 12px}
+  .bar .name,.bar .pill,.bar .sp{display:none}
+  .bar button,.bar .filebtn,.bar select{padding:0 9px;min-height:38px;font-size:.78rem;width:auto}
+  .bar .filebtn{display:inline-flex;align-items:center}
+  .body{grid-template-columns:46px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .dock{max-height:max(130px,calc((100dvh - 250px) * .46));padding-bottom:52px}   /* the Help button floats over its end */
+}
+/* On its side: tools, picture and panel next to each other, buttons in one row. */
+@media (max-width:900px) and (max-height:520px) and (orientation:landscape){
+  .shell>#ncpairtabs{position:absolute;right:4px;top:0;margin:3px !important;z-index:3}
+  .bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:158px}
+  .bar>*{flex-shrink:0}
+  .body{grid-template-columns:46px minmax(0,1fr) minmax(190px,34%);grid-template-rows:minmax(0,1fr)}
+  .dock{grid-column:auto;max-height:none}
 }
 
 /* ---- tool rail ---- */

@@ -94,7 +94,7 @@
             (l.down ? '<span class="pill">off the shelf</span>' : '') + '<button data-got="' + esc(l.id) + '">Open</button></div>';
         }).join('') || '<p class="muted">You have no lessons yet.</p>';
         [].forEach.call(box.querySelectorAll('button[data-got]'), function (x) { x.onclick = function () { read(x.getAttribute('data-got')); }; });
-      }).catch(function (e) { b.disabled = false; box.hidden = false; box.textContent = 'Could not reach the Academy: ' + e.message; });
+      }).catch(function (e) { b.disabled = false; box.hidden = false; box.textContent = (e.unreachable ? e.message : 'Could not reach the Academy: ' + e.message); });
     };
   }
   mineToo();
@@ -137,7 +137,7 @@
           b.onclick = function () { read(b.getAttribute('data-id')); };
         });
       })
-      .catch(function (e) { note.textContent = 'Could not reach the Academy: ' + e.message; });
+      .catch(function (e) { note.textContent = (e.unreachable ? e.message : 'Could not reach the Academy: ' + e.message); });
   }
 
   /* ------------------------------------------------------------- one lesson */

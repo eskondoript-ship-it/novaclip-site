@@ -613,6 +613,8 @@
   }
 
   function intoEditor(file) {
+    /* the editor's own import: works whichever tab is open */
+    if (typeof window.__ncImportFiles === 'function') { window.__ncImportFiles([file]); return; }
     var input = editorInput();
     if (!input) return;
     var dt = new DataTransfer();

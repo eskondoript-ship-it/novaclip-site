@@ -141,7 +141,15 @@
     '  #root > div > div.flex-1 > .flex-col > .flex-1 > [class*="cursor-"] { display: none; }',
     /* 4 · the media library and the tool tabs */
     '  #root > div > div.flex-1 > div:first-child {',
-    '    order: 4; height: 38vh; min-height: 240px;',
+    '    order: 4; height: auto; min-height: 0;',
+    '  }',
+    /* THE OPEN PANEL HAS A HEIGHT OF ITS OWN. The box above was 38% of the
+       screen for the tabs AND the panel under them. There are twenty-three tabs
+       now, four rows of them, 207 pixels: on a 640 pixel phone that left 34 for
+       the panel, which is its title. */
+    '  #root > div > div.flex-1 > div:first-child > .flex-row { height: auto; }',
+    '  #root > div > div.flex-1 > div:first-child > .flex-row > :last-child {',
+    '    flex: 0 0 auto; width: 100%; height: max(320px, 52vh); height: max(320px, 52dvh); min-height: 0;',
     '  }',
 
     /* ---- the tool tabs lie down ---------------------------------------- */
@@ -265,7 +273,7 @@
     '  }',
     '  #root > div > div.flex-1 > div:first-child {',
     '    order: 4; width: 56% !important; flex: 0 0 56%;',
-    '    height: calc(100dvh - var(--nc-bar-h, 52px)); min-height: 0;',
+    '    height: calc(100dvh - var(--nc-bar-h, 52px)); min-height: 0; overflow: auto;',
     '  }',
     /* The timeline's control row wrapped to three lines in a 470px column,
        which is 110px of a 290px timeline spent on zoom and Snap. One line,

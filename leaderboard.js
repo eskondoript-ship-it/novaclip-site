@@ -360,11 +360,10 @@
         var m = String((err && err.message) || err || '');
         /* A rejected fetch has no status to report — the request never got an
            answer at all. Everything above threw with a sentence in it. */
-        if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) {
+        if (!(err && err.unreachable) && /Failed to fetch|NetworkError|Load failed/i.test(m)) {
           m = navigator.onLine === false
             ? 'You are offline, so there is nothing to compare with yet.'
-            : 'Nothing answered at that address. Either the worker is not deployed, ' +
-              'or it is not sending the CORS header the browser needs.';
+            : 'The scoreboard could not be reached. Check your connection and try again.';
         }
         self.offline(m + where);
       });

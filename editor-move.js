@@ -266,6 +266,7 @@
     frame.style.transform = b.rot ? 'rotate(' + b.rot + 'deg)' : '';
   }
   function queueSync() {
+    touchRule();
     if (syncQueued) return;
     syncQueued = true;
     (window.requestAnimationFrame || setTimeout)(sync);
@@ -319,6 +320,15 @@
     }
   }
   function hideGuide() { if (guide) showGuide(previewCanvas() || document.body, null, null); }
+
+  /* A FINGER ON THE PREVIEW MOVES THE CLIP THAT IS SELECTED, and otherwise the
+     page. The preview is a third of a phone's screen, and it held on to every
+     swipe whether or not there was anything in it to move. */
+  function touchRule(cv) {
+    cv = cv || previewCanvas(); if (!cv) return;
+    var s = S(), st = s && s.getState(), on = !!st && (st.clips || []).some(function (c) { return c.id === st.selectedClipId && c.kind !== 'audio'; });
+    var want = on ? 'none' : 'pan-y'; if (cv.style.touchAction !== want) cv.style.touchAction = want;
+  }
 
   function onDown(e) {
     var s = S(); if (!s || e.button > 0) return;
@@ -376,7 +386,7 @@
       if (cv) {
         var s0 = S();
         cv.style.cursor = (s0 && target(s0.getState())) ? 'grab' : '';
-        cv.style.touchAction = 'none';
+        touchRule(cv);
       }
       return;
     }

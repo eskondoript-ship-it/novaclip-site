@@ -562,8 +562,13 @@
        little too far left the editor altogether. overscroll-behavior tells
        the browser the page does not hand that gesture on. */
     touchCss.textContent = '.cursor-grab.ring-2{touch-action:none}' +
-      'html,body{overscroll-behavior:none}' +
-      '.overflow-auto,.overflow-y-auto,.overflow-x-auto{overscroll-behavior:contain}' +
+      /* ON html AND NOT ON body. The page itself scrolls through html; body is a
+         box inside it with nothing of its own to scroll, and told not to hand
+         anything on it swallowed every finger: on a phone the editor is two
+         screens tall and could not be moved at all. The panels keep sideways to
+         themselves and hand up and down on when they reach their end. */
+      'html{overscroll-behavior:none}' +
+      '.overflow-auto,.overflow-y-auto,.overflow-x-auto{overscroll-behavior-x:contain}' +
       /* THE RULER BLURRED WHATEVER WAS BEHIND IT, AND WHAT IS BEHIND IT IS
          THE TIMELINE SCROLLING. It is a sticky strip across the whole width
          with backdrop-blur on it, so every frame of a scroll the browser had

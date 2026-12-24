@@ -83,7 +83,7 @@
   function say(kind, title, detail) {
     var m = el('.nctts-say');
     if (!m) return;
-    m.style.display = '';
+    m.style.display = 'block';      /* '' hands it back to the style sheet, which says hidden */
     m.className = 'nctts-say ' + kind;
     m.innerHTML = '<b>' + esc(title) + '</b>' + (detail ? '<span>' + esc(detail) + '</span>' : '');
   }
@@ -150,7 +150,7 @@
         dl.href = lastUrl;
         dl.download = 'novaclip-voice.wav';
       }
-      if (out) out.style.display = '';
+      if (out) out.style.display = 'flex';
       say('yes', t('tts_done', 'Done'),
           'Save it, then open it in the Audio editor to trim or fade it.');
     }).catch(function (e) {

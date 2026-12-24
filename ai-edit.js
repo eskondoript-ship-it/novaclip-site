@@ -208,8 +208,10 @@
       if (!c) return no('There is no clip on the timeline at ' + fmt(t) + '.');
       st.updateClipTransform(c.id, {
         scale: clamp(a.scale, 0.2, 4, 1.35),
-        positionX: clamp(a.x, -1, 1, 0) * 400,
-        positionY: clamp(a.y, -1, 1, 0) * 400
+        /* the editor's own unit: 1 is half a frame. It was multiplied by 400,
+           which put the picture two hundred screens away. */
+        positionX: clamp(a.x, -1, 1, 0),
+        positionY: clamp(a.y, -1, 1, 0)
       });
       return ok('Zoomed the clip at ' + fmt(t) + ' to ' + clamp(a.scale, 0.2, 4, 1.35) + '×.');
     },
@@ -235,9 +237,11 @@
       var set = {}, any = false;
       ['brightness', 'contrast', 'saturation', 'temperature'].forEach(function (k) {
         var v = a[k === 'temperature' ? (a.temperature !== undefined ? 'temperature' : 'warmth') : k];
-        if (v !== undefined && !isNaN(parseFloat(v))) { set[k] = clamp(v, -100, 100, 0); any = true; }
+        if (v !== undefined && !isNaN(parseFloat(v))) { set[k] = clamp(v, -100, 100, 0) / (k === 'temperature' ? 1 : 100); any = true; }
       });
-      if (!any) { set.saturation = 15; set.contrast = 10; }
+      /* The plan speaks in -100 to 100. The editor's sliders run from -1 to 1,
+         except warmth: sent as they were, a touch of contrast was a white screen. */
+      if (!any) { set.saturation = .15; set.contrast = .1; }
       st.updateClipColor(c.id, set);
       return ok('Graded the clip at ' + fmt(t) + ' (' + Object.keys(set).join(', ') + ').');
     },
@@ -247,7 +251,7 @@
       var key = effectKey(a.effect) || effectKey(a.filter) || guessEffect(s.do);
       if (!key) return no('The step did not name a filter this editor has.', 'effects');
       var set = {};
-      set[key] = clamp(a.amount, 0, 100, 60);
+      set[key] = clamp(a.amount, 0, 100, 60) / 100;
       st.updateClipEffects(c.id, set);
       return ok('Applied the ' + key + ' filter to the clip at ' + fmt(t) + '.');
     },

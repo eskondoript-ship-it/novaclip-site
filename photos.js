@@ -170,7 +170,10 @@
           if (!p.thumbnail || !p.thumbnail.source) return;
           out.push({
             title: p.title,
-            file: p.pageimage ? 'File:' + p.pageimage : '',
+            /* The first answer writes the name with underscores, the second with
+               spaces. Compared as they came, every picture with a space in its name
+               was thrown away as having no licence: nearly all of them. */
+            file: p.pageimage ? 'File:' + p.pageimage.replace(/_/g, ' ') : '',
             thumb: p.thumbnail.source,
             full: (p.original && p.original.source) || p.thumbnail.source,
             page: p.fullurl || ('https://en.wikipedia.org/wiki/' + encodeURIComponent(p.title)),
@@ -229,7 +232,7 @@
         Object.keys(pages).forEach(function (k) {
           var p = pages[k];
           var ii = p.imageinfo && p.imageinfo[0];
-          if (p.title && ii) byTitle[p.title] = ii.extmetadata;
+          if (p.title && ii) byTitle[p.title.replace(/_/g, ' ')] = ii.extmetadata;
         });
         var kept = [];
         named.forEach(function (it) {
@@ -580,6 +583,8 @@
      own __ncMissing says so by name.
      -------------------------------------------------------------------------- */
   function intoEditor(file) {
+    /* the editor's own import: works whichever tab is open */
+    if (typeof window.__ncImportFiles === 'function') { window.__ncImportFiles([file]); return; }
     var input = editorInput();
     if (!input) return;
     var dt = new DataTransfer();
