@@ -766,7 +766,7 @@
   [['Drizzle', 60, .05, .6], ['Rain', 130, .08, 1], ['Downpour', 220, .12, 1.5]].forEach(function (R, ri) {
     [['straight', 0], ['slanting', .22], ['driving', .5]].forEach(function (A, ai) {
       fx('rain' + ri + '_' + ai, R[0] + ' · ' + A[0], 'Weather', R[0] + ' falling ' + A[0] + ' across the shot.', function (g, w, h, v, t) {
-        layer(g, w, h, v * .7, 'screen', function (lg) {
+        layer(g, w, h, v * (ri === 2 && ai ? .5 : .7), 'screen', function (lg) {
           lg.strokeStyle = 'rgba(210,225,255,.95)'; lg.lineWidth = Math.max(1.5, w / 420); lg.beginPath();
           particles(R[1], ri * 9 + ai, t || 0, function (i, a, b, c, tt) {
             var y = ((b + tt * (1.2 + c * .8) * R[3]) % 1.2 - .1) * h, x = ((a + (y / h) * A[1]) % 1.2 - .1) * w, L = h * R[2] * (.6 + c * .7);
@@ -1712,6 +1712,7 @@
     });
   });
   /* ---- the picture rolling like a set losing its hold ---- */
+  var vsm = null, vsm2 = null;
   [['up', 1, 1], ['down', 1, -1], ['left', 0, 1], ['right', 0, -1]].forEach(function (D, di) {
     [['once', 1], ['twice', 2], ['three times', 3]].forEach(function (K, ki) {
       tr('vroll' + di + '_' + ki, 'Roll ' + D[0] + ' · ' + K[0], 'Glitch', 'The picture rolls ' + D[0] + ' through the frame ' + K[0] + ' and locks, like an old set finding its hold.',
@@ -1723,6 +1724,17 @@
            g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
            if (D[1]) { g.drawImage(src, 0, off); g.drawImage(src, 0, off - h); }
            else { g.drawImage(src, off, 0); g.drawImage(src, off - w, 0); }
+           /* A PICTURE GOING PAST FAST IS A SMEAR, NOT A STROBE. Rolled two or
+              three times in a second with its edges sharp, the light and dark
+              parts went by quickly enough to flash five times a second. While it
+              is moving fast the picture is smeared along its own direction. */
+           if (K[1] > 1) {
+             var sp = Math.min(1, p * (1 - p) * 5.2) * (K[1] > 2 ? .92 : .86), a = vsm || (vsm = document.createElement('canvas')), b = vsm2 || (vsm2 = document.createElement('canvas'));
+             a.width = D[1] ? 64 : 16; a.height = D[1] ? 16 : 64; b.width = D[1] ? 64 : 1; b.height = D[1] ? 1 : 64;
+             var ag = a.getContext('2d'), bg = b.getContext('2d'); ag.imageSmoothingQuality = bg.imageSmoothingQuality = 'high';
+             ag.drawImage(src, 0, 0, a.width, a.height); bg.drawImage(a, 0, 0, b.width, b.height);
+             g.globalAlpha = sp; g.drawImage(b, 0, 0, w, h);
+           }
            g.restore();
          });
     });

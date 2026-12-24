@@ -1285,7 +1285,7 @@
   FXCAT.sharpen       = ['Sharpen',        'An unsharp mask. Clarity lifts local contrast, this one bites.'];
   FXCAT.tealorange    = ['Teal & orange',  'Shadows to teal, skin to orange. The blockbuster grade.'];
   FXCAT.crushblacks   = ['Crushed blacks', 'Blacks down, whites up, nothing left in the middle.'];
-  FXCAT.flicker       = ['Flicker',        'A strobe on a fixed cycle, so an export lands it where the preview did.'];
+  FXCAT.flicker       = ['Flicker',        'The picture swings bright and dark, slowly enough to stay under the limit for flashing.'];
 
   /* ---- TEN THAT WERE ALREADY HERE AND NEVER LISTED ----------------------
      Painters in editor-fx.js with no FXCAT entry, so the library drew 61 of
@@ -1806,7 +1806,7 @@
      so it strobes the same way every play. */
   TPAINT.strobecut = function (g, w, h, p, dir) {
     var c = cover(p, dir);
-    var phase = Math.sin(c * c * 42) > 0 ? 1 : 0;
+    var phase = /* three flashes, not five: see PAINT.flicker */ Math.sin(c * c * 14) > 0 ? 1 : 0;
     if (phase) {
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalCompositeOperation = 'lighter';
@@ -2137,7 +2137,7 @@
   TCAT.taperewind    = ['Tape rewind',    'Glitch', 1, 'Horizontal streaking with the picture pulled sideways.'];
   TCAT.filmadvance   = ['Film advance',   'Glitch', 1, 'Slips vertically with the projector frame bar crossing.'];
   TCAT.prismsweep    = ['Prism sweep',    'Glitch', 1, 'The seam itself splits into red, green and blue.'];
-  TCAT.strobecut     = ['Strobe cut',     'Light',  1, 'Hard flashes closing up to the cut.'];
+  TCAT.strobecut     = ['Strobe cut',     'Light',  1, 'Three soft flashes on the way to the cut.'];
   TCAT.colourbleed   = ['Colour bleed',   'Light',  1, 'Saturation runs away like dye in water.'];
   TCAT.whipv         = ['Whip up',        'Motion', 1, 'The whip pan, on the vertical.'];
   TCAT.zoomrotate    = ['Zoom spin',      'Motion', 1, 'Pushes in and rotates, with the smear that follows.'];
@@ -2429,7 +2429,10 @@
   /* 10. FLICKER — the strobe on the beat. A cycle rather than a coin flip, so
          an export lands it in the same places a preview did. */
   PAINT.flicker = function (g, w, h, v) {
-    var rate = P('flicker', 'rate', 8);
+    /* NEVER MORE THAN THREE FLASHES A SECOND. It was eight, over the whole
+       picture, which is well past what can set off a seizure in somebody with
+       photosensitive epilepsy (WCAG 2.3.1 draws the line at three). */
+    var rate = Math.min(2.8, P('flicker', 'rate', 2.5));
     var depth = clamp(v * P('flicker', 'depth', 0.5), 0, 1);
     if (depth <= 0) return;
     var ph = (nowSec() * rate) % 1;

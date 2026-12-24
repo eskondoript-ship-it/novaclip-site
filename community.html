@@ -291,7 +291,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = t => window.ncEscape(t);
 
   const SERVER = (typeof ncServer === 'function') ? ncServer() : '';
   const code = (typeof ncCode === 'function' && ncCode()) || '';
@@ -386,12 +386,22 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         (p.mine ? '<span class="tag">YOU</span>' : '') +
         '<span class="when">' + ago + '</span></div>' +
         '<div class="tx">' + esc(p.text) + '</div></div>' +
-        (p.mine ? '<button class="del" data-id="' + esc(p.id) + '" title="Delete">×</button>' : '') +
+        (p.mine ? '<button class="del" data-id="' + esc(p.id) + '" title="Delete">×</button>'
+          : '<button class="mini rep" data-id="' + esc(p.id) + '">Report</button>') +
         '</div>';
     }).join('');
     $('posts').querySelectorAll('.del').forEach(b => b.onclick = async () => {
       try { drawPosts((await api('/post/delete', { room: room, id: b.dataset.id })).posts); }
       catch (e) { if (!handleSuspension(e)) say('postSay', 'no', 'Could not delete', e.error || ''); }
+    });
+    /* A group is where bullying happens out of sight, and it had no way to tell
+       anybody. The room goes with the report, so a group post can be found. */
+    $('posts').querySelectorAll('.rep').forEach(b => b.onclick = async () => {
+      const why = prompt('What is wrong with this post?', '');
+      if (why === null) return;
+      b.disabled = true;
+      try { await api('/report', { postId: b.dataset.id, room: room, reason: why || 'Not specified' }); b.textContent = 'Reported'; }
+      catch (e) { b.disabled = false; if (!handleSuspension(e)) say('postSay', 'no', 'Could not report it', e.error || ''); }
     });
   }
 

@@ -2585,6 +2585,7 @@
               timestamp: Math.round(frames * 1e6 / fps),
               duration: Math.round(1e6 / fps)
             });
+            if (flash) flash.add(canvas, frames / fps);
             encoder.encode(frame, { keyFrame: frames % Math.max(1, Math.round(fps * KEY_EVERY_S)) === 0 });
             frame.close();
             frames++;
@@ -2774,6 +2775,17 @@
        way of being told apart from "my export never used this file at all",
        which is exactly the hour I lost chasing the wrong one of those. The
        reason is recorded where the frame rate already is. */
+    /* A live recording is measured as it is drawn, against the ordinary clock. */
+    function watchLive(stream, got) {
+      var rec = got && got.recorder, cv = canvasFor.get(stream), t0 = REAL_NOW();
+      if (!flash || !rec || !cv) return;
+      (function look() {
+        if (REAL_NOW() - t0 > 7.2e6 || (rec.state === 'inactive' && REAL_NOW() - t0 > 30000) || rec.__ncDone) return;
+        if (rec.state === 'recording') flash.add(cv, (REAL_NOW() - t0) / 1000);
+        requestAnimationFrame(look);
+      })();
+      try { rec.addEventListener('stop', function () { rec.__ncDone = true; }); } catch (e) {}
+    }
     function fellBack(why) {
       try { window.NC_EXPORT_OFFLINE.last = { path: 'real-time', why: why }; } catch (e) {}
     }
@@ -2781,8 +2793,10 @@
     var wrapped = function (stream, format, codec, bps) {
       var fallback = function (why) {
         fellBack(why || 'unknown');
-        return prev(stream, format, codec, bps);
+        return Promise.resolve(prev(stream, format, codec, bps)).then(function (got) { try { watchLive(stream, got); } catch (e) {} return got; });
       };
+      /* Every attempt starts its own count: the file is the last one's. */
+      flash = window.NC_FLASH ? NC_FLASH.meter() : null;
       try {
         /* Per export: a project can gain or lose sound between two of them. */
         realAudio = null; decoded = {};
@@ -2967,7 +2981,22 @@
       clock(parts[0][1]) + ') went on ' + parts[0][0] + '.' + hint + ' Press Copy and send this if you want it looked at. [' + JSON.stringify(note) + ']');
   }
 
+  /* THE FLASHING IN THE FINISHED VIDEO, said after the slow-export note so that
+     it is the one left on the screen. The file is still theirs. */
+  var flash = null;
+  function tellFlash() {
+    var r = flash && flash.result(); if (!r) return;
+    window.NC_EXPORT_OFFLINE.flash = r;
+    if (!r.over) return;
+    var at = Math.floor(r.at / 60) + ':' + String(Math.floor(r.at % 60)).padStart(2, '0');
+    var T = window.ncT || function (x) { return x; };
+    window.__ncExportSay(T('Before you post this: it flashes fast, and that can cause a seizure in somebody with photosensitive epilepsy.') + ' ' +
+      T('More than 3 flashes in a second is over the safe limit.') + ' ' + T('Where it starts:') + ' ' + at + '. ' +
+      T('Take out a flashing effect there, or slow the cuts down, and export again.'));
+  }
+
   window.__ncStamp = function (blob) {
+    try { tellFlash(); } catch (e) {}
     try {
       if (!blob || !/mp4/i.test(String(blob.type || ''))) return blob;
       var L = window.NC_EXPORT_OFFLINE.last || {}, since = window.__ncExportRunAt || 0;
@@ -2980,7 +3009,7 @@
         forced: L.forcedFrames, held: L.held, short: L.short, softEncoder: L.softEncoder, video: L.video,
         audio: L.audio ? (L.audio.codec + (L.audio.packets ? ':' + L.audio.packets : '')) : null,
         rememberedSafe: rememberedSafe(), size: L.size, ms: L.timing || undefined, made: projectShape() };
-      try { tellIfSlow(note); } catch (e) {}
+      try { if (!flash || !flash.result().over) tellIfSlow(note); } catch (e) {}
       var owner = false; try { owner = !!(window.ncIsOwner && window.ncIsOwner()); } catch (e) {}
       if (owner) { note.cores = navigator.hardwareConcurrency; note.ua = String(navigator.userAgent || '').slice(0, 160); }
       var text = new TextEncoder().encode('NOVACLIP-EXPORT-NOTE ' + JSON.stringify(note));

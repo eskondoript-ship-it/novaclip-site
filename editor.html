@@ -1917,11 +1917,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         } catch (e) { el.value = v; }
       }
 
-      function esc(t) {
-        return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-      }
+      function esc(t) { return window.ncEscape(t); }
       function ago(t) {
         if (!t) return 'never opened';
         var d = Date.now() - t, m = Math.round(d / 60000);
@@ -2484,6 +2480,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
      AFTER export-fix.js, which owns __ncPickRecorder and the stall test this
      wraps and borrows. -->
 <script src='vendor/mp4-muxer/mp4-muxer.js' defer></script>
+<script src='flash-meter.js' defer></script>
 <script src='editor-export-offline.js' defer></script>
 
 <!-- THE FIVE TOOLS MOVE INTO THE RAIL. CC Captions, Beats, Reframe, Looks and

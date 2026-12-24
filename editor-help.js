@@ -274,7 +274,7 @@
         'Bring footage in from <b>Media</b> on the left, then drag it onto a lane.',
         'Cut and arrange on the timeline at the bottom; style the selected clip with the tabs on the right.',
         'The rail on the left is where things come from — text, transitions, effects, stickers, sound.',
-        'Press <b>Export</b> when it is done. It is checked for heavy flashing and blank footage first, on your own machine.'
+        'Press <b>Export</b> when it is done. It is checked for fast flashing while it is made, on your own machine, and you are told if there is too much.'
       ],
       tip: 'Ctrl+Z undoes, Ctrl+Shift+Z redoes, and the arrow keys nudge the selected clip along the timeline — Shift for a whole second.'
     },
@@ -294,7 +294,7 @@
       what: 'Turning the timeline into a file you can post.',
       steps: [
         'Press <b>Export</b> in the top bar.',
-        'It checks the video for heavy flashing and for blank footage first — on your machine, nothing is sent anywhere.',
+        'It checks the video for fast flashing while it is made — on your machine, nothing is sent anywhere — and tells you if there is too much.',
         'Pick the format, then let it run. It renders in this tab, so leave it open.',
         'The file is saved to your downloads like any other download.'
       ],
@@ -570,9 +570,7 @@
   /* --------------------------------------------------------------------- */
   var card = null, btnL = null, btnR = null, openId = '', openSide = 'left';
 
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
+  function esc(s) { return window.ncEscape(s); }
   /* The steps are ours and contain <b> and <i> on purpose, so they are not
      escaped — but an AI answer is not ours and always is. */
   /* Only bold, and only as a tag with nothing in it. Some of these cards are
@@ -580,9 +578,7 @@
      anybody's: a post that talked the AI into writing a script would otherwise
      have run here. */
   function html(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    }).replace(/&amp;(#?[a-z0-9]{2,8};)/gi, '&$1').replace(/&lt;(\/?)(b|i|em|strong|code|kbd|br)&gt;/gi, '<$1$2>');
+    return window.ncEscape(t).replace(/&amp;(#?[a-z0-9]{2,8};)/gi, '&$1').replace(/&lt;(\/?)(b|i|em|strong|code|kbd|br)&gt;/gi, '<$1$2>');
   }
 
   /* What the project looks like right now, in one line, so an answer can be

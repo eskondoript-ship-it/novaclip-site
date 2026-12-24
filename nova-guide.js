@@ -61,7 +61,7 @@
         'Drop a clip on the timeline, or use <b>Upload</b> in the media panel on the left.',
         'Drag the ends of a clip to trim it. Use the tabs on the right — <b>Transform</b>, <b>Color</b>, <b>Effects</b>, <b>Audio</b>, <b>Keyframes</b> — to change the selected clip.',
         'Add text, transitions, stickers and sound from the rail on the far left.',
-        'Press <b>Export</b> when you are done. The clip is checked for heavy flashing and blank footage first, on your own machine.'
+        'Press <b>Export</b> when you are done. The video is checked for fast flashing while it is made, on your own machine, and you are told if there is too much.'
       ],
       tip: 'Nothing you drop in here is uploaded. The editing happens in your browser, which is why it works with the wifi off.'
     },
@@ -431,9 +431,7 @@
      anybody's: a post that talked the AI into writing a script would otherwise
      have run here. */
   function safe(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    }).replace(/&amp;(#?[a-z0-9]{2,8};)/gi, '&$1').replace(/&lt;(\/?)(b|i|em|strong|code|kbd|br)&gt;/gi, '<$1$2>');
+    return window.ncEscape(t).replace(/&amp;(#?[a-z0-9]{2,8};)/gi, '&$1').replace(/&lt;(\/?)(b|i|em|strong|code|kbd|br)&gt;/gi, '<$1$2>');
   }
 
   function render(g) {
@@ -464,11 +462,7 @@
       }, 420);
     };
   }
-  function esc(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
+  function esc(t) { return window.ncEscape(t); }
 
   /* show() takes an optional walkthrough now.
 
