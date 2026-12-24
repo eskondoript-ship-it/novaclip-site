@@ -90,7 +90,7 @@ test('a paid plan counts when the accounts worker signed for it, and only then',
   let r; for (let i = 0; i < 12; i++) r = await s.post(say('q' + i), { 'X-NC-Token': good });
   assert.equal(r.status, 200);
   for (let i = 0; i < 8; i++) r = await s.post(say('z' + i), { 'X-NC-Token': bad, 'CF-Connecting-IP': '198.51.100.8' });
-  assert.equal(r.status, 200); assert.equal(r.h.get('X-NC-Budget-Left'), '2');
+  assert.equal(r.status, 401, 'a token nobody signed is no token, and no token is no answer');
 });
 test('a live search costs 18 however it is asked for', async () => {
   for (const b of [say('t', { search: true }), say('t', {}, { tools: [{ google_search: {} }] }), say('t', {}, { tools: [{ googleSearch: {} }] })]) {

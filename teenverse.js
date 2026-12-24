@@ -652,6 +652,7 @@
     });
   }
 
+  var KINDS = { appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED', lesson: 'LESSON' };
   function renderMod(zone, out) {
     var open = (out.queue || []).filter(function (r) { return r.state === 'open'; });
     zone.innerHTML =
@@ -661,10 +662,10 @@
         "<div class='in'>" +
           (out.queue && out.queue.length
             ? out.queue.map(function (r) {
-                var hidden = (out.hidden || []).indexOf(r.postId) >= 0;
+                var hidden = r.kind === 'lesson' ? r.state === 'hidden' : (out.hidden || []).indexOf(r.postId) >= 0;
                 return "<div class='tv-modrow" + (r.count > 2 ? ' hot' : '') +
                   (r.state !== 'open' ? ' done' : '') + "'>" +
-                  "<div class='l'><b>" + esc({ appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED' }[r.kind] ? { appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED' }[r.kind] + ' \u00b7 ' : '') + esc(r.reason) +
+                  "<div class='l'><b>" + esc(KINDS[r.kind] ? KINDS[r.kind] + ' \u00b7 ' : '') + esc(r.reason) +
                     (r.count > 1 ? " <span class='tv-count'>×" + r.count + '</span>' : '') + '</b>' +
                     (r.note ? '<p>' + esc(r.note) + '</p>' : '') +
                     (r.text ? "<p style='white-space:pre-wrap'>\u201C" + esc(r.text) + '\u201D' + (r.name ? ' \u2014 ' + esc(r.name) : '') + '</p>' : '') +
@@ -673,9 +674,9 @@
                   "<div class='acts'>" +
                     (r.kind === 'appeal' ? "<button class='tv-btn tv-btn-green tv-btn-sm' type='button' data-act='lift' data-id='" + esc(r.postId) + "'><span>Lift the pause</span></button>" : '') +
                     (r.kind === 'held' && r.state === 'open' ? "<button class='tv-btn tv-btn-green tv-btn-sm' type='button' data-act='post' data-id='" + esc(r.postId) + "'><span>Post it</span></button>" : '') +
-                    (r.kind ? '' : "<button class='tv-btn tv-btn-amber tv-btn-sm' type='button' data-act='" +
+                    (r.kind && r.kind !== 'lesson' ? '' : "<button class='tv-btn tv-btn-amber tv-btn-sm' type='button' data-act='" +
                       (hidden ? 'unhide' : 'hide') + "' data-id='" + esc(r.postId) + "'>" +
-                      (hidden ? I.eye : I.eyeoff) + '<span>' + (hidden ? 'Unhide' : 'Hide') + '</span></button>') +
+                      (hidden ? I.eye : I.eyeoff) + '<span>' + (r.kind === 'lesson' ? (hidden ? 'Put it back' : 'Take it down') : hidden ? 'Unhide' : 'Hide') + '</span></button>') +
                     "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-act='dismiss' " +
                       "data-id='" + esc(r.postId) + "'><span>Dismiss</span></button>" +
                     "<button class='tv-btn tv-btn-danger tv-btn-sm' type='button' data-act='suspend' " +
@@ -976,7 +977,7 @@
     var why = prompt('What is wrong with it?\n\nBullying / Unsafe / Spam / Something else');
     if (why === null) return;
     if (!server()) return toast('Reports need the community server.', 'error');
-    api('/report', { postId: id, reason: why || 'Not specified' }).then(function (r) {
+    api('/report', { postId: id, room: 'main', key: myKey(), code: myCode(), reason: why || 'Not specified' }).then(function (r) {
       if (r.error) return toast(r.error, 'error');
       toast('Reported. A moderator will look.', 'success');
     }).catch(function () { toast('Could not send the report.', 'error'); });

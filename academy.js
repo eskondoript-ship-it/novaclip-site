@@ -202,6 +202,19 @@
         }
         out.appendChild(payButton(row, id));
       }
+      if (!row.owner) {
+        var rep = document.createElement('button');
+        rep.type = 'button'; rep.id = 'r-report'; rep.className = 'plain'; rep.textContent = 'Report this lesson';
+        rep.style.cssText = 'display:block;margin-top:18px;min-height:44px;background:none;border:0;padding:0;font:inherit;color:inherit;opacity:.75;text-decoration:underline;cursor:pointer';
+        rep.onclick = function () {
+          var why = prompt('What is wrong with this lesson?\n\nFor example: it asks people to get in touch, it is unkind, it is copied, or something in it felt unsafe.');
+          if (why === null) return;
+          rep.disabled = true;
+          api('/report', { lesson: id, reason: why || 'Not specified' }).then(function () { rep.textContent = 'Reported. A person will look at it.'; })
+            .catch(function (e) { rep.disabled = false; rep.textContent = 'That did not go through (' + e.message + '). Try again'; });
+        };
+        out.appendChild(rep);
+      }
       $('readcard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }).catch(function (e) {
       $('readcard').hidden = false;

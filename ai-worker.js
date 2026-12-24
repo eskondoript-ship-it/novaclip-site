@@ -942,8 +942,8 @@ function wholeAnswer(text) {
                   clearing storage does not reset them
      the tier     a paid or trial tier in the token is believed
 
-   WITHOUT A TOKEN a request is on the free allowance of its address, shared
-   with everybody behind that address. The page therefore asks for a token
+   WITHOUT A TOKEN a request is refused (401, X-NC-Need-Token), because "the AI is
+   off for this child" is a rule about an account. The page asks for a token
    before its first question (the account is made then, not on arrival).
 
    With no AI_TOKEN_SECRET nobody can be vouched for, so everybody is on the
@@ -2656,7 +2656,17 @@ async function handle(request, env) {
     /* The monthly allowance. After the rate limit (which is about abuse) and
        after the parse (because what a request costs depends on what is in
        it), before anything is sent to a vendor. */
-    await identify(env, request);
+    const asks = await identify(env, request);
+    /* NOBODY WITHOUT A NAME. A parent switches the AI off on the account, and the
+       accounts worker then gives that account no token. That meant little while
+       a request without one was answered too. Only where tokens exist: with
+       no AI_TOKEN_SECRET nobody can have one. Below the check for somebody in
+       trouble, who is answered whoever they are. */
+    if (typeof env.AI_TOKEN_SECRET === 'string' && env.AI_TOKEN_SECRET.length >= 16 && !asks.acct && !(await isOwner(env, request))) {
+      const r = fail(401, 'The AI needs to know which account is asking. Reload the page and try again.');
+      try { r.headers.set('X-NC-Need-Token', '1'); } catch (e) {}
+      return r;
+    }
     const bud = await budget(env, request, ip, url.pathname, body);
     if (!bud.allow) {
       const msg = bud.kind === 'images'

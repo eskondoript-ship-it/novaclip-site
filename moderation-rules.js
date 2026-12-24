@@ -178,6 +178,8 @@ const NC_SCREEN = (function () {
   /* --- ways to be reached somewhere nobody is looking --- */
   const APPS = '(?:whats ?app|whatapp|wasap|watsap|wa|telegram|telegr|tele|tg|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|signal|skype|wechat|messenger|fb|facebook|michat|omegle|tiktok|twitter)';
   const CONTACT = [
+    'whats ?app me|(?:ada|punya|cek|liat|lihat|di) (?:nomor|nomer|no) (?:wa|hp|whatsapp)(?: (?:aku|ku|gue|gw|saya|di bio))?|(?:id line|line id)\\b(?! (?:art|animation|up))',
+    '(?:add|save|simpan) (?:line|wa|tele|dc|discord|snap|ig) (?!story|stories|reels?|feed|post|filter)\\w{3,}',
     '(?:add|dm|pm|msg|message|text|chat|call|hit|contact|follow|reach|find) (?:me|us)(?: up)?(?: (?:on|in|at|via|through|over))? ' + APPS,
     '(?:dm|pm|msg|message|text|call) me|(?:add|follow|get) (?:my|me on my) ' + APPS,
     '(?:my|gue|gw|gua|aku|ini|nih) ' + APPS + ' (?:is|nya|ku|user|username|name|id|aku|gue|gw|number|nomor)',
@@ -198,9 +200,17 @@ const NC_SCREEN = (function () {
     if (/[^\s@]+(?:@| ?[\[(]at[\])] ?| at )(?:[a-z0-9-]+)(?:\.| ?[\[(]dot[\])] ?| dot )(?:com|net|org|id|co|io|pt|es|me)\b/.test(t)) return true;
     if (/\b(?:https?:\/\/|www\.)\S/.test(t) || /\b[a-z0-9-]{2,}\.(?:com|net|org|id|gg|me|io|xyz|link|ly|to|app)\b/.test(t)) return true;
     if (/\b(?:whatsapp|wa|telegram|tele|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|tiktok)\s*(?:[:=]|@)\s*\S{3,}/.test(t) || /\b[a-z0-9_.]{2,32}#\d{4}\b/.test(t)) return true;
+    /* AN APP AND THEN A NAME: "ig rafi.edits", "line rafi99". The name has to look
+       like one (a dot, a digit or an underscore in it), or "edit for ig reels"
+       would be somebody's address. */
+    const H = '@?(?=[a-z0-9._]*[a-z])(?=[a-z0-9._]*[0-9._][a-z0-9._]*)[a-z0-9][a-z0-9._]{2,30}';
+    if (new RegExp('\\b(?:whatsapp|wa|telegram|tele|tg|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|michat)(?:nya|ku)?(?: (?:id|user|username|akun|aku|saya|gue|gw|ku|is|nya|ya|me|yaa?|di|:))* ' + H + '(?![a-z0-9._])', '').test(t.replace(/\b(?:\d+(?:[.,:x]\d+)*(?:p|fps|k|s|px|jt|rb|x\d+)?|v\d+)\b/g, ' '))) return true;
+    if (new RegExp('(?:^|\\s)@[a-z0-9._]{3,30}(?: \\w+){0,2} (?:ig|insta|instagram|tiktok|line|tele|telegram|dc|discord|wa)\\b').test(t)) return true;
     /* A phone number: nine to fifteen digits close together, however they are
        broken up. Not a view count (1.000.000.000) and not a date. */
     const runs = t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').match(/[+(]?\d[\d\s().\-_/]{6,}\d/g) || [];
+    /* "my number 351 912 345 678" is spaced like a count of views, and is not one. */
+    if (/\b(?:number|phone|nomor|nomer|telp|telepon|telefone|telemovel|hp|call|sms)\b[^0-9+]{0,12}[+(]?\d(?:[\s().-]*\d){8,14}\b/.test(t)) return true;
     if (runs.some(function (r) {
       const s = r.trim(), d = s.replace(/\D/g, '');
       return d.length >= 9 && d.length <= 15 && !/^[1-9]\d{0,2}(?:[. ,]\d{3})+$/.test(s) && !/^0+$/.test(d);
@@ -221,6 +231,7 @@ const NC_SCREEN = (function () {
     if (any(clean, SWEAR)) return { ok: false, kind: 'swear' };
     return { ok: true, kind: '' };
   }
+  screen.reach = reach;
   return screen;
 })();
 /* NC-SCREEN-END */

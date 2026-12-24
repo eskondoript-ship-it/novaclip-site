@@ -922,6 +922,8 @@ const NC_SCREEN = (function () {
   /* --- ways to be reached somewhere nobody is looking --- */
   const APPS = '(?:whats ?app|whatapp|wasap|watsap|wa|telegram|telegr|tele|tg|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|signal|skype|wechat|messenger|fb|facebook|michat|omegle|tiktok|twitter)';
   const CONTACT = [
+    'whats ?app me|(?:ada|punya|cek|liat|lihat|di) (?:nomor|nomer|no) (?:wa|hp|whatsapp)(?: (?:aku|ku|gue|gw|saya|di bio))?|(?:id line|line id)\\b(?! (?:art|animation|up))',
+    '(?:add|save|simpan) (?:line|wa|tele|dc|discord|snap|ig) (?!story|stories|reels?|feed|post|filter)\\w{3,}',
     '(?:add|dm|pm|msg|message|text|chat|call|hit|contact|follow|reach|find) (?:me|us)(?: up)?(?: (?:on|in|at|via|through|over))? ' + APPS,
     '(?:dm|pm|msg|message|text|call) me|(?:add|follow|get) (?:my|me on my) ' + APPS,
     '(?:my|gue|gw|gua|aku|ini|nih) ' + APPS + ' (?:is|nya|ku|user|username|name|id|aku|gue|gw|number|nomor)',
@@ -942,9 +944,17 @@ const NC_SCREEN = (function () {
     if (/[^\s@]+(?:@| ?[\[(]at[\])] ?| at )(?:[a-z0-9-]+)(?:\.| ?[\[(]dot[\])] ?| dot )(?:com|net|org|id|co|io|pt|es|me)\b/.test(t)) return true;
     if (/\b(?:https?:\/\/|www\.)\S/.test(t) || /\b[a-z0-9-]{2,}\.(?:com|net|org|id|gg|me|io|xyz|link|ly|to|app)\b/.test(t)) return true;
     if (/\b(?:whatsapp|wa|telegram|tele|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|tiktok)\s*(?:[:=]|@)\s*\S{3,}/.test(t) || /\b[a-z0-9_.]{2,32}#\d{4}\b/.test(t)) return true;
+    /* AN APP AND THEN A NAME: "ig rafi.edits", "line rafi99". The name has to look
+       like one (a dot, a digit or an underscore in it), or "edit for ig reels"
+       would be somebody's address. */
+    const H = '@?(?=[a-z0-9._]*[a-z])(?=[a-z0-9._]*[0-9._][a-z0-9._]*)[a-z0-9][a-z0-9._]{2,30}';
+    if (new RegExp('\\b(?:whatsapp|wa|telegram|tele|tg|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|michat)(?:nya|ku)?(?: (?:id|user|username|akun|aku|saya|gue|gw|ku|is|nya|ya|me|yaa?|di|:))* ' + H + '(?![a-z0-9._])', '').test(t.replace(/\b(?:\d+(?:[.,:x]\d+)*(?:p|fps|k|s|px|jt|rb|x\d+)?|v\d+)\b/g, ' '))) return true;
+    if (new RegExp('(?:^|\\s)@[a-z0-9._]{3,30}(?: \\w+){0,2} (?:ig|insta|instagram|tiktok|line|tele|telegram|dc|discord|wa)\\b').test(t)) return true;
     /* A phone number: nine to fifteen digits close together, however they are
        broken up. Not a view count (1.000.000.000) and not a date. */
     const runs = t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').match(/[+(]?\d[\d\s().\-_/]{6,}\d/g) || [];
+    /* "my number 351 912 345 678" is spaced like a count of views, and is not one. */
+    if (/\b(?:number|phone|nomor|nomer|telp|telepon|telefone|telemovel|hp|call|sms)\b[^0-9+]{0,12}[+(]?\d(?:[\s().-]*\d){8,14}\b/.test(t)) return true;
     if (runs.some(function (r) {
       const s = r.trim(), d = s.replace(/\D/g, '');
       return d.length >= 9 && d.length <= 15 && !/^[1-9]\d{0,2}(?:[. ,]\d{3})+$/.test(s) && !/^0+$/.test(d);
@@ -965,6 +975,7 @@ const NC_SCREEN = (function () {
     if (any(clean, SWEAR)) return { ok: false, kind: 'swear' };
     return { ok: true, kind: '' };
   }
+  screen.reach = reach;
   return screen;
 })();
 /* NC-SCREEN-END */
@@ -1563,7 +1574,7 @@ const LESSON_DESC_MAX = 1200;
 const CONTACT_TESTS = [
   [/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i,                        'an email address'],
   [/\b(?:https?:\/\/|www\.)\S+/i,                                   'a link'],
-  [/\b[a-z0-9-]{2,}\.(?:com|net|org|io|gg|me|tv|co|pt|es|uk|br|app|xyz|link|to)\b/i,
+  [/\b[a-z0-9-]{2,}\.(?:com|net|org|io|gg|me|tv|co|id|ly|pt|es|uk|br|app|xyz|link|to|site|bio|ee|live|chat|info|shop|online)\b(?!\.\w)/i,
                                                                     'a web address'],
   [/(?:^|[\s(])@[a-z0-9._]{3,}/i,                                   'an @ handle'],
   [/\b(?:discord|snapchat|snap\s?chat|telegram|whatsapp|whats\s?app|kik|skype|wickr|viber)\b/i,
@@ -1582,6 +1593,22 @@ function digitRunLooksLikePhone(text) {
   });
 }
 
+/* In the body of a lesson a long run of digits is mostly timecodes, so there it
+   takes more to be a phone number: it starts like one (+62, 08), or it is one
+   unbroken run, or the words before it say so. Timecodes come in twos. */
+function phoneInProse(text) {
+  const rx = /[+(]?\d[\d\s().-]{7,}\d/g; let m;
+  while ((m = rx.exec(text))) {
+    const run = m[0].trim(), d = run.replace(/\D/g, '');
+    if (d.length < 9 || d.length > 15) continue;
+    const twos = run.split(/[\s.-]+/).every((x) => x.length === 2) || /^\d{1,3}(?:[., ]\d{3})+$/.test(run);
+    const before = text.slice(Math.max(0, m.index - 28), m.index);
+    if (/^\(?\+/.test(run) || (!twos && /^\(?0[1-9]/.test(run)) || /^\d{10,}$/.test(run)
+      || /\b(?:wa|whats\s?app|hp|telp?|telepon|phone|number|no\.?|nomor|nomer|call|text|sms|contact|hubungi)\W*(?:me|aku|saya|is|at|on|ku)?\W*$/i.test(before)) return true;
+  }
+  return false;
+}
+
 /* checkDigits is off for the body of a lesson, and only there. A lesson about
    editing is full of numbers — timecodes, bitrates, resolutions — and a list
    of cut points written "00 01 30 00 02 45" is twelve digits in a row. In a
@@ -1593,7 +1620,8 @@ function contactIn(text, checkDigits) {
   const t = String(text || '');
   if (!t) return '';
   for (const [re, what] of CONTACT_TESTS) if (re.test(t)) return what;
-  if (checkDigits !== false && digitRunLooksLikePhone(t)) return 'a phone number';
+  if (/\b(?:ig|insta(?:gram)?|line|wa|tele|dc|snap|tiktok)\s*(?:id|username|user|akun|saya|aku|ku|gue|is)?\s*[:=]\s*@?[a-z0-9._]{3,}/i.test(t) || /\bid line\b|\bline id\b/i.test(t)) return 'a name on another app';
+  if (checkDigits !== false ? digitRunLooksLikePhone(t) : phoneInProse(t)) return 'a phone number';
   return '';
 }
 
@@ -2832,6 +2860,8 @@ async function handle(request, env, ctx) {
       if (coinsOnly) price = 0;
       const coins = Math.max(0, Math.min(500, Math.round(Number(body.coins) || 0)));
 
+      const again = cleanLine(body.id, 24) ? await env.DB.get('lst:' + cleanLine(body.id, 24), 'json') : null;
+      if (again && again.pulled) return json({ error: 'a moderator took that lesson down', detail: 'write to us from the Report page if you think that was wrong' }, 403);
       const mine = (await env.DB.get('mine:' + g.code, 'json')) || [];
       const id = cleanLine(body.id, 24) && mine.includes(cleanLine(body.id, 24))
         ? cleanLine(body.id, 24) : listingId();
@@ -3376,7 +3406,10 @@ async function handle(request, env, ctx) {
       const rules = await env.DB.get('rules:' + code, 'json');
       /* So that signing in with a username on a second device can be told which
          account it is. Written once per key. */
-      if (!(await env.DB.get('k2c:' + key))) await env.DB.put('k2c:' + key, code);
+      /* NOTHING BELOW MAY FAIL FOR WANT OF A WRITE. The day's writes run out, and a
+         barred account, a parent's rules and a paid plan still have to arrive.
+         This line and the trial's are the only two here that write. */
+      if (!(await env.DB.get('k2c:' + key))) await env.DB.put('k2c:' + key, code).catch(() => {});
       return json({
         rotate: await mustRotate(env, code),
         blocked: !!(minor && minor.blocked),
@@ -4065,9 +4098,30 @@ async function handle(request, env, ctx) {
       /* An id this server made, for a post that is there. It used to be any 64
          characters, printed into a moderator's page; and a report about
          nothing is a write and a row in somebody's queue for nothing. */
+      /* A lesson, which is one child's writing read by another and had no way of
+         being reported at all. */
+      if (body.lesson) {
+        const l = await env.DB.get('lst:' + cleanLine(body.lesson, 24), 'json');
+        if (!l || l.hidden) return json({ error: 'that lesson is not there any more' }, 404);
+        const q = (await env.DB.get('mod:queue', 'json')) || [], had = q.find((x) => x.lesson === l.id && x.state === 'open');
+        if (had) {
+          had.by = Array.isArray(had.by) ? had.by : [];
+          if (had.by.includes(who) || had.by.length >= 25) return json({ ok: true, already: true });
+          had.by.push(who); had.count = (had.count || 1) + 1; had.at = Date.now();
+          await env.DB.put('mod:queue', JSON.stringify(q));
+          return json({ ok: true });
+        }
+        await modRow(env, { kind: 'lesson', lesson: l.id, room: 'academy', reason: cleanName(body.reason || 'Not specified').slice(0, 60), code: l.code,
+          text: (l.title + ' \u2014 ' + (l.blurb || '') + '\n' + (l.desc || '') + '\n' + (l.content || '')).slice(0, 1500), name: (await publicTeacher(env, l.code)).by, by: [who] });
+        return json({ ok: true });
+      }
       const id = String(body.postId || '');
       if (!POST_ID.test(id)) return json({ error: 'which post?' }, 400);
       const room = String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
+      if (room.startsWith('g-')) {
+        const me = await proves(env, body), grp = await env.DB.get('grp:' + room.slice(2), 'json');
+        if (!grp || !me || !grp.members.includes(me)) return json({ error: 'only members of a group can report a post in it' }, 403);
+      }
       const post = ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === id);
       if (!post) return json({ error: 'that post is not there any more' }, 404);
 
@@ -4088,8 +4142,9 @@ async function handle(request, env, ctx) {
           reason: cleanName(body.reason || 'Not specified').slice(0, 60),
           note: String(body.note || '').replace(/[\x00-\x1f]/g, '').slice(0, 200),
           /* What was reported, as it was: deleting the post does not empty the
-             report. Never whose it is — see /mod/act. */
-          text: String(post.text || '').slice(0, 400), name: post.name,
+             report. `code` stays on this side (see /mod/queue): without it, taking
+             the post down was a way out of being paused for it. */
+          code: post.code, text: String(post.text || '').slice(0, 400), name: post.name,
           by: [who], count: 1, at: Date.now(), state: 'open'
         });
       }
@@ -4123,7 +4178,14 @@ async function handle(request, env, ctx) {
       const queue = (await env.DB.get('mod:queue', 'json')) || [];
       const row = queue.find((r) => r.postId === id);
 
-      if (act === 'hide' || act === 'unhide') {
+      if ((act === 'hide' || act === 'unhide') && row && row.lesson) {
+        const l = await env.DB.get('lst:' + row.lesson, 'json');
+        if (!l) return json({ error: 'that lesson is not there any more' }, 404);
+        /* `pulled` is a moderator's; `hidden` alone is the teacher's own doing. */
+        l.hidden = act === 'hide'; l.pulled = act === 'hide';
+        await env.DB.put('lst:' + l.id, JSON.stringify(l));
+        row.state = act === 'hide' ? 'hidden' : 'open';
+      } else if (act === 'hide' || act === 'unhide') {
         let hidden = (await env.DB.get('mod:hidden', 'json')) || [];
         if (act === 'hide') { if (!hidden.includes(id)) hidden.push(id); }
         else hidden = hidden.filter((x) => x !== id);
@@ -4477,7 +4539,9 @@ async function trialOf(env, code, key, hint) {
     until = start + TRIAL_DAYS * 86400000;
   }
   row = { start, until };
-  await env.DB.put('aitrial:' + code, JSON.stringify(row));
+  /* Written when it can be. The answer is the same next time: it is worked out
+     from what is there, and a trial that starts tomorrow instead harms nobody. */
+  try { await env.DB.put('aitrial:' + code, JSON.stringify(row)); } catch (e) {}
   return row;
 }
 

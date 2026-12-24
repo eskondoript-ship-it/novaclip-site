@@ -8137,11 +8137,13 @@ function ncAiToken() {
       if (!r || !r.token || !r.exp) return '';
       localStorage.setItem('nc_ai_tok', JSON.stringify({ t: r.token, exp: r.exp, code: ncCode(), tier: r.tier || '' }));
       return r.token;
-    }).catch(function () { return ''; }).finally(function () { ncTokWait = null; });
+    }).catch(function () { ncTokAsked = now - 5 * 60000 + 15000; return ''; }).finally(function () { ncTokWait = null; });   /* a failure may be asked again in 15 s */
   }
   if (good) return Promise.resolve(have.t);
   if (!ncTokWait) return Promise.resolve('');
-  return Promise.race([ncTokWait, new Promise(function (ok) { setTimeout(function () { ok(''); }, 2000); })]);
+  /* As long as a slow phone needs. The AI answers nobody without one, so going on
+     after two seconds only turned a slow connection into a refusal. */
+  return Promise.race([ncTokWait, new Promise(function (ok) { setTimeout(function () { ok(''); }, 12000); })]);
 }
 async function ncAiHeaders() {
   /* EVERY AI BUTTON PASSES HERE, so this is where a parent's "no AI" is kept.
