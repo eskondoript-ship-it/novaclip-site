@@ -3965,6 +3965,14 @@ async function handle(request, env, ctx) {
         if (!Number.isFinite(raw)) return json({ error: 'score must be a number' }, 400);
         const score = Math.round(raw);
         if (score < spec.min || score > spec.max) return json({ error: 'that score is not possible' }, 400);
+        /* FIVE QUICK LETTERS ARE NOT 253 WORDS A MINUTE. A speed is over a run:
+           fifteen seconds and fifty letters, and the speed has to be the one those
+           two make. */
+        if (g === 'typing') {
+          const chars = Number(body.chars), ms = Number(body.ms);
+          if (!(chars >= 50 && ms >= 14500 && ms <= 3600000)) return json({ error: 'a run counts from fifteen seconds and fifty letters' }, 400);
+          if (score > chars / 5 / (ms / 60000) + 1.5) return json({ error: 'that score is not possible' }, 400);
+        }
 
         /* Same name rule as the arena board: the first account to play under a
            name owns it, and after that only that account may post under it.

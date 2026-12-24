@@ -435,7 +435,7 @@
      of them (no name on this browser) looked exactly like nobody having
      played. So every outcome that a person could act on now goes onto the
      board itself, which is the thing they are already looking at. */
-  function submit(game, score) {
+  function submit(game, score, proof) {      /* proof: { chars, ms } for typing */
     var b = boards[game];
     var s = server();
     if (!s) return Promise.resolve({ offline: true });
@@ -453,7 +453,7 @@
       return fetch(s.replace(/\/$/, '') + '/scores', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ game: game, score: Number(score), name: name, key: a.key, code: a.code })
+        body: JSON.stringify(Object.assign({}, proof, { game: game, score: Number(score), name: name, key: a.key, code: a.code }))
       });
     }).then(function (r) { return r.json(); })
       .then(function (out) {

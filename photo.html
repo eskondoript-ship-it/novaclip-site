@@ -908,9 +908,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     if (tool === 'fill') { push(); bucket(p); render(); return; }
     if (tool === 'move') { push(); drag = { mode: 'move', x0: p.x, y0: p.y, snap: snapLayer(l), mask: snapMask(l) }; return; }
     if (tool === 'clone') {
-      if (e.altKey || !cloneSrc) { cloneSrc = { x: p.x, y: p.y }; toast('Clone source set'); return; }
+      if (e.altKey || !cloneSrc) { cloneSrc = { x: p.x, y: p.y }; toast('Clone source set. Now paint where it should go.'); paintDock(); return; }
+      if (!l || l.locked) { toast('That layer is locked'); return; }
       push();
       drag = { mode: 'clone', last: p, off: { x: p.x - cloneSrc.x, y: p.y - cloneSrc.y } };
+      cloneTo(p, p, drag.off); render();
       return;
     }
     if (tool === 'brush' || tool === 'eraser') {
@@ -946,12 +948,14 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
           if (Math.abs(p.x - drag.x0) > 10 || Math.abs(p.y - drag.y0) > 10)
             drag.ratioAxis = Math.abs(p.x - drag.x0) >= Math.abs(p.y - drag.y0) ? 'w' : 'h';
         }
-        if (drag.ratioAxis === 'w') {
-          box.h = Math.min(doc.h, Math.round(box.w / cropRatio));
-          box.y = Math.min(doc.h - box.h, Math.round(drag.y0 - box.h / 2));
-        } else if (drag.ratioAxis === 'h') {
-          box.w = Math.min(doc.w, Math.round(box.h * cropRatio));
-          box.x = Math.min(doc.w - box.w, Math.round(drag.x0 - box.w / 2));
+        /* the shape is kept, and so is the picture's edge: whichever side runs out
+           first decides the size */
+        if (drag.ratioAxis) {
+          var rw = drag.ratioAxis === 'w' ? box.w : box.h * cropRatio;
+          rw = Math.min(rw, doc.w, doc.h * cropRatio);
+          box.w = Math.max(1, Math.round(rw)); box.h = Math.max(1, Math.min(doc.h, Math.round(rw / cropRatio)));
+          box.x = Math.max(0, Math.min(doc.w - box.w, drag.ratioAxis === 'w' ? box.x : Math.round(drag.x0 - box.w / 2)));
+          box.y = Math.max(0, Math.min(doc.h - box.h, drag.ratioAxis === 'w' ? Math.round(drag.y0 - box.h / 2) : box.y));
         }
       }
       if (drag.mode === 'crop') cropBox = box; else sel = box.w > 2 && box.h > 2 ? box : null;
@@ -991,8 +995,12 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   });
 
   function norm(x0, y0, x1, y1) {
-    return { x: Math.max(0, Math.min(x0, x1)), y: Math.max(0, Math.min(y0, y1)),
-      w: Math.min(doc.w, Math.abs(x1 - x0)), h: Math.min(doc.h, Math.abs(y1 - y0)) };
+    /* Both ends inside the picture. Only the corner was held back before, not the
+       size, so a crop dragged past the edge kept its length and reached that far
+       beyond it: the result had an empty strip down the side. */
+    var cl = function (v, hi) { return Math.round(Math.max(0, Math.min(hi, v))); };
+    x0 = cl(x0, doc.w); x1 = cl(x1, doc.w); y0 = cl(y0, doc.h); y1 = cl(y1, doc.h);
+    return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
   }
   function snapLayer(l) {
     var c = makeCanvas(l.canvas.width, l.canvas.height);
@@ -1004,43 +1012,54 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     return cloneCanvas(l.mask);
   }
 
-  /* ---- brush / eraser ---- */
-  function strokeTo(a, b) {
-    var l = active(); if (!l) return;
-    var onMask = maskTarget === l.id && l.mask;
-    var cx = onMask ? l.mask.getContext('2d', { willReadFrequently: true }) : ctxOf(l);
+  /* ---- brush / eraser ----
+     ONE STROKE IS ONE THING. It used to be a line per mouse movement, each laid
+     over the last: at half strength every joint was twice as dark, a soft brush
+     was a row of blobs with gaps between them, and a click that did not move left
+     nothing at all. The stroke is collected on a sheet of its own now, and that
+     sheet is laid over the picture as it was when the stroke began. */
+  function startInk() {
+    var l = active(), onMask = maskTarget === l.id && l.mask, was = undoStack[undoStack.length - 1].layers[doc.active];
+    return { ink: makeCanvas(doc.w, doc.h), base: onMask ? was.mask : was.canvas, onMask: !!onMask };
+  }
+  function layInk(l, d, a, b) {
+    var r = brush.size / 2 + 2, x = Math.max(0, Math.floor(Math.min(a.x, b.x) - r)), y = Math.max(0, Math.floor(Math.min(a.y, b.y) - r));
+    var w = Math.min(doc.w, Math.ceil(Math.max(a.x, b.x) + r)) - x, h = Math.min(doc.h, Math.ceil(Math.max(a.y, b.y) + r)) - y;
+    if (w <= 0 || h <= 0) return;
+    var cx = d.onMask ? l.mask.getContext('2d', { willReadFrequently: true }) : ctxOf(l);
     cx.save();
+    cx.beginPath(); cx.rect(x, y, w, h); cx.clip();
     clipToSelection(cx);
-    if (onMask) {
-      /* painting the mask: a brush lifts its alpha (white reveals), the eraser
-         sinks it. Only the alpha channel matters — 'lighter' adds, so overlap
-         builds towards fully visible, and 'destination-out' subtracts it back. */
-      cx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'lighter';
-      cx.globalAlpha = brush.opacity;
-    } else {
-      cx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
-      cx.globalAlpha = brush.opacity;
-    }
-    cx.lineWidth = brush.size;
-    cx.lineCap = 'round'; cx.lineJoin = 'round';
-
-    var colour = onMask ? '#FFFFFF' : brush.color;
-    if (brush.hardness >= .99 || tool === 'eraser') {
-      cx.strokeStyle = colour;
-    } else {
-      /* a soft brush is a radial gradient stamped along the path; a plain
-         stroke with low alpha builds up banding instead of feathering */
-      var g = cx.createRadialGradient(b.x, b.y, 0, b.x, b.y, Math.max(1, brush.size / 2));
-      g.addColorStop(0, colour);
-      g.addColorStop(Math.max(0, brush.hardness), colour);
-      g.addColorStop(1, hexA(colour, 0));
-      cx.strokeStyle = g;
-    }
-    cx.beginPath();
-    cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y);
-    cx.stroke();
+    cx.clearRect(x, y, w, h);
+    cx.drawImage(d.base, x, y, w, h, x, y, w, h);
+    cx.globalAlpha = brush.opacity;
+    cx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+    cx.drawImage(d.ink, x, y, w, h, x, y, w, h);
     cx.restore();
     touch(l);
+  }
+  /* a line from a to b, or a round dot when there is no line */
+  function mark(g, a, b) {
+    g.lineWidth = brush.size; g.lineCap = g.lineJoin = 'round';
+    g.beginPath();
+    if (a.x === b.x && a.y === b.y) { g.arc(b.x, b.y, brush.size / 2, 0, Math.PI * 2); g.fill(); }
+    else { g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+  }
+  function strokeTo(a, b) {
+    var l = active(); if (!l || !drag) return;
+    if (!drag.ink) Object.assign(drag, startInk());
+    var g = drag.ink.getContext('2d'), colour = drag.onMask || tool === 'eraser' ? '#FFFFFF' : brush.color, r = Math.max(.5, brush.size / 2);
+    if (brush.hardness >= .99 || tool === 'eraser') { g.fillStyle = g.strokeStyle = colour; mark(g, a, b); }
+    else {
+      /* stamped close enough together that they join */
+      var far = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(far / Math.max(1, r * .3)));
+      for (var i = far ? 1 : n; i <= n; i++) {
+        var x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n, s = g.createRadialGradient(x, y, 0, x, y, r);
+        s.addColorStop(0, colour); s.addColorStop(Math.max(0, brush.hardness), colour); s.addColorStop(1, hexA(colour, 0));
+        g.fillStyle = s; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
+    }
+    layInk(l, drag, a, b);
   }
 
   function hexA(hex, a) {
@@ -1054,21 +1073,22 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     cx.beginPath(); cx.rect(sel.x, sel.y, sel.w, sel.h); cx.clip();
   }
 
-  /* ---- clone stamp ---- */
+  /* ---- clone stamp ----
+     Copied from the wrong side: the picture was shifted away from the source
+     instead of towards it, so painting beside a face put down whatever was the
+     same distance on the other side. And a quick stroke was separate circles, and
+     what had just been painted was copied again. It reads the picture as it was
+     when the stroke began. */
   function cloneTo(a, b, off) {
-    var l = active(); if (!l) return;
-    var src = composite();
-    var cx = ctxOf(l);
-    cx.save();
-    clipToSelection(cx);
-    cx.beginPath();
-    cx.arc(b.x, b.y, brush.size / 2, 0, Math.PI * 2);
-    cx.clip();
-    cx.globalAlpha = brush.opacity;
-    cx.drawImage(src, -off.x, -off.y);
-    cx.restore();
-    touch(l);
+    var l = active(); if (!l || !drag) return;
+    if (!drag.ink) { Object.assign(drag, startInk()); drag.onMask = false; drag.base = undoStack[undoStack.length - 1].layers[doc.active].canvas; drag.src = snapOf(composite()); }
+    var g = drag.ink.getContext('2d'), p = g.createPattern(drag.src, 'no-repeat');
+    p.setTransform(new DOMMatrix().translate(off.x, off.y));
+    g.fillStyle = g.strokeStyle = p;
+    mark(g, a, b);
+    layInk(l, drag, a, b);
   }
+  function snapOf(cv) { var c = makeCanvas(cv.width, cv.height); c.getContext('2d').drawImage(cv, 0, 0); return c; }
 
   /* ---- bucket fill: flood by colour distance ---- */
   function bucket(p) {
@@ -1351,7 +1371,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       touch(l);
     });
     doc.w = b.w; doc.h = b.h;
-    cropBox = null; sel = null;
+    cropBox = null; sel = null; cloneSrc = null;
     fitZoom(); render(); paintDock(); syncBar();
   }
 
@@ -1686,7 +1706,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
           '<div class="swatches" id="bSwatch"></div>';
       }
       if (tool === 'clone') {
-        html += '<p class="hint"><kbd>Alt</kbd>-click sets the source point, then drag to paint from it. It samples the flattened image, so it can clone across layers.</p>';
+        html += '<p class="hint"><kbd>Alt</kbd>-click sets the source point, then drag to paint from it. It samples the flattened image, so it can clone across layers.</p>' +
+          '<button type="button" id="cloneNew" style="width:100%;margin-top:8px">' + (cloneSrc ? 'Pick another source point' : 'Tap the picture to pick the source point') + '</button>';
       }
       if (l && maskTarget === l.id && l.mask) {
         html += '<p class="hint" style="color:var(--cyan)">This layer\'s mask is armed — the brush reveals it, ' +
@@ -1942,6 +1963,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     on('tStroke', 'oninput', function () { textOpt.stroke = this.value; });
     on('tSW', 'oninput', function () { textOpt.strokeWidth = +this.value; this.nextElementSibling.textContent = this.value; });
 
+    /* There is no Alt key on a phone: the first point picked was the only one. */
+    on('cloneNew', 'onclick', function () { cloneSrc = null; toast('Tap where to copy from'); paintDock(); });
     on('cApply', 'onclick', applyCrop);
 
     $('dock').querySelectorAll('[data-ratio]').forEach(function (b) {
