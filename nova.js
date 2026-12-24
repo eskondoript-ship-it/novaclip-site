@@ -3905,6 +3905,17 @@ function ncUnphrase() {
     });
   } catch (e) {}
 }
+/* The browser's own boxes are not on the page, so nothing below ever reached
+   them: "are you sure" was asked in English whatever the language. */
+['confirm', 'alert', 'prompt'].forEach(function (k) {
+  const real = window[k];
+  if (typeof real !== 'function') return;
+  window[k] = function (msg) {
+    const args = [].slice.call(arguments);
+    try { const row = ncLookup(String(msg)); if (row && row[lang()]) args[0] = row[lang()]; } catch (e) {}
+    return real.apply(window, args);
+  };
+});
 function ncPhrase() {
   const cur = lang();
   if (ncPhraseLang && ncPhraseLang !== cur) ncUnphrase();

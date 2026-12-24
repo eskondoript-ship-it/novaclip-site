@@ -3811,6 +3811,13 @@ visit. Here they cost nobody anything.
    yes; account codes are no longer shown or accepted for signing in; a plan
    comes from the account and goes when it ends; ?nc_owner=1 is gone. The site
    and the three workers go together: workers first. */
+/* v290 — the bug list, part 2 (jobs 1 to 7). New files a page keeps for itself
+   when it is opened, so none is in SHELL: flash-meter.js, late-sound.js (editor,
+   hype), shield-state.js, i18n-id-early.js. Pages and scripts that go together:
+   late-sound.js with editor.html, hype.html and every script that reads sound;
+   editor-fx.js with editor.html (words in a transition); nova.js with
+   analytics.html, posted.js and clipfinder.js (ncOnceADay). A copy with the old
+   half of one of those pairs is why the name changes. */
 ```
 
 ## Why each file was in the list (up to v288, when the list became short)
