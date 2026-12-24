@@ -49,11 +49,11 @@ thing to check when something is unreachable.
 
 ## 5. Did you add a file the shell needs?
 
-If a page now depends on a new `.js` or `.css`, add it to `SHELL` in `sw.js`
-**and bump `CACHE`**. Otherwise a returning visitor gets the new HTML from the
-network and the old cache with no entry for the new file — markup with none of
-its behaviour. Add a one-line note saying what the bump is for; the file keeps
-that history and it is genuinely useful.
+`SHELL` in `sw.js` is short on purpose: only what every page needs. A file one
+page uses is kept by itself when that page is opened, so it does not go in the
+list. Bump `CACHE` when what is cached changes shape, and write what the bump is
+for in `scratchpad/sw-history.md`, not in `sw.js`: every browser downloads that
+file again on every visit.
 
 ## 6. Run the sweep
 

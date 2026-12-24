@@ -11733,7 +11733,7 @@ window.ncSlang = function () {
      it is unchanged — it is only "there was nothing here before" that stops.
      -------------------------------------------------------------------------- */
   var hadController = !!navigator.serviceWorker.controller;
-  var reloading = false;
+  var reloading = false, asked = false;      /* asked: the person pressed Reload */
   navigator.serviceWorker.addEventListener('controllerchange', function () {
     /* THE FIRST CLAIM IS NOT A SWAP — and it is remembered, which the first
        version of this fix got wrong. A flag merely read as false forever
@@ -11746,10 +11746,38 @@ window.ncSlang = function () {
        So: skip this one, and from here on the page has a controller like any
        other, and the next change really is a new version. */
     if (!hadController) { hadController = true; return; }
-    if (reloading) return;
-    reloading = true;
-    location.reload();
+    askVersion();
+    if (asked && !reloading) { reloading = true; location.reload(); return; }
+    /* A PAGE OPENED A MOMENT AGO ALREADY HAS THE NEW FILES. The worker asks the
+       network first for every page and script, so reloading it fetched the same
+       thing twice, and anybody typing at that moment lost what they had. Only a
+       tab that has been open a while is behind, and it waits until nobody is
+       looking at it. */
+    if (reloading || performance.now() < 5 * 60000) return;
+    var swap = function () {
+      if (reloading || document.visibilityState !== 'hidden' || risky()) return;
+      reloading = true;
+      location.reload();
+    };
+    document.addEventListener('visibilitychange', swap);
+    swap();
   });
+
+  /* What this first page used, for the worker that was not there to see it. */
+  function keepThis() {
+    navigator.serviceWorker.ready.then(function (reg) {
+      if (!reg.active) return;
+      var seen = {}, paths = [location.pathname];
+      performance.getEntriesByType('resource').forEach(function (e) {
+        try {
+          var u = new URL(e.name);
+          if (u.origin === location.origin && !u.search && !seen[u.pathname]) { seen[u.pathname] = 1; paths.push(u.pathname); }
+        } catch (x) {}
+      });
+      reg.active.postMessage({ type: 'KEEP', paths: paths });
+    }).catch(function () {});
+  }
+  if (!hadController) window.addEventListener('load', function () { setTimeout(keepThis, 4000); });
 
   /* WHICH PAGES HAVE SOMETHING TO LOSE — ASKED, NOT ASSUMED.
 
@@ -11768,6 +11796,13 @@ window.ncSlang = function () {
   function risky() {
     var here = (location.pathname.split('/').pop() || '').toLowerCase();
     if (window.NC_UNSAVED) return true;              // any page may declare itself busy
+    /* A game in its frame, or a sentence somebody has begun. */
+    if (/^(game|typing|aim|flap|reaction)\.html$/.test(here)) return true;
+    var boxes = document.querySelectorAll('textarea,input[type=text],input:not([type]),[contenteditable=true]');
+    for (var i = 0; i < boxes.length; i++) {
+      var b = boxes[i];
+      if (b.isContentEditable ? b.textContent.trim() : b.value && b.value !== b.defaultValue) return true;
+    }
     if (here === 'editor.html') {
       try {
         var st = window.__ncStore && window.__ncStore.getState();
@@ -11783,7 +11818,7 @@ window.ncSlang = function () {
   function takeOver(worker) {
     if (!worker) return;
     if (!navigator.serviceWorker.controller) return; // first ever visit: nothing to replace
-    if (!risky()) { worker.postMessage({ type: 'SKIP_WAITING' }); return; }
+    if (performance.now() < 5 * 60000 || !risky()) { worker.postMessage({ type: 'SKIP_WAITING' }); return; }
     offerReload(worker);
   }
 
@@ -11876,7 +11911,7 @@ window.ncSlang = function () {
     go.textContent = 'Reload';
     go.style.cssText = 'min-height:36px;padding:0 14px;border-radius:999px;cursor:pointer;border:0;' +
       'background:linear-gradient(90deg,#7C5CFF,#00E5FF);color:#04121a;font:800 13px/1 inherit';
-    go.onclick = function () { worker.postMessage({ type: 'SKIP_WAITING' }); };
+    go.onclick = function () { asked = true; worker.postMessage({ type: 'SKIP_WAITING' }); };
     var no = document.createElement('button');
     no.type = 'button';
     no.setAttribute('aria-label', 'Not now');
