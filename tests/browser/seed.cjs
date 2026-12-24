@@ -1,0 +1,1 @@
+exports.seed=async(p,x={})=>{await p.goto('https://novaclip.org/offline.html');await p.evaluate((x)=>{for(const [k,v] of Object.entries({nc_user_age:'15',nc_consent:'no',nc_tour_done:'1',nc_category:'gaming',nc_category_asked:'1',nc_ask_seen:'1',nc_username:'ana15',nc_signup_seen:'1',...x}))if(v!==null)localStorage.setItem(k,v)},x)};

@@ -97,6 +97,8 @@ test('a changed key: the old one is dead, the save, plans, name and password fol
   await s.call('/account/register', { username: 'ana.p', authKey: 'a'.repeat(64), key: a.key, code: a.code });
   assert.equal((await s.call('/account/state', a)).j.rotate, false);
   await s.call('/post', { ...a, text: 'hello' });
+  /* from the days when a post went out with its account code on it */
+  s.DB.map.set('feed:main', JSON.stringify(JSON.parse(s.DB.map.get('feed:main')).map((p) => ({ ...p, at: Date.UTC(2026, 11, 1) }))));
   assert.equal((await s.call('/admin/exposed', { owner: 'nope', apply: true })).status, 403);
   assert.deepEqual((await s.call('/admin/exposed', { owner: session() })).j, { ok: true, accounts: 1, applied: false });
   await s.call('/admin/exposed', { owner: session(), apply: true });

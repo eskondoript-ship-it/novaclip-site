@@ -5280,7 +5280,7 @@ async function ncApi(path, opts) {
        already spent" without "you took it from RuiEdits" is the half that
        helps nobody. Carried on the Error so any caller can use it, and
        ignored by every caller that does not. */
-    if (r.status === 401 && body.error === 'signed_out') ncSignedOut();
+    if ((r.status === 401 && body.error === 'signed_out') || (r.status === 403 && ncPendingKey())) ncKeyRefused(ncKeyIn(opts), body.error === 'signed_out');
     const err = new Error(body.error === 'signed_out' ? body.detail : (body.error || ('HTTP ' + r.status)));
     err.status = r.status;
     err.detail = body.detail || '';
@@ -5340,20 +5340,55 @@ window.ncMayTalk = ncMayTalk;
    site makes none. `asked` is for a grown-up pressing a button on the Family
    Dashboard, where there is no age question. */
 let ncMaking = null;
+/* One tab at a time, for what must not happen twice. */
+let ncTail = Promise.resolve();
+function ncOneAtATime(name, fn) {
+  if (navigator.locks && navigator.locks.request) return navigator.locks.request(name, fn);
+  const go = ncTail.then(fn, fn); ncTail = go.catch(function () {}); return go;
+}
+/* Which account this key opens, from the server. It may answer "not yet, go on
+   from here". */
+async function ncCodeOf(key) {
+  let r = {}, n = 0;
+  do {
+    r = await ncApi('/account/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key, cursor: r.cursor }) });
+  } while (!r.code && r.cursor && ++n < 200);
+  if (!r.code) throw new Error('The account could not be found just now. Try again in a minute.');
+  return r.code;
+}
+window.ncCodeOf = ncCodeOf;
+/* THIS BROWSER WAS SIGNED OUT BY THE SERVER, and is waiting for the person to
+   sign in again. A new, empty account is not made for them meanwhile: they
+   would take it for their own, with everything gone. */
+function ncWasSignedOut() { try { return !!localStorage.getItem('nc_signed_out'); } catch (e) { return false; } }
+function ncStartFresh() { try { localStorage.removeItem('nc_signed_out'); localStorage.removeItem('nc_username'); } catch (e) {} return ncNeedAccount(true); }
+window.ncWasSignedOut = ncWasSignedOut; window.ncStartFresh = ncStartFresh;
 function ncNeedAccount(asked) {
   if (!ncSyncOn()) return Promise.reject(new Error('No community server configured.'));
   if (ncKey() && ncCode()) return Promise.resolve({ key: ncKey(), code: ncCode() });
   if (!asked && !ncMayTalk()) return Promise.reject(new Error('Answer the age question first.'));
   if (!ncMaking) {
-    ncMaking = ncApi('/account', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      .then(function (out) {
+    ncMaking = ncOneAtATime('nc-account', async function () {
+      /* Another tab may have done it while this one waited. */
+      if (ncKey() && ncCode()) return { key: ncKey(), code: ncCode() };
+      const key = ncKey();
+      let out;
+      if (key) {
+        /* A KEY IS AN ACCOUNT. Only its code is missing, and it is asked for;
+           nothing is ever made in its place, whatever the answer. */
+        out = { key: key, code: await ncCodeOf(key) };
+        if (ncKey() !== key) return { key: ncKey(), code: ncCode() };
+      } else {
+        if (ncWasSignedOut()) throw new Error('Sign in again on the Profile page first.');
+        out = await ncApi('/account', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
         localStorage.setItem('nc_key', out.key);
-        localStorage.setItem('nc_code', out.code);
-        ncSwitchTo(out.code);
-        /* The free trial starts with the account, and the server is who says so. */
-        setTimeout(function () { try { window.ncGuardSync(); } catch (e) {} }, 0);
-        return out;
-      }).finally(function () { ncMaking = null; });
+      }
+      localStorage.setItem('nc_code', out.code);
+      ncSwitchTo(out.code);
+      /* The free trial starts with the account, and the server is who says so. */
+      setTimeout(function () { try { window.ncGuardSync(); } catch (e) {} }, 0);
+      return out;
+    }).finally(function () { ncMaking = null; });
   }
   return ncMaking;
 }
@@ -5465,7 +5500,7 @@ async function ncSignIn(recovery) {
   if (out.code) ncSwitchTo(out.code);
   localStorage.setItem('nc_key', out.key);
   if (out.code) localStorage.setItem('nc_code', out.code);
-  try { localStorage.removeItem('nc_push_sig'); localStorage.removeItem('nc_ai_tok'); } catch (e) {}
+  try { ['nc_push_sig', 'nc_ai_tok', 'nc_signed_out', 'nc_key_next', 'nc_login'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
   return out;
 }
 
@@ -5483,23 +5518,42 @@ window.ncNewRecovery = ncNewRecovery;
    code was shown to other people. The new key is chosen here and written down
    BEFORE it is sent, so a reply lost on a bad connection does not lock
    anybody out: the next page finds the old key refused and tries this one. */
-let ncRotating = false;
-function ncRotateKey() {
-  if (ncRotating || !ncKey() || !ncCode()) return;
-  ncRotating = true;
-  let next = '';
-  const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  crypto.getRandomValues(new Uint8Array(32)).forEach(function (b) { next += abc[b % 36]; });
-  try { localStorage.setItem('nc_key_next', next); } catch (e) { ncRotating = false; return; }
-  ncApi('/account/rotate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: ncCode(), key: ncKey(), next: next }) }).then(function (out) {
-    localStorage.setItem('nc_key', out.key);
+/* The username that was signed in with HERE. nc_username is a name to show, and it
+   travels between devices, so it may be one from before there was a password. */
+function ncLoginName() { try { return localStorage.getItem('nc_login') || localStorage.getItem('nc_username') || ''; } catch (e) { return ''; } }
+/* The change under way: which key it replaces, and with what. */
+function ncPendingKey() {
+  try {
+    const v = localStorage.getItem('nc_key_next') || '';
+    if (/^[a-z0-9]{32}$/.test(v)) return { old: ncKey(), next: v };      /* written by an older copy of this page */
+    const p = v ? JSON.parse(v) : null;
+    return p && p.old && p.next ? p : null;
+  } catch (e) { return null; }
+}
+/* `told` is the key the server said to change. In a second tab, waiting its
+   turn, that one is gone already and there is nothing left to do. */
+function ncRotateKey(told) {
+  return ncOneAtATime('nc-key', async function () {
+    const key = ncKey(), code = ncCode();
+    if (!key || !code || (told && told !== key)) return;
+    let p = ncPendingKey();
+    /* The same new key as last time, if this was tried before: that request may
+       have arrived, or may still be on its way. */
+    if (!p || p.old !== key) {
+      const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      p = { old: key, next: '' };
+      crypto.getRandomValues(new Uint8Array(32)).forEach(function (b) { p.next += abc[b % 36]; });
+      localStorage.setItem('nc_key_next', JSON.stringify(p));
+    }
+    const out = await ncApi('/account/rotate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code, key: key, next: p.next, username: ncLoginName() }) });
+    if (ncKey() === key) localStorage.setItem('nc_key', out.key);
     localStorage.removeItem('nc_key_next');
     localStorage.removeItem('nc_ai_tok');
-    ncRecoveryCard(out.recovery);
-  }).catch(function () {}).finally(function () { ncRotating = false; });
+    ncRecoveryCard(out.recovery, out.names);
+  }).catch(function () {});
 }
-function ncRecoveryCard(code) {
+function ncRecoveryCard(code, names) {
   if (!code || !document.body || document.getElementById('ncreccard')) return;
   const el = document.createElement('div');
   el.id = 'ncreccard';
@@ -5513,20 +5567,70 @@ function ncRecoveryCard(code) {
     '<button type="button" id="ncrecok" style="margin-top:14px;width:100%;min-height:44px;border:0;border-radius:12px;background:#00F0FF;color:#04121a;font:700 15px system-ui;cursor:pointer">I wrote it down</button></div>';
   document.body.appendChild(el);
   document.getElementById('ncreccode').textContent = code;
+  /* A name on this account that is not the one signed in here. It may be this
+     person's own, from another device; it may be somebody else's way back in. */
+  (names || []).forEach(function (n) {
+    const row = document.createElement('div');
+    row.style.cssText = 'margin-top:12px;padding:12px;border-radius:12px;background:#1a2030';
+    const q = document.createElement('p'); q.style.cssText = 'margin:0 0 8px';
+    q.textContent = 'The username “' + n + '” also opens this account. Did you make it?';
+    row.appendChild(q);
+    [['keep', 'It is mine'], ['remove', 'No, remove it']].forEach(function (b) {
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = b[1];
+      x.style.cssText = 'min-height:44px;margin-right:8px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font:inherit;cursor:pointer';
+      x.onclick = function () {
+        ncApi('/account/names', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: ncCode(), key: ncKey(), username: n, act: b[0] }) })
+          .then(function () { row.textContent = b[0] === 'keep' ? 'Kept.' : 'Removed.'; }, function (e) { q.textContent = 'That did not work: ' + e.message; });
+      };
+      row.appendChild(x);
+    });
+    document.getElementById('ncrecok').before(row);
+  });
   const ok = document.getElementById('ncrecok');
   ok.onclick = function () { el.remove(); };
   ok.focus();
 }
-/* The server says this key was changed somewhere else. */
-function ncSignedOut() {
-  let next = '';
-  try { next = localStorage.getItem('nc_key_next') || ''; } catch (e) {}
-  if (next) {                                          /* it was changed here, and the reply was lost */
-    localStorage.setItem('nc_key', next); localStorage.removeItem('nc_key_next');
-    return;
-  }
-  try { ['nc_key', 'nc_code', 'nc_ai_tok', 'nc_push_sig'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
-  try { toast('This account was secured on another device. Sign in again on the Profile page.'); } catch (e) {}
+/* The key a request was made with. */
+function ncKeyIn(opts) {
+  try {
+    const h = opts && opts.headers && (opts.headers['X-NC-Key'] || opts.headers['x-nc-key']);
+    return h || JSON.parse(opts.body).key || '';
+  } catch (e) { return ''; }
+}
+/* THE SERVER REFUSED A KEY. That says something about the key in that request and
+   nothing about the one in this browser now, which another tab may have
+   changed since. And a new key that was written down but never confirmed is
+   tried before it is believed: the request may never have left. */
+let ncAsking = false;
+async function ncKeyRefused(used, gone) {
+  if (!used || used !== ncKey() || ncAsking) return;
+  ncAsking = true;
+  try {
+    const p = ncPendingKey();
+    if (p && p.old === used) {
+      let st = 0;
+      try { st = (await fetch(ncServer() + '/save', { headers: { 'X-NC-Key': p.next } })).status; } catch (e) { return; }
+      if (st === 200) {
+        if (ncKey() === used) localStorage.setItem('nc_key', p.next);
+        /* Asked again with both keys, so what was cut short is finished and the
+           recovery code nobody saw is made again. */
+        try {
+          const out = await ncApi('/account/rotate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: ncCode(), key: used, next: p.next, username: ncLoginName() }) });
+          localStorage.removeItem('nc_key_next'); localStorage.removeItem('nc_ai_tok');
+          ncRecoveryCard(out.recovery, out.names);
+        } catch (e) { localStorage.removeItem('nc_key_next'); }
+        return;
+      }
+      if (st !== 401 && st !== 404) return;            /* no answer is not an answer */
+      localStorage.removeItem('nc_key_next');
+    }
+    if (!gone || used !== ncKey()) return;
+    localStorage.setItem('nc_signed_out', String(Date.now()));
+    ['nc_key', 'nc_code', 'nc_ai_tok', 'nc_push_sig'].forEach(function (k) { localStorage.removeItem(k); });
+    toast('This account was secured on another device. Sign in again on the Profile page.');
+    window.dispatchEvent(new Event('nc-signed-out'));
+  } catch (e) {} finally { ncAsking = false; }
 }
 
 /* ============================================================================
@@ -9577,6 +9681,7 @@ window.addEventListener('DOMContentLoaded', () => {
      must not be a site that will not open. */
   function ncGuardSync() {
     const key = localStorage.getItem('nc_key'), code = localStorage.getItem('nc_code');
+    if (key && !code && ncMayTalk()) { ncNeedAccount().catch(function () {}); return; }
     if (!key || !code || !window.ncApi) return;
     if (!ncMayTalk() && !NC_AGE_EXEMPT.test(ncPagePath())) return;
     const post = (path, extra) => ncApi(path, {
@@ -9596,7 +9701,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     post('/account/state', { trial: (window.ncOldTrial && ncOldTrial()) || undefined }).then((st) => {
-      if (st.rotate) ncRotateKey();
+      if (st.rotate) ncRotateKey(key);
       if (st.blocked) {
         /* The account is barred, so this browser is too — including a browser
            that has just been cleared, which is the whole reason this exists. */
@@ -11209,8 +11314,16 @@ window.ncSlang = function () {
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     const owner = ncOwnerSession();
     if (!owner) { alert('Owner mode first. Open this page with #nc-owner on the end, type the passphrase, then come back to #nc-exposed.'); return; }
-    const ask = (apply) => ncApi('/admin/exposed', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                                     body: JSON.stringify({ owner: owner, apply: apply }) });
+    /* A big site is read in pieces, and each answer says where to go on from. */
+    const ask = async (apply) => {
+      let out, cursor;
+      do {
+        out = await ncApi('/admin/exposed', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                              body: JSON.stringify({ owner: owner, apply: apply, cursor: cursor }) });
+        cursor = out.cursor;
+      } while (cursor);
+      return out;
+    };
     try {
       const n = (await ask(false)).accounts;
       if (!n) { alert('No account codes were found in the feeds or on friends lists. Nothing to do.'); return; }
@@ -11222,6 +11335,29 @@ window.ncSlang = function () {
         : e && e.status === 403 ? 'The server did not recognise you. OWNER_PASS on novaclip-server has to be the same phrase as on novaclip-ai.'
         : 'That did not work: ' + ((e && e.message) || 'try again in a minute') + '.');
     }
+  }
+
+  /* A USERNAME ON HOLD. Add #nc-name to any page, in owner mode, for somebody who
+     writes that their username stopped working after the keys were changed. The
+     date it was made is what there is to go on: ask them when they made it. */
+  async function ownerName() {
+    if (location.hash !== '#nc-name') return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    const owner = ncOwnerSession();
+    if (!owner) { alert('Owner mode first. Open this page with #nc-owner on the end, type the passphrase, then come back to #nc-name.'); return; }
+    const name = (prompt('Which username?') || '').trim();
+    if (!name) return;
+    const ask = (act) => ncApi('/admin/name', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ owner: owner, username: name, act: act }) });
+    try {
+      const r = await ask('');
+      const made = new Date(r.at).toLocaleString();
+      if (!r.held) { alert(r.username + ' is not on hold. Made or last changed: ' + made + '.'); return; }
+      const what = (prompt(r.username + ' is on hold.\nMade or last changed: ' + made + '\n' + (r.others ? 'Another username on this account was confirmed.' : 'No other username on this account was confirmed.') +
+        '\n\nType KEEP to let this name open the account, or REMOVE to delete the name (the account stays). Anything else changes nothing.') || '').trim().toLowerCase();
+      if (what !== 'keep' && what !== 'remove') return;
+      await ask(what);
+      alert(what === 'keep' ? 'Done. They can sign in with it now.' : 'Done. The name is gone and opens nothing.');
+    } catch (e) { alert('That did not work: ' + ((e && e.message) || 'try again in a minute') + '.'); }
   }
 
   /* PUTTING A PLAN BACK BY HAND. Add #nc-plan to any page, in owner mode, for
@@ -11279,7 +11415,7 @@ window.ncSlang = function () {
     document.body.appendChild(o);
   }
 
-  function ownerHash() { ownerUnlock(); ownerAgePass(); ownerExposed(); ownerPlan(); ownerInbox(); }
+  function ownerHash() { ownerUnlock(); ownerAgePass(); ownerExposed(); ownerName(); ownerPlan(); ownerInbox(); }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { ownerBadge(); ownerHash(); });
   } else { ownerBadge(); ownerHash(); }

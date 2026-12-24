@@ -294,6 +294,12 @@ a { color:var(--pt-text); }
 
   <!-- SIGNED OUT ----------------------------------------------------------- -->
   <div id='outBox'>
+    <div class='card hide' id='againBox' role='status'>
+      <h2 style='font-size:1.2rem'>Please sign in again</h2>
+      <p class='sub'>Your account was given a new lock on another device, so this one has to sign in once more.
+        Nothing is lost. Use your username and password, or the recovery code shown on that device.</p>
+      <p class='note'>Have neither? <button type='button' id='freshGo' style='background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer'>Start with a new, empty account</button></p>
+    </div>
     <div class='tabs' role='tablist'>
       <button role='tab' id='tabNew' aria-selected='true'>Create an account</button>
       <button role='tab' id='tabIn' aria-selected='false'>Sign in</button>
@@ -476,6 +482,11 @@ a { color:var(--pt-text); }
     var signedIn = !!(user && key);
     $('inBox').classList.toggle('hide', !signedIn);
     $('outBox').classList.toggle('hide', signedIn);
+    /* The server ended this sign-in (the account got a new lock elsewhere). The
+       form is what they need, with their name in it, and a word about why. */
+    var out = !key && window.ncWasSignedOut && ncWasSignedOut();
+    $('againBox').classList.toggle('hide', !out);
+    if (out) { tab('in'); if (!$('iUser').value) $('iUser').value = user; }
     if (!signedIn) { drawPreview(); return; }
     $('who').textContent = '@' + user;
     NC_AVATAR.paint($('av'), user.charAt(0).toUpperCase());
@@ -501,6 +512,11 @@ a { color:var(--pt-text); }
     $('newBox').classList.toggle('hide', which !== 'new');
     $('inFormBox').classList.toggle('hide', which !== 'in');
   }
+  $('freshGo').onclick = async function () {
+    if (!confirm('Start with a new, empty account?\n\nYour old account stays where it is and opens with its username or recovery code. Your projects stay in this browser.')) return;
+    try { await ncStartFresh(); $('iUser').value = ''; tab('new'); paint(); }
+    catch (e) { say('inFormSay', 'no', 'That did not work', esc(e.message || String(e))); }
+  };
   $('tabNew').onclick = function () { tab('new'); };
   $('tabIn').onclick = function () { tab('in'); };
 
@@ -617,6 +633,7 @@ a { color:var(--pt-text); }
   };
 
   paint();
+  window.addEventListener('nc-signed-out', paint);
 })();
 </script>
 
@@ -731,7 +748,7 @@ function useAccount(user) {
      person back through the form. */
   let existing = '';
   try { existing = (localStorage.getItem('nc_username') || '').trim(); } catch (e) {}
-  if (existing) {
+  if (existing && localStorage.getItem('nc_key')) {
     say('ok', 'Hello, ' + esc(name),
       'You are signed in as <b>' + esc(existing) + '</b>. ' +
       'Studio will not ask you to sign in again on this device.');

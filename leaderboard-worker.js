@@ -353,6 +353,37 @@ async function currentKey(env, key) {
   return k;
 }
 
+/* WHICH ACCOUNT DOES THIS KEY OPEN? A browser that signed in with a username
+   made before 23 December 2026 has the key and not the code, and used to be
+   given a new, empty account for the want of it. The answer is written down
+   (k2c:) the first time it is found. Finding it means reading the codes one by
+   one, and one request may only make so many reads, so a long search is handed
+   back with the place it got to. */
+const spell = (code) => 'NOVA-' + code.slice(0, 4) + '-' + code.slice(4);
+async function codeForKey(env, key, cursor) {
+  if (!cursor) {
+    const known = await env.DB.get('k2c:' + key);
+    if (known && (await env.DB.get('code:' + known)) === key) return { code: known };
+    if (await env.DB.get('rot:' + key)) return { old: true };
+    if (!(await env.DB.get('save:' + key))) return {};
+  }
+  const page = await env.DB.list({ prefix: 'code:', limit: 800, ...(cursor ? { cursor } : {}) });
+  for (let i = 0; i < page.keys.length; i += 50) {
+    const names = page.keys.slice(i, i + 50).map((k) => k.name);
+    const keys = await Promise.all(names.map((k) => env.DB.get(k)));
+    const at = keys.indexOf(key);
+    if (at >= 0) { const code = names[at].slice(5); await env.DB.put('k2c:' + key, code); return { code }; }
+  }
+  if (!page.list_complete) return { cursor: page.cursor };
+  /* A save nobody's code points to. It gets a code; it does not get replaced. */
+  let code = newCode();
+  while (await env.DB.get('code:' + cleanCode(code))) code = newCode();
+  code = cleanCode(code);
+  await env.DB.put('code:' + code, key);
+  await env.DB.put('k2c:' + key, code);
+  return { code };
+}
+
 /* What the feed may say about a post. The code it is filed under is not on
    the list, and `mine` is worked out here because the page cannot. */
 const showPost = (p, me) => ({ id: p.id, name: p.name, face: p.face, text: p.text, at: p.at,
@@ -1008,6 +1039,9 @@ async function spamCheck(env, code, text) {
 /* Is this account on the exposed list and not changed yet? The list is one key,
    kept in memory for ten minutes. */
 let exposedMem = { at: 0, set: null };
+/* From this moment nothing sent out carried an account code (v286). Set a little
+   late rather than early: a key too many is changed, not one too few. */
+const CODES_HIDDEN_FROM = Date.UTC(2026, 11, 24);
 async function mustRotate(env, code) {
   if (!exposedMem.set || Date.now() - exposedMem.at > 600000) {
     const row = await env.DB.get('exposed', 'json');
@@ -2144,6 +2178,16 @@ async function handle(request, env, ctx) {
       return json({ key, code });
     }
 
+    if (path === '/account/code' && request.method === 'POST') {
+      const key = String(body.key || '');
+      if (!validKey(key)) return json({ error: 'bad key' }, 400);
+      if (!body.cursor && await rateLimited(env, 'codeof:' + who, 1500)) return json({ error: 'slow down' }, 429);
+      const f = await codeForKey(env, key, String(body.cursor || '').slice(0, 600));
+      if (f.old) return wrongKey(env, key);
+      if (f.cursor) return json({ ok: true, cursor: f.cursor });
+      return f.code ? json({ ok: true, code: spell(f.code) }) : json({ error: 'no such save' }, 404);
+    }
+
     /* The salt, handed out before anyone has proved anything — see saltFor.
        GET so it can be cached by nothing and read by anything; there is no
        secret in the answer. */
@@ -2176,6 +2220,7 @@ async function handle(request, env, ctx) {
       if (key) {
         /* The code is only believed when it belongs to that key. */
         code = (await proves(env, { code: body.code, key })) ? String(body.code).toUpperCase() : null;
+        if (!code) { const c = await env.DB.get('k2c:' + key); if (c && (await env.DB.get('code:' + c)) === key) code = spell(c); }
       } else {
         key = newKey();
         code = newCode();
@@ -2214,14 +2259,26 @@ async function handle(request, env, ctx) {
       if (!row || !sameSecret(expect, got)) {
         return json({ error: 'that username and password do not match' }, 401);
       }
-      /* The key may have been changed since this row was written. */
-      const key = await currentKey(env, row.key);
-      const code = row.code || (await env.DB.get('k2c:' + key)) || (await env.DB.get('k2c:' + row.key)) || '';
+      /* THE CODE SAYS WHICH KEY IS THE ACCOUNT'S. The trail of changed keys is
+         only for a row that does not know its code: a change that stopped half
+         way has moved one and not the other. */
+      let code = row.code || (await env.DB.get('k2c:' + row.key)) || '';
+      let key = (code && await env.DB.get('code:' + code)) || await currentKey(env, row.key);
+      if (!code) code = (await env.DB.get('k2c:' + key)) || '';
       if (key !== row.key || (code && !row.code)) {
+        /* A NAME ON AN ACCOUNT WHOSE KEY WAS CHANGED. Whoever held the old key
+           could have put it there. The names that follow are the one signed in
+           where the change was made, and any that person said was theirs. */
+        const ok = key !== row.key && code ? await env.DB.get('uok:' + code, 'json') : null;
+        if (ok && !ok.includes(user)) {
+          return json({ error: 'name_held', detail: 'This username is on hold: the account it opens was given a new lock, and '
+            + 'the name was not confirmed as yours. On the device where you are signed in, open Profile and press “It is mine”. '
+            + 'Or sign in with your recovery code. If you have neither, write to us from the Report page and we will look into it.' }, 403);
+        }
         row.key = key; if (code) row.code = code;
         await env.DB.put('user:' + user, JSON.stringify(row));
       }
-      return json({ ok: true, key, username: user, code: code ? 'NOVA-' + code.slice(0, 4) + '-' + code.slice(4) : undefined });
+      return json({ ok: true, key, username: user, code: code ? spell(code) : undefined });
     }
 
     /* Changing a password re-derives from the SAME salt, so the browser does
@@ -2289,25 +2346,69 @@ async function handle(request, env, ctx) {
        nothing here can tell them apart. A username and password can: the
        owner signs in with those and gets the current key, whatever it is. */
     if (path === '/account/rotate' && request.method === 'POST') {
-      const code = await proves(env, body);
-      const old = String(body.key || '');
-      if (!code) return wrongKey(env, old);
+      const code = cleanCode(body.code || ''), old = String(body.key || ''), next = String(body.next || '');
+      const now = code ? await env.DB.get('code:' + code) : null;
+      /* THE SAME REQUEST AGAIN: the change was made, or half made, and the
+         answer never arrived. Knowing the new key is the proof. */
+      const again = validKey(old) && validKey(next) && old !== next && !!now && sameSecret(now, next);
+      if (!again && !(await proves(env, body))) return wrongKey(env, old);
       if (await rateLimited(env, 'rotate:' + code, 10000)) return json({ error: 'slow down' }, 429);
-      /* The browser may name the new key, having written it down first, so a
-         reply that never arrives does not lock it out. Not one in use. */
-      const next = String(body.next || '');
-      const free = validKey(next) && next !== old && !(await env.DB.get('save:' + next)) && !(await env.DB.get('rot:' + next));
-      const key = free ? next : newKey();
-      const save = (await env.DB.get('save:' + old)) || JSON.stringify({ data: {}, at: Date.now() });
-      /* The new save first: if anything after it fails, the old key still works. */
-      await env.DB.put('save:' + key, save);
-      const held = await env.DB.get('certof:' + old);
-      if (held) { await env.DB.put('certof:' + key, held); await env.DB.delete('certof:' + old); }
-      await env.DB.put('rot:' + old, key);
-      await env.DB.put('code:' + code, key);
-      await env.DB.put('rdone:' + code, '1');
-      await env.DB.delete('save:' + old);
-      return json({ ok: true, key, recovery: await newRecovery(env, code) });
+      /* The browser names the new key, having written it down first. */
+      const key = again || (validKey(next) && next !== old && !(await env.DB.get('rot:' + next))) ? next : newKey();
+      /* ONE WRITE DECIDES. Before `code:` moves, everything the new key needs is
+         in place and the old one still opens the account. After it, what is left
+         is tidying, which asking again finishes. The day's writes can run out
+         between any two of these. */
+      const list = (await env.DB.get('exposed', 'json')) || {}, mine = cleanUser(body.username || '');
+      if (!again) {
+        await env.DB.put('save:' + key, (await env.DB.get('save:' + old)) || JSON.stringify({ data: {}, at: Date.now() }));
+        const held = await env.DB.get('certof:' + old);
+        if (held) await env.DB.put('certof:' + key, held);
+        /* A name that does open this account. The page may send one that is only
+           for show, and then nobody's is confirmed and the answer asks. */
+        if (body.username !== undefined) {
+          const row = validUser(mine) ? await env.DB.get('user:' + mine, 'json') : null;
+          await env.DB.put('uok:' + code, JSON.stringify(row && (row.code === code || row.key === old) ? [mine] : []));
+        }
+        await env.DB.put('code:' + code, key);
+      }
+      if (!(await env.DB.get('rot:' + old))) await env.DB.put('rot:' + old, key);
+      if (!(await env.DB.get('rdone:' + code))) await env.DB.put('rdone:' + code, '1');
+      if (await env.DB.get('certof:' + old)) await env.DB.delete('certof:' + old);
+      if (await env.DB.get('save:' + old)) await env.DB.delete('save:' + old);
+      return json({ ok: true, key, recovery: await newRecovery(env, code), names: ((list.names || {})[code] || []).filter((x) => x !== mine) });
+    }
+
+    /* "That username is mine too", or "I never made it", from whoever holds the
+       account's present key. */
+    if (path === '/account/names' && request.method === 'POST') {
+      const code = await proves(env, body);
+      if (!code) return wrongKey(env, String(body.key || ''));
+      const user = cleanUser(body.username || '');
+      const row = validUser(user) ? await env.DB.get('user:' + user, 'json') : null;
+      const theirs = row && (row.code || (await env.DB.get('k2c:' + row.key)) || '') === code;
+      if (!theirs) return json({ error: 'that username is not on this account' }, 404);
+      if (await rateLimited(env, 'names:' + code, 1500)) return json({ error: 'slow down' }, 429);
+      const ok = (await env.DB.get('uok:' + code, 'json')) || [];
+      if (body.act === 'keep') { if (!ok.includes(user)) await env.DB.put('uok:' + code, JSON.stringify([...ok, user].slice(-20))); }
+      else if (body.act === 'remove') await env.DB.delete('user:' + user);
+      else return json({ error: 'keep or remove?' }, 400);
+      return json({ ok: true });
+    }
+
+    /* The same question, settled by the owner of the site for somebody who has
+       neither the present key nor a recovery code. */
+    if (path === '/admin/name' && request.method === 'POST') {
+      if (!(await isOwnerSession(env, body.owner))) {
+        if (await rateLimited(env, 'owner:' + who, 500)) return json({ error: 'wait ten minutes' }, 429);
+        return json({ error: 'that is not the owner' }, 403);
+      }
+      const user = cleanUser(body.username || ''), row = validUser(user) ? await env.DB.get('user:' + user, 'json') : null;
+      if (!row) return json({ error: 'nobody has that username' }, 404);
+      const code = row.code || (await env.DB.get('k2c:' + row.key)) || '', ok = code ? await env.DB.get('uok:' + code, 'json') : null;
+      if (body.act === 'keep' && code && ok && !ok.includes(user)) await env.DB.put('uok:' + code, JSON.stringify([...ok, user].slice(-20)));
+      if (body.act === 'remove') await env.DB.delete('user:' + user);
+      return json({ ok: true, username: user, at: row.at, held: !!(ok && !ok.includes(user)), others: (ok || []).length });
     }
 
     /* EVERYTHING ABOUT THIS ACCOUNT, GONE. There was no way to ask for that: a
@@ -2379,7 +2480,7 @@ async function handle(request, env, ctx) {
       if (kid) await drop('kid:s:' + kid);
       for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
       for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
-        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'code:']) await drop(k + code);
+        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'code:']) await drop(k + code);
       return json({ ok: true, deleted: true, paying });
     }
 
@@ -2392,18 +2493,42 @@ async function handle(request, env, ctx) {
         if (await rateLimited(env, 'owner:' + who, 500)) return json({ error: 'wait ten minutes' }, 429);
         return json({ error: 'that is not the owner' }, 403);
       }
-      const codes = new Set(((await env.DB.get('exposed', 'json')) || {}).codes || []);
-      for (const prefix of ['feed:', 'fr:', 'frq:']) {
-        let cursor;
-        do {
-          const page = await env.DB.list({ prefix, cursor });
-          for (const k of page.keys) {
-            for (const row of (await env.DB.get(k.name, 'json')) || []) if (row && row.code) codes.add(row.code);
-          }
-          cursor = page.list_complete ? null : page.cursor;
-        } while (cursor);
+      /* Read in pieces: one request may only read so much. What has been found so
+         far waits in a draft, and becomes the list at the end, if it was asked
+         to. `cursor` is "which kind : where in it : how far down". */
+      const from = body.cursor ? String(body.cursor).split('|') : null;
+      const draft = (from && (await env.DB.get('exposed:draft', 'json'))) || { codes: ((await env.DB.get('exposed', 'json')) || {}).codes || [], names: {} };
+      const codes = new Set(draft.codes), names = draft.names || {};
+      const KINDS = ['mod:queue', 'feed:', 'fr:', 'frq:', 'user:'];
+      let kind = from ? Number(from[0]) || 0 : 0, cursor = from ? from[1] || undefined : undefined, reads = 0;
+      while (kind < KINDS.length && reads < 700) {
+        const prefix = KINDS[kind], page = await env.DB.list({ prefix, cursor, limit: prefix === 'user:' ? 250 : 500 });
+        for (let i = 0; i < page.keys.length; i += 40) {
+          await Promise.all(page.keys.slice(i, i + 40).map(async ({ name: k }) => {
+            const v = await env.DB.get(k, 'json'); reads++;
+            if (!v) return;
+            if (prefix === 'user:') {
+              let c = v.code; if (!c) { c = await env.DB.get('k2c:' + v.key); reads++; }
+              if (c && codes.has(c)) names[c] = [...new Set([...(names[c] || []), k.slice(5)])];
+              return;
+            }
+            /* ONLY WHAT WAS THERE WHILE CODES WERE BEING SHOWN. A post or a
+               friend from after that was never seen with a code on it. */
+            const shown = (Array.isArray(v) ? v : []).filter((x) => x && x.code && !(x.at >= CODES_HIDDEN_FROM));
+            for (const x of shown) codes.add(x.code);
+            /* Friends saw each other's: whose list it is counts too. */
+            if (shown.length && (prefix === 'fr:' || prefix === 'frq:')) codes.add(k.slice(prefix.length));
+          }));
+        }
+        if (page.list_complete) { kind++; cursor = undefined; } else cursor = page.cursor;
       }
-      if (body.apply === true) await env.DB.put('exposed', JSON.stringify({ codes: [...codes], at: Date.now() }));
+      const all = { codes: [...codes], names, at: Date.now() };
+      if (kind < KINDS.length) {
+        await env.DB.put('exposed:draft', JSON.stringify(all), { expirationTtl: 86400 });
+        return json({ ok: true, accounts: codes.size, applied: false, cursor: kind + '|' + (cursor || '') });
+      }
+      if (body.apply === true) { await env.DB.put('exposed', JSON.stringify(all)); exposedMem = { at: 0, set: null }; }
+      if (from) await env.DB.delete('exposed:draft');
       return json({ ok: true, accounts: codes.size, applied: body.apply === true });
     }
 
@@ -3854,7 +3979,14 @@ async function handle(request, env, ctx) {
       if (await isOwnerSession(env, b.owner)) return 'owner';
       const code = await proves(env, b), h = code ? await env.DB.get('hof:' + code) : '';
       if (h && modIds.includes(h)) return showHandle(h);
-      return validKey(b.key) && modKeys.includes(b.key) ? (h ? showHandle(h) : 'a moderator') : '';
+      const as = h ? showHandle(h) : 'a moderator';
+      /* The list may hold a key that has been changed since. That key is nobody
+         now, and the account it was still moderates. */
+      if (!validKey(b.key)) return '';
+      if (modKeys.includes(b.key)) return (await env.DB.get('rot:' + b.key)) ? '' : as;
+      if (!code) return '';
+      for (const k of modKeys) if (validKey(k) && (await currentKey(env, k)) === b.key) return as;
+      return '';
     };
     /* The shape of every id randomFrom() makes for a post. */
     const POST_ID = /^[a-z0-9]{10}$/;
