@@ -490,9 +490,93 @@ async function nameOwner(env, name, key, who, rawIp) {
    number of people who will ever play this, and short enough to read in a KV
    listing when something is being debugged.
    --------------------------------------------------------------------------- */
+/* ONE HOME IS ONE ADDRESS. A connection with IPv6 has at least a /64 of them and
+   can use a new one for every request, so each limit per address was a limit on
+   nobody who had noticed. The first half is the connection. The same function is
+   in ai-worker.js. */
+function netOf(ip) {
+  ip = String(ip || '').trim().toLowerCase();
+  if (ip.indexOf(':') < 0) return ip || 'unknown';
+  const v4 = /:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
+  if (v4) return v4[1];
+  const half = ip.split('%')[0].split('::'), a = half[0] ? half[0].split(':') : [], b = half[1] ? half[1].split(':') : [];
+  const all = half.length > 1 ? a.concat(new Array(Math.max(0, 8 - a.length - b.length)).fill('0'), b) : a;
+  return all.slice(0, 4).map(x => (parseInt(x, 16) || 0).toString(16)).join(':') + '::/64';
+}
+
+/* ---------------------------------------------------------------------------
+   NOBODY GETS TO USE UP EVERYBODY'S DAY
+   ---------------------------------------------------------------------------
+   1,000 writes a day, for the whole site. Several things a signed-in person can
+   do had no limit at all, or one of a second or two: a script making groups, or
+   telling the server it is 14, then 15, then 14, had them all in minutes, and
+   then nobody anywhere could save. A limit per route is a limit somebody
+   forgets on the next route, so this one is on the writing itself.
+
+   Every write a request makes is counted, on the account and on the connection.
+   Past its share, an account is told so until midnight UTC and nothing it sends
+   is written. The things nobody may be shut out of (signing in, a password, a
+   parent's rules, a report, deleting the account) have a second share that the
+   others cannot touch.
+
+   Counted in METER when it is bound. Without it, in this copy's memory, and one
+   note is written when somebody reaches the end, so the other copies know.
+   --------------------------------------------------------------------------- */
+const DAY_ACCOUNT = 120, DAY_CONNECTION = 400, DAY_KEPT_BACK = 60;
+const DAY_VITAL = /^\/(account\/(login|password|rotate|delete|names|register|state)|parent\/.*|report|appeal|age\/pass\/use)$/;
+/* Signed by another worker, or the owner's own: not a person's share. */
+const DAY_FREE = /^\/(entitlement\/sync|kid\/webhook|admin\/.*|mod\/.*|age\/pass\/mint)$/;
+const DAY_SEEN = new Map();
+const today = () => new Date().toISOString().slice(0, 10);
+function toMidnight() { return Math.max(60, Math.ceil((Date.parse(today() + 'T24:00:00Z') - Date.now()) / 1000)); }
+async function dayRecord(env, key) {
+  const now = Date.now();
+  let r = DAY_SEEN.get(key);
+  if (!r || r.day !== today()) { r = { day: today(), n: 0, read: 0 }; DAY_SEEN.set(key, r); }
+  if (DAY_SEEN.size > 5000) for (const [k, x] of DAY_SEEN) if (x.day !== r.day || DAY_SEEN.size > 6000) DAY_SEEN.delete(k);
+  if (now - r.read > 5 * 60 * 1000) {
+    r.read = now;
+    try {
+      const n = env.METER ? await dayAdd(env, key, 0) : Number(await env.DB.get('wl:' + r.day + ':' + key)) || 0;
+      r.n = Math.max(r.n, n);
+    } catch (e) {}
+  }
+  return r;
+}
+async function dayAdd(env, key, n) {
+  const r = await env.METER.get(env.METER.idFromName('day:' + today() + ':' + key)).fetch('https://meter/', { method: 'POST', body: JSON.stringify({ add: n, ttl: toMidnight() }) });
+  return (await r.json()).v;
+}
+/* [key, share] for this request, or nothing for the ones that are exempt. */
+function dayShares(path, code, who) {
+  if (DAY_FREE.test(path)) return [];
+  const more = DAY_VITAL.test(path) ? DAY_KEPT_BACK : 0;
+  return (code ? [['a:' + code, DAY_ACCOUNT + more]] : []).concat([['c:' + who, DAY_CONNECTION + more]]);
+}
+async function dayUsedUp(env, shares) {
+  for (const [key, most] of shares) if ((await dayRecord(env, key)).n >= most) return key[0] === 'a' ? 'account' : 'connection';
+  return '';
+}
+async function daySpend(env, shares, n) {
+  for (const [key, most] of shares) {
+    const r = await dayRecord(env, key), was = r.n;
+    r.n += n;
+    try {
+      if (env.METER) r.n = Math.max(r.n, await dayAdd(env, key, n));
+      /* one note at each of the two ends: the ordinary share and the kept one */
+      else for (const end of [most, most + DAY_KEPT_BACK]) if (was < end && r.n >= end) { await env.DB.put('wl:' + r.day + ':' + key, String(r.n), { expirationTtl: toMidnight() }); break; }
+    } catch (e) {}
+  }
+}
+/* The same database, counting what is written to it. */
+function countedDB(db, tally) {
+  return { get: (...a) => db.get(...a), list: (...a) => db.list(...a), getWithMetadata: (...a) => db.getWithMetadata(...a),
+           put: (...a) => { tally.n++; return db.put(...a); }, delete: (...a) => { tally.n++; return db.delete(...a); } };
+}
+
 async function visitorHash(env, ip) {
   const pepper = (env && env.PEPPER) || 'novaclip-unpeppered';
-  return (await sha256Hex(pepper + '|visitor|' + String(ip || 'unknown'))).slice(0, 24);
+  return (await sha256Hex(pepper + '|visitor|' + netOf(ip))).slice(0, 24);
 }
 
 /* ---------------------------------------------------------------------------
@@ -565,8 +649,14 @@ async function rateLimited(env, bucket, ms) {
 export class Meter {
   constructor(state) { this.state = state; }
   async fetch(request) {
-    const { gap, most, over } = await request.json();
+    const { gap, most, over, add, ttl } = await request.json();
     const st = this.state.storage, now = Date.now();
+    /* a plain count, for a day's share */
+    if (typeof add === 'number') {
+      const was = Number(await st.get('n')) || 0;
+      if (add) { await st.put('n', was + add); if (!was) await st.setAlarm(now + (ttl || 86400) * 1000 + 1000); }
+      return new Response(JSON.stringify({ v: was + add }));
+    }
     let c = await st.get('c');
     if (!c || now - c.from > over) c = { n: 0, from: now, last: 0 };
     const stop = now - c.last < gap || c.n >= most;
@@ -2020,18 +2110,24 @@ export default {
      comes back as JSON with the message, so the page and /health-style
      checks can see the real cause (a KV daily write limit, say). */
   async fetch(request, env, ctx) {
+    /* Everything this request writes, counted: see NOBODY GETS TO USE UP. */
+    const tally = { n: 0, shares: [] };
+    const plain = env;
+    if (env.DB) { env = Object.assign({}, env); env.DB = countedDB(plain.DB, tally); }
     try {
-      return await handle(request, env, ctx);
+      return await handle(request, env, ctx, tally);
     } catch (e) {
       const msg = String((e && e.message) || e || 'unknown error').slice(0, 300);
       const limit = /limit|quota|exceeded/i.test(msg);
       return json({ error: limit ? 'the server hit a Cloudflare limit' : 'the server failed',
                     detail: msg }, limit ? 503 : 500);
+    } finally {
+      if (tally.n && tally.shares.length) await daySpend(plain, tally.shares, tally.n);
     }
   }
 };
 
-async function handle(request, env, ctx) {
+async function handle(request, env, ctx, tally) {
   {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
@@ -2143,6 +2239,15 @@ async function handle(request, env, ctx) {
     let body = {};
     if (request.method === 'POST') {
       try { body = await request.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
+      if (!body || typeof body !== 'object') body = {};
+      /* the backup is sent with its key alone */
+      const whose = body.key ? cleanCode(body.code || '') || (path === '/save' ? 'k' + (await sha256Hex('save|' + body.key)).slice(0, 24) : '') : '';
+      const shares = dayShares(path, whose, who);
+      const full = await dayUsedUp(env, shares);
+      if (full) return json({ error: 'too much for one day', why: 'day', of: full,
+        detail: full === 'account' ? 'This account has saved as much as one account can in a day. What is on this device is safe, and saving starts again at midnight UTC.'
+          : 'This internet connection has saved as much as one can in a day. What is on this device is safe, and saving starts again at midnight UTC.' }, 429);
+      if (tally) tally.shares = shares;
     }
 
     /* ---------- the two doors in front of everything ----------
@@ -3118,8 +3223,14 @@ async function handle(request, env, ctx) {
          under-13 is — a report, and a one-time pass from a person. */
       if (had && had.age === age) return json({ ok: true, blocked: false, adult: age >= ADULT_AGE, same: true });
       if (had && had.age >= ADULT_AGE && age < had.age) return json({ ok: true, blocked: false, adult: true, locked: true });
+      /* TWO SECOND THOUGHTS, THEN ONE A MONTH. Nobody's age changes more often, and
+         14, 15, 14, 15 from a script was a write each time. An answer that bars or
+         that says adult is never made to wait. */
+      const again = had ? (had.n || 0) + 1 : 0;
+      if (again > 2 && age >= MIN_AGE && age < ADULT_AGE && Date.now() - (had.at || 0) < 30 * 86400000)
+        return json({ ok: true, blocked: false, adult: had.age >= ADULT_AGE, locked: true });
       await env.DB.put('minor:' + code, JSON.stringify({
-        age, blocked: age < MIN_AGE, at: Date.now()
+        age, blocked: age < MIN_AGE, at: Date.now(), n: again
       }));
       return json({ ok: true, blocked: age < MIN_AGE, adult: age >= ADULT_AGE });
     }
@@ -4419,11 +4530,18 @@ async function handle(request, env, ctx) {
       const name = cleanName(body.groupName).slice(0, 24);
       if (!name) return json({ error: 'give it a name' }, 400);
       if (!screen(name).ok) return json({ error: 'not_sent', kind: 'name', why: 'That name cannot be used for a group. Pick another.' }, 400);
+      if (await rateLimited(env, 'grp:' + g.code, 5000)) return json({ error: 'slow down a moment' }, 429);
+      /* The list keeps thirty, and a thirty-first pushed the oldest off it: that
+         group went on existing with nobody able to see it. */
+      const mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
+      if (mine.length >= 30) return json({ error: 'you are in 30 groups, which is the most. Leave one first.' }, 400);
+      let made = 0;
+      for (const x of mine) { const o = await env.DB.get('grp:' + x, 'json'); if (o && o.owner === g.code) made++; }
+      if (made >= 10) return json({ error: 'you have made 10 groups, which is the most. Leave one of yours first.' }, 400);
       const id = randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 8);
       await env.DB.put('grp:' + id, JSON.stringify({ name, owner: g.code, members: [g.code], at: Date.now() }));
-      const mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
       mine.push(id);
-      await env.DB.put('mygrp:' + g.code, JSON.stringify(mine.slice(-30)));
+      await env.DB.put('mygrp:' + g.code, JSON.stringify(mine));
       return json({ ok: true, id, name });
     }
 
@@ -4433,13 +4551,14 @@ async function handle(request, env, ctx) {
       const id = String(body.group || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
       const grp = await env.DB.get('grp:' + id, 'json');
       if (!grp) return json({ error: 'no group with that code' }, 404);
-      if (grp.members.length >= 40) return json({ error: 'that group is full' }, 400);
+      if (grp.members.length >= 40 && !grp.members.includes(g.code)) return json({ error: 'that group is full' }, 400);
+      const mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
+      if (!mine.includes(id) && mine.length >= 30) return json({ error: 'you are in 30 groups, which is the most. Leave one first.' }, 400);
       if (!grp.members.includes(g.code)) {
         grp.members.push(g.code);
         await env.DB.put('grp:' + id, JSON.stringify(grp));
       }
-      const mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
-      if (!mine.includes(id)) { mine.push(id); await env.DB.put('mygrp:' + g.code, JSON.stringify(mine.slice(-30))); }
+      if (!mine.includes(id)) { mine.push(id); await env.DB.put('mygrp:' + g.code, JSON.stringify(mine)); }
       return json({ ok: true, id, name: grp.name });
     }
 
@@ -4447,7 +4566,8 @@ async function handle(request, env, ctx) {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
       const id = String(body.group || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
-      const grp = await env.DB.get('grp:' + id, 'json');
+      const grp = await env.DB.get('grp:' + id, 'json'), had = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
+      if (!had.includes(id) && !(grp && grp.members.includes(g.code))) return json({ ok: true });      /* not in it: nothing to write */
       if (grp) {
         grp.members = grp.members.filter(m => m !== g.code);
         /* An empty group is deleted rather than left as a ghost somebody can
@@ -4455,8 +4575,7 @@ async function handle(request, env, ctx) {
         if (!grp.members.length) await env.DB.delete('grp:' + id);
         else await env.DB.put('grp:' + id, JSON.stringify(grp));
       }
-      const mine = ((await env.DB.get('mygrp:' + g.code, 'json')) || []).filter(x => x !== id);
-      await env.DB.put('mygrp:' + g.code, JSON.stringify(mine));
+      await env.DB.put('mygrp:' + g.code, JSON.stringify(had.filter(x => x !== id)));
       return json({ ok: true });
     }
 

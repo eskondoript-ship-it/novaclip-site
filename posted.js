@@ -174,8 +174,10 @@
     S.busy = t('st_post_looking', 'Looking up the channel…');
     S.err = ''; S.videos = null;
     paint();
-    fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=12')
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    window.ncOnceADay('yt12:' + name.trim().toLowerCase(), function () {        /* once a day: a search costs a hundredth of the site's day */
+      return fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=12')
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
+    }, function (res) { return res.ok && !!res.j.channel; })
       .then(function (res) {
         S.busy = '';
         if (!res.ok || res.j.state === 'NONE' || !res.j.channel) {

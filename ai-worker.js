@@ -1532,46 +1532,86 @@ const memory = new Map();
    wrangler.ai.toml): SQLite-backed ones are on the free plan with 100,000
    requests and 100,000 rows written a day, and unlike KV they are exact.
 
-   Without it, KV is still used but written on the first count and then every
-   fifth, with this isolate remembering the numbers in between.
+   Without it, KV is still used, rarely: see add() below.
 
    Without KV either, the counters live in this isolate's memory. That is
    weak, and it is still a limit: before this, a missing binding meant no
    limit of any kind (BE-17), and wrangler.ai.toml did not declare one.
    --------------------------------------------------------------------------- */
+/* ADD, NOT READ-THEN-WRITE. Every counter used to be read, compared and
+   written back, with the whole of a network trip in between: ten questions sent
+   at once all read the same number, and all ten were let through on one
+   question's allowance. There is one operation now. add() counts and compares
+   in one step, in the one place the number lives, and answers whether it fitted.
+
+     add(key, n, max, ttl)   { ok, v }. A negative n gives some back.
+     keep(key, max, ttl)     without METER: write it down, if enough has changed.
+                             Called once there IS an answer, so a question that
+                             failed and was given back costs no write at all.
+
+   Without METER the numbers are in this isolate's memory, are read back from KV
+   once a minute with anything this isolate has not yet written added on top, and
+   are written an eighth of the allowance at a time: eight writes a month for a
+   person who uses the lot, where it was one in five questions. What a restart
+   can forget is less than that eighth. */
 const CTR_MEM = new Map();
-const CTR_FLUSH_EVERY = 5;
+const CTR_READ_MS = 60 * 1000;
+const KV_DAY = { day: '', n: 0 };
+/* This copy of the worker never writes more than this in a day, whatever it is
+   sent. The 1,000 are shared with the accounts, which cannot save without them. */
+const KV_DAY_MAX = 150;
+function kvRoom() {
+  const d = new Date().toISOString().slice(0, 10);
+  if (KV_DAY.day !== d) { KV_DAY.day = d; KV_DAY.n = 0; }
+  return KV_DAY.n < KV_DAY_MAX ? !!(++KV_DAY.n) : false;
+}
+/* The month used to be kept as {"c":12,"g":1}; that number still counts. */
+function counted(v) {
+  if (v && String(v)[0] === '{') { try { v = JSON.parse(v).c; } catch (e) { v = 0; } }
+  return parseInt(v || '0', 10) || 0;
+}
 function counters(env) {
   if (env && env.METER && typeof env.METER.idFromName === 'function') {
-    const call = async function (key, body) {
-      const stub = env.METER.get(env.METER.idFromName(key));
-      const r = await stub.fetch('https://meter/', { method: 'POST', body: JSON.stringify(body) });
-      return (await r.json()).v;
-    };
     return {
-      get: function (key) { return call(key, { op: 'get', k: key }); },
-      put: function (key, v, o) { return call(key, { op: 'put', k: key, v: String(v), ttl: (o && o.expirationTtl) || 0 }); }
+      add: async function (key, n, max, ttl) {
+        const r = await env.METER.get(env.METER.idFromName(key)).fetch('https://meter/', { method: 'POST', body: JSON.stringify({ op: 'add', k: key, n: n, max: max, ttl: ttl }) });
+        return r.json();
+      },
+      keep: async function () {}
     };
   }
   const kv = env && env.RL;
   return {
-    get: async function (key) {
-      const m = CTR_MEM.get(key);
-      if (m && m.until > Date.now()) return m.v;
-      if (!kv) return null;
-      return kv.get(key);
+    add: async function (key, n, max, ttl) {
+      const now = Date.now();
+      let m = CTR_MEM.get(key);
+      if (!m || m.until < now) {
+        m = { v: 0, kept: 0, read: 0, until: now + ttl * 1000, wait: null };
+        CTR_MEM.set(key, m);
+        if (CTR_MEM.size > 5000) { for (const [k, x] of CTR_MEM) if (x.until < now) CTR_MEM.delete(k); }
+      }
+      if (kv && now - m.read > CTR_READ_MS) {
+        /* one read, however many are waiting for it */
+        if (!m.wait) {
+          m.wait = kv.get(key).then(function (was) {
+            const all = Math.max(counted(was), m.kept);
+            m.v = all + (m.v - m.kept); m.kept = all;
+          }).catch(function () {}).then(function () { m.read = Date.now(); m.wait = null; });
+        }
+        await m.wait;
+      }
+      if (n > 0 && m.v + n > max) return { ok: false, v: m.v };
+      m.v = Math.max(0, m.v + n);
+      return { ok: true, v: m.v };
     },
-    put: async function (key, v, o) {
-      const ttl = (o && o.expirationTtl) || 3600;
+    keep: async function (key, max, ttl, onlyFull) {
       const m = CTR_MEM.get(key);
-      const live = m && m.until > Date.now();
-      /* A value this isolate wrote is trusted for a minute, then read again,
-         so two isolates do not drift apart for long. */
-      const next = { v: String(v), n: live ? m.n + 1 : (m ? m.n + 1 : 1), until: Date.now() + (kv ? 60000 : ttl * 1000) };
-      CTR_MEM.set(key, next);
-      if (CTR_MEM.size > 5000) { for (const [k, x] of CTR_MEM) if (x.until < Date.now()) CTR_MEM.delete(k); }
-      if (!kv) return;
-      if (next.n === 1 || next.n % CTR_FLUSH_EVERY === 0 || !live) await kv.put(key, String(v), { expirationTtl: Math.max(60, ttl) });
+      if (!kv || !m || m.v <= m.kept) return;
+      const full = m.v >= max;
+      if (!full && (onlyFull || m.v - m.kept < Math.ceil(max / 8))) return;
+      if (!kvRoom()) return;
+      m.kept = m.v;
+      await kv.put(key, String(m.v), { expirationTtl: Math.max(60, ttl) });
     }
   };
 }
@@ -1583,14 +1623,17 @@ export class Meter {
     const m = await request.json();
     const st = this.state.storage;
     const now = Date.now();
-    if (m.op === 'put') {
-      await st.put(m.k, { v: m.v, until: m.ttl ? now + m.ttl * 1000 : 0 });
-      if (m.ttl) await st.setAlarm(now + m.ttl * 1000 + 1000);
-      return new Response(JSON.stringify({ v: m.v }));
-    }
     const got = await st.get(m.k);
-    const v = got && (!got.until || got.until > now) ? got.v : null;
-    return new Response(JSON.stringify({ v: v }));
+    let v = got && (!got.until || got.until > now) ? counted(got.v) : 0;
+    /* Nothing else reaches this object between the read and the write. */
+    if (m.op === 'add') {
+      if (m.n > 0 && v + m.n > m.max) return new Response(JSON.stringify({ ok: false, v: v }));
+      v = Math.max(0, v + m.n);
+      const until = got && got.until > now ? got.until : now + (m.ttl || 3600) * 1000;
+      await st.put(m.k, { v: String(v), until: until });
+      if (!got || got.until !== until) await st.setAlarm(until + 1000);
+    }
+    return new Response(JSON.stringify({ ok: true, v: v }));
   }
   /* Expired: leave nothing behind. */
   async alarm() { await this.state.storage.deleteAll(); }
@@ -1624,11 +1667,6 @@ function dayKey() {
    other identity here arrives in a header; this one is the connecting
    address, which Cloudflare fills in and a request cannot overwrite. */
 function ipDayKey(ip) { return 'ipd:' + dayKey() + ':' + ip; }
-
-async function ipDaySpend(env, ip) {
-  try { return parseInt((await counters(env).get(ipDayKey(ip))) || '0', 10) || 0; }
-  catch (e) { return 0; }
-}
 
 /* The browser mints a random id once and sends it. It is not proof of
    anything and it is not meant to be: somebody who clears their storage gets
@@ -1758,9 +1796,23 @@ async function isOwner(env, request) {
   } catch (e) { return false; }
 }
 
+/* ONE HOME IS ONE ADDRESS. A connection with IPv6 is given at least a /64: more
+   addresses than there are grains of sand, and it can use a new one for every
+   question. Each was counted as a new person, so the limits per address limited
+   nobody who had noticed. The first half is the connection; the rest is ignored. */
+function netOf(ip) {
+  ip = String(ip || '').trim().toLowerCase();
+  if (ip.indexOf(':') < 0) return ip || 'unknown';
+  const v4 = /:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
+  if (v4) return v4[1];
+  const half = ip.split('%')[0].split('::'), a = half[0] ? half[0].split(':') : [], b = half[1] ? half[1].split(':') : [];
+  const all = half.length > 1 ? a.concat(new Array(Math.max(0, 8 - a.length - b.length)).fill('0'), b) : a;
+  return all.slice(0, 4).map(function (x) { return (parseInt(x, 16) || 0).toString(16); }).join(':') + '::/64';
+}
+function addrOf(request) { return netOf(request.headers.get('CF-Connecting-IP') || 'unknown'); }
 async function addrTag(env, request) {
   const salt = (env && (env.AI_TOKEN_SECRET || env.GEMINI_API_KEY)) || 'novaclip';
-  return (await hmacHexAI(salt, 'nc-address|' + (request.headers.get('CF-Connecting-IP') || 'unknown'))).slice(0, 24);
+  return (await hmacHexAI(salt, 'nc-address|' + addrOf(request))).slice(0, 24);
 }
 function ownerDayKey() { return 'own:' + dayKey(); }
 
@@ -1771,32 +1823,37 @@ function ownerDayKey() { return 'own:' + dayKey(); }
 async function budget(env, request, ip, path, body) {
   const CT = counters(env);
 
+  /* What has been taken for this question, so exactly that can be given back. */
+  const took = [];
+  async function take(key, n, max, ttl) {
+    let r;
+    /* a counter that cannot be reached must not refuse a request */
+    try { r = await CT.add(key, n, max, ttl); } catch (e) { return { ok: true, v: n }; }
+    if (r.ok) took.push({ key: key, n: n, max: max, ttl: ttl });
+    return r;
+  }
+  async function no(kind, more) {
+    await refund(env, { took: took });
+    return Object.assign({ allow: false, kind: kind, left: 0 }, more || {});
+  }
+
   /* The owner, proven — see THE OWNER above. Before the ceiling and before
      every bucket: none of them is charged, and only the fuse is counted. */
   if (await isOwner(env, request)) {
-    var oMax = parseInt(env.OWNER_DAY_MAX, 10);
-    var fused = oMax > 0;                         // no OWNER_DAY_MAX: no fuse at all
-    var oUsed = 0;
-    try { oUsed = parseInt((await CT.get(ownerDayKey())) || '0', 10) || 0; } catch (e) { oUsed = 0; }
-    if (fused && oUsed >= oMax) return { allow: false, kind: 'ownerday', left: 0 };
-    try { await CT.put(ownerDayKey(), String(oUsed + 1), { expirationTtl: OWNER_DAY_TTL }); } catch (e) {}
-    return { allow: true, paid: true, owner: true, spent: 0,
-             ownerLeft: fused ? Math.max(0, oMax - oUsed - 1) : 'unlimited' };
+    const oMax = parseInt(env.OWNER_DAY_MAX, 10);
+    if (!(oMax > 0)) return { allow: true, paid: true, owner: true, spent: 0, took: took, ownerLeft: 'unlimited' };
+    const o = await take(ownerDayKey(), 1, oMax, OWNER_DAY_TTL);
+    if (!o.ok) return no('ownerday');
+    return { allow: true, paid: true, owner: true, spent: 0, took: took, ownerLeft: Math.max(0, oMax - o.v) };
   }
 
-  var cost0 = creditsFor(path, body);
+  const cost0 = creditsFor(path, body);
 
   /* THE CEILING FIRST, AND ABOVE THE PAID CHECK ON PURPOSE.
-     Everything below this point can be skipped by a header. This cannot:
-     it is charged to the connecting address before the tier claim is even
-     read, so a forged "I have paid" and a freshly minted uid both still
-     land in the same daily bucket. */
-  var ipKey = ipDayKey(ip);
-  var ipSpent = 0;
-  try { ipSpent = parseInt((await CT.get(ipKey)) || '0', 10) || 0; }
-  catch (e) { ipSpent = 0; }
-
-  if (ipSpent + cost0 > IP_DAY_CREDITS) {
+     Everything below this point can be skipped by a plan. This cannot: it is
+     charged to the connecting address before the plan is even read. */
+  const day = await take(ipDayKey(ip), cost0, IP_DAY_CREDITS, IP_DAY_TTL);
+  if (!day.ok) {
     /* THE ONE SIGNAL WORTH WAKING SOMEBODY FOR. Running a whole address's
        daily ceiling dry is not something ordinary use does — it is 300 image
        generations from one connection in a day. A busy classroom gets
@@ -1808,55 +1865,33 @@ async function budget(env, request, ip, path, body) {
       'On a paid plan: ' + (claimsPaid(request) ? 'yes' : 'no') + '\n' +
       'Spending is now refused for this address until UTC midnight. The key is ' +
       'not exposed and nothing is broken — this is the cap doing its job.');
-    return { allow: false, kind: 'ipday',
-             left: 0, ipLeft: Math.max(0, IP_DAY_CREDITS - ipSpent) };
+    return no('ipday', { ipLeft: Math.max(0, IP_DAY_CREDITS - day.v) });
   }
-  try { await CT.put(ipKey, String(ipSpent + cost0), { expirationTtl: IP_DAY_TTL }); }
-  catch (e) { /* a failed write must not refuse a request that was in budget */ }
-  var ipLeft = Math.max(0, IP_DAY_CREDITS - (ipSpent + cost0));
+  let ipLeft = Math.max(0, IP_DAY_CREDITS - day.v);
 
   /* Paid callers are not metered per month — that is the existing bargain and
      it stands. They have still been charged to the ceiling above. */
   if (claimsPaid(request)) {
     /* ...but they do have a picture limit. See FIVE WAYS, 2. */
     if (cost0 === COST.image) {
-      var imgCap = paidImages(env), imgKey = 'img:' + monthKey() + ':' + uidOf(request, ip), made = 0;
-      try { made = parseInt((await CT.get(imgKey)) || '0', 10) || 0; } catch (e) { made = 0; }
-      if (made >= imgCap) {
-        /* Refused before it reached a model, so the address gets its day back. */
-        try { await CT.put(ipKey, String(ipSpent), { expirationTtl: IP_DAY_TTL }); } catch (e) {}
-        return { allow: false, kind: 'images', left: 0, cap: imgCap };
-      }
-      try { await CT.put(imgKey, String(made + 1), { expirationTtl: BUDGET_TTL }); } catch (e) {}
+      const imgCap = paidImages(env);
+      const pic = await take('img:' + monthKey() + ':' + uidOf(request, ip), 1, imgCap, BUDGET_TTL);
+      /* Refused before it reached a model, so the address gets its day back. */
+      if (!pic.ok) return no('images', { cap: imgCap });
     }
-    return { allow: true, paid: true, ipLeft: ipLeft, spent: cost0 };
+    return { allow: true, paid: true, ipLeft: ipLeft, spent: cost0, took: took };
   }
 
-  var key = budgetKey(request, ip);
-  var rec;
-  try { rec = JSON.parse((await CT.get(key)) || '{"c":0,"g":0}'); }
-  catch (e) { rec = { c: 0, g: 0 }; }
+  const key = budgetKey(request, ip), most = budgetMax(env);
+  let cost = cost0, grounded = cost === COST.grounded, downgrade = false, scanLeft = null;
 
-  var cost = cost0;
-  var grounded = cost === COST.grounded;
-
-  /* The ceiling was charged before this bucket was read, so a refusal here
-     has to hand it back. Otherwise a classroom where everyone has used their
-     month up would drain the address's whole day on requests that never
-     reached Gemini — the budget would be eating the backstop. */
-  async function unchargeIp() {
-    try { await CT.put(ipKey, String(ipSpent), { expirationTtl: IP_DAY_TTL }); }
-    catch (e) {}
-  }
-
-  var gWeekKey = null, gWeekUsed = 0, downgrade = false;
   if (grounded) {
-    gWeekKey = groundedWeekKey(request, ip);
-    try { gWeekUsed = parseInt((await CT.get(gWeekKey)) || '0', 10) || 0; }
-    catch (e) { gWeekUsed = 0; }
     /* The week is the one people actually feel. The month stays as a
        backstop so a five-week month cannot quietly become five scans. */
-    if (gWeekUsed >= BUDGET_GROUNDED_WEEK || rec.g >= BUDGET_GROUNDED) {
+    const week = await take(groundedWeekKey(request, ip), 1, BUDGET_GROUNDED_WEEK, GROUNDED_WEEK_TTL);
+    const month = week.ok ? await take(key + ':g', 1, BUDGET_GROUNDED, BUDGET_TTL) : week;
+    scanLeft = Math.max(0, BUDGET_GROUNDED_WEEK - week.v);
+    if (!week.ok || !month.ok) {
       /* ------------------------------------------------------------------
          OUT OF LIVE SCANS IS NOT OUT OF ANSWERS.
          ------------------------------------------------------------------
@@ -1886,81 +1921,54 @@ async function budget(env, request, ip, path, body) {
       downgrade = true;
       grounded = false;
       cost = COST.text;
+      scanLeft = 0;
       /* The address was charged for a scan a few lines up, and this is not
-         going to be one. Hand back the difference rather than letting a
-         downgraded request cost an address eighteen credits of its day. */
-      try {
-        await CT.put(ipKey, String(Math.max(0, ipSpent + cost)),
-                         { expirationTtl: IP_DAY_TTL });
-        ipLeft = Math.max(0, IP_DAY_CREDITS - (ipSpent + cost));
-      } catch (e) {}
+         going to be one: everything back, and the price of a question instead. */
+      await refund(env, { took: took });
+      const again = await take(ipDayKey(ip), cost, IP_DAY_CREDITS, IP_DAY_TTL);
+      ipLeft = Math.max(0, IP_DAY_CREDITS - again.v);
     }
   }
-  var most = budgetMax(env);
-  if (rec.c + cost > most) {
-    await unchargeIp();
-    return { allow: false, kind: 'credits', left: Math.max(0, most - rec.c) };
-  }
 
-  rec.c += cost;
-  if (grounded) rec.g += 1;
-  try { await CT.put(key, JSON.stringify(rec), { expirationTtl: BUDGET_TTL }); }
-  catch (e) { /* a failed write must not refuse a request that was in budget */ }
-  if (grounded && gWeekKey) {
-    try { await CT.put(gWeekKey, String(gWeekUsed + 1), { expirationTtl: GROUNDED_WEEK_TTL }); }
-    catch (e) { /* same rule: a failed write never refuses a request */ }
-  }
+  /* A refusal here hands the ceiling back too. Otherwise a classroom where
+     everyone has used their month up would drain the address's whole day on
+     requests that never reached Gemini. */
+  const mon = await take(key, cost, most, BUDGET_TTL);
+  if (!mon.ok) return no('credits', { left: Math.max(0, most - mon.v) });
 
-  return { allow: true, left: Math.max(0, most - rec.c), spent: cost,
+  return { allow: true, left: Math.max(0, most - mon.v), spent: cost, took: took,
            ipLeft: ipLeft,
            /* Answered, but from memory rather than from the web. The handler
               turns this into search:false and a header the page can read. */
            downgrade: downgrade,
            /* What is left THIS WEEK, since that is the limit people meet. */
-           groundedLeft: grounded
-             ? Math.max(0, BUDGET_GROUNDED_WEEK - (gWeekUsed + 1))
-             : Math.max(0, BUDGET_GROUNDED_WEEK - gWeekUsed) };
+           groundedLeft: scanLeft === null ? BUDGET_GROUNDED_WEEK : scanLeft };
 }
 
-/* Give back what budget() just took. Only for an answer that turned out to
-   cost nothing — at the moment that means a search-cache hit. */
-async function refund(env, request, ip, path, body) {
-  const CT = counters(env);
-  /* The owner was charged to nothing, so there is nothing to hand back —
-     and handing back to the address's ceiling would be a gift. */
-  if (await isOwner(env, request)) return null;
-
-  /* The ceiling is charged to everyone, so it is given back to everyone —
-     including the paid caller who returns below without touching the monthly
-     bucket. Done first so an early return cannot skip it. */
-  var back = creditsFor(path, body);
-  try {
-    var ik = ipDayKey(ip);
-    var was = parseInt((await CT.get(ik)) || '0', 10) || 0;
-    await CT.put(ik, String(Math.max(0, was - back)), { expirationTtl: IP_DAY_TTL });
-  } catch (e) { /* a refund that fails is a charge that stands; never fatal */ }
-
-  if (claimsPaid(request)) return null;
-  var key = budgetKey(request, ip);
-  var rec;
-  try { rec = JSON.parse((await CT.get(key)) || '{"c":0,"g":0}'); }
-  catch (e) { return null; }
-  var cost = creditsFor(path, body);
-  rec.c = Math.max(0, rec.c - cost);
-  if (cost === COST.grounded) {
-    rec.g = Math.max(0, rec.g - 1);
-    /* A cache hit cost nothing, so it must not spend the week's one scan. */
-    try {
-      var gk = groundedWeekKey(request, ip);
-      var gu = parseInt((await CT.get(gk)) || '0', 10) || 0;
-      if (gu > 0) await CT.put(gk, String(gu - 1), { expirationTtl: GROUNDED_WEEK_TTL });
-    } catch (e) {}
+/* GIVE BACK EXACTLY WHAT THIS QUESTION TOOK. For an answer that came out of the
+   cache, and for every question that got no answer: a vendor that was busy, a
+   speech that did not come, a crash in here. Those used to be charged like any
+   other, so on a bad afternoon somebody could spend their month on error
+   messages. It used to work the price out again from the request, and gave
+   eighteen credits back for a scan that had been charged as one. */
+async function refund(env, bud) {
+  if (!bud || !bud.took) return null;
+  const CT = counters(env), back = bud.took.splice(0);
+  let scan = 0;
+  for (const t of back) {
+    if (/^gnd:/.test(t.key)) scan += t.n;
+    try { await CT.add(t.key, -t.n, t.max, t.ttl); } catch (e) { /* a refund that fails is a charge that stands */ }
   }
-  try { await CT.put(key, JSON.stringify(rec), { expirationTtl: BUDGET_TTL }); }
-  catch (e) { return null; }
-  return { left: Math.max(0, budgetMax(env) - rec.c),
-           groundedLeft: Math.max(0, BUDGET_GROUNDED - rec.g) };
+  if (bud.paid || !back.length || typeof bud.left !== 'number') return null;
+  bud.left += bud.spent; bud.groundedLeft += scan;
+  return { left: bud.left, groundedLeft: bud.groundedLeft };
 }
+/* There was an answer: write the counts down, where they need writing. */
+async function settle(env, bud) {
+  const CT = counters(env);
+  for (const t of (bud.took || [])) { try { await CT.keep(t.key, t.max, t.ttl); } catch (e) { /* counted in memory meanwhile */ } }
+}
+const CHARGED = new WeakMap();          /* request -> its budget() */
 
 /* The limiter with no KV behind it: a counter in this isolate's memory. Worst
    case the allowance is per-isolate rather than global, which is the
@@ -1982,11 +1990,8 @@ async function rateLimited(env, ip) {
   const key = 'rl:' + ip;
   if (env.METER) {
     try {
-      const c = counters(env), slot = key + ':' + Math.floor(Date.now() / (RATE_WINDOW * 1000));
-      const n = parseInt((await c.get(slot)) || '0', 10) || 0;
-      if (n >= RATE_MAX) return true;
-      await c.put(slot, String(n + 1), { expirationTtl: RATE_WINDOW * 2 });
-      return false;
+      const slot = key + ':' + Math.floor(Date.now() / (RATE_WINDOW * 1000));
+      return !(await counters(env).add(slot, 1, RATE_MAX, RATE_WINDOW * 2)).ok;
     } catch (e) { /* counted in memory instead, just below */ }
   }
   return rateLimitedInMemory(key);
@@ -2019,8 +2024,11 @@ export default {
       return r;
     };
     try {
-      return named(await handle(request, env));
+      const r = await handle(request, env), bud = CHARGED.get(request);
+      if (bud) { if (r.status >= 400) await refund(env, bud); else await settle(env, bud); }
+      return named(r);
     } catch (e) {
+      await refund(env, CHARGED.get(request)).catch(function () {});
       /* The message can help a lot and is written by this file or by a
          binding, not by a vendor — but it is going to a public endpoint, so
          anything long enough to be a credential is removed rather than
@@ -2057,17 +2065,19 @@ async function handle(request, env) {
         detail: 'OWNER_PASS is not set on this worker, or is shorter than 8 characters' });
       const addr = await addrTag(env, request);
       const c = counters(env), key = 'ownchk:' + addr;
-      let wrong = 0;
-      try { wrong = parseInt((await c.get(key)) || '0', 10) || 0; } catch (e) { wrong = 0; }
-      if (wrong >= 8) return json({ owner: false, set: true, wait: true,
+      let room = true;
+      try { room = (await c.add(key, 1, 8, 600)).ok; } catch (e) {}
+      if (!room) return json({ owner: false, set: true, wait: true,
         detail: 'too many wrong tries from this address; wait ten minutes' }, 429);
       let said = '';
       try { said = String((await request.json()).pass || '').slice(0, 200); } catch (e) {}
       const good = sameSecret(await hmacHexAI('nc-owner-compare', said), await hmacHexAI('nc-owner-compare', ownerPass(env)));
       if (!good) {
-        try { await c.put(key, String(wrong + 1), { expirationTtl: 600 }); } catch (e) {}
+        /* written down only when it is the last one allowed */
+        try { await c.keep(key, 8, 600, true); } catch (e) {}
         return json({ owner: false, set: true });
       }
+      try { await c.add(key, -1, 8, 600); } catch (e) {}
       return json({ owner: true, set: true, session: await ownerSession(env) });
     }
     if (url.pathname === '/owner/check') {
@@ -2087,7 +2097,7 @@ async function handle(request, env) {
     if (url.pathname === '/health' && url.searchParams.get('probe') === 'cf') {
       if (!hasNeurons(env)) return json({ probe: 'cloudflare', ok: false,
         reason: 'No Workers AI binding called AI. Settings > Bindings > Add > Workers AI, variable name AI.' });
-      const addr = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const addr = addrOf(request);
       if (await rateLimited(env, addr)) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
       const rows = [];
       for (const m of ALLOWED_MODELS.cloudflare.filter(function (x) { return !isImageModel(x); })) {
@@ -2362,7 +2372,7 @@ async function handle(request, env) {
        rather than a hundred.
        ====================================================================== */
     if (url.pathname === '/yt') {
-      if (await rateLimited(env, 'get:' + (request.headers.get('CF-Connecting-IP') || 'unknown'))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
+      if (await rateLimited(env, 'get:' + addrOf(request))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
       if (!env.YOUTUBE_API_KEY) {
         return fail(503, 'This worker has no YOUTUBE_API_KEY secret set, so it cannot look up channels.');
       }
@@ -2378,8 +2388,15 @@ async function handle(request, env) {
       const idKey = 'ytid:' + name.toLowerCase();
       let chanId = null, cached = false;
       if (env.RL) { try { chanId = await env.RL.get(idKey); cached = !!chanId; } catch (e) {} }
+      if (chanId === '-') return json({ state: 'NONE', reason: 'No channel found with that name.' }, 404);
+      /* An id needs no looking up, and a handle has a call of its own: 1 unit, not 100. */
+      if (!chanId && /^UC[\w-]{22}$/.test(name)) chanId = name;
 
       try {
+        if (!chanId && /^@[\w.\-]{3,30}$/.test(name)) {
+          const hj = await (await fetch(YT + 'channels?part=id&forHandle=' + encodeURIComponent(name) + '&key=' + K)).json();
+          chanId = (hj.items && hj.items[0] && hj.items[0].id) || null;
+        }
         if (!chanId) {
           const sr = await fetch(YT + 'search?part=snippet&type=channel&maxResults=1&q=' +
             encodeURIComponent(name) + '&key=' + K);
@@ -2390,7 +2407,11 @@ async function handle(request, env) {
           }
           const hit = sj.items && sj.items[0];
           chanId = hit && (hit.id && hit.id.channelId);
-          if (!chanId) return json({ state: 'NONE', reason: 'No channel found with that name.' }, 404);
+          if (!chanId) {
+            if (env.RL && kvRoom()) { try { await env.RL.put(idKey, '-', { expirationTtl: 86400 }); } catch (e) {} }
+            return json({ state: 'NONE', reason: 'No channel found with that name.' }, 404);
+          }
+          /* always written: one write here saves a search every time it is asked again */
           if (env.RL) { try { await env.RL.put(idKey, chanId, { expirationTtl: 2592000 }); } catch (e) {} }
         }
 
@@ -2462,7 +2483,7 @@ async function handle(request, env) {
     }
 
     if (url.pathname === '/aerial') {
-      if (await rateLimited(env, 'get:' + (request.headers.get('CF-Connecting-IP') || 'unknown'))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
+      if (await rateLimited(env, 'get:' + addrOf(request))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
       if (!env.GOOGLE_MAPS_KEY) {
         return fail(503, 'This worker has no GOOGLE_MAPS_KEY secret set, so it cannot look up aerial video.');
       }
@@ -2557,7 +2578,7 @@ async function handle(request, env) {
     }
 
     if (url.pathname === '/map') {
-      if (await rateLimited(env, 'get:' + (request.headers.get('CF-Connecting-IP') || 'unknown'))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
+      if (await rateLimited(env, 'get:' + addrOf(request))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
       if (!env.GOOGLE_MAPS_KEY) {
         /* Named clearly, because the page falls back to its drawn globe and a
            silent 404 would look like a bug rather than a missing secret. */
@@ -2668,6 +2689,7 @@ async function handle(request, env) {
       return r;
     }
     const bud = await budget(env, request, ip, url.pathname, body);
+    if (bud.allow) CHARGED.set(request, bud);        /* settled, or given back, by the caller */
     if (!bud.allow) {
       const msg = bud.kind === 'images'
         ? 'That is this month\'s ' + bud.cap + ' pictures made. Everything else on your plan carries on ' +
@@ -2895,7 +2917,7 @@ async function handle(request, env) {
              asking the same thing about the same trend on the same afternoon
              is one paid search and twenty-nine free ones, and none of them
              loses eighteen credits for it. */
-          const back = await refund(env, request, ip, url.pathname, body);
+          const back = await refund(env, bud);
           return new Response(hit, {
             status: 200,
             headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS,
@@ -3191,7 +3213,7 @@ async function handle(request, env) {
        back into Gemini's candidates shape so ncAsk reads them the same way. */
     if (at === 'gemini') {
       const out = withSources(text, hits);
-      if (keep(out)) { try { await env.RL.put(cacheK, out, { expirationTtl: cacheTtl }); } catch (e) {} }
+      if (keep(out) && kvRoom()) { try { await env.RL.put(cacheK, out, { expirationTtl: cacheTtl }); } catch (e) {} }
       return new Response(out, {
         status: 200,
         headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...who,
@@ -3206,7 +3228,7 @@ async function handle(request, env) {
       return fail(502, 'The AI answered in a shape this worker could not read.');
     }
     const shaped = withSources(JSON.stringify(geminiShape), hits);
-    if (keep(shaped)) { try { await env.RL.put(cacheK, shaped, { expirationTtl: cacheTtl }); } catch (e) {} }
+    if (keep(shaped) && kvRoom()) { try { await env.RL.put(cacheK, shaped, { expirationTtl: cacheTtl }); } catch (e) {} }
     return new Response(shaped, {
       status: 200,
       headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...who,

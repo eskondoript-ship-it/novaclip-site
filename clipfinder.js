@@ -138,8 +138,10 @@
       msg.textContent = 'The AI worker address is missing, so channels cannot be looked up.';
       return Promise.resolve();
     }
-    return fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=8')
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    return window.ncOnceADay('yt8:' + name.trim().toLowerCase(), function () {        /* once a day: a search costs a hundredth of the site's day */
+      return fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=8')
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
+    }, function (res) { return res.ok && !!res.j.channel; })
       .then(function (res) {
         if (!res.ok || res.j.state === 'NONE') {
           msg.textContent = res.j.reason || res.j.error ||

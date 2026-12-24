@@ -1339,15 +1339,30 @@ async function renderPerformance() {
   }
 }
 
+/* A SEARCH IS THE DEAREST THING YOUTUBE SELLS: a hundred a day for everybody on
+   this site together, where everything else has ten thousand. Three parts of this
+   page each asked for the rivals, and each time that was four searches: twelve
+   to open the page once, so the ninth person of the day got nothing. The names
+   are looked up once now, and kept for the day. Their numbers are read fresh. */
+function rivalIds() {
+  return window.ncOnceADay('rivals:' + myStats.id, async function () {
+    const seeds = [myStats.snippet.title.split(' ')[0], 'gaming channel', 'vlog channel', 'music channel'];
+    const ids = new Set();
+    for (const q of seeds) {
+      const sd = await yt('search?part=snippet&type=channel&maxResults=10&q=' + encodeURIComponent(q)).catch(() => null);
+      if (sd && sd.items) sd.items.forEach(i => { if (i.snippet.channelId !== myStats.id) ids.add(i.snippet.channelId); });
+      if (ids.size >= 40) break;
+    }
+    return [...ids].slice(0, 40);
+  }, function (ids) { return ids.length > 0; });
+}
+let rivalList = null;
 async function getCompetitors() {
-  const seeds = [myStats.snippet.title.split(' ')[0], 'gaming channel', 'vlog channel', 'music channel'];
-  let ids = new Set();
-  for (const q of seeds) {
-    const sd = await yt('search?part=snippet&type=channel&maxResults=10&q=' + encodeURIComponent(q)).catch(() => null);
-    if (sd && sd.items) sd.items.forEach(i => { if (i.snippet.channelId !== myStats.id) ids.add(i.snippet.channelId); });
-    if (ids.size >= 40) break;
+  if (!rivalList) {
+    rivalList = rivalIds().then(ids => ids.length ? yt('channels?part=statistics,snippet,contentDetails&id=' + ids.join(',')) : {});
+    rivalList.then(cd => { if (!cd.items) rivalList = null; }, () => { rivalList = null; });
   }
-  const cd = await yt('channels?part=statistics,snippet,contentDetails&id=' + [...ids].slice(0, 40).join(','));
+  const cd = await rivalList;
   const mySubs = parseInt(myStats.statistics.subscriberCount);
   return (cd.items || []).map(ch => ({ ch, diff: Math.abs(parseInt(ch.statistics.subscriberCount || 0) - mySubs) }))
     .sort((a, b) => a.diff - b.diff).slice(0, compCount).map(x => x.ch);
@@ -1556,9 +1571,12 @@ async function ffSearch(name) {
   note.textContent = 'Looking for "' + name + '"…';
   let ch;
   try {
-    const sd = await yt('search?part=snippet&type=channel&maxResults=1&q=' + encodeURIComponent(name));
-    if (!sd.items || !sd.items.length) { note.textContent = 'No channel called "' + name + '" came back from YouTube.'; return; }
-    const cd = await yt('channels?part=statistics,snippet,contentDetails&id=' + sd.items[0].snippet.channelId);
+    const chan = await window.ncOnceADay('chan:' + name.trim().toLowerCase(), async function () {
+      const sd = await yt('search?part=snippet&type=channel&maxResults=1&q=' + encodeURIComponent(name));
+      return sd.items && sd.items.length ? sd.items[0].snippet.channelId : '';
+    }, id => !!id);
+    if (!chan) { note.textContent = 'No channel called "' + name + '" came back from YouTube.'; return; }
+    const cd = await yt('channels?part=statistics,snippet,contentDetails&id=' + chan);
     ch = cd.items && cd.items[0];
     if (!ch) { note.textContent = 'YouTube found that channel but would not return its details.'; return; }
   } catch (e) {
@@ -1887,7 +1905,9 @@ document.querySelectorAll('.per').forEach(b => {
 });
 
 document.getElementById('compToggle').onchange = drawAll;
-boot();
+/* When the whole page is in. nova.js is the last thing on it, and on a slow phone
+   YouTube answered first: the tiles filled and everything under them stopped. */
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 </script>
 
 <!-- ==========================================================================

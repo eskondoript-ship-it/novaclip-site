@@ -6027,6 +6027,36 @@ function ncPending() {
   try { had = localStorage.getItem('nc_push_sig') || ''; } catch (e) {}
   return sig === had ? null : { data: data, sig: sig };
 }
+/* ASKED ONCE, KEPT FOR THE DAY. For answers that cost something to look up and do
+   not change by the hour. make() returns a promise; good(answer) says whether it
+   is worth keeping, so a failure is asked again. Two askers at the same moment
+   share the one question. */
+const ncDayAsked = {};
+function ncOnceADay(name, make, good) {
+  const day = new Date().toISOString().slice(0, 10);
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem('nc_day') || '{}') || {}; } catch (e) {}
+  if (all.day === day && all.v && Object.prototype.hasOwnProperty.call(all.v, name)) return Promise.resolve(all.v[name]);
+  if (ncDayAsked[name]) return ncDayAsked[name];
+  const p = Promise.resolve().then(make).then(function (v) {
+    delete ncDayAsked[name];
+    if (good && !good(v)) return v;
+    try {
+      let now = {};
+      try { now = JSON.parse(localStorage.getItem('nc_day') || '{}') || {}; } catch (e) {}
+      if (now.day !== day || !now.v) now = { day: day, v: {} };
+      const names = Object.keys(now.v);
+      if (names.length >= 20) delete now.v[names[0]];
+      now.v[name] = v;
+      localStorage.setItem('nc_day', JSON.stringify(now));
+    } catch (e) {}
+    return v;
+  }, function (e) { delete ncDayAsked[name]; throw e; });
+  ncDayAsked[name] = p;
+  return p;
+}
+window.ncOnceADay = ncOnceADay;
+
 async function ncPush() {
   if (!ncSyncOn() || !ncKey()) return false;
   if (!ncPending()) return false;
@@ -6047,10 +6077,16 @@ let ncPushTimer = null;
 function ncSyncSoon() {
   if (!ncSyncOn() || !ncMayTalk()) return;
   if (ncPushTimer) return;                             /* one is already on its way */
+  /* Half a minute after the first change, then at most every five minutes, and
+     once more when the page is left. It was every half minute for as long as
+     somebody edited: eight people doing that for an hour were the whole site's
+     1,000 saves for the day. */
+  const since = Date.now() - (Number(localStorage.getItem('nc_synced_at')) || 0);
+  const wait = Math.max(30000, Math.min(300000, 300000 - since));
   ncPushTimer = setTimeout(() => {
     ncPushTimer = null;
     ncNeedAccount().then(ncPush).catch(e => console.warn('sync push failed', e));
-  }, 30000);
+  }, wait);
 }
 
 /* SAVING AN EDIT HAS TO ARM THE PUSH, AND NOTHING WAS DOING IT.
@@ -6091,7 +6127,7 @@ async function ncSyncBoot() {
     if (navigator.sendBeacon(ncServer() + '/save',
       new Blob([JSON.stringify({ key: ncKey(), data: p.data })], { type: 'application/json' }))) {
       ncSentNote(p.data);
-      try { localStorage.setItem('nc_push_sig', p.sig); } catch (e) {}
+      try { localStorage.setItem('nc_push_sig', p.sig); localStorage.setItem('nc_synced_at', String(Date.now())); } catch (e) {}
     }
   });
   /* No account, nothing to fetch — and none is made for looking. Fetched once
@@ -10175,7 +10211,11 @@ window.addEventListener('DOMContentLoaded', () => {
 
     /* Owed from a visit that ended early: ask now, and mean it. */
     let due = false;
-    try { due = localStorage.getItem(NC_DUE_KEY) === '1'; } catch (e) {}
+    /* GOING TO THE NEXT PAGE IS NOT LEAVING. A page is hidden for good when a
+       link on it is pressed too, so on a first visit the second page opened with
+       a sheet that could not be put off, seconds in. When the visit was last
+       seen is written down, and only half an hour of nothing ends it. */
+    try { const left = localStorage.getItem(NC_DUE_KEY); due = left === '1' || (Number(left) > 0 && Date.now() - Number(left) > 30 * 60000); } catch (e) {}
     if (due) {
       /* Refused a moment ago: leave them alone for the rest of this tab,
          and ask again next time. See the note in ncSignupSheet. */
@@ -10208,7 +10248,7 @@ window.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('pagehide', function () {
       if (!ncSignupWanted()) return;
       if (ncUsedMs() >= NC_SIGNUP_AFTER_MS) return;
-      try { localStorage.setItem(NC_DUE_KEY, '1'); } catch (e) {}
+      try { localStorage.setItem(NC_DUE_KEY, String(Date.now())); } catch (e) {}
     });
 
     /* The category question rides along at the same moment rather than
