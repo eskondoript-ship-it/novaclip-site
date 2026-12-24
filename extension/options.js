@@ -46,7 +46,7 @@
       $('oldRow').hidden = !has;
       $('pinWhy').textContent = has
         ? 'A PIN is set. The Family Dashboard has to send it with every change, so nobody can switch the shield off without it.'
-        : 'Choose a PIN now. Until there is one, the Family Dashboard cannot change these rules. It can be the same PIN you use on the dashboard, but do not let your child see it.';
+        : 'Choose a PIN now. Until there is one, the Family Dashboard cannot change these rules. Make it a different one from your Family Dashboard PIN, and do not let your child see it.';
     });
   }
   $('pinForm').addEventListener('submit', function (e) {

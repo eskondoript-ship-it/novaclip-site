@@ -1144,7 +1144,6 @@ document.getElementById('pinbtn').onclick = async () => {
     ncForgetOldPin();
     localStorage.setItem('nc_kid_age', String(age));
     clearPending();   // setup is done; the one-time code has no further use
-    fPin = v;
     msg.textContent = '';
     unlock();
     return;
@@ -1155,7 +1154,7 @@ document.getElementById('pinbtn').onclick = async () => {
   btn.disabled = true;
   try {
     PASS = await ncParentPin(v);
-    msg.textContent = ''; fPin = v; unlock();
+    msg.textContent = ''; unlock();
   } catch (e) {
     msg.style.display = 'block';
     msg.textContent = ncPinSays(e);
@@ -1191,7 +1190,7 @@ document.getElementById('resetbtn').onclick = async () => {
   try {
     const ok = await ncParentApi('/parent/email/check', { code6: document.getElementById('reccode').value });
     PASS = (await ncParentApi('/parent/pin/set', { pin: np, pass: ok.pass })).pass;
-    ncForgetOldPin(); fPin = np;
+    ncForgetOldPin();
     document.getElementById('recoverbox').style.display = 'none';
     unlock();
   } catch (e) { say.textContent = e.message + (e.body && typeof e.body.left === 'number' ? ' (' + e.body.left + ' tries left)' : ''); }
@@ -1370,21 +1369,17 @@ function pdScanBadge() {
 
 /* The header pill: is the shield actually on, or is this a dashboard telling
    a parent they are protected when nothing is enforcing anything. */
-function pdShieldState() {
+async function pdShieldState() {
   const pill = document.getElementById('pdShieldPill');
   if (!pill) return;
-  let on = false, installed = false;
-  try {
-    /* FKEY, the constant the filter engine itself writes. Reading a key name
-       typed from memory is how a pill ends up permanently saying "off" on a
-       dashboard where filtering is on. */
-    const f = JSON.parse(localStorage.getItem(FKEY) || 'null');
-    on = !!(f && f.enabled);
-    installed = !!localStorage.getItem('nc_shield_id');
-  } catch (e) {}
-  const label = !installed ? 'Shield not installed' : on ? 'Active shielding' : 'Filtering off';
-  pill.className = 'pdpill' + (on && installed ? '' : ' off');
+  /* The shield itself, asked now. What was saved on this page says what a
+     parent wanted, not what is happening. */
+  const st = window.ncShieldState ? await ncShieldState() : { here: false };
+  const label = !st.here ? 'Shield not in this browser' : !st.asked ? 'Shield needs updating' : !st.hasPin ? 'Shield needs a PIN'
+    : !st.enabled ? 'Filtering off' : st.fromParent ? 'Active shielding' : 'Starting rules only';
+  pill.className = 'pdpill' + (st.here && st.asked && st.hasPin && st.enabled && st.fromParent ? '' : ' off');
   pill.innerHTML = '<i></i><span>' + label + '</span>';
+  if (!st.here && EXT_ID) { EXT_ID = ''; if (typeof fShieldNote === 'function') fShieldNote(); }
 }
 window.addEventListener('hashchange', () => pdShow(location.hash.slice(1), false));
 
@@ -2053,7 +2048,7 @@ document.getElementById('scanBtn').onclick = async () => {
 var FKEY = 'nc_family_settings';
 /* Set once the extension is published; until then it is loaded unpacked and
    the dashboard says plainly that nothing is being enforced. */
-var EXT_ID = localStorage.getItem('nc_shield_id') || '';
+var EXT_ID = '';                 /* filled in when the shield says it is here */
 var fSettings = null;
 
 /* The shield announces itself on novaclip.org (extension/announce.js), so a
@@ -2156,9 +2151,9 @@ function fTest() {
     : "<span style='color:#B6FF3C;font-weight:700'>Allowed</span> <small style='color:#8b93a7'>" + v.reason + "</small>";
 }
 
-/* The PIN typed to open this page, kept for as long as the page is open and
-   nowhere else, so a parent who chose the same one for the shield is not asked
-   twice. The shield checks it; this page cannot. */
+/* The SHIELD'S PIN, once it has been typed and was right, for as long as this
+   page is open. The dashboard's own is not tried on it: they should differ, and
+   each wrong one counts. */
 var fPin = '';
 function fSaveShield() {
   var s = fCollect();
@@ -2191,6 +2186,7 @@ function fSendShield(s, pin, typed) {
         note.innerHTML = 'Saved here, but the shield did not answer. Open the extension once, then save again.';
       } else if (reply.ok) {
         fPin = pin;
+        pdShieldState();
         note.innerHTML = '<b>Shield updated.</b> ' + (s.enabled === false ? 'Filtering is now off.' : 'Blocking is live on every ticked platform.') +
           (/^1\.0\./.test(String(reply.version || '')) ? ' <b>This is an old version of the shield that anybody using this browser can switch off. ' +
             '<a href="shield.html">Install the new one</a>.</b>' : '');
@@ -2236,8 +2232,8 @@ function fShieldNote() {
   var note = document.getElementById('shieldState');
   if (!note) return;
   note.innerHTML = EXT_ID
-    ? 'Shield paired. Press <b>Save and send to the shield</b> after any change.'
-    : '<b>The browser shield is not installed.</b> These rules are stored here, but a web page cannot ' +
+    ? 'The shield is in this browser. Press <b>Save and send to the shield</b> after any change.'
+    : '<b>The browser shield is not in this browser.</b> These rules are stored here, but a web page cannot ' +
       'block anything on youtube.com — only the shield can. ' +
       '<a href="shield.html">Install it in about two minutes</a>.';
 }
@@ -2246,6 +2242,7 @@ function fShieldNote() {
 <!-- The rail, the language picker and the points badge all come from here.
      This page never had it, which is why its sidebar was an empty column. -->
 <script src='family-filter.js'></script>
+<script src='shield-state.js'></script>
 <script src='category-scene.js'></script>
 <script src='categories.js'></script>
 <script>

@@ -49,12 +49,9 @@
     settings = changes.nc_family_settings.newValue || F.defaults('tween');
     /* A parent changing a setting should show up without asking the child to
        reload anything. Un-hide everything, then re-run the new rules. */
-    document.querySelectorAll('.ncfs-hidden').forEach(function (el) {
-      el.classList.remove('ncfs-hidden');
-      el.removeAttribute('data-ncfs');
-    });
+    judged = new WeakMap();
     sweep();
-    checkPage();
+    look();
   });
 
   function on() {
@@ -85,7 +82,9 @@
   var ITEMS = {
     youtube: 'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ' +
              'ytd-grid-video-renderer, ytd-reel-item-renderer, ytm-shorts-lockup-view-model, ' +
-             'ytd-playlist-renderer, ytd-channel-renderer',
+             'ytd-playlist-renderer, ytd-channel-renderer, yt-lockup-view-model, ' +
+             'ytm-shorts-lockup-view-model-v2, ytm-video-with-context-renderer, ytm-rich-item-renderer, ' +
+             'ytm-compact-video-renderer, ytm-channel-renderer',
     tiktok: '[data-e2e="recommend-list-item-container"], [data-e2e="search_top-item"], ' +
             '[data-e2e="user-post-item"], div[class*="DivItemContainer"]',
     instagram: 'article, div[role="button"][tabindex="0"] > div > div > a[href*="/reel/"], ' +
@@ -108,18 +107,46 @@
     return bits.join(' ');
   }
 
+  /* WHOSE CARD IT IS. A parent's list of channels is compared with the channel
+     and nothing else, and a feed card was judged without one, so the list
+     only worked once the video was open. The @handle and the name both count:
+     parents type either. */
+  function channelOf(el) {
+    var bits = [], a = el.querySelectorAll('a[href]');
+    for (var i = 0; i < a.length && i < 24; i++) {
+      var h = a[i].getAttribute('href') || '', m;
+      if (platform === 'youtube' && (m = h.match(/\/(?:@|channel\/|c\/|user\/)([^/?#]+)/))) bits.push(decodeURI(m[1]), a[i].textContent);
+      else if (platform === 'tiktok' && (m = h.match(/\/@([\w.-]+)/))) bits.push(m[1], a[i].textContent);
+      else if (platform === 'instagram' && (m = h.match(/^\/([\w.]+)\/?$/)) && !/^(explore|reels|direct|accounts)$/.test(m[1])) bits.push(m[1]);
+      else if (platform === 'twitch' && (m = h.match(/^\/([\w]{3,30})(?:\/|$)/)) && !/^(directory|videos|settings|search)$/.test(m[1])) bits.push(m[1]);
+    }
+    if (platform === 'youtube' && !bits.length) {
+      var n = el.querySelector('ytd-channel-name, #channel-name, .yt-content-metadata-view-model__metadata-row');
+      if (n) bits.push(n.textContent);
+    }
+    return bits.join(' ').replace(/\s+/g, ' ').slice(0, 300);
+  }
+
+  /* What each card said when it was judged. These sites keep a card and put a
+     new video in it, so "already judged" has to mean "judged with this in it". */
+  var judged = new WeakMap();
   function sweep() {
-    if (!on()) return;
+    if (!on()) {
+      document.querySelectorAll('.ncfs-hidden').forEach(function (el) { el.classList.remove('ncfs-hidden'); });
+      return;
+    }
     var sel = ITEMS[platform];
     if (!sel) return;
     var nodes = document.querySelectorAll(sel);
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (el.hasAttribute('data-ncfs')) continue;      // already judged
-      var verdict = F.check({ platform: platform, title: textOf(el) }, settings);
+      var text = textOf(el), who = channelOf(el), sig = text + '\n' + who;
+      if (judged.get(el) === sig) continue;
+      judged.set(el, sig);
+      var verdict = F.check({ platform: platform, title: text, channel: who }, settings);
       el.setAttribute('data-ncfs', verdict.blocked ? 'blocked' : 'ok');
+      el.classList.toggle('ncfs-hidden', verdict.blocked);
       if (verdict.blocked) {
-        el.classList.add('ncfs-hidden');
         report({ category: verdict.category, label: verdict.label, rule: verdict.rule, where: 'feed' });
       }
     }
@@ -159,24 +186,41 @@
   }
 
   var covered = false;
-  function checkPage() {
+  /* ONE ANSWER FOR THE WHOLE PAGE. The page and the search were asked apart,
+     and the later "this page is fine" took the cover off a search that was
+     not. */
+  function look() {
     if (!on()) { uncover(); return; }
     var info = pageInfo();
     info.platform = platform;
     var v = F.check(info, settings);
+    if (!v.blocked) { var s = searchVerdict(); if (s) v = s; }
     if (v.blocked) cover(v); else uncover();
   }
+
+  /* NOTHING PLAYS BEHIND IT. Pausing once was not enough: these players start
+     again by themselves a moment later. Every start is caught while the cover
+     is up, and what we silenced gets its sound back afterwards. */
+  var hushed = [];
+  function hush(m) {
+    try {
+      m.pause();
+      if (!m.muted) { m.muted = true; if (hushed.indexOf(m) < 0) hushed.push(m); }
+    } catch (e) {}
+  }
+  function hushAll() { document.querySelectorAll('video, audio').forEach(hush); }
+  ['play', 'playing', 'timeupdate', 'volumechange'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      if (covered && e.target && e.target.pause && (!e.target.paused || !e.target.muted)) hush(e.target);
+    }, true);
+  });
 
   function cover(v) {
     if (covered) return;
     covered = true;
     report({ category: v.category, label: v.label, rule: v.rule, where: 'page' });
 
-    /* Pause anything already playing. A blocked page that keeps talking has
-       not blocked anything. */
-    document.querySelectorAll('video, audio').forEach(function (m) {
-      try { m.pause(); m.muted = true; } catch (e) {}
-    });
+    hushAll();
 
     var wrap = document.createElement('div');
     wrap.id = 'ncfs-cover';
@@ -197,6 +241,7 @@
     covered = false;
     var c = document.getElementById('ncfs-cover');
     if (c) c.remove();
+    hushed.splice(0).forEach(function (m) { try { m.muted = false; } catch (e) {} });
   }
 
   function esc(s) {
@@ -211,13 +256,14 @@
      A child who searches "thinspo" should not see the results page at all,
      and this is the one surface where blocking is unambiguous.
      ========================================================================== */
-  function checkSearch() {
-    if (!on() || !settings.safeSearch) return;
+  function searchVerdict() {
+    /* Missing means yes: rules saved by an older version have no word on it. */
+    if (settings.safeSearch === false) return null;
     var q = new URLSearchParams(location.search);
-    var term = q.get('search_query') || q.get('q') || '';
-    if (!term) return;
+    var term = q.get('search_query') || q.get('q') || q.get('term') || '';
+    if (!term) return null;
     var v = F.check({ platform: platform, title: term }, settings);
-    if (v.blocked) cover(v);
+    return v.blocked ? v : null;
   }
 
   /* ==========================================================================
@@ -227,32 +273,33 @@
   function schedule() {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(function () {
-      queued = false;
-      sweep();
-    });
+    setTimeout(function () { queued = false; sweep(); }, 150);
   }
 
-  var lastUrl = location.href;
+  var lastUrl = location.href, lastTitle = document.title;
   function start() {
     sweep();
-    checkPage();
-    checkSearch();
+    look();
 
     new MutationObserver(function () {
       schedule();
       if (location.href !== lastUrl) {
         lastUrl = location.href;
-        uncover();
+        lastTitle = document.title;
+        look();
         /* These sites swap the page without a navigation event, and the new
            title lands a beat after the URL does. */
-        setTimeout(function () { checkPage(); checkSearch(); }, 400);
-        setTimeout(checkPage, 1200);
+        setTimeout(look, 400);
+        setTimeout(look, 1200);
+      } else if (document.title !== lastTitle) {
+        lastTitle = document.title;
+        look();
       }
-    }).observe(document.documentElement, { childList: true, subtree: true });
+    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ['href', 'title', 'aria-label', 'alt'] });
 
     /* Titles arrive late on all four. A few cheap re-checks catch that
        without polling forever. */
-    [800, 2000, 4000].forEach(function (ms) { setTimeout(checkPage, ms); });
+    [800, 2000, 4000].forEach(function (ms) { setTimeout(look, ms); });
   }
 })();

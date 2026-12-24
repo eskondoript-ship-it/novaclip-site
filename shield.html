@@ -242,6 +242,7 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
   </div>
 </div>
 
+<script src='shield-state.js'></script>
 <script>
 /* Installing the shield used to be six steps, two of which were a developer's
    chores handed to a parent: dig the extension folder out of a ZIP of the whole
@@ -270,9 +271,27 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
   function saved() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
 
   /* ---- the status strip, which is the whole point of the page ------------ */
-  function paint() {
-    var id = saved();
-    if (id) {
+  /* Asked, not remembered: see shield-state.js. */
+  var painting = false;
+  async function paint() {
+    if (painting) return;              /* asking makes the shield speak up, which is heard below */
+    painting = true;
+    var st = { here: false };
+    try { if (window.ncShieldState) st = await ncShieldState(); } finally { setTimeout(function () { painting = false; }, 300); }
+    var id = st.here ? st.id : '';
+    if (id && st.asked && !st.hasPin) {
+      strip.className = 'status';
+      stripText.innerHTML = 'The shield is in this browser, but it has no PIN yet.' +
+        '<small>Click its icon in the browser bar and choose one. Until then it uses its starting rules and your dashboard cannot change them.</small>';
+      document.getElementById('n1').className = 'n done';
+      document.getElementById('n2').className = 'n done';
+    } else if (id && st.asked && !st.fromParent) {
+      strip.className = 'status';
+      stripText.innerHTML = 'The shield is installed and filtering with its starting rules.' +
+        '<small>Open the Family Dashboard, choose your own and press Save and send to the shield.</small>';
+      document.getElementById('n1').className = 'n done';
+      document.getElementById('n2').className = 'n done';
+    } else if (id) {
       strip.className = 'status on';
       stripText.innerHTML = 'The Family Shield is installed and paired.' +
         '<small>Rules you set on the dashboard are sent straight to it. ID ' + id.slice(0, 8) + '…</small>';
@@ -281,21 +300,25 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
       document.getElementById('n3').className = 'n done';
     } else {
       strip.className = 'status';
-      stripText.innerHTML = 'The shield is not installed yet.' +
+      stripText.innerHTML = saved() && tries > 1 ? 'The shield was in this browser before, but it is not answering now.' +
+        '<small>It may have been removed or switched off, or this may be another computer. Nothing is being blocked here until it is back.</small>'
+        : 'The shield is not installed in this browser.' +
         '<small>This strip turns green on its own the moment it is — leave the page open while you install.</small>';
     }
   }
   function pairWith(id, how) {
     if (!/^[a-p]{32}$/.test(id)) return false;
-    if (saved() === id) { paint(); return true; }
+    if (saved() === id) { if (!strip.classList.contains('on')) paint(); return true; }
     try { localStorage.setItem(KEY, id); } catch (e) {
       show('This browser is not letting the page save anything, so pairing cannot be remembered.', true);
       return false;
     }
     paint();
-    show(how === 'auto'
-      ? 'Found it and paired automatically — nothing else to do here.'
-      : 'Paired. Open the Family Dashboard and press Save and send to the shield.');
+    if (how === 'auto') show('Found it. Now choose a parent PIN on the page the shield opened, if you have not yet.');
+    else ncShieldState().then(function (st) {
+      if (st.here) show('That is the shield in this browser. Open the Family Dashboard and press Save and send to the shield.');
+      else show('Saved, but the shield is not in this browser. A dashboard can only send rules to a shield in the same browser, so open it on that computer.', true);
+    });
     return true;
   }
 
@@ -314,6 +337,7 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
   }, false);
   function probe() { try { window.postMessage({ source: 'novaclip-shield-probe' }, location.origin); } catch (e) {} }
 
+  var tries = 0;
   paint();
   fromAttr();
   probe();
@@ -321,10 +345,9 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
      keeps asking rather than answering once and going quiet. Slow and bounded:
      every 2 seconds for five minutes, then it stops rather than spinning
      forever on a page somebody left open. */
-  var tries = 0;
   var poll = setInterval(function () {
-    if (saved() || ++tries > 150) { clearInterval(poll); return; }
-    fromAttr(); probe();
+    if (++tries > 150) { clearInterval(poll); return; }
+    if (!strip.classList.contains('on')) { fromAttr(); paint(); }
   }, 2000);
   /* Coming back to the tab after installing is the common case; ask straight
      away rather than waiting out the rest of the interval. */

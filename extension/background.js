@@ -12,9 +12,13 @@
 const LOG_KEY = 'nc_family_log';
 const LOG_MAX = 300;
 
+/* One at a time. A feed hides twenty things at once, and twenty readers of the
+   same log each wrote back a log with one new line in it. */
+let logTurn = Promise.resolve();
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg || msg.type !== 'ncfs-blocked') return;
-  chrome.storage.local.get([LOG_KEY], (v) => {
+  logTurn = logTurn.then(async () => {
+    const v = await chrome.storage.local.get([LOG_KEY]);
     const log = Array.isArray(v[LOG_KEY]) ? v[LOG_KEY] : [];
     const item = msg.item || {};
 
@@ -31,8 +35,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       log.unshift({ key, platform: item.platform, category: item.category,
         label: item.label, where: item.where, first: item.at, last: item.at, count: 1 });
     }
-    chrome.storage.local.set({ [LOG_KEY]: log.slice(0, LOG_MAX) });
-  });
+    await chrome.storage.local.set({ [LOG_KEY]: log.slice(0, LOG_MAX) });
+  }).catch(() => {});
   return false;
 });
 
@@ -50,8 +54,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
        extension's storage, which no website can read. It is not the hash the
        dashboard keeps in the page's storage: that one the child can read, and
        five digits fall to a loop in a second.
-     - five wrong PINs and nothing is accepted for fifteen minutes, then for
-       longer each time. The count is kept here too.
+     - five wrong PINs and nothing is accepted for a minute, then two, four,
+       eight and at most fifteen. That is some hundred guesses a day out of a
+       hundred thousand. It used to grow to sixteen hours, which let a child
+       shut the parent out for a day by guessing on purpose.
+     - the site and the shield's own page are counted apart, so a script on
+       the one does not close the other to a parent standing at the computer.
      - with no PIN chosen yet, nothing is accepted at all.
 
    It cannot stop somebody removing the extension from the browser. No
@@ -77,18 +85,22 @@ function same(a, b) {
 /* One at a time, or fifty guesses sent together would all read "no wrong tries
    yet". */
 let turn = Promise.resolve();
-function checkPin(pin) {
+function checkPin(pin, door) {
   const run = turn.then(async () => {
     const v = await chrome.storage.local.get(['nc_shield_pin', 'nc_shield_tries']);
-    const rec = v.nc_shield_pin, t = v.nc_shield_tries || { n: 0, until: 0 };
+    const all = v.nc_shield_tries && v.nc_shield_tries.site ? v.nc_shield_tries : { site: { n: 0, until: 0 }, own: { n: 0, until: 0 } };
+    const rec = v.nc_shield_pin, t = all[door];
+    /* A quiet day and the count starts again. */
+    if (t.n && t.last && Date.now() - t.last > 86400000) { t.n = 0; t.until = 0; }
     if (!rec) return { ok: false, error: 'no_pin' };
     if (t.until > Date.now()) return { ok: false, error: 'locked', minutes: Math.ceil((t.until - Date.now()) / 60000) };
     if (/^\d{5,12}$/.test(String(pin || '')) && same(rec.hash, await pinHash(pin, rec.salt))) {
-      if (t.n) await chrome.storage.local.set({ nc_shield_tries: { n: 0, until: 0 } });
+      if (t.n) { all[door] = { n: 0, until: 0 }; await chrome.storage.local.set({ nc_shield_tries: all }); }
       return { ok: true };
     }
-    const n = t.n + 1, lock = n >= 5 ? 15 * 60000 * Math.pow(2, Math.min(6, n - 5)) : 0;
-    await chrome.storage.local.set({ nc_shield_tries: { n, until: lock ? Date.now() + lock : 0 } });
+    const n = t.n + 1, lock = n >= 5 ? Math.min(15, Math.pow(2, n - 5)) * 60000 : 0;
+    all[door] = { n, until: lock ? Date.now() + lock : 0, last: Date.now() };
+    await chrome.storage.local.set({ nc_shield_tries: all });
     return lock ? { ok: false, error: 'locked', minutes: lock / 60000 } : { ok: false, error: 'wrong_pin', left: 5 - n };
   });
   turn = run.catch(() => {});
@@ -103,13 +115,25 @@ function cleanSettings(s) {
   ['youtube', 'tiktok', 'instagram', 'twitch'].forEach((p) => { platforms[p] = !(s.platforms && s.platforms[p] === false); });
   return { enabled: s.enabled !== false, profile: PROFILES.includes(s.profile) ? s.profile : 'tween',
     strictness: String(s.strictness || 'normal').slice(0, 20), categories: words(s.categories), allow: words(s.allow),
-    block: words(s.block), platforms };
+    block: words(s.block), platforms,
+    /* A new field has to be added here too. Without this line every save
+       switched the search check off: missing looked like "no". */
+    safeSearch: s.safeSearch !== false, hideComments: s.hideComments === true };
 }
 
 chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
   if ((sender.origin || '') !== ORIGIN) { reply({ ok: false, error: 'origin not allowed' }); return; }
+  /* How it stands, for the pages that tell a parent. No PIN: none of it is a
+     secret from somebody sitting at this browser, who can open this page. */
+  if (msg && msg.type === 'ncfs-status') {
+    chrome.storage.local.get(['nc_family_settings', 'nc_shield_pin'], (v) => {
+      const s = v.nc_family_settings;
+      reply({ ok: true, version: VERSION, hasPin: !!v.nc_shield_pin, fromParent: !!s, enabled: !s || s.enabled !== false, platforms: (s && s.platforms) || null });
+    });
+    return true;
+  }
   if (!msg || msg.type !== 'ncfs-settings') { reply({ ok: false, error: 'unknown message' }); return; }
-  checkPin(msg.pin).then(async (r) => {
+  checkPin(msg.pin, 'site').then(async (r) => {
     if (r.ok) await chrome.storage.local.set({ nc_family_settings: cleanSettings(msg.settings) });
     reply({ ...r, version: VERSION });
   }).catch(() => reply({ ok: false, error: 'failed' }));
@@ -124,9 +148,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     if (!/^\d{5,12}$/.test(String(msg.pin || ''))) return { ok: false, error: 'shape' };
     const v = await chrome.storage.local.get(['nc_shield_pin']);
-    if (v.nc_shield_pin) { const r = await checkPin(msg.old); if (!r.ok) return r; }
+    if (v.nc_shield_pin) { const r = await checkPin(msg.old, 'own'); if (!r.ok) return r; }
     const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-    await chrome.storage.local.set({ nc_shield_pin: { salt, hash: await pinHash(msg.pin, salt), at: Date.now() }, nc_shield_tries: { n: 0, until: 0 } });
+    await chrome.storage.local.set({ nc_shield_pin: { salt, hash: await pinHash(msg.pin, salt), at: Date.now() }, nc_shield_tries: { site: { n: 0, until: 0 }, own: { n: 0, until: 0 } } });
     return { ok: true };
   })().then(reply, () => reply({ ok: false, error: 'failed' }));
   return true;
