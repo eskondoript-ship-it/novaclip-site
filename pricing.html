@@ -275,6 +275,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 .certmini .cfoot { display:flex; justify-content:space-between; align-items:flex-end; gap:12px;
   border-top:1px solid rgba(255,255,255,.12); padding-top:12px; }
 .certmini .cfoot div { font-size:.66rem; color:var(--nc-dim,#7E8AA6); line-height:1.6; }
+.certmini .cissuer { margin-top:12px; font-size:.66rem; line-height:1.5; color:var(--nc-dim,#7E8AA6); }
 .certmini .cfoot b { color:var(--nc-text,#EAF2FF); display:block; font-size:.76rem; }
 .certmini .ccode { font-family:monospace; color:var(--ac); letter-spacing:.5px; }
 .certmini .cseal { width:50px; height:50px; border-radius:50%; border:2px solid var(--ac);
@@ -315,7 +316,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
   .cobox > .costep > *:not(#certIssued), .coclose, .certacts, .cotick, .cosub, .certprogress { display:none !important; }
   .certmini { border-color:#333 !important; background:#fff !important; }
   .certmini .ctitle, .certmini .cname { color:#000 !important; -webkit-text-fill-color:#000 !important; }
-  .certmini .cfoot div, .certmini .clevel { color:#333 !important; }
+  .certmini .cfoot div, .certmini .clevel, .certmini .cissuer { color:#333 !important; }
   .certmini .cskills span { color:#333 !important; border-color:#999 !important; }
 }
 </style>
@@ -1179,7 +1180,10 @@ function renderCert(tier, rec) {
       '<div><b class="ccode">' + esc(rec.serial || code) + '</b>' +
         (rec.serial ? 'Verify at novaclip.org/verify.html' : 'Reference (not yet verifiable)') + '</div>' +
       '<div class="cseal">' + c.icon + '</div>' +
-    '</div>';
+    '</div>' +
+    /* It says "certifies" and "credential", so it also says by whom, on the
+       screen and on the paper that is printed from it. */
+    '<div class="cissuer">Issued by NovaClip. Not a school or government qualification.</div>';
   box.style.display = 'block';
 }
 
