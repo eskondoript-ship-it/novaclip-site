@@ -1609,16 +1609,14 @@ function renderScreenTime() {
 function renderPay() {
   const box = document.getElementById('payBox');
   if (!box) return;
-  const now = (typeof ncAge === 'function') ? ncAge() : 0, left = now ? Math.max(0, 18 - now) : 0;
+  /* whole sentences, with no number of theirs in the middle, so that every
+     language has them word for word */
+  const adult = ((typeof ncAge === 'function') ? ncAge() : 0) >= 18;
   box.innerHTML = '<ul class="paygate">' +
-    (now >= 18
-      ? '<li><b>They are ' + now + ', so the account can be theirs.</b> AdSense needs 18, and they are past it — the payments can go to an account in their own name.</li>'
-      : left
-        ? '<li><b>Nobody under 18 can be paid directly.</b> They are ' + now + ', so for the next ' + left + ' year' + (left > 1 ? 's' : '') +
-          ' any money has to go through an AdSense account that you own, in your name. It does not become theirs automatically at 18 — the account is whoever set it up.</li>'
-        : '<li><b>Nobody under 18 can be paid directly.</b> Until then any money has to go through an AdSense account owned by a parent or guardian, in their name.</li>') +
-    '<li><b>Nothing is earned before the Partner Programme.</b> That needs <b>1,000 subscribers</b> ' +
-      'and <b>4,000 valid public watch hours</b> in twelve months, or 10 million Shorts views in ninety days.</li></ul>' +
+    (adult
+      ? '<li>They are old enough to have an AdSense account of their own.</li>'
+      : '<li><b>Nobody under 18 can be paid directly.</b> <span>Until then the money has to go to an AdSense account that belongs to a parent or guardian. It does not become theirs by itself at 18.</span></li>') +
+    '<li><b>Nothing is earned before the Partner Programme.</b> <span>That needs 1,000 subscribers and 4,000 public watch hours in twelve months, or 10 million Shorts views in ninety days.</span></li></ul>' +
     '<h4 style="margin:18px 0 6px">Work out a rough figure</h4>' +
     '<p class="paynote">Type the views yourself. Nothing is read from YouTube, and nothing you type is saved.</p>' +
     '<label class="paylab" for="payViews">Views in a month</label>' +

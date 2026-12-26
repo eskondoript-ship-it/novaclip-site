@@ -3822,6 +3822,7 @@ visit. Here they cost nobody anything.
    creator level, ratings, averages, the pay estimate. creator-level.js is
    deleted. analytics.html, studio-nexus.js and rank.js go together. A new
    creator level counts work done here (maker-level.js, with progress.html). */
+/* v292 — the creator level and the pay calculator in all twenty languages. */
 ```
 
 ## Why each file was in the list (up to v288, when the list became short)
