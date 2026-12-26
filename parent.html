@@ -220,6 +220,13 @@ html[data-theme="light"] .card.gate input { background: rgba(10,12,20,.04); bord
 .offernone { margin-top: 14px; font-size: .9rem; line-height: 1.7; color: var(--nc-lime,#B6FF3C); }
 
 /* ---- what it could pay ---- */
+.paynote { font-size: .9rem; line-height: 1.6; color: var(--nc-dim,#7E8AA6); }
+.paylab { display: block; margin: 10px 0 5px; font-size: .9rem; font-weight: 600; }
+#payViews { width: 100%; max-width: 260px; min-height: 44px; padding: 10px 12px; border-radius: 12px; font-size: 16px; font-family: inherit;
+  background: var(--nc-bg3,rgba(255,255,255,.05)); color: inherit; border: 1px solid var(--nc-line2,rgba(120,130,150,.45)); }
+.payline { margin-top: 14px; }
+.payline b { display: block; font-size: 1.5rem; line-height: 1.2; color: var(--nc-text,inherit); font-variant-numeric: tabular-nums; }
+#payOut p { margin-top: 12px; }
 .paygate { margin-top: 14px; }
 .paygate li { margin: 0 0 9px 18px; font-size: .88rem; line-height: 1.6;
   color: var(--nc-dim,#b8bccb); }
@@ -678,7 +685,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
     <!-- CAN IT EARN MONEY -->
     <div class='card'>
       <h3><span>Can a channel earn money?</span>
-        <small>YouTube's rules. They are the same for every channel.</small></h3>
+        <small>YouTube's rules, and a calculator you fill in yourself.</small></h3>
       <div id='payBox'>—</div>
     </div>
 
@@ -1611,7 +1618,30 @@ function renderPay() {
           ' any money has to go through an AdSense account that you own, in your name. It does not become theirs automatically at 18 — the account is whoever set it up.</li>'
         : '<li><b>Nobody under 18 can be paid directly.</b> Until then any money has to go through an AdSense account owned by a parent or guardian, in their name.</li>') +
     '<li><b>Nothing is earned before the Partner Programme.</b> That needs <b>1,000 subscribers</b> ' +
-      'and <b>4,000 valid public watch hours</b> in twelve months, or 10 million Shorts views in ninety days.</li></ul>';
+      'and <b>4,000 valid public watch hours</b> in twelve months, or 10 million Shorts views in ninety days.</li></ul>' +
+    '<h4 style="margin:18px 0 6px">Work out a rough figure</h4>' +
+    '<p class="paynote">Type the views yourself. Nothing is read from YouTube, and nothing you type is saved.</p>' +
+    '<label class="paylab" for="payViews">Views in a month</label>' +
+    '<input id="payViews" type="number" min="0" max="1000000000" step="1000" inputmode="numeric" placeholder="10000" autocomplete="off">' +
+    '<div id="payOut" class="paynote" role="status" aria-live="polite"></div>';
+  document.getElementById('payViews').addEventListener('input', payWork);
+}
+/* The creator's share for each 1,000 views, after YouTube's. A wide band on
+   purpose: it moves with the subject, the country, the season and how much is
+   Shorts, and nothing here can tell how good a video is. */
+const PAY_PER_1000 = [0.50, 4.00];
+function payWork() {
+  const out = document.getElementById('payOut'), v = Math.floor(Number(document.getElementById('payViews').value));
+  out.textContent = '';
+  if (!isFinite(v) || v <= 0) return;
+  const views = Math.min(v, 1e9), lo = views / 1000 * PAY_PER_1000[0], hi = views / 1000 * PAY_PER_1000[1];
+  const eur = (n) => '€' + (n >= 100 ? Math.round(n).toLocaleString() : n.toFixed(2));
+  const line = (big, small) => { const d = document.createElement('div'); d.className = 'payline'; const b = document.createElement('b'), s = document.createElement('span'); b.textContent = big; s.textContent = small; d.append(b, s); out.appendChild(d); };
+  line(eur(lo) + ' – ' + eur(hi), 'a month, once the channel is in the Partner Programme');
+  line(eur(lo * 12) + ' – ' + eur(hi * 12), 'a year, if every month is the same');
+  const p = document.createElement('p');
+  p.textContent = 'A rough estimate, not a promise. It uses €0.50 to €4.00 for each 1,000 views. Shorts usually pay less, and a channel made for teenagers is often near the bottom. It does not know how good the videos are.';
+  out.appendChild(p);
 }
 
 // --- Plans & billing (inside PIN-gated dashboard) ---

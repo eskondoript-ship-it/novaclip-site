@@ -258,11 +258,8 @@ h1 { animation: prIn .6s cubic-bezier(.2,.9,.3,1.15) both; }
     </div>
   </div>
 
-  <!-- Two ladders, and they are deliberately not the same ladder. The bar above
-       is NovaClip points — what you have done on this site. This one is the
-       channel, which no amount of using NovaClip can move. Keeping them apart,
-       and saying so on the card itself, is the whole point: one bar mixing both
-       would make neither number mean anything. -->
+  <!-- What has been done here, from maker-level.js. The bar above is NovaCoins. -->
+  <div id='ncMakerLevel'></div>
 
   <div class='grid'>
     <div class='card'>
@@ -321,6 +318,7 @@ function renderProgress() {
   }
 
   renderStreak();
+  if (window.NC_LEVEL) NC_LEVEL.render('ncMakerLevel');
 
   const sl = document.getElementById('skilllist');
   if (sl && typeof SKILLS !== 'undefined' && typeof skillCount === 'function') {
@@ -403,6 +401,7 @@ setInterval(renderStreak, 60000);
 <script src='category-scene.js'></script>
 <script src='categories.js'></script>
 <script src='nova.js'></script>
+<script src='maker-level.js'></script>   <!-- after nova.js: it reads the streak from it -->
 <script src='nova-ask.js' defer></script>
 <script src='nova-mascot.js' defer></script>
 <script src='nova-guide.js' defer></script>
