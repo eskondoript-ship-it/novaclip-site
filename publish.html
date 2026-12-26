@@ -588,34 +588,13 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   ['title', 'desc'].forEach(id => $(id).oninput = () => { counts(); scoreDraft(); });
 
   /* ---- the score ---------------------------------------------------------
-     Studio ranks the videos already on the channel 1-10. This is the same
-     scale and the same renderer (rank.js), pointed at the one that has not
-     gone out yet — which was the other half of the request.
-
-     What it is not: a prediction of how the video will do. Nothing here can
-     know that, and a made-up number would be worse than none. It scores the
-     parts that are still in your hands an hour before you post — the title,
-     the length for the shape it is in, whether there is a thumbnail, whether
-     the description and tags are filled in, and how this lands against your
-     usual posting rhythm.
-
-     Timing only appears when Studio has been connected, because the rhythm it
-     is measured against is your own. nc_hist is the list of dates analytics
-     leaves behind for exactly this. Without it, rank.js leaves that part out
-     rather than inventing one.
+     Out of ten, from rank.js. It is not a prediction of how the video will do:
+     nothing here can know that. It scores the parts that are still in your hands
+     an hour before you post, and it uses nothing from YouTube.
      ---------------------------------------------------------------------- */
-  function history() {
-    try {
-      const raw = JSON.parse(localStorage.getItem('nc_hist') || '[]');
-      if (!Array.isArray(raw)) return null;
-      return raw.filter(n => typeof n === 'number' && isFinite(n)).map(n => ({ date: n }));
-    } catch (e) { return null; }
-  }
-
   function scoreDraft() {
     if (!file || !window.NC_RANK) return;
     const v = $('vid');
-    const hist = history();
     const rated = window.NC_RANK.draft({
       title: $('title').value,
       description: $('desc').value,
@@ -624,11 +603,9 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       width: v.videoWidth,
       height: v.videoHeight,
       hasThumbnail: thumbDrawn && thumbChosen
-    }, hist);
+    });
     $('rankWrap').style.display = 'block';
-    $('rankNote').textContent = hist && hist.length >= 2
-      ? 'Out of ten, on the same scale Studio ranks your posted videos on. Timing is measured against your own posting rhythm.'
-      : 'Out of ten, on the same scale Studio ranks your posted videos on. It is how well this is set up, not a guess at how it will do.';
+    $('rankNote').textContent = 'Out of ten. It is how well this is set up, not a guess at how it will do.';
     window.NC_RANK.render($('rankBox'), rated, {
       title: $('title').value.trim() || (file ? file.name : 'This video'),
       meta: () => (dur ? fmt(dur) + ' · ' : '') +

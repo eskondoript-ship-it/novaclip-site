@@ -263,7 +263,6 @@ h1 { animation: prIn .6s cubic-bezier(.2,.9,.3,1.15) both; }
        channel, which no amount of using NovaClip can move. Keeping them apart,
        and saying so on the card itself, is the whole point: one bar mixing both
        would make neither number mean anything. -->
-  <div id='ncCreatorLevel' style='margin:0 0 18px'></div>
 
   <div class='grid'>
     <div class='card'>
@@ -401,15 +400,9 @@ addEventListener('nc-streak', renderStreak);
 addEventListener('nc-lang', renderStreak);
 setInterval(renderStreak, 60000);
 </script>
-<!-- The creator level, read from the channel snapshot Studio saves. The div it
-     fills is above this tag and therefore already parsed, so it renders in
-     place with no load event to wait for. With the full ladder: this is the
-     page where the whole ladder belongs. -->
-<script>if (window.NC_CREATOR) NC_CREATOR.render('ncCreatorLevel', true);</script>
 <script src='category-scene.js'></script>
 <script src='categories.js'></script>
 <script src='nova.js'></script>
-<script src='creator-level.js'></script>   <!-- after nova.js: it uses its ncEscape -->
 <script src='nova-ask.js' defer></script>
 <script src='nova-mascot.js' defer></script>
 <script src='nova-guide.js' defer></script>

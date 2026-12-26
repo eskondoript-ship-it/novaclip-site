@@ -220,17 +220,6 @@ html[data-theme="light"] .card.gate input { background: rgba(10,12,20,.04); bord
 .offernone { margin-top: 14px; font-size: .9rem; line-height: 1.7; color: var(--nc-lime,#B6FF3C); }
 
 /* ---- what it could pay ---- */
-.payrow { display: flex; flex-wrap: wrap; gap: 26px; margin-bottom: 4px; }
-.payfig b { display: block; font-size: 1.9rem; font-weight: 700; letter-spacing: -.02em;
-  color: var(--nc-lime,#B6FF3C); }
-.payfig span { color: var(--nc-dim,#7E8AA6); font-size: .88rem; }
-.paybar { height: 9px; border-radius: 999px; background: rgba(255,255,255,.08);
-  overflow: hidden; margin: 6px 0 8px; }
-.paybar i { display: block; height: 100%; border-radius: 999px;
-  background: linear-gradient(90deg, var(--nc-violet,#7C5CFF), var(--nc-cyan,#00F0FF)); }
-.paymath { font-family: ui-monospace, Consolas, monospace; font-size: .82rem;
-  color: var(--nc-dim,#b8bccb); background: rgba(0,0,0,.28); border-radius: 12px;
-  padding: 12px 14px; margin-top: 14px; line-height: 1.8; overflow-x: auto; }
 .paygate { margin-top: 14px; }
 .paygate li { margin: 0 0 9px 18px; font-size: .88rem; line-height: 1.6;
   color: var(--nc-dim,#b8bccb); }
@@ -357,8 +346,6 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
 #dash .stcol.over .bar{ background:linear-gradient(180deg,var(--pd-clay),var(--pd-clay-dark)); }
 #dash .stcol .d,#dash .stcol .v{ color:var(--pd-mute); }
 #dash .stcol.today .d{ color:var(--pd-ink); }
-#dash .payfig b{ color:var(--pd-sage-dark); }
-#dash .paybar i{ background:linear-gradient(90deg,var(--pd-sage),var(--pd-clay)); }
 #dash .btn{ background:var(--pd-sage); color:#fff; border-radius:11px; padding:11px 20px;
   font-size:.9rem; font-weight:650; }
 #dash .btn:hover{ background:var(--pd-sage-dark); box-shadow:none; transform:none; }
@@ -688,11 +675,10 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
 
     </section>
     <section class='pdpanel' id='pd-earnings' role='tabpanel' aria-labelledby='tab-earnings' hidden>
-    <!-- WHAT IT COULD PAY -->
+    <!-- CAN IT EARN MONEY -->
     <div class='card'>
-      <h3><span>What the channel could pay</span>
-        <small>An estimate, with the arithmetic shown. Read the three limits
-        under it before treating any of this as income.</small></h3>
+      <h3><span>Can a channel earn money?</span>
+        <small>YouTube's rules. They are the same for every channel.</small></h3>
       <div id='payBox'>—</div>
     </div>
 
@@ -1496,9 +1482,8 @@ function renderOffers() {
       /* WAS "...the full effects set and the game skins." v94 deleted that
          claim from pricing.html and pro.html because no game file has ever
          checked ncProHas, and missed this copy of it — so the one page a
-         PARENT reads before paying was still the one advertising it. The
-         ratings are real: analytics.html gates them on ncProHas('tools'). */
-      : 'Priority AI answers, longer editor exports, the full effects set, and every upload rated instead of just the latest.';
+         PARENT reads before paying was still the one advertising it. */
+      : 'Priority AI answers, longer editor exports, the full effects set, and no watermark.';
     cards.push({ name: 'Creator Tools', hook: hook, cost: cur.tools, best: false });
   }
 
@@ -1609,81 +1594,24 @@ function renderScreenTime() {
 }
 
 /* ============================================================================
-   WHAT THE CHANNEL COULD PAY
-   ============================================================================ */
-/* Both ends of a range get the same precision, decided by the larger one.
-   "€36.55–€292" reads as two different kinds of number rather than one span. */
-function money(n, ref) {
-  const scale = Math.max(n, ref == null ? n : ref);
-  return '€' + (scale >= 100 ? Math.round(n).toLocaleString() : n.toFixed(2));
-}
-function moneyRange(lo, hi) { return money(lo, hi) + '–' + money(hi, hi); }
-
+   CAN A CHANNEL EARN MONEY?
+   ============================================================================
+   The rules, which are the same for every channel. It used to estimate what this
+   one would pay out of its YouTube numbers; YouTube's rules for its API do not
+   allow that, and it was a guess with a euro sign on it. */
 function renderPay() {
   const box = document.getElementById('payBox');
   if (!box) return;
-  if (typeof ncPayEstimate !== 'function') { box.textContent = '—'; return; }
-
-  let snap = null;
-  try { const c = JSON.parse(localStorage.getItem('nc_ytsnap') || 'null'); snap = c && c.data; } catch (e) {}
-  const age = (typeof ncAge === 'function') ? ncAge() : 0;
-  const p = ncPayEstimate(snap, age);
-
-  /* The age rule first, because it is the one that surprises people, and it is
-     true whether or not a channel is connected. */
-  const ageLine = p.ownAccount
-    ? '<li><b>They are ' + p.ageNow + ', so the account can be theirs.</b> AdSense needs 18, and they are past it — the payments can go to an account in their own name.</li>'
-    : p.yearsTo18
-      ? '<li><b>Nobody under 18 can be paid directly.</b> They are ' + p.ageNow + ', so for the next ' +
-        p.yearsTo18 + ' year' + (p.yearsTo18 > 1 ? 's' : '') + ' any money has to go through an AdSense account that you own, in your name. It does not become theirs automatically at 18 — the account is whoever set it up.</li>'
-      : '<li><b>Nobody under 18 can be paid directly.</b> Until then any money has to go through an AdSense account owned by a parent or guardian, in their name.</li>';
-
-  if (!p.connected) {
-    box.innerHTML =
-      '<p style="color:var(--nc-dim,#b8bccb);line-height:1.7">No YouTube channel is connected on this device, so ' +
-      'there are no numbers to work from. Connect one in Studio and this fills in.</p>' +
-      '<ul class="paygate">' + ageLine +
-      '<li><b>Nothing is earned before the Partner Programme.</b> That needs <b>1,000 subscribers</b> ' +
-      'and <b>4,000 valid public watch hours</b> in twelve months, or 10 million Shorts views in ninety days.</li>' +
-      '<li><b>What it pays is a range, not a figure.</b> €' + p.rpm.low.toFixed(2) + ' to €' +
-      p.rpm.high.toFixed(2) + ' per 1,000 views is the usual band, and a channel made for other ' +
-      'teenagers sits near the bottom of it — advertisers pay least for that audience.</li></ul>';
-    return;
-  }
-
-  const gate = p.subsMet
-    ? '<b>' + p.subs.toLocaleString() + '</b> subscribers — past the 1,000 needed.'
-    : '<b>' + p.subs.toLocaleString() + '</b> of 1,000 subscribers. ' + p.needSubs.toLocaleString() + ' to go.';
-
-  box.innerHTML =
-    '<div class="payrow">' +
-      '<div class="payfig"><b>' + moneyRange(p.monthLow, p.monthHigh) + '</b><span>a month, if monetised today</span></div>' +
-      '<div class="payfig"><b>' + moneyRange(p.yearLow, p.yearHigh) + '</b><span>a year at the same rate</span></div>' +
-      '<div class="payfig"><b>' + p.viewsPerMonth.toLocaleString() + '</b><span>views a month (lifetime average)</span></div>' +
-    '</div>' +
-
-    '<div style="margin-top:16px"><span style="font-size:.88rem;color:var(--nc-dim,#b8bccb)">' + gate + '</span>' +
-      '<div class="paybar"><i style="width:' + p.subsPct + '%"></i></div></div>' +
-
-    '<div class="paymath">' +
-      p.totalViews.toLocaleString() + ' views ÷ ' + Math.round(p.months) + ' months on YouTube = ' +
-      p.viewsPerMonth.toLocaleString() + ' views/month<br>' +
-      p.viewsPerMonth.toLocaleString() + ' ÷ 1,000 × €' + p.rpm.low.toFixed(2) + ' = ' + money(p.monthLow, p.monthHigh) + ' a month (low)<br>' +
-      p.viewsPerMonth.toLocaleString() + ' ÷ 1,000 × €' + p.rpm.high.toFixed(2) + ' = ' + money(p.monthHigh, p.monthHigh) + ' a month (high)' +
-    '</div>' +
-
-    '<ul class="paygate">' + ageLine +
-      '<li><b>It is earning nothing today.</b> ' +
-      (p.subsMet
-        ? 'The subscriber threshold is met, but the Partner Programme also wants <b>4,000 valid public watch hours</b> in twelve months — that half is not in this data, so check it in YouTube Studio.'
-        : 'The Partner Programme needs 1,000 subscribers <i>and</i> 4,000 valid public watch hours in twelve months. Neither the figures above nor the videos change that.') +
-      '</li>' +
-      '<li><b>The average flatters or hides.</b> Views per month above is spread over the channel\'s whole life, ' +
-      'so a channel that is growing is worth more than this says, and one that has stalled is worth less. ' +
-      'The monthly chart on <a href="analytics.html">Analytics</a> shows which it is.</li>' +
-      '<li><b>The range is wide because RPM is.</b> It moves with the niche, the audience\'s country, ' +
-      'the time of year and how much of the watch time is Shorts. Anyone quoting one number is guessing.</li>' +
-    '</ul>';
+  const now = (typeof ncAge === 'function') ? ncAge() : 0, left = now ? Math.max(0, 18 - now) : 0;
+  box.innerHTML = '<ul class="paygate">' +
+    (now >= 18
+      ? '<li><b>They are ' + now + ', so the account can be theirs.</b> AdSense needs 18, and they are past it — the payments can go to an account in their own name.</li>'
+      : left
+        ? '<li><b>Nobody under 18 can be paid directly.</b> They are ' + now + ', so for the next ' + left + ' year' + (left > 1 ? 's' : '') +
+          ' any money has to go through an AdSense account that you own, in your name. It does not become theirs automatically at 18 — the account is whoever set it up.</li>'
+        : '<li><b>Nobody under 18 can be paid directly.</b> Until then any money has to go through an AdSense account owned by a parent or guardian, in their name.</li>') +
+    '<li><b>Nothing is earned before the Partner Programme.</b> That needs <b>1,000 subscribers</b> ' +
+      'and <b>4,000 valid public watch hours</b> in twelve months, or 10 million Shorts views in ninety days.</li></ul>';
 }
 
 // --- Plans & billing (inside PIN-gated dashboard) ---

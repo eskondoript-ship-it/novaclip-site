@@ -286,14 +286,8 @@ section{padding:70px 7vw;position:relative}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
 
 /* DUEL BARS */
-.duel{width:320px;display:flex;flex-direction:column;gap:16px}
-.duel .bar{height:46px;border-radius:4px;display:flex;align-items:center;padding:0 18px;font-weight:800;color:#04121a;position:relative;overflow:hidden}
-.duel .bar::after{content:'';position:absolute;top:0;left:-70%;width:45%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:btnShine 2.6s ease-in-out infinite}
-.duel .b1{background:linear-gradient(90deg,var(--magenta),#ff6ab8);animation:grow1 3s ease-in-out infinite;color:#fff}
-.duel .b2{background:linear-gradient(90deg,var(--cyan),#7ff7ff);animation:grow2 3s ease-in-out infinite}
 @keyframes grow1{0%,100%{width:60%}50%{width:96%}}
 @keyframes grow2{0%,100%{width:88%}50%{width:55%}}
-.duel .vs{text-align:center;font-size:1.6rem;font-weight:900;color:var(--lime);text-shadow:0 0 22px var(--lime);animation:pulse 1.4s ease-in-out infinite}
 
 /* XP + rewards */
 .xp-row{display:flex;justify-content:space-between;font-size:.82rem;color:var(--dim);margin-bottom:8px;font-family:monospace}
@@ -356,7 +350,6 @@ footer a:hover{color:var(--cyan)}
 .reward:nth-child(5).in{transition-delay:.45s}
 /* interactive tilt on visuals */
 .ring-wrap:hover{animation-play-state:paused;transform:scale(1.06) rotate(4deg);transition:.4s}
-.duel:hover .vs{animation-duration:.6s}
 .tk:hover{animation-play-state:paused}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 /* scroll progress bar */
@@ -636,7 +629,7 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
 
      What changed is that the page now says what the thing IS. Read it from
      the top as a stranger and the three sections after this one are Smart
-     Coaching, Fair Fights and Every action earns — a feeling, three times.
+     Coaching and Every action earns — a feeling, twice.
      Somebody could reach the footer without learning that NovaClip has a
      video editor in it, or a trend scanner, or a clipper that watches a
      five-hour stream and hands back the moments worth cutting. That is the
@@ -735,36 +728,20 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
   </div>
 </section>
 
-<!-- DUELS -->
-<section class='split'>
-  <div class='visual slideL'>
-    <div class='duel'>
-      <div class='bar b1'><span data-t='duel_you'>YOU</span></div>
-      <div class='vs' data-t='duel_vs'>VS</div>
-      <div class='bar b2'><span data-t='duel_rival'>RIVAL</span></div>
-    </div>
-  </div>
-  <div class='slideR'>
-    <div class='sec-label'><span class='bar'></span> <span data-t='duel_fair'>02 — Fight fair</span></div>
-    <h2 class='sec-h' data-t='sec2_h1'>Fair<span class='thin'>Fights</span></h2>
-    <p class='lead' data-t='card_duel_d'>Only battle channels within 20k subs of you. Watch the bars clash — subs and views decide the winner. Win and bank NovaCoins.</p>
-  </div>
-</section>
-
 <!-- TICKER -->
 <div class='ticker'>
   <div class='tk'>
-    <span data-t='ticker'><b>AI TUTORS</b> · <i>VIDEO EDITOR</i> · <u>CHANNEL DUELS</u> · <b>TREND RADAR</b> · <i>GAMES</i> · <u>ANALYTICS</u> · <b>REWARDS</b> · </span>
-    <span data-t='ticker'><b>AI TUTORS</b> · <i>VIDEO EDITOR</i> · <u>CHANNEL DUELS</u> · <b>TREND RADAR</b> · <i>GAMES</i> · <u>ANALYTICS</u> · <b>REWARDS</b> · </span>
+    <span data-t='ticker'><b>AI TUTORS</b> · <i>VIDEO EDITOR</i> · <b>TREND RADAR</b> · <i>GAMES</i> · <u>ANALYTICS</u> · <b>REWARDS</b> · </span>
+    <span data-t='ticker'><b>AI TUTORS</b> · <i>VIDEO EDITOR</i> · <b>TREND RADAR</b> · <i>GAMES</i> · <u>ANALYTICS</u> · <b>REWARDS</b> · </span>
   </div>
 </div>
 
 <!-- PLAY & EARN with XP -->
 <section class='split' id='play'>
   <div class='slideL'>
-    <div class='sec-label'><span class='bar'></span> <span data-t='sec_play'>03 — Play &amp; earn</span></div>
+    <div class='sec-label'><span class='bar'></span> <span data-t='sec_play'>02 — Play &amp; earn</span></div>
     <h2 class='sec-h' data-t='play_h'>Every action<span class='thin'>earns.</span></h2>
-    <p class='lead' data-t='card_quest_d'>Ask the AI, edit a clip, win a duel, top the sniper board — it all feeds one XP bar. Hit the milestones, bank real rewards.</p>
+    <p class='lead' data-t='card_quest_d'>Ask the AI, edit a clip, top a games board — it all feeds one XP bar. Hit the milestones, bank real rewards.</p>
   </div>
   <div class='slideR'>
     <div class='xp-row'><span data-t='xp_progress'>YOUR PROGRESS</span><span id='xpnum'>0 XP</span></div>

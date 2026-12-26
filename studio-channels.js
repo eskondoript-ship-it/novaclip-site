@@ -49,15 +49,6 @@
  * channel id, which is recognisable enough to tell two channels apart at a
  * glance and costs no request.
  *
- * WHAT GETS CLEARED ON A SWITCH
- * ---------------------------------------------------------------------------
- * Two caches on this site are keyed to nothing: nc_hist (upload dates, which
- * publish.html reads to work out a posting rhythm) and the creator-level
- * snapshot. Both belong to one channel. Carried across a switch they would
- * show channel A's level and A's posting rhythm over B's dashboard, which is
- * worse than showing nothing, so a switch drops both and they refill from the
- * API for whichever channel actually answered.
- *
  * WHERE IT RUNS
  * ---------------------------------------------------------------------------
  * The switch itself can only happen on analytics.html, because that is where
@@ -144,12 +135,6 @@
     return rec;
   }
 
-  /* Anything cached for "the channel" with no channel in the key. */
-  function forgetChannelData() {
-    try { localStorage.removeItem('nc_hist'); } catch (e) {}
-    try { if (window.NC_CREATOR && NC_CREATOR.forget) NC_CREATOR.forget(); } catch (e) {}
-  }
-
   function forget(id) {
     var list = readList(), out = [];
     for (var i = 0; i < list.length; i++) if (list[i].id !== id) out.push(list[i]);
@@ -160,7 +145,6 @@
   /* ----------------------------------------------------------------- switch */
 
   function go(id) {
-    forgetChannelData();
     if (typeof window.ncSwitchChannel === 'function') { window.ncSwitchChannel(id || ''); return; }
     /* Not on the page that owns the auth objects. Hand the job over. */
     var u = 'analytics.html';
@@ -373,7 +357,6 @@
     currentId: currentId,
     render: render,
     forget: forget,
-    forgetChannelData: forgetChannelData,
     switchTo: go
   };
 })();

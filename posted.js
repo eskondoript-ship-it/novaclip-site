@@ -91,20 +91,13 @@
   }
 
   /* The connected channel's title. analytics.html stores it when somebody signs
-     in to YouTube, and creator-level.js keeps a snapshot beside it; either will
-     do, and neither holds the OAuth token. */
+     in to YouTube; the OAuth token is not in it. */
   function connected() {
     var title = '';
     try {
       var y = JSON.parse(localStorage.getItem('nc_yt') || 'null');
       if (y && y.channel) title = y.channel;
     } catch (e) {}
-    if (!title) {
-      try {
-        var s = JSON.parse(localStorage.getItem('nc_ytsnap') || 'null');
-        if (s && s.data && s.data.channel) title = s.data.channel;
-      } catch (e) {}
-    }
     return title;
   }
 
@@ -206,7 +199,6 @@
       out.hidden = false; return;
     }
     var mine = marks()[v.id];
-    var per = Math.round(v.views / daysSince(v.published));
     btn.disabled = true;
     var was = btn.textContent;
     btn.textContent = t('st_post_thinking', 'Thinking…');
@@ -219,16 +211,15 @@
       'Title: ' + v.title + '\n' +
       'Length: ' + clock(v.seconds) + '\n' +
       'Posted: ' + daysSince(v.published) + ' days ago\n' +
-      'Views: ' + v.views + ' (' + per + ' a day)\n' +
-      'Likes: ' + v.likes + (v.views ? ' (' + (v.likes / v.views * 100).toFixed(1) +
-        '% of viewers)' : '') + '\n' +
+      'Views: ' + v.views + '\n' +
+      'Likes: ' + v.likes + '\n' +
       (mine != null ? 'The creator marks it ' + mine + ' out of 10 themselves.\n' : '') +
       '\nYou can see the title and those numbers and NOTHING else — not the video, not the ' +
-      'thumbnail, not the retention curve. Say what the numbers and the title alone support, ' +
-      'and say plainly when something would need the video to judge.\n\n' +
+      'thumbnail, not the retention curve. Do not work out rates, averages or percentages from ' +
+      'the numbers, and do not say what is normal on YouTube. Say plainly when something would ' +
+      'need the video to judge.\n\n' +
       'Answer in exactly three short paragraphs, no headings:\n' +
-      '1. What the numbers say, including whether the like rate is normal (1 to 4% of viewers ' +
-      'is typical).\n' +
+      '1. What the title promises, and whether a stranger would understand it.\n' +
       '2. One concrete change to the TITLE, written out as you would publish it.\n' +
       '3. One thing to do differently on the next video.' +
       (mine != null && mine <= 5
@@ -265,12 +256,9 @@
       '<a href="' + esc(v.url) + '" target="_blank" rel="noopener">' + esc(v.title) + '</a>'));
 
     var days = daysSince(v.published);
-    var per = Math.round(v.views / days);
-    var likePc = v.views ? (v.likes / v.views * 100) : 0;
     main.appendChild(el('div', 'ncpost-nums',
       '<span><b>' + big(v.views) + '</b> ' + esc(t('st_post_views', 'views')) + '</span>' +
-      '<span><b>' + big(per) + '</b> ' + esc(t('st_post_perday', 'a day')) + '</span>' +
-      '<span><b>' + likePc.toFixed(1) + '%</b> ' + esc(t('st_post_liked', 'liked it')) + '</span>' +
+      '<span><b>' + big(v.likes) + '</b> ' + esc(t('st_post_likes', 'likes')) + '</span>' +
       '<span>' + clock(v.seconds) + '</span>' +
       '<span>' + days + ' ' + esc(t('st_post_days', 'days ago')) + '</span>'));
 
@@ -335,7 +323,6 @@
     if (S.videos && S.videos.length) {
       var sel = el('select');
       [['views', t('st_post_byviews', 'Most views')],
-       ['perday', t('st_post_byperday', 'Views a day')],
        ['mark', t('st_post_bymark', 'Your mark')],
        ['new', t('st_post_bynew', 'Newest')]].forEach(function (o) {
         var op = el('option', '', o[1]);
@@ -375,9 +362,6 @@
 
     var mk = marks();
     var list = S.videos.slice().sort(function (a, b) {
-      if (S.sort === 'perday') {
-        return (b.views / daysSince(b.published)) - (a.views / daysSince(a.published));
-      }
       if (S.sort === 'mark') {
         return (mk[b.id] == null ? -1 : mk[b.id]) - (mk[a.id] == null ? -1 : mk[a.id]);
       }

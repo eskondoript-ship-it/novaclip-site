@@ -196,29 +196,13 @@ h1 { animation: anIn .7s cubic-bezier(.2,.9,.3,1.15) both; }
 .chartcard h4 { font-size: 0.95rem; margin-bottom: 12px; display: flex; align-items: center; gap: 7px; }
 .chartcard h4::before { content: ''; width: 3px; height: 13px; border-radius: 2px; background: linear-gradient(#00F0FF, #F72585); box-shadow: 0 0 8px rgba(0,240,255,0.5); }
 .reviewbox, .perfbox { border: 1px solid rgba(0,229,255,0.16); box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), 0 16px 40px rgba(0,0,0,0.4); }
-.rvcell { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); }
-.rvcell .n { filter: drop-shadow(0 0 8px rgba(0,240,255,0.25)); }
 
 
-/* ---- channel review + video ratings ---- */
+/* ---- panels ---- */
 .reviewbox { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; padding: 18px 20px; margin-top: 18px; }
 .rvhead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
 .rvhead h4 { font-size: 1rem; }
-.rvnote { color: var(--nc-dim,#7E8AA6); font-size: 0.8rem; }
 .rvperiods { margin-left: auto; display: flex; gap: 6px; }
-.rvp { padding: 5px 12px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.04); color: var(--nc-text,#cfe0f5); font: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; }
-.rvp.on { border-color: var(--nc-cyan,#00F0FF); color: var(--nc-cyan,#00F0FF); background: rgba(0,240,255,0.12); }
-.rvgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
-.rvcell { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 12px 14px; }
-.rvcell .n { font-size: 1.5rem; font-weight: 800; }
-.rvcell .l { font-size: 0.76rem; color: var(--nc-dim,#7E8AA6); margin-top: 2px; }
-.rvcell .d { font-size: 0.74rem; font-weight: 700; }
-.rvcell .d.up { color: var(--nc-lime,#B6FF3C); } .rvcell .d.down { color: #ff6b6b; } .rvcell .d.flat { color: var(--nc-dim,#7E8AA6); }
-
-/* The .vrow / .vgrade / .vbar rules that were here drew the old A-B-C-D list.
-   That renderer lives in rank.js now and brings its own styles (.ncrk*), so
-   these matched nothing — CSS for markup no longer generated is the kind of
-   thing that gets copied forward for years. */
 
 /* chart panels */
 .card, .chartbox {
@@ -238,51 +222,7 @@ h1 { animation: anIn .7s cubic-bezier(.2,.9,.3,1.15) both; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 
-.periods { display:flex; gap:6px; margin-bottom:16px; background:rgba(255,255,255,.04);
-  border:1px solid rgba(255,255,255,.1); border-radius:26px; padding:5px; width:fit-content; }
-.per { padding:8px 18px; border-radius:22px; border:none; cursor:pointer; font-weight:800; font-size:.82rem;
-  background:transparent; color:var(--nc-dim,#7E8AA6); font-family:inherit; transition:.2s; }
-.per:hover { color:#fff; }
-.per.on { background:linear-gradient(90deg,var(--nc-cyan,#00F0FF),var(--nc-blue,#4CC9F0)); color:#04121a; }
-
-.reviewbox, .streakbox { background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
-  border:1px solid rgba(255,255,255,.11); border-radius:18px; padding:20px; margin-bottom:16px; }
 .rvhead { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
-.rvhead h3 { font-size:1rem; }
-#aiBtn { padding:9px 18px; border-radius:22px; border:none; cursor:pointer; font-weight:800; font-size:.82rem;
-  background:linear-gradient(90deg,var(--nc-mag,#F72585),var(--nc-violet2,#7209B7)); color:#fff; font-family:inherit; transition:transform .2s; }
-#aiBtn:hover { transform:translateY(-2px); }
-.rvgrid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
-@media (max-width:760px){ .rvgrid{ grid-template-columns:repeat(2,1fr); } }
-.rvcell { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:13px; }
-.rvcell .n { font-size:1.3rem; font-weight:900; }
-.rvcell .l { font-size:.66rem; color:var(--nc-dim,#7E8AA6); letter-spacing:1px; text-transform:uppercase; margin-top:4px; }
-.rvcell .d { font-size:.72rem; margin-top:5px; font-weight:700; }
-.rvcell .d.up { color:#4ade80; } .rvcell .d.down { color:#ff6b6b; } .rvcell .d.flat { color:var(--nc-dim,#7E8AA6); }
-.aiout { margin-top:14px; padding:15px; border-radius:12px; background:rgba(247,37,133,.06);
-  border-left:3px solid var(--nc-mag,#F72585); font-size:.88rem; line-height:1.8; color:#d8dcea; white-space:pre-wrap; }
-.pstreak { display:flex; gap:5px; flex-wrap:wrap; margin:12px 0 8px; }
-.pstreak i { width:26px; height:26px; border-radius:7px; background:rgba(255,255,255,.06);
-  border:1px solid rgba(255,255,255,.12); display:flex; align-items:center; justify-content:center; font-size:.7rem; font-style:normal; }
-.pstreak i.on { background:rgba(255,210,74,.18); border-color:#ffd24a; }
-
-.comprow { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
-.complabel { font-size:.9rem; color:var(--nc-dim,#b8bccb); font-weight:600; }
-.switch { position:relative; display:inline-block; width:46px; height:26px; flex-shrink:0; }
-.switch input { opacity:0; width:0; height:0; }
-.switch .slider { position:absolute; inset:0; cursor:pointer; border-radius:26px;
-  background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.2); transition:.25s; }
-.switch .slider::before { content:''; position:absolute; height:18px; width:18px; left:3px; top:3px;
-  border-radius:50%; background:var(--nc-dim,#7E8AA6); transition:.25s; }
-.switch input:checked + .slider { background:linear-gradient(90deg,var(--nc-cyan,#00F0FF),var(--nc-blue,#4CC9F0)); border-color:transparent; }
-.switch input:checked + .slider::before { transform:translateX(20px); background:#04121a; }
-.compcount { display:flex; gap:4px; background:rgba(255,255,255,.05);
-  border:1px solid rgba(255,255,255,.12); border-radius:22px; padding:4px; }
-.compcount button { width:30px; height:28px; border-radius:18px; border:none; cursor:pointer;
-  background:transparent; color:var(--nc-dim,#7E8AA6); font-weight:800; font-size:.8rem; font-family:inherit; transition:.2s; }
-.compcount button:hover { color:#fff; }
-.compcount button.on { background:linear-gradient(90deg,var(--nc-cyan,#00F0FF),var(--nc-blue,#4CC9F0)); color:#04121a; }
-.compcount.off { opacity:.35; pointer-events:none; }
 
 /* ---- real performance block ---- */
 .perfbox { border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 18px 18px 6px;
@@ -356,30 +296,6 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
 #authmsg.working{opacity:.75}
 #authmsg code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em}
 
-/* Fair Fight */
-#fairfight { margin: 26px 0; }
-.ffpick { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:14px 0 8px; }
-.ffpick label { font-size:.85rem; color:var(--nc-dim,#8c96ad); }
-.ffpick input { flex:1 1 240px; min-width:0; min-height:44px; padding:10px 12px; border-radius:12px;
-  background:var(--nc-bg3,rgba(255,255,255,.05)); color:var(--nc-text,#EAF2FF);
-  border:1px solid var(--nc-line,rgba(255,255,255,.14)); font-size:15px; }
-.ffpick select { flex:1 1 240px; min-width:0; min-height:44px; padding:10px 12px; border-radius:12px;
-  background:var(--nc-bg3,rgba(255,255,255,.05)); color:var(--nc-text,#EAF2FF);
-  border:1px solid var(--nc-line,rgba(255,255,255,.14)); font-size:15px; }
-.ffpick .gbtn { min-height:44px; }
-.ffcards { display:grid; grid-template-columns:1fr auto 1fr; gap:12px; align-items:center; margin:16px 0; }
-.ffcard { background:var(--nc-bg2,rgba(255,255,255,.04)); border:1px solid var(--nc-line,rgba(255,255,255,.12));
-  border-radius:18px; padding:16px; min-width:0; }
-.ffcard h4 { font-size:1rem; margin:0 0 4px; overflow-wrap:anywhere; }
-.ffcard .ffsub { font-size:.8rem; color:var(--nc-dim,#8c96ad); }
-.ffvs { font-weight:800; color:var(--nc-dim,#8c96ad); font-size:.9rem; }
-.fftable { width:100%; border-collapse:collapse; font-size:.92rem; }
-.fftable th, .fftable td { padding:11px 10px; border-bottom:1px solid var(--nc-line,rgba(255,255,255,.1)); text-align:left; }
-.fftable th { color:var(--nc-dim,#8c96ad); font-size:.78rem; font-weight:600; }
-.fftable td.num { text-align:right; font-variant-numeric:tabular-nums; }
-.fftable td.win { color:var(--nc-lime,#B6FF3C); font-weight:700; }
-.fftable .ffwhy { color:var(--nc-dim,#8c96ad); font-size:.8rem; }
-@media (max-width:640px){ .ffcards{grid-template-columns:1fr;} .ffvs{justify-self:center} }
 </style>
 <!-- The NexusStream skin, last so it wins. Most of its rules are #dash-scoped
      and would outrank the block above on specificity anyway, but the plain
@@ -405,7 +321,7 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
 
 <div class='main'>
   <h1><span class='grad' data-t='analytics_h'>Analytics</span></h1>
-  <p class='subtitle' data-t='analytics_sub'>Deep charts comparing your channel to your closest rivals.</p>
+  <p class='subtitle' data-t='analytics_sub'>Your channel's own numbers, straight from YouTube.</p>
 
   <!-- THE YEAR, FIRST.
        Everything below this is the last 28 days from one angle or another,
@@ -467,12 +383,8 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
         <i>Traffic sources, countries, age and gender — the YouTube Analytics API, not totals.</i></span></li>
       <li><span class='sp-k'></span><span><b>Watch time and average view duration</b>
         <i>The number YouTube actually pays attention to, per day.</i></span></li>
-      <li><span class='sp-k'></span><span><b>Every upload rated</b>
-        <i>Hook, title, thumbnail and consistency, with the one change worth making.</i></span></li>
-      <li><span class='sp-k'></span><span><b>Fair Fight</b>
-        <i>You against a channel your own size, size-normalised so big channels get no free points.</i></span></li>
-      <li><span class='sp-k'></span><span><b>Your creator level</b>
-        <i>Worked out from four numbers, and the only panel here that needs no connection at all.</i></span></li>
+      <li><span class='sp-k'></span><span><b>Every upload</b>
+        <i>With the views, likes and comments YouTube has for it.</i></span></li>
     </ul>
   </section>
 
@@ -488,110 +400,19 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
       <div class='sttile'><span class='stlab'>Views</span><b id='stViews' class='nc-skel'>0</b><i id='stViewsD'></i></div>
       <div class='sttile'><span class='stlab'>Subscribers</span><b id='stSubs' class='nc-skel'>0</b><i id='stSubsD'></i></div>
       <div class='sttile'><span class='stlab'>Videos</span><b id='stVids' class='nc-skel'>0</b><i id='stVidsD'></i></div>
-      <div class='sttile'><span class='stlab'>Avg views / video</span><b id='stAvg' class='nc-skel'>0</b><i id='stAvgD'></i></div>
     </div>
   </section>
 
-
-  <!-- ==================================================================
-       FAIR FIGHT — the same channel question, asked against somebody else
-       ==================================================================
-       Ported from the prototype, where two "fighters" were compared and a
-       winner was declared from `engagement * 4.5 + retention * 0.55`. That
-       formula is invented precision: nobody can say why 4.5, and the sample
-       creators it ran on did not exist.
-
-       What survives is the good idea underneath it — SIZE-NORMALISED
-       comparison. A channel with 400 subscribers loses every raw number
-       against one with 400,000 and learns nothing. Divide through by size
-       and the comparison starts being about the videos.
-
-       So this compares real channels on ratios that do not care how big you
-       are, shows each one side by side, and marks who leads on each. There
-       is no single score, because a single score would be a number this page
-       cannot justify.
-       ================================================================== -->
-  <section id='fairfight'>
-    <div class='sthead'>
-      <h2>Fair Fight</h2>
-      <span class='stsince'>Size-normalised — big channels get no free points</span>
-    </div>
-
-    <div class='ffpick'>
-      <label for='ffopp'>Against</label>
-      <select id='ffopp'><option value=''>Pick a channel your size…</option></select>
-      <button id='ffgo' class='gbtn' type='button'>Compare</button>
-    </div>
-    <!-- From the old Studio page's "Duel a channel", which is the same idea in
-         a cruder form: it compared raw subscriber and view totals, so a bigger
-         channel won by being bigger. The one thing it could do that this could
-         not was name any channel, so that is what came across. -->
-    <div class='ffpick'>
-      <label for='ffname'>Or by name</label>
-      <input id='ffname' type='search' placeholder='Type a channel name…' autocomplete='off'>
-      <button id='ffsearch' class='gbtn' type='button'>Find &amp; compare</button>
-    </div>
-
-    <p class='hint' id='ffnote'>Sign in above and this fills with channels close
-      to your own size. Nothing here is a rating of anybody — it is your numbers
-      and theirs, divided by how big each channel is.</p>
-
-    <div id='ffwrap' style='display:none'>
-      <div class='ffcards'>
-        <div class='ffcard' id='ffA'></div>
-        <div class='ffvs'>vs</div>
-        <div class='ffcard' id='ffB'></div>
-      </div>
-      <table class='fftable' id='fftable'></table>
-      <p class='hint'>Each row is a ratio, so channel size is already divided
-        out. Leading on a row means the videos did more with what they had —
-        not that the channel is better, and not that it will grow faster.</p>
-    </div>
-  </section>
 
   <div id='dash'>
-    <!-- The creator level. Empty until creator-level.js has a snapshot, which
-         is written by the same function that fills the four stat tiles above,
-         so by the time the dashboard is shown it is always there. -->
-    <div id='ncCreatorLevel' style='margin-bottom:16px'></div>
-    <!-- id so the tab switcher can move it: the toggle controls #dashgrid and
-         nothing else, and a toggle left on screen in a view where that grid is
-         hidden is a switch that visibly does nothing. -->
-    <div class='comprow' id='comprow'>
-      <label class='switch'>
-        <input type='checkbox' id='compToggle' checked>
-        <span class='slider'></span>
-      </label>
-      <span class='complabel' data-t='compare'>Compare with competitors</span>
-      <div class='compcount' id='compCount'>
-        <button data-n='1'>1</button><button data-n='2' class='on'>2</button>
-        <button data-n='3'>3</button><button data-n='4'>4</button><button data-n='5'>5</button>
-      </div>
-    </div>
-    <!-- The NexusStream panels. studio-nexus.js fills all four and does
-         nothing at all until NX.refresh() is called with the channel, so on a
-         page with no connection these are four empty divs. -->
-    <div id='nxSpike'></div>
-    <div class='nx-telemetry' id='nxTelemetry'></div>
+    <!-- ONLY WHAT YOUTUBE REPORTS. This page used to work out numbers of its own
+         from YouTube's: averages, ratios, scores out of ten, a level, a comparison
+         with other channels. YouTube's rules for its API do not allow that, so
+         they are gone. Do not add a sum, a ratio, a rank or a rating here. -->
     <div class='nx-tabs' id='nxTabs'></div>
 
-    <div class='kpis' id='kpis'></div>
-    <div class='grid' id='dashgrid'>
-      <div class='chartcard'><h4>Subscribers</h4><canvas id='c_subs' height='190'></canvas></div>
-      <div class='chartcard'><h4>Total views</h4><canvas id='c_views' height='190'></canvas></div>
-      <div class='chartcard'><h4>Videos</h4><canvas id='c_videos' height='190'></canvas></div>
-      <div class='chartcard'><h4>Likes (recent)</h4><canvas id='c_likes' height='190'></canvas></div>
-      <div class='chartcard'><h4>Comments (recent)</h4><canvas id='c_comments' height='190'></canvas></div>
-      <div class='chartcard'><h4>Avg views per video</h4><canvas id='c_avg' height='190'></canvas></div>
-      <div class='chartcard wide'><h4>Recent uploads — view trend</h4><canvas id='c_trend' height='90'></canvas></div>
-      <div class='chartcard'><h4>Overall profile</h4><canvas id='c_radar' height='240'></canvas></div>
-      <div class='chartcard'><h4>Engagement mix (you)</h4><canvas id='c_dough' height='240'></canvas></div>
-    </div>
-
-
     <!-- ===== REAL PERFORMANCE (YouTube Analytics API) =====
-         Everything above this line comes from the Data API, which returns
-         totals: subscribers, views, likes. That is a scoreboard, not analytics.
+         The tiles at the top come from the Data API, which returns totals.
          Watch time, how long people actually stay, click-through rate, where
          viewers come from, who they are and what the channel earns all live in
          the YouTube Analytics API — a different service with its own scope.
@@ -646,52 +467,20 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
       <select class='nx-pick' id='nxPick' aria-label='Which video'></select>
       <div style='position:relative;height:260px'><canvas id='nxRetainChart'></canvas></div>
       <p class='perfnote' id='nxRetainNote' style='margin-top:10px'></p>
-      <div class='nx-read' id='nxRetainRead'></div>
     </div>
 
-    <!-- OPTIMIZE: every upload as a card, each carrying the two scores that
-         say whether to touch it. The panel is markup only — studio-nexus.js
-         fills it, because that file already owns the Studio's panels and the
-         tab that shows this one. Hidden until that tab is chosen. -->
-    <div id='nxOptimize' style='display:none'>
+    <!-- EVERY UPLOAD, with what YouTube has for it. studio-nexus.js fills it. -->
+    <div id='nxVideos' style='display:none'>
       <div class='nxo-bar'>
         <input id='nxoSearch' type='search' placeholder='Search your videos…' autocomplete='off'
                aria-label='Search your videos by title'>
         <select id='nxoSort' aria-label='Sort the videos'>
-          <option value='worst'>Needs work first</option>
           <option value='new'>Newest first</option>
           <option value='views'>Most views</option>
-          <option value='best'>Best first</option>
         </select>
       </div>
       <div class='nxo-grid' id='nxoGrid'></div>
       <p class='perfnote' id='nxoNote'></p>
-    </div>
-
-    <!-- The channel review. renderReview() has always written into rvTitle and
-         rvStats; the markup for them was never in the page, so the function
-         threw on its first line and the whole section silently did not exist.
-         Wrapped with the ratings below it so the view tabs can show or hide
-         the pair as one thing. -->
-    <div id='reviewwrap'>
-    <div class='reviewbox'>
-      <div class='rvhead'>
-        <h4 id='rvTitle'>Channel review</h4>
-        <div class='rvperiods'>
-          <button class='rvp on' data-d='1'>Today</button>
-          <button class='rvp' data-d='7'>Week</button>
-          <button class='rvp' data-d='30'>Month</button>
-          <button class='rvp' data-d='365'>Year</button>
-        </div>
-      </div>
-      <div class='rvgrid' id='rvStats'></div>
-    </div>
-
-    <div class='reviewbox'>
-      <div class='rvhead'><h4>Your videos, ranked</h4>
-        <span class='rvnote' id='rateNote'></span></div>
-      <div id='rateList'></div>
-    </div>
     </div>
   </div>
 </div>
@@ -700,7 +489,6 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
 /* Analytics reuses the YouTube login that Studio already saved, so this page
    needs no Firebase keys of its own — one less place to paste config. */
 let ytToken = null, myStats = null;
-const charts = {};
 
 function loadToken() {
   /* The pass Google gave is kept for this tab only, and gone when it closes. */
@@ -725,7 +513,6 @@ function studioFill(o) {
   put('stViews', o.views, o.viewsSub);
   put('stSubs', o.subs, o.subsSub);
   put('stVids', o.videos, o.videosSub);
-  put('stAvg', o.avg, o.avgSub);
   const n = document.getElementById('stName');
   if (o.name) { n.classList.remove('nc-skel'); n.textContent = o.name; }
 }
@@ -769,24 +556,8 @@ async function boot() {
       studioFill({
         name: (myStats.snippet && myStats.snippet.title) || 'Your channel',
         views: views, subs: +st.subscriberCount || 0, videos: vids,
-        avg: vids ? Math.round(views / vids) : 0,
         viewsSub: 'all time', subsSub: st.hiddenSubscriberCount ? 'hidden by the channel' : 'all time',
-        videosSub: 'public uploads', avgSub: 'lifetime average'
-      });
-      /* KEEP THE NUMBERS. This page used to fill its own dashboard and store
-         nothing, so every other page on the site had no idea a channel existed
-         — including parent.html, which has read nc_ytsnap since it was written
-         against a writer that was removed with the chat widget. One line here
-         gives the creator level its ladder AND makes the parent's "what this
-         could pay" card work for the first time. Four numbers and a title; the
-         OAuth token stays in nc_yt where nova.js keeps it out of the sync. */
-      if (window.NC_CREATOR) NC_CREATOR.save({
-        name: (myStats.snippet && myStats.snippet.title) || '',
-        subscribers: +st.subscriberCount || 0,
-        subsHidden: !!st.hiddenSubscriberCount,
-        totalViews: views,
-        videos: vids,
-        created: (myStats.snippet && myStats.snippet.publishedAt) || ''
+        videosSub: 'public uploads'
       });
       enterDash();
     }
@@ -825,49 +596,18 @@ async function enterDash() {
      puts "what this Studio shows" directly above the thing it is describing. */
   const pitch = document.getElementById('studiopitch');
   if (pitch) pitch.style.display = 'none';
-  /* Without the full ladder: inside a dashboard that is already twelve panels
-     deep, twelve more rungs is noise. progress.html is where the whole ladder
-     belongs, and it shows it. */
-  if (window.NC_CREATOR) NC_CREATOR.render('ncCreatorLevel', false);
-  ffFill();                       // real channels near your size, for Fair Fight
-  drawAll();
-  try {
-    myUploads = await fetchUploads(myStats, 50);
-    /* Publish scores a video that is about to go out, and one of the four
-       parts is Timing — which is only meaningful against this channel's own
-       posting rhythm. That page has no YouTube connection of its own, so the
-       dates are left here for it to read. Dates only: no titles, no view
-       counts, nothing that is not needed to work out a median gap. */
-    try {
-      localStorage.setItem('nc_hist', JSON.stringify(
-        myUploads.slice(0, 30).map(v => v.date.getTime())));
-    } catch (e) {}
-    const rivals = await getCompetitors();
-    if (rivals && rivals.length) { rivalName = rivals[0].snippet.title; rivalUploads = await fetchUploads(rivals[0], 50); }
-  } catch (e) { console.warn('upload history unavailable', e); }
-  renderReview();
-  renderRatings();
+  /* Looking at your numbers is a tracked skill, counted once per visit. */
+  if (typeof logSkill === 'function' && !window.__ncAnalyticsLogged) { window.__ncAnalyticsLogged = true; logSkill('analytics'); }
+  try { myUploads = await fetchUploads(myStats, 50); }
+  catch (e) { console.warn('upload history unavailable', e); }
   renderYearChart();
-  /* The NexusStream tiles, tabs and spike banner. Called here with the
-     channel and the uploads, and again from renderPerformance() once the
-     Analytics API has answered — the first call fills the subscriber tile,
-     the second fills the other three. */
-  if (window.NX) NX.refresh({
-    stats: myStats, uploads: myUploads, days: perfDays,
-    yta: yta, nfmt: nfmt, hms: hms
-  });
+  if (window.NX) NX.refresh({ uploads: myUploads, days: perfDays, yta: yta });
   renderPerformance();
   document.querySelectorAll('.pfp').forEach(b => b.onclick = () => {
     document.querySelectorAll('.pfp').forEach(x => x.classList.remove('on'));
     b.classList.add('on');
     perfDays = parseInt(b.dataset.d, 10);
     renderPerformance();
-  });
-  document.querySelectorAll('.rvp').forEach(b => b.onclick = () => {
-    document.querySelectorAll('.rvp').forEach(x => x.classList.remove('on'));
-    b.classList.add('on');
-    periodDays = parseInt(b.dataset.d, 10);
-    renderReview();
   });
 }
 
@@ -1025,29 +765,6 @@ function monthLabel(ym) {
   return d.toLocaleDateString(undefined, { month: 'short' });
 }
 
-/* What the line did, in a sentence, from the series itself. */
-function yearNote(s, rows) {
-  const vals = rows.map(r => r[s.key]);
-  const total = vals.reduce((a, b) => a + b, 0);
-  if (!total) return 'Nothing recorded in these twelve months.';
-
-  let peak = 0;
-  vals.forEach((v, i) => { if (v > vals[peak]) peak = i; });
-
-  /* Second half against first: "growing" should mean the recent stretch beat
-     the earlier one, not that the last single month happened to be up. */
-  const half = Math.floor(vals.length / 2);
-  const early = vals.slice(0, half).reduce((a, b) => a + b, 0);
-  const late = vals.slice(half).reduce((a, b) => a + b, 0);
-  const dir = !early ? 'all of it in the second half of the year'
-    : late > early * 1.15 ? 'up ' + Math.round((late / early - 1) * 100) + '% on the first half of the year'
-    : late < early * 0.85 ? 'down ' + Math.round((1 - late / early) * 100) + '% on the first half of the year'
-    : 'roughly level across the year';
-
-  return '<i>' + nfmt(total) + '</i> in total, ' + dir +
-    '. Best month was <i>' + rows[peak].label + '</i> at ' + nfmt(vals[peak]) + '.';
-}
-
 async function renderYearChart() {
   const wrap = document.getElementById('yearwrap');
   if (!wrap) return;
@@ -1164,7 +881,7 @@ async function renderYearChart() {
   if (notes) {
     notes.innerHTML = YEAR_SERIES.map(s =>
       '<div class="ynote" style="--c:' + s.color + '"><b>' + s.label + '</b><span>' +
-      yearNote(s, rows) + '</span></div>'
+      s.tell + '</span></div>'
     ).join('');
   }
   yearSay(rows.length < 12
@@ -1221,10 +938,6 @@ async function renderPerformance() {
     document.getElementById('perfKpis').innerHTML = '';
     document.getElementById('moneyBox').innerHTML = '';
     perfEmpty(true);
-    /* Drop the three Analytics tiles rather than leaving the last window's
-       numbers under the new window's heading. The subscriber tile stays: it
-       comes from the Data API and is unaffected by whatever went wrong here. */
-    if (window.NX) NX.refresh({ totals: null, days: perfDays });
     return;
   }
 
@@ -1232,7 +945,6 @@ async function renderPerformance() {
     perfSay('No views in the last ' + perfDays + ' days, so there is nothing to chart yet. Upload something and come back.', true);
     document.getElementById('perfKpis').innerHTML = '';
     perfEmpty(true);
-    if (window.NX) NX.refresh({ totals: null, days: perfDays });
     return;
   }
   perfSay('Straight from your channel, for the ' + perfDays + ' days ending yesterday. Today is left out because it is still counting.');
@@ -1254,12 +966,10 @@ async function renderPerformance() {
     kpi(nfmt(Math.round(mins / 60)) + ' h', 'Watch time') +
     kpi(hms(avgDur), 'Avg view') +
     kpi((avgPct || 0).toFixed(1) + '%', 'Avg % watched') +
-    kpi('+' + nfmt(gained), 'Subs gained') +
-    kpi((gained - lost >= 0 ? '+' : '') + nfmt(gained - lost), 'Net subs');
+    kpi(nfmt(gained), 'Subs gained') +
+    kpi(nfmt(lost), 'Subs lost');
 
-  /* Same six numbers, up in the telemetry row. Passed rather than refetched:
-     this call cost a request and there is no reason to spend a second one. */
-  if (window.NX) NX.refresh({ totals: totals, days: perfDays });
+  if (window.NX) NX.refresh({ days: perfDays });
 
   /* ---- day by day ---- */
   try {
@@ -1339,60 +1049,6 @@ async function renderPerformance() {
   }
 }
 
-/* A SEARCH IS THE DEAREST THING YOUTUBE SELLS: a hundred a day for everybody on
-   this site together, where everything else has ten thousand. Three parts of this
-   page each asked for the rivals, and each time that was four searches: twelve
-   to open the page once, so the ninth person of the day got nothing. The names
-   are looked up once now, and kept for the day. Their numbers are read fresh. */
-function rivalIds() {
-  return window.ncOnceADay('rivals:' + myStats.id, async function () {
-    const seeds = [myStats.snippet.title.split(' ')[0], 'gaming channel', 'vlog channel', 'music channel'];
-    const ids = new Set();
-    for (const q of seeds) {
-      const sd = await yt('search?part=snippet&type=channel&maxResults=10&q=' + encodeURIComponent(q)).catch(() => null);
-      if (sd && sd.items) sd.items.forEach(i => { if (i.snippet.channelId !== myStats.id) ids.add(i.snippet.channelId); });
-      if (ids.size >= 40) break;
-    }
-    return [...ids].slice(0, 40);
-  }, function (ids) { return ids.length > 0; });
-}
-let rivalList = null;
-async function getCompetitors() {
-  if (!rivalList) {
-    rivalList = rivalIds().then(ids => ids.length ? yt('channels?part=statistics,snippet,contentDetails&id=' + ids.join(',')) : {});
-    rivalList.then(cd => { if (!cd.items) rivalList = null; }, () => { rivalList = null; });
-  }
-  const cd = await rivalList;
-  const mySubs = parseInt(myStats.statistics.subscriberCount);
-  return (cd.items || []).map(ch => ({ ch, diff: Math.abs(parseInt(ch.statistics.subscriberCount || 0) - mySubs) }))
-    .sort((a, b) => a.diff - b.diff).slice(0, compCount).map(x => x.ch);
-}
-
-async function recentEngagement(channel) {
-  const uploads = channel.contentDetails && channel.contentDetails.relatedPlaylists && channel.contentDetails.relatedPlaylists.uploads;
-  if (!uploads) return { likes: 0, comments: 0, series: [] };
-  const pl = await yt('playlistItems?part=contentDetails&playlistId=' + uploads + '&maxResults=15');
-  if (!pl.items || !pl.items.length) return { likes: 0, comments: 0, series: [] };
-  const vs = await yt('videos?part=statistics&id=' + pl.items.map(i => i.contentDetails.videoId).join(','));
-  let likes = 0, comments = 0; const series = [];
-  (vs.items || []).forEach(v => { likes += parseInt(v.statistics.likeCount || 0); comments += parseInt(v.statistics.commentCount || 0); series.push(parseInt(v.statistics.viewCount || 0)); });
-  return { likes, comments, series: series.reverse() };
-}
-
-function mk(id, type, labels, datasets, extra) {
-  if (charts[id]) charts[id].destroy();
-  const txt = '#c8ccd8';
-  const ax = { ticks: { color: txt, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } };
-  charts[id] = new Chart(document.getElementById(id), {
-    type, data: { labels, datasets },
-    options: Object.assign({
-      responsive: true, maintainAspectRatio: true,
-      plugins: { legend: { display: type === 'doughnut' || datasets.length > 1, labels: { color: txt, font: { size: 11 } } } },
-      scales: (type === 'radar' || type === 'doughnut') ? {} : { x: ax, y: ax }
-    }, extra || {})
-  });
-}
-function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
 function kpi(n, l) { return '<div class="kpi"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>'; }
 
 
@@ -1400,306 +1056,9 @@ function kpi(n, l) { return '<div class="kpi"><div class="n">' + n + '</div><div
    before going near innerHTML. */
 function ncEsc(s) { return window.ncEscape(s); }
 
-/* ============================================================================
-   FAIR FIGHT — size-normalised comparison on real channels
-   ============================================================================
-   Every number below comes from the YouTube Data API through the same yt()
-   helper the rest of this page uses: your channel, and one you pick. Nothing
-   is sampled, seeded or invented.
+let myUploads = [];
 
-   WHY RATIOS AND NOT A SCORE
-
-   Raw totals only ever say who is bigger, which you already know. These four
-   ratios divide size out:
-
-     views per subscriber   did the recent uploads reach beyond the sub count
-     engagement rate        likes + comments against the views they got
-     uploads per month      output, measured against how long the channel has
-                            existed rather than against a rival's back catalogue
-     steadiness             how close the recent uploads are to each other, so
-                            one lucky video does not read as a trend
-
-   Each row is shown for both channels and the leader is marked. There is
-   deliberately no combined score: weighting these against each other would be
-   a number with no defensible source, which is exactly what the prototype's
-   `engagement * 4.5 + retention * 0.55` was.
-   ============================================================================ */
-let ffPool = [];
-
-function ffNum(n) {
-  if (!isFinite(n)) return '—';
-  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
-  if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
-  return (Math.round(n * 100) / 100).toString();
-}
-
-/* Months since the channel opened, floored at one so a channel that opened
-   this week does not divide by zero and claim an enormous upload rate. */
-function ffMonths(ch) {
-  const started = Date.parse((ch.snippet && ch.snippet.publishedAt) || '') || Date.now();
-  return Math.max(1, (Date.now() - started) / (1000 * 60 * 60 * 24 * 30.44));
-}
-
-/* Everything this comparison needs about one channel, from real calls. */
-async function ffRead(ch) {
-  const st = ch.statistics || {};
-  const subs = +st.subscriberCount || 0;
-  const eng = await recentEngagement(ch);
-  const views = eng.series.reduce((a, b) => a + b, 0);
-  const n = eng.series.length;
-  const avgViews = n ? views / n : 0;
-
-  /* Steadiness: the average distance from the mean, as a percentage of it,
-     turned round so higher is steadier. One viral upload among fifteen ordinary
-     ones is a spike, not a pattern, and this is what stops it reading as one. */
-  let steady = 0;
-  if (n > 1 && avgViews > 0) {
-    const spread = eng.series.reduce((a, v) => a + Math.abs(v - avgViews), 0) / n;
-    steady = Math.max(0, 100 - (spread / avgViews) * 100);
-  }
-
-  return {
-    name: (ch.snippet && ch.snippet.title) || 'Channel',
-    subs: subs,
-    videos: +st.videoCount || 0,
-    sampled: n,
-    perSub: subs ? avgViews / subs : 0,
-    engagement: views ? ((eng.likes + eng.comments) / views) * 100 : 0,
-    perMonth: (+st.videoCount || 0) / ffMonths(ch),
-    steady: steady
-  };
-}
-
-/* Within one percent of each other is a tie. Two channels uploading at 2.0 a
-   month are not separated by the twelfth decimal place. */
-function ffTie(x, y) {
-  const big = Math.max(Math.abs(x), Math.abs(y));
-  return big === 0 || Math.abs(x - y) <= big * 0.01;
-}
-
-function ffCard(el, d) {
-  el.innerHTML =
-    '<h4>' + ncEsc(d.name) + '</h4>' +
-    '<div class="ffsub">' + ffNum(d.subs) + ' subscribers · ' + ffNum(d.videos) + ' videos</div>' +
-    '<div class="ffsub">last ' + d.sampled + ' upload' + (d.sampled === 1 ? '' : 's') + ' measured</div>';
-}
-
-const FF_ROWS = [
-  { key: 'perSub',     label: 'Views per subscriber', fmt: (v) => v.toFixed(2),
-    why: 'Recent uploads against the subscriber count — did they reach past the people already following.' },
-  { key: 'engagement', label: 'Engagement rate',      fmt: (v) => v.toFixed(2) + '%',
-    why: 'Likes and comments against the views those uploads got.' },
-  { key: 'perMonth',   label: 'Uploads per month',    fmt: (v) => v.toFixed(1),
-    why: 'Output measured against how long the channel has been going.' },
-  { key: 'steady',     label: 'Steadiness',           fmt: (v) => Math.round(v) + '/100',
-    why: 'How close the recent uploads are to each other. One lucky video is not a trend.' }
-];
-
-async function ffCompare(oppId) {
-  const wrap = document.getElementById('ffwrap');
-  const note = document.getElementById('ffnote');
-  const opp = ffPool.find(c => c.id === oppId);
-  if (!myStats || !opp) return;
-
-  note.textContent = 'Reading both channels…';
-  let a, b;
-  try {
-    a = await ffRead(myStats);
-    b = await ffRead(opp);
-  } catch (e) {
-    note.textContent = 'YouTube did not answer for one of those channels. Nothing is shown rather than a guess.';
-    return;
-  }
-
-  ffCard(document.getElementById('ffA'), a);
-  ffCard(document.getElementById('ffB'), b);
-
-  document.getElementById('fftable').innerHTML =
-    '<tr><th>Measure</th><th class="num">' + ncEsc(a.name.slice(0, 18)) + '</th>' +
-    '<th class="num">' + ncEsc(b.name.slice(0, 18)) + '</th></tr>' +
-    FF_ROWS.map(r => {
-      const va = a[r.key], vb = b[r.key];
-      /* A tie is a tie: within one percent of each other, nobody leads. */
-      const close = ffTie(va, vb);
-      const aWin = !close && va > vb, bWin = !close && vb > va;
-      return '<tr><td>' + r.label + '<div class="ffwhy">' + r.why + '</div></td>' +
-             '<td class="num' + (aWin ? ' win' : '') + '">' + r.fmt(va) + (aWin ? ' ▲' : '') + '</td>' +
-             '<td class="num' + (bWin ? ' win' : '') + '">' + r.fmt(vb) + (bWin ? ' ▲' : '') + '</td></tr>';
-    }).join('');
-
-  /* The same tie rule the table uses. Counting a strict > here said "leads on
-     3 of 4" while the table showed two marks and two ties, because two channels
-     uploading at 2.0 a month differ in the twelfth decimal place. */
-  const led = FF_ROWS.filter(r => !ffTie(a[r.key], b[r.key]) && a[r.key] > b[r.key]).length;
-  const tied = FF_ROWS.filter(r => ffTie(a[r.key], b[r.key])).length;
-  note.textContent = a.name + ' leads on ' + led + ' of ' + FF_ROWS.length +
-    (tied ? ' (' + tied + ' too close to call)' : '') +
-    ' — on ratios, with size divided out. It is not a verdict on either channel.';
-  wrap.style.display = 'block';
-
-  /* Logged here rather than when the tab is opened: the quest is comparing two
-     channels, not looking at the section. */
-  try { if (typeof logSkill === 'function') logSkill('fair_fight'); } catch (e) {}
-}
-
-/* Filled from the competitor list this page already builds: real channels
-   picked for being close to your own size, which is what makes the fight
-   fair in the first place. */
-async function ffFill() {
-  if (!myStats) return;
-  const sel = document.getElementById('ffopp');
-  try { ffPool = await getCompetitors(); } catch (e) { ffPool = []; }
-  if (!ffPool.length) {
-    document.getElementById('ffnote').textContent =
-      'No channels close to your size came back from YouTube this time. Try again in a minute.';
-    return;
-  }
-  sel.innerHTML = '<option value="">Pick a channel your size…</option>' +
-    ffPool.map(c => '<option value="' + c.id + '">' + ncEsc(c.snippet.title) +
-      ' · ' + ffNum(+c.statistics.subscriberCount || 0) + ' subs</option>').join('');
-  document.getElementById('ffnote').textContent =
-    'These are real channels near your own size. Pick one and press Compare.';
-}
-
-/* Find a channel by name and compare against it. The 20,000-subscriber cap the
-   Duel enforced is gone on purpose: the whole point of normalising by size is
-   that a fair comparison no longer needs the two channels to be the same size.
-   What it says instead is how far apart they are, so the reader knows. */
-async function ffSearch(name) {
-  const note = document.getElementById('ffnote');
-  if (!myStats) { note.textContent = 'Sign in above first — the comparison needs your channel too.'; return; }
-  note.textContent = 'Looking for "' + name + '"…';
-  let ch;
-  try {
-    const chan = await window.ncOnceADay('chan:' + name.trim().toLowerCase(), async function () {
-      const sd = await yt('search?part=snippet&type=channel&maxResults=1&q=' + encodeURIComponent(name));
-      return sd.items && sd.items.length ? sd.items[0].snippet.channelId : '';
-    }, id => !!id);
-    if (!chan) { note.textContent = 'No channel called "' + name + '" came back from YouTube.'; return; }
-    const cd = await yt('channels?part=statistics,snippet,contentDetails&id=' + chan);
-    ch = cd.items && cd.items[0];
-    if (!ch) { note.textContent = 'YouTube found that channel but would not return its details.'; return; }
-  } catch (e) {
-    note.textContent = 'YouTube did not answer. Nothing is shown rather than a guess.';
-    return;
-  }
-  /* Added to the pool so the existing compare path can use it unchanged. */
-  if (!ffPool.some(c => c.id === ch.id)) ffPool.push(ch);
-  await ffCompare(ch.id);
-
-  const mine = +((myStats.statistics || {}).subscriberCount) || 0;
-  const theirs = +((ch.statistics || {}).subscriberCount) || 0;
-  const gap = Math.abs(mine - theirs);
-  if (gap > 20000) {
-    note.textContent += ' They are ' + gap.toLocaleString() + ' subscribers apart, which is why the ' +
-      'ratios matter more than the totals here.';
-  }
-}
-
-document.addEventListener('DOMContentLoaded', function () {
-  const find = document.getElementById('ffsearch');
-  const nameBox = document.getElementById('ffname');
-  if (find) find.addEventListener('click', () => { const v = nameBox.value.trim(); if (v) ffSearch(v); });
-  if (nameBox) nameBox.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); const v = nameBox.value.trim(); if (v) ffSearch(v); }
-  });
-  const go = document.getElementById('ffgo');
-  if (go) go.addEventListener('click', function () {
-    const v = document.getElementById('ffopp').value;
-    if (v) ffCompare(v);
-  });
-  /* Arriving from the Fair Fight tab should land on it. */
-  if (location.hash === '#fairfight') {
-    const el = document.getElementById('fairfight');
-    if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
-  }
-});
-
-async function drawAll() {
-  /* Nothing is connected yet, so there are no numbers to draw.
-
-     This guard is here because of the 1-5 buttons under the comparison
-     toggle. Their handler calls drawAll() whenever you press one, with no
-     regard for whether a channel is connected — and drawAll starts with
-     `channels = [myStats]` and immediately reads c.statistics off every
-     entry. Signed out, myStats is null, so pressing any of those five threw
-     "Cannot read properties of null (reading 'statistics')" and the page
-     silently did nothing at all.
-
-     Guarding here rather than in that one handler, because drawAll is called
-     from three places and a fourth is only a matter of time. The signed-out
-     page already says "Connect your channel to load your analytics", so
-     returning is the whole of the right behaviour. */
-  if (!myStats) return;
-
-  // reviewing your numbers is a tracked skill — counted once per session
-  if (typeof logSkill === 'function' && !window.__ncAnalyticsLogged) { window.__ncAnalyticsLogged = true; logSkill('analytics'); }
-  const withComp = document.getElementById('compToggle').checked;
-  let channels = [myStats];
-  if (withComp) { try { channels = channels.concat(await getCompetitors()); } catch (e) {} }
-  const labels = channels.map((c, i) => i === 0 ? 'You' : c.snippet.title.slice(0, 12));
-  const cyan = '#00F0FF', pink = '#F72585', lime = '#B6FF3C';
-  const PALETTE = [pink, cyan, lime, '#ffd24a', '#9d4edd', '#ff6b35'];
-  const colors = channels.map((c, i) => PALETTE[i % PALETTE.length]);
-  const subs = channels.map(c => parseInt(c.statistics.subscriberCount || 0));
-  const views = channels.map(c => parseInt(c.statistics.viewCount || 0));
-  const videos = channels.map(c => parseInt(c.statistics.videoCount || 0));
-  const avg = channels.map((c, i) => Math.round(views[i] / Math.max(videos[i], 1)));
-
-  document.getElementById('kpis').innerHTML =
-    kpi(subs[0].toLocaleString(), 'Subscribers') + kpi(views[0].toLocaleString(), 'Total views') +
-    kpi(videos[0].toLocaleString(), 'Videos') + kpi(avg[0].toLocaleString(), 'Avg views/video');
-
-  mk('c_subs', 'bar', labels, [{ data: subs, backgroundColor: colors, borderRadius: 6 }]);
-  mk('c_views', 'bar', labels, [{ data: views, backgroundColor: colors, borderRadius: 6 }]);
-  mk('c_videos', 'bar', labels, [{ data: videos, backgroundColor: colors, borderRadius: 6 }]);
-  mk('c_avg', 'bar', labels, [{ data: avg, backgroundColor: colors, borderRadius: 6 }]);
-
-  const eng = [];
-  for (const c of channels) eng.push(await recentEngagement(c));
-  const likes = eng.map(e => e.likes), comments = eng.map(e => e.comments);
-  mk('c_likes', 'bar', labels, [{ data: likes, backgroundColor: colors, borderRadius: 6 }]);
-  mk('c_comments', 'bar', labels, [{ data: comments, backgroundColor: colors, borderRadius: 6 }]);
-
-  const mine = eng[0].series || [];
-  mk('c_trend', 'line', mine.map((_, i) => 'Video ' + (i + 1)), [{ label: 'Views', data: mine, borderColor: cyan, backgroundColor: 'rgba(0,240,255,0.15)', fill: true, tension: 0.35, pointRadius: 3 }]);
-
-  const metrics = [subs, views, videos, likes, comments];
-  const metricLabels = ['Subs', 'Views', 'Videos', 'Likes', 'Comments'];
-  mk('c_radar', 'radar', metricLabels, channels.map((c, idx) => ({
-    label: labels[idx],
-    data: metrics.map(arr => { const mx = Math.max(...arr, 1); return Math.round((arr[idx] / mx) * 100); }),
-    borderColor: colors[idx], backgroundColor: hexA(colors[idx], 0.15), pointBackgroundColor: colors[idx]
-  })), { scales: { r: { angleLines: { color: 'rgba(255,255,255,0.1)' }, grid: { color: 'rgba(255,255,255,0.1)' }, pointLabels: { color: '#c8ccd8', font: { size: 11 } }, ticks: { display: false } } } });
-
-  mk('c_dough', 'doughnut', ['Likes', 'Comments', 'Videos'], [{ data: [likes[0], comments[0], videos[0]], backgroundColor: [pink, cyan, lime], borderWidth: 0 }]);
-}
-
-
-// ============================================================
-//  PERIODIC REVIEWS + POSTING STREAK + AI REVIEW
-// ============================================================
-let periodDays = 1, myUploads = [], rivalUploads = [], rivalName = '';
-let compCount = parseInt(localStorage.getItem('nc_compcount') || '2');
-
-document.querySelectorAll('#compCount button').forEach(b => {
-  b.onclick = () => {
-    document.querySelectorAll('#compCount button').forEach(x => x.classList.remove('on'));
-    b.classList.add('on');
-    compCount = parseInt(b.dataset.n);
-    localStorage.setItem('nc_compcount', String(compCount));
-    drawAll();
-  };
-});
-// reflect the saved choice and grey the picker out when comparison is off
-(function () {
-  document.querySelectorAll('#compCount button').forEach(x => x.classList.toggle('on', parseInt(x.dataset.n) === compCount));
-  const t = document.getElementById('compToggle'), box = document.getElementById('compCount');
-  const sync = () => box.classList.toggle('off', !t.checked);
-  t.addEventListener('change', sync); sync();
-})();
-
-// pull recent uploads with their dates so we can slice by period
+// recent uploads, each with the numbers YouTube has for it
 async function fetchUploads(channel, max) {
   const pl = channel.contentDetails && channel.contentDetails.relatedPlaylists
     && channel.contentDetails.relatedPlaylists.uploads;
@@ -1710,7 +1069,7 @@ async function fetchUploads(channel, max) {
   const vs = await yt('videos?part=statistics,snippet&id=' + ids);
   return (vs.items || []).map(v => {
     /* The snippet is already in this response — it is what the title and the
-       date come from — so the thumbnail costs nothing extra. The Optimize grid
+       date come from — so the thumbnail costs nothing extra. The Videos tab
        needs it; medium is 320x180 and is plenty at card size, with high as the
        fallback for the few videos that have no medium. */
     const th = (v.snippet.thumbnails) || {};
@@ -1727,184 +1086,6 @@ async function fetchUploads(channel, max) {
   });
 }
 
-function slice(list, days) {
-  const cut = Date.now() - days * 86400000;
-  return list.filter(v => v.date.getTime() >= cut);
-}
-function sum(list, k) { return list.reduce((s, v) => s + v[k], 0); }
-
-/* ============================================================================
-   RATING A VIDEO
-   ============================================================================
-   The scoring used to live here, in full, and a second copy of the same idea
-   was about to be written on the publish page for a video that has not gone
-   out yet. Two scorers with the same name and different arithmetic is how a
-   7 on one page and a 7 on another quietly stop meaning the same thing.
-
-   So it moved to rank.js, which both pages load, along with the reasoning for
-   why every part is measured against the creator's OWN median rather than
-   against YouTube at large. The renderer moved with it, for the same reason.
-
-   REQUIRES rank.js. The <script> tag is at the bottom of this page, before
-   nova.js — the two files go together.
-   ============================================================================ */
-
-function renderRatings() {
-  const box = document.getElementById('rateList');
-  const note = document.getElementById('rateNote');
-  if (!box) return;
-  const pro = (typeof ncProHas === 'function') && ncProHas('tools');
-  const rated = window.NC_RANK.posted(myUploads);
-
-  if (!rated.length) {
-    box.innerHTML = '<p class="hint">Post at least two videos and this fills in — a rating needs something of yours to compare against.</p>';
-    return;
-  }
-  /* Free shows the most recent one, Pro shows ten. The free one is a real
-     rating, not a teaser: you can act on it without paying. */
-  const show = pro ? rated : rated.slice(0, 1);
-  note.textContent = pro
-    ? 'Your last ' + rated.length + ' videos, ranked best first and scored out of ten against your own median.'
-    : 'Your best recent video, scored out of ten. Pro ranks the last ten.';
-
-  /* Ranked, not chronological, and out of ten rather than a letter. The
-     question somebody with ten videos has is "which of these worked", and a
-     list in upload order does not answer it. rank.js owns the scale so the
-     number here and the one on the publish page mean the same thing. */
-  window.NC_RANK.render(box, show, {
-    meta: r => r.v.views.toLocaleString() + ' views · ' + r.v.likes.toLocaleString() + ' likes · ' +
-               r.v.comments.toLocaleString() + ' comments · ' + r.v.date.toLocaleDateString()
-  });
-  if (!pro) {
-    box.insertAdjacentHTML('beforeend', '<p class="hint" style="margin-top:12px">' +
-      '<a href="pricing.html" style="color:#00F0FF;font-weight:700">NovaClip Pro</a> ranks your last ten and shows what changed between them.</p>');
-  }
-}
-
-function renderReview() {
-  const names = { 1:'Today', 7:'This week', 30:'This month', 365:'This year' };
-  document.getElementById('rvTitle').textContent = names[periodDays] + ' — channel review';
-
-  const cur = slice(myUploads, periodDays);
-  const prev = myUploads.filter(v => {
-    const t = v.date.getTime();
-    return t < Date.now() - periodDays * 86400000 && t >= Date.now() - periodDays * 2 * 86400000;
-  });
-
-  function cell(label, now, before, suffix) {
-    let d = '<span class="d flat">no change</span>';
-    if (before > 0) {
-      const pc = Math.round((now - before) / before * 100);
-      if (pc > 0) d = '<span class="d up">▲ ' + pc + '% vs last</span>';
-      else if (pc < 0) d = '<span class="d down">▼ ' + Math.abs(pc) + '% vs last</span>';
-    } else if (now > 0) d = '<span class="d up">▲ new</span>';
-    return '<div class="rvcell"><div class="n">' + now.toLocaleString() + (suffix || '') + '</div>' +
-           '<div class="l">' + label + '</div>' + d + '</div>';
-  }
-
-  const rivalCur = slice(rivalUploads, periodDays);
-  document.getElementById('rvStats').innerHTML =
-    cell('Videos posted', cur.length, prev.length) +
-    cell('Views', sum(cur, 'views'), sum(prev, 'views')) +
-    cell('Likes', sum(cur, 'likes'), sum(prev, 'likes')) +
-    cell('Comments', sum(cur, 'comments'), sum(prev, 'comments')) +
-    (rivalName
-      ? '<div class="rvcell" style="grid-column:1/-1">' +
-        '<div class="l">Closest competitor · ' + ncEsc(rivalName) + '</div>' +
-        '<div class="n" style="font-size:1rem;margin-top:6px">' +
-        rivalCur.length + ' videos · ' + sum(rivalCur, 'views').toLocaleString() + ' views' +
-        '</div>' +
-        '<div class="d ' + (sum(cur,'views') >= sum(rivalCur,'views') ? 'up' : 'down') + '">' +
-        (sum(cur,'views') >= sum(rivalCur,'views') ? 'You are ahead this period' : 'They are ahead this period') +
-        '</div></div>'
-      : '');
-
-  renderPostStreak();
-}
-
-// posting streak — consecutive weeks with at least one upload
-function renderPostStreak() {
-  const box = document.getElementById('pstreak');
-  if (!box) return;
-  let html = '', streak = 0, broken = false;
-  for (let w = 0; w < 12; w++) {
-    const end = Date.now() - w * 7 * 86400000;
-    const start = end - 7 * 86400000;
-    const hit = myUploads.some(v => v.date.getTime() > start && v.date.getTime() <= end);
-    if (hit && !broken) streak++; else broken = true;
-    html = '<i class="' + (hit ? 'on' : '') + '" title="' + w + ' weeks ago">' + (hit ? '' : '·') + '</i>' + html;
-  }
-  box.innerHTML = html;
-  document.getElementById('pstreakTxt').textContent = streak > 0
-    ? streak + ' week' + (streak === 1 ? '' : 's') + ' in a row with an upload — last 12 weeks shown.'
-    : 'No uploads in the last week. Post something to start a streak.';
-}
-
-// ---- AI review of the channel ----
-document.addEventListener('click', async (e) => {
-  if (!e.target || e.target.id !== 'aiBtn') return;
-  const out = document.getElementById('aiOut');
-  out.style.display = 'block';
-  out.textContent = 'Reading your numbers…';
-
-  const cur = slice(myUploads, periodDays);
-  const names = { 1:'today', 7:'this week', 30:'this month', 365:'this year' };
-  const top = myUploads.slice().sort((a,b) => b.views - a.views).slice(0,3);
-  const genz = (typeof ncGenZ === 'function') ? ncGenZ() : false;
-
-  const facts =
-    'Channel: ' + myStats.snippet.title + '\n' +
-    'Subscribers: ' + myStats.statistics.subscriberCount + '\n' +
-    'Total views: ' + myStats.statistics.viewCount + '\n' +
-    'Videos: ' + myStats.statistics.videoCount + '\n' +
-    'Period: ' + names[periodDays] + '\n' +
-    'Posted in period: ' + cur.length + '\n' +
-    'Views in period: ' + sum(cur,'views') + '\n' +
-    'Likes in period: ' + sum(cur,'likes') + '\n' +
-    'Comments in period: ' + sum(cur,'comments') + '\n' +
-    'Best videos ever: ' + top.map(v => '"' + v.title + '" (' + v.views + ' views)').join(', ') + '\n' +
-    (rivalName ? 'Closest competitor ' + rivalName + ' posted ' + slice(rivalUploads, periodDays).length +
-      ' videos with ' + sum(slice(rivalUploads, periodDays),'views') + ' views in the same period.\n' : '');
-
-  const prompt =
-    (genz
-      /* The same vocabulary the AI tutors use, from nova.js. This page used to
-         carry its own one-line version of the instruction, so the channel coach
-         and the tutors spoke noticeably different slang. */
-      ? 'You are a gen-z creator coach for a teenager. ' +
-        (typeof window.ncSlang === 'function'
-          ? window.ncSlang()
-          : 'Use heavy gen-z slang and emojis but stay genuinely useful. ')
-      : 'You are a friendly creator coach for a teenager aged 13-18. Clear everyday English, no slang. ') +
-    'Review this channel for the period. Be specific and honest — if something is going badly, say so kindly. ' +
-    'Structure: 1) one-line verdict 2) what is working 3) what to fix 4) exactly three actions for next week. ' +
-    'Keep it under 200 words. Never invent numbers beyond what is given.\n\n' + facts;
-
-  try {
-    /* Go through ncAsk so the user's own key is used when set, the site worker
-       otherwise, and failures come back as a message instead of a thrown error.
-       The old code posted {messages:[...]} straight to the worker — the wrong
-       shape for this worker, so the review always failed silently. */
-    const res = typeof window.ncAsk === 'function'
-      ? await window.ncAsk(prompt, { maxTokens: 600, temperature: 0.7 })
-      : null;
-    if (res && !res.err) out.textContent = res.text.trim();
-    else out.textContent = (res && res.err) || 'Could not generate a review right now — try again shortly.';
-  } catch (err) {
-    out.textContent = 'Could not reach the AI. Check your connection and try again.';
-  }
-});
-
-document.querySelectorAll('.per').forEach(b => {
-  b.onclick = () => {
-    document.querySelectorAll('.per').forEach(x => x.classList.remove('on'));
-    b.classList.add('on');
-    periodDays = parseInt(b.dataset.days);
-    renderReview();
-  };
-});
-
-document.getElementById('compToggle').onchange = drawAll;
 /* When the whole page is in. nova.js is the last thing on it, and on a slow phone
    YouTube answered first: the tiles filled and everything under them stopped. */
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
@@ -1914,8 +1095,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
      GOOGLE SIGN-IN — MOVED HERE FROM app.html
      ==========================================================================
      This is the block that used to live on the old Studio page. Studio and
-     Analytics are one page now, so it moved with everything else; the duel it
-     used to sit above did not, because Fair Fight replaced it.
+     Analytics are one page now, so it moved with everything else.
 
      On the Firebase config below: this is not the kind of key CLAUDE.md is
      about. A Firebase web config is meant to be readable by the browser —
@@ -2097,11 +1277,7 @@ function signedInUI(name) {
     if (so) so.onclick = (e) => {
       e.preventDefault();
       const ended = dropToken();
-      /* The snapshot goes with the token. Leaving it would keep a creator level
-         and a parent pay estimate on screen for a channel nobody is signed in
-         to any more. */
-      if (window.NC_CREATOR) NC_CREATOR.forget();
-      try { ['nc_hist', 'nc_channels'].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+      try { localStorage.removeItem('nc_channels'); } catch (e) {}
       Promise.all([ended, auth.signOut()]).then(() => location.reload(), () => location.reload());
     };
   }
@@ -2312,8 +1488,6 @@ getRedirectResult(auth).then(r => { if (r) afterSignIn(r); }).catch(e => note(ex
 
 <!-- The creator level ladder, and the channel snapshot it and the parent
      dashboard both read. -->
-<script src='creator-level.js'></script>
-<script src='rank.js'></script>
 <!-- The channel switcher. Reads localStorage only, so it draws itself whether
      or not the sign-in module above has finished; analytics.html supplies the
      one thing it cannot do for itself, window.ncSwitchChannel. -->

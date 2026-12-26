@@ -2824,40 +2824,19 @@
     if (box.dataset.view === 'studio') return;
     box.dataset.view = 'studio';
 
-    var channel = '', dates = [];
+    var channel = '';
     try {
       var yt = JSON.parse(localStorage.getItem('nc_yt') || '{}') || {};
       channel = yt.channel || '';
     } catch (e) {}
-    try { dates = JSON.parse(localStorage.getItem('nc_hist') || '[]') || []; } catch (e) {}
-
-    var cadence = '—';
-    if (dates.length > 2) {
-      var gaps = [];
-      var sorted = dates.slice().sort(function (a, b) { return b - a; });
-      for (var i = 0; i < sorted.length - 1; i++) gaps.push((sorted[i] - sorted[i + 1]) / 86400000);
-      gaps.sort(function (a, b) { return a - b; });
-      var mid = gaps[Math.floor(gaps.length / 2)];
-      if (isFinite(mid)) cadence = mid < 1.5 ? 'about daily' : ('every ' + Math.round(mid) + ' days');
-    }
-    var last = dates.length ? new Date(Math.max.apply(null, dates)) : null;
-    var sinceLast = last ? Math.round((Date.now() - last.getTime()) / 86400000) : null;
-
     box.innerHTML =
       '<h1 data-t="st_studio_h">' + tr('st_studio_h') + '</h1>' +
       '<p class="lede" data-t="st_studio_p">' + tr('st_studio_p') + '</p>' +
       '<div class="card">' +
         '<div class="facts">' +
           '<div class="fact"><b>' + esc(channel || '—') + '</b><span data-t="st_fact_ch">' + tr('st_fact_ch') + '</span></div>' +
-          '<div class="fact"><b>' + (dates.length || '—') + '</b><span data-t="st_fact_up">' + tr('st_fact_up') + '</span></div>' +
-          '<div class="fact"><b>' + esc(cadence) + '</b><span data-t="st_fact_gap">' + tr('st_fact_gap') + '</span></div>' +
-          '<div class="fact"><b>' + (sinceLast == null ? '—' : sinceLast + 'd') + '</b><span data-t="st_fact_since">' + tr('st_fact_since') + '</span></div>' +
         '</div>' +
-        '<div class="say" style="margin-top:16px">' +
-          (channel
-            ? '<span data-t="st_studio_note">' + tr('st_studio_note') + '</span>'
-            : '<span data-t="st_studio_none">' + tr('st_studio_none') + '</span>') +
-        '</div>' +
+        (channel ? '' : '<div class="say" style="margin-top:16px"><span data-t="st_studio_none">' + tr('st_studio_none') + '</span></div>') +
         '<div class="row">' +
           '<a href="analytics.html"><button class="go" data-t="st_openfull">' + tr('st_openfull') + '</button></a>' +
           '<a href="#/hype"><button data-t="st_hype_h">' + tr('st_hype_h') + '</button></a>' +

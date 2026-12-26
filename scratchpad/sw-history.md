@@ -3818,6 +3818,9 @@ visit. Here they cost nobody anything.
    editor-fx.js with editor.html (words in a transition); nova.js with
    analytics.html, posted.js and clipfinder.js (ncOnceADay). A copy with the old
    half of one of those pairs is why the name changes. */
+/* v291 — the numbers NovaClip worked out from YouTube's are gone: Fair Fight, the
+   creator level, ratings, averages, the pay estimate. creator-level.js is
+   deleted. analytics.html, studio-nexus.js and rank.js go together. */
 ```
 
 ## Why each file was in the list (up to v288, when the list became short)

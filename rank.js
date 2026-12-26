@@ -1,43 +1,17 @@
 /* ============================================================================
-   NOVACLIP VIDEO RANKING  —  one number out of ten, and where it came from
+   HOW WELL A VIDEO IS SET UP  —  one number out of ten, before it goes out
    ============================================================================
-   Two places needed the same judgement and were going to end up disagreeing:
+   For the Publish page. It scores what is still in your hands an hour before
+   you post: the title, the length for the shape it is in, whether there is a
+   thumbnail, whether the description and tags are filled in.
 
-     Studio   the videos already on the channel, ranked against each other
-     Publish  the one about to go out, before there is anything to measure
+   It is not a prediction of how the video will do, and it uses nothing from
+   YouTube. It used to rate posted videos too, from their views and likes, and
+   to measure this one against the channel's usual posting days. YouTube's rules
+   for its API do not allow numbers made out of its numbers, so that is gone.
 
-   So the scale lives here once. A 7.2 means the same thing on both pages, and
-   the four things it is made of are the same four.
-
-   WHY 1-10 AND NOT 0-100
-
-   0-100 invites false precision — nobody can tell 63 from 67, and both look
-   like a mark out of a hundred that somebody stands behind. One decimal out
-   of ten reads as a rating rather than a percentage, which is what it is.
-   The floor is 1.0 rather than 0: a video that exists is not a zero, and a
-   scale that can print 0.0 for something somebody made is a scale that gets
-   ignored the first time it does.
-
-   WHAT IS AND IS NOT MEASURED
-
-   Every part is computed from something real. Reach and engagement come from
-   the channel's own numbers, compared against that channel's own median —
-   never against other channels, because a good week for a 200-subscriber
-   channel and for a 200,000-subscriber one are different numbers and pitting
-   them against each other teaches nothing.
-
-   There is deliberately no "virality" score and no prediction of views. That
-   would need a model this does not have, and a confident number with nothing
-   behind it is worse than no number. What a draft gets scored on is how well
-   it is set up — the title, the length, whether it has a thumbnail, when it
-   is going out — which is knowable before posting and is the part that is
-   still in your hands.
-
-   THE RANKING IS AGAINST YOURSELF
-
-   The list is sorted best-first and numbered, so it answers "which of these
-   worked" rather than "is this good", which is the question somebody with
-   ten videos actually has.
+   1-10 AND NOT 0-100: nobody can tell 63 from 67. The floor is 1.0, because a
+   video that exists is not a zero.
    ========================================================================== */
 (function () {
   'use strict';
@@ -46,24 +20,6 @@
   function num(v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); }
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-  function median(nums) {
-    var a = nums.filter(function (n) { return isFinite(n); }).sort(function (x, y) { return x - y; });
-    if (!a.length) return 0;
-    var m = Math.floor(a.length / 2);
-    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
-  }
-
-  /* 0-100 from a ratio against a median, where exactly typical is 60. The
-     0.6 exponent is what stops a video with ten times the usual views from
-     scoring ten times as well — past a point, more views is the same news. */
-  function ratioScore(value, mid) {
-    if (!mid) return 50;
-    var r = value / mid;
-    return clamp(Math.round(60 * Math.pow(r, 0.6)), 0, 100);
-  }
-
-  /* The only part that judges the video rather than its numbers, and the only
-     one that works before posting — which is why the draft path leans on it. */
   function titleScore(t) {
     var s = String(t || ''), score = 40, len = s.length;
     if (len >= 30 && len <= 70) score += 22;          // survives mobile truncation
@@ -84,94 +40,15 @@
   }
 
   var LABELS = {
-    reach:      'Reach',
-    engagement: 'Engagement',
     title:      'Title',
-    timing:     'Timing',
     length:     'Length',
     thumbnail:  'Thumbnail',
     setup:      'Description'
   };
 
-  /* ==========================================================================
-     ALREADY POSTED
-     ==========================================================================
-     Needs at least two videos, because every part is a comparison against the
-     channel's own median and one video is its own median — it would score
-     exactly average by construction and say nothing.
-     ========================================================================== */
-  function posted(list) {
-    if (!list || list.length < 2) return [];
-    var byDate = list.slice().sort(function (a, b) { return b.date - a.date; });
-    var midViews = median(byDate.map(function (v) { return num(v.views); }));
-    var midEng = median(byDate.map(function (v) {
-      return num(v.views) > 0 ? (num(v.likes) + num(v.comments)) / v.views : 0;
-    }));
-    var gaps = [];
-    for (var i = 0; i < byDate.length - 1; i++) gaps.push((byDate[i].date - byDate[i + 1].date) / 86400000);
-    var midGap = median(gaps) || 7;
-
-    var rated = byDate.map(function (v, i) {
-      var eng = num(v.views) > 0 ? (num(v.likes) + num(v.comments)) / v.views : 0;
-      var gap = i < byDate.length - 1 ? (v.date - byDate[i + 1].date) / 86400000 : midGap;
-      var parts = {
-        reach: ratioScore(num(v.views), midViews),
-        engagement: ratioScore(eng, midEng),
-        title: titleScore(v.title),
-        /* Posting sooner than your usual scores well; a long silence does
-           not. Normalised against your own cadence, not a rule about how
-           often anybody should post. */
-        timing: clamp(Math.round(100 - (gap / Math.max(1, midGap) - 1) * 40), 0, 100)
-      };
-      var overall = parts.reach * 0.35 + parts.engagement * 0.30 + parts.title * 0.25 + parts.timing * 0.10;
-      var worst = Object.keys(parts).sort(function (a, b) { return parts[a] - parts[b]; })[0];
-      /* The lowest of four is not the same as a problem. The best video in
-         the test set scored 74 on its title — its weakest part — and was
-         being told "the title is doing no work", which is both wrong and the
-         fastest way to teach somebody to ignore this panel. Below 60 is
-         where a part is actually holding the video back; above it, say so
-         instead of inventing a complaint. */
-      var weak = parts[worst] < 60;
-      return {
-        v: v,
-        parts: parts,
-        score: outOfTen(overall),
-        weakest: weak ? worst : null,
-        tip: weak ? postedTip(worst, gap, midGap)
-                  : 'Nothing here is holding it back — this one worked. Look at what you did and do it again.'
-      };
-    });
-
-    /* Best first — the whole point of a rank. Ties break on the newer video,
-       so a repeat of something that worked reads as the current one. */
-    rated.sort(function (a, b) { return b.score - a.score || b.v.date - a.v.date; });
-    rated.forEach(function (r, i) { r.rank = i + 1; });
-    return rated;
-  }
-
-  function postedTip(worst, gap, midGap) {
-    if (worst === 'reach')
-      return 'Fewest views of your recent run. Look at what the thumbnail promises — if nobody clicked, the video never got a chance to be good.';
-    if (worst === 'engagement')
-      return 'People watched and did not react. Ask one direct question in the first twenty seconds and pin it as a comment.';
-    if (worst === 'title')
-      return 'The title is doing no work. Thirty to seventy characters with a number or a question in it — "3 things" beats "my new video".';
-    return 'This came ' + Math.round(gap) + ' days after the one before, against your usual ' +
-           Math.round(midGap) + '. The gap costs more reach than the video did.';
-  }
-
-  /* ==========================================================================
-     ABOUT TO BE POSTED
-     ==========================================================================
-     No views, no likes, nothing to compare against — so this scores the only
-     things that are knowable in advance, and says so. It is not a prediction
-     of how the video will do. It is whether it is going out set up properly.
-
-     `history` is the channel's posted videos when Studio has them, which
-     turns Timing from a guess into a comparison against your own cadence. It
-     is optional; without it that part is left out rather than invented.
-     ========================================================================== */
-  function draft(d, history) {
+  /* No views, no likes, nothing to compare against: this scores the only
+     things that are knowable in advance. */
+  function draft(d) {
     d = d || {};
     var parts = { title: titleScore(d.title) };
 
@@ -203,24 +80,15 @@
       parts.setup = clamp(setup, 0, 100);
     }
 
-    if (history && history.length >= 2) {
-      var byDate = history.slice().sort(function (a, b) { return b.date - a.date; });
-      var gaps = [];
-      for (var i = 0; i < byDate.length - 1; i++) gaps.push((byDate[i].date - byDate[i + 1].date) / 86400000);
-      var midGap = median(gaps) || 7;
-      var since = (Date.now() - byDate[0].date) / 86400000;
-      parts.timing = clamp(Math.round(100 - Math.abs(since / Math.max(1, midGap) - 1) * 40), 0, 100);
-    }
-
     /* Weighted by how much each actually moves the needle, then renormalised
        over whatever was available — a draft with no thumbnail info is scored
        out of what it does have rather than penalised for what was not asked. */
-    var W = { title: 0.40, length: 0.20, thumbnail: 0.25, setup: 0.10, timing: 0.05 };
+    var W = { title: 0.40, length: 0.20, thumbnail: 0.25, setup: 0.10 };
     var sum = 0, weight = 0;
     Object.keys(parts).forEach(function (k) { sum += parts[k] * (W[k] || 0.1); weight += (W[k] || 0.1); });
     var overall = weight ? sum / weight : 50;
     var worst = Object.keys(parts).sort(function (a, b) { return parts[a] - parts[b]; })[0];
-    var weak = parts[worst] < 60;    /* same threshold, same reason, as above */
+    var weak = parts[worst] < 60;    /* the lowest is not always a problem */
 
     return {
       parts: parts,
@@ -260,8 +128,6 @@
     }
     if (worst === 'setup')
       return 'Add a couple of lines of description and three tags. It takes a minute and it is how anybody finds this later.';
-    if (worst === 'timing')
-      return 'This is going out well off your usual rhythm. Posting when people expect you is worth more than most edits.';
     return 'Nothing obvious to fix — this is set up about as well as it can be before it goes out.';
   }
 
@@ -343,7 +209,6 @@
   }
 
   window.NC_RANK = {
-    posted: posted,
     draft: draft,
     render: render,
     outOfTen: outOfTen,

@@ -735,7 +735,7 @@ const CERT_TIERS = {
   'Master Certificate': {
     code: 'MA', pts: 1500,
     skills: { yt_connect: 1, edit_export: 25, trend_scan: 20, idea_save: 15, analytics: 15,
-              ai_ask: 30, focus: 8, editing: 10, community: 3, reaction: 3, aim: 3, fair_fight: 1 }
+              ai_ask: 30, focus: 8, editing: 10, community: 3, reaction: 3, aim: 3 }
   }
 };
 const CERT_BY_CODE = { BA: 'Basic Certificate', AD: 'Advanced Certificate', MA: 'Master Certificate' };
