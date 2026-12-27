@@ -1378,7 +1378,21 @@ async function passGood(env, code, pass, kind) {
   return sameSecret(m[3], (await hmacHex(pinSecret(env), ['pass', code, m[1], m[2]].join('|'))).slice(0, 40));
 }
 /* null when the PIN is right, or the answer to send back. */
-async function pinCheck(env, code, pin) {
+/* PIN guesses on one account are serialised in this isolate, so a burst of
+   parallel tries cannot all read the same try-count and slip past the limit
+   (R4FAM-17). A Durable Object or the rate-limit binding is needed to make the
+   count exact across every isolate; this closes the common single-isolate race. */
+const PIN_LOCKS = new Map();
+function pinCheck(env, code, pin) {
+  const prev = PIN_LOCKS.get(code) || Promise.resolve();
+  const cur = prev.then(function () { return pinCheckInner(env, code, pin); },
+                        function () { return pinCheckInner(env, code, pin); });
+  const tail = cur.then(function () {}, function () {});
+  PIN_LOCKS.set(code, tail);
+  tail.then(function () { if (PIN_LOCKS.get(code) === tail) PIN_LOCKS.delete(code); });
+  return cur;
+}
+async function pinCheckInner(env, code, pin) {
   const raw = await env.DB.get('rpin:' + code);
   if (!raw) return json({ error: 'no PIN is set on this account yet', nopin: true }, 404);
   const t = (await env.DB.get('pintry:' + code, 'json')) || { n: 0, step: 0, until: 0 };
@@ -2258,9 +2272,12 @@ async function handle(request, env, ctx, tally) {
        to walk past both the adult rule and the under-13 one. Then what a parent
        switched off. */
     if ((TEEN_ONLY.has(path) || LOCK_OF[path]) && request.method === 'POST') {
-      const tcode = await proves(env, body);
+      const tcode = (await proves(env, body)) || (validKey(body.key) ? await env.DB.get('k2c:' + body.key) : '');
       if (tcode) {
         const [rec, rules] = await Promise.all([env.DB.get('minor:' + tcode, 'json'), env.DB.get('rules:' + tcode, 'json')]);
+        if (rec && rec.blocked) {
+          return json({ error: 'under-13', detail: 'This account is registered to someone under 13 and cannot post, score or publish.' }, 403);
+        }
         if (TEEN_ONLY.has(path) && !(rec && rec.age)) {
           return json({ error: 'age_needed', detail: 'Answer the age question on NovaClip first, then try again.' }, 403);
         }
