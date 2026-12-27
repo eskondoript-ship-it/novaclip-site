@@ -198,6 +198,7 @@
     /* The seventh tool, and the one that looks backwards. Every other panel
        here helps make the next video; this one reads the ones already out. */
     '/posted':     { label: 'What you posted', key: 'st_post_h',
+                     group: 'studio', tab: { key: 'st_tab_posted', label: 'What you posted' },
                      icon: 'M4 5h16v11H4zM9 20h6M12 16v4M9 8l5 3-5 3z',
                      why: 'Your posted videos, the numbers they earned, and what to change' },
     '/trends':     { label: 'Trend Spotter', key: 'st_trends_h',
@@ -213,6 +214,7 @@
                      icon: 'M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6',
                      why: 'Make a 1280x720 thumbnail, here' },
     '/studio':     { label: 'Studio', key: 'st_studio_h',
+                     group: 'studio', tab: { key: 'st_tab_over', label: 'Overview' },
                      icon: 'M3 3v18h18M7 16v-5M12 16V8M17 16v-3',
                      why: 'How the videos you made from these trends are doing' },
     /* THE FOURTH APPLICATION. Hype Lab loads a finished video, plays it,
@@ -226,6 +228,45 @@
                      icon: 'M13 2 4 14h7l-1 8 9-12h-7z',
                      why: 'Find the seconds where your finished edit loses people, and fill them' }
   };
+
+  /* ==========================================================================
+     ONE ROW IN THE MENU, SEVERAL SCREENS BEHIND IT
+     ==========================================================================
+     Asked for: "merge what you have posted and studio together in one studio
+     sidebar". The menu had a row for the channel snapshot and another for the
+     list of posted videos, and they are two halves of one question: how is
+     the channel doing.
+
+     A group is one row in the menu and a strip of tabs above the panel. Each
+     screen KEEPS THE ADDRESS IT ALWAYS HAD (#/studio, #/posted), because
+     start.html, the mini window and the panels' own hand-offs all link to
+     them. What changes is that the address opens a tab, and every address in
+     the group lights the same row.
+
+     `row` is the address the menu row points at, which is the first tab. A
+     screen joins a group by naming it in PANELS (`group`) and saying what its
+     tab is called (`tab`).
+     ========================================================================== */
+  var GROUPS = {
+    studio: { row: '/studio', label: 'Studio', key: 'st_studio_h',
+              icon: PANELS['/studio'].icon, why: PANELS['/studio'].why,
+              tabs: ['/studio', '/posted'] }
+  };
+  function groupOf(route) {
+    var p = PANELS[route];
+    return (p && p.group && GROUPS[p.group]) || null;
+  }
+  /* The row that is lit while this address is on screen. */
+  function rowOf(route) {
+    var g = groupOf(route);
+    return g ? g.row : route;
+  }
+
+  /* THE MENU, TOP TO BOTTOM. One list, read by the rail, the phone drawer and
+     the phone menu, so the three cannot disagree about what is in it or in
+     what order. An address that is a tab inside a group is not in it. */
+  var RAIL = ['/', '/trends', '/ideas', '/scripts', '/thumbnails', '/editor', '/photo',
+              '/hype', '/clipper', '/audio', '/studio'];
 
   /* Old hrefs in the bundle, and where each should now point. All four are
      panels in this file now, so all four are rewritten to a hash rather than
@@ -253,6 +294,12 @@
   var OWN = {
     '/':       { label: 'Home', key: 'home' }
   };
+  /* What the menu row at this address says. A group's row speaks for the
+     whole group, not for its first tab. */
+  function rowSpec(route) {
+    var g = groupOf(route);
+    return (g && g.row === route) ? g : (PANELS[route] || OWN[route] || {});
+  }
 
   /* One entry now: the old address of the voice tool. Somebody with a
      bookmark, or the link on start.html, should land where the tool went and
@@ -295,19 +342,26 @@
      research panels would have put two thirds of "make the thing" at the top
      of the rail and the last third at the bottom. */
   function addItem(nav, key, spec, href, after) {
-    if (!nav || nav.querySelector('[data-nc-add="' + key + '"]')) return;
+    if (!nav) return null;
+    var have = nav.querySelector('[data-nc-add="' + key + '"]');
+    if (have) return have;
     /* The LAST item, not the first. The first is "Back to NovaClip", whose
        icon is a back arrow — cloning that gave Studio an arrow pointing off
        the page, which is the one thing it does not do. */
-    var models = nav.querySelectorAll('.nc-nav-item');
-    var model = models[models.length - 1];
-    if (!model) return;
+    /* The last one that GOES SOMEWHERE IN THIS APP. nc-float.js hangs its
+       "Mini window" row on the end of this rail, and that one is a button:
+       no href, role=button, a tabindex and a cursor of its own. A copy of it
+       would be a link that announces itself as a button. */
+    var models = nav.querySelectorAll('a.nc-nav-item[href^="#/"]');
+    var model = (after && after.parentNode) ? after : models[models.length - 1];
+    if (!model) return null;
     var a = model.cloneNode(true);
     a.setAttribute('data-nc-add', key);
     a.className = 'nc-nav-item ';
     a.href = href;
-    a.title = spec.why;
+    a.title = (spec.whyKey && tr(spec.whyKey)) || spec.why || '';
     a.removeAttribute('aria-current');
+    a.removeAttribute('style');
     var svg = a.querySelector('svg');
     if (svg) {
       while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -323,8 +377,13 @@
        in the same language as the rows around it. */
     var words = (spec.key && tr(spec.key)) || spec.label;
     if (spec.key) a.setAttribute('data-nc-key', spec.key);
-    if (label) { label.textContent = words; if (spec.key) label.setAttribute('data-t', spec.key); }
-    else a.textContent = words;
+    else a.removeAttribute('data-nc-key');
+    /* The copy arrives carrying the model's data-t. Left on, the language
+       pass would put the model's name back over this row's. */
+    if (label) {
+      label.textContent = words;
+      if (spec.key) label.setAttribute('data-t', spec.key); else label.removeAttribute('data-t');
+    } else a.textContent = words;
     var anchor = (after && after.parentNode) ? after : null;
     if (!anchor) {
       var items = nav.querySelectorAll('.nc-nav-item');
@@ -332,6 +391,7 @@
     }
     if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(a, anchor.nextSibling);
     else nav.appendChild(a);
+    return a;
   }
 
   /* EVERY RAIL ON THE PAGE, NOT THE FIRST ONE.
@@ -361,8 +421,8 @@
          already holds still fires the observer. */
       var want = REWRITE[route];
       if (a.getAttribute('href') !== want) a.href = want;
-      var spec = PANELS[route] || OWN[route] || {};
-      var why = spec.why || '';
+      var spec = rowSpec(route);
+      var why = (spec.whyKey && tr(spec.whyKey)) || spec.why || '';
       if (a.getAttribute('title') !== why) a.title = why;
       /* ONLY IF IT DIFFERS. fixRail() is called from a MutationObserver on
          the whole body — React rebuilds this rail on every route change and
@@ -385,7 +445,9 @@
         if (lab && lab.textContent !== want2) lab.textContent = want2;
         if (lab && spec.key && lab.getAttribute('data-t') !== spec.key) lab.setAttribute('data-t', spec.key);
       }
-      a.classList.remove('nc-nav-item-active');
+      /* Which row is lit is markActive()'s job, for every row. This used to
+         strip the class here and leave markActive to put it back on the rows
+         it knew — and Home was not one of them, so Home was never lit. */
     });
 
     /* Take the two that belong to the main sidebar out of this one. */
@@ -395,35 +457,48 @@
     });
 
     var nav = side.querySelector('nav') || side;
-    /* Straight after the AI Editor when that row is there, so the three tools
-       read as one block: Editor, AI Editor, Photo. The bundle owns those two
-       rows, and REWRITE above has just pointed them at panels, so by here they
-       are findable. If the bundle ever stops shipping them, the fallback puts
-       Photo at the end rather than nowhere. */
-    /* Anchored on the Editor row now. It used to prefer the AI Editor's row and
-       fall back to this one; that row is dropped above, so the fallback is the
-       only case left and naming it directly is clearer than a dead ||. */
-    addItem(nav, 'photo', PANELS['/photo'], '#/photo', railItem(side, '#/editor'));
-    addItem(nav, 'hype', PANELS['/hype'], '#/hype');
-    /* Before Studio, after Hype Lab: the rail reads as make, then measure, and
-       the clipper is still making. */
-    addItem(nav, 'clipper', PANELS['/clipper'], '#/clipper');
-    addItem(nav, 'audio', PANELS['/audio'], '#/audio');
-    addItem(nav, 'posted', PANELS['/posted'], '#/posted');
-    addItem(nav, 'studio', PANELS['/studio'], '#/studio');
+    /* IN THE ORDER OF `RAIL`, EACH ROW PUT AFTER THE ONE BEFORE IT.
+       This used to be a list of addItem() calls, most of them without a place
+       to go, so each landed at the end of the rail in whatever order the
+       calls were written — and the phone menu, built from PANELS, came out
+       in a third order. Walking one list means a row the bundle ships and a
+       row added here are placed by the same rule: after its neighbour.
+
+       A row that is already there is left exactly where it is, and nothing
+       is written: this runs from a MutationObserver (see the note on the
+       110-second load above), so the second pass has to be a no-op. */
+    var prev = null;
+    RAIL.forEach(function (route) {
+      var a = railItem(side, '#' + route) ||
+              addItem(nav, route.slice(1), rowSpec(route), '#' + route, prev);
+      if (a) prev = a;
+    });
   }
 
+  /* ONE ROW LIT, AND IT IS THE ROW YOU ARE UNDER.
+     For every row this file knows, Home included. A tab inside a group lights
+     the group's row: on #/posted the lit row is Studio.
+
+     aria-current goes with the class. The bundle's own links set it for the
+     addresses the bundle knows, which left a row lit for the eye and not for
+     a screen reader whenever the address was one of ours.
+
+     Both rails, same reason as fixRail: the drawer is a second copy and the
+     row lit in it has to be the row you are actually on.
+
+     Attributes only, and only when they differ. The observer in boot()
+     watches for nodes being added and removed, so nothing here calls it. */
   function markActive() {
-    var h = hash();
-    /* Both rails, same reason as fixRail: the drawer is a second copy and the
-       row lit in it has to be the row you are actually on. */
-    document.querySelectorAll('.nc-sidebar .nc-nav-item').forEach(function (a) {
+    var on = rowOf(hash() || '/');
+    document.querySelectorAll('.nc-sidebar a.nc-nav-item').forEach(function (a) {
       var href = a.getAttribute('href') || '';
-      if (href.charAt(0) !== '#') return;
-      var mine = PANELS[href.slice(1)];
-      if (!mine) return;
-      if (href.slice(1) === h) a.classList.add('nc-nav-item-active');
-      else a.classList.remove('nc-nav-item-active');
+      if (href.slice(0, 2) !== '#/') return;
+      var r = href.slice(1);
+      if (!PANELS[r] && !OWN[r]) return;
+      var lit = r === on;
+      if (a.classList.contains('nc-nav-item-active') !== lit) a.classList.toggle('nc-nav-item-active', lit);
+      if (lit) { if (a.getAttribute('aria-current') !== 'page') a.setAttribute('aria-current', 'page'); }
+      else if (a.hasAttribute('aria-current')) a.removeAttribute('aria-current');
     });
   }
 
@@ -741,6 +816,33 @@
       '  padding:3px 10px;font-size:.76rem}',
       '  html.nc-x-full .ncx .exitbar button{padding:3px 8px}}',
 
+      /* ------------------------------------------------------------------
+         THE TABS OVER A GROUP'S PANEL
+
+         A strip the width of the column below it, so it reads as the top of
+         the same card stack rather than as a second menu. Equal thirds or
+         halves: on a 360px phone three tabs get about a hundred pixels each,
+         and a tab sized to its word would leave "Thumbnails" wide and "Ideas"
+         a sliver. 44px tall because that is the smallest thing a thumb hits
+         first time.
+
+         The selected tab is filled, not only tinted, and aria-selected says
+         the same thing to a screen reader — colour is not the only signal. */
+      '.ncx-tabs{display:flex;gap:6px;margin:24px 30px 0;max-width:880px;padding:5px;',
+      '  border-radius:14px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);',
+      '  background:color-mix(in srgb,currentColor 4%,transparent)}',
+      '.ncx-tabs button{flex:1 1 0;min-width:0;min-height:44px;padding:8px 8px;border:0;',
+      '  border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:.92rem;',
+      '  font-weight:700;line-height:1.25;cursor:pointer;opacity:.78;overflow-wrap:anywhere}',
+      '.ncx-tabs button:hover{opacity:1;background:color-mix(in srgb,currentColor 8%,transparent)}',
+      '.ncx-tabs button[aria-selected="true"]{opacity:1;color:#06121a;',
+      '  background:linear-gradient(110deg,#7c5cff,#22d3ee)}',
+      '.ncx-tabs button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}',
+      /* The panel under a strip starts closer to it: its own 28px of top
+         padding was drawn for a panel that begins the page. */
+      'html.nc-x-tabs .ncx{padding-top:18px}',
+      '@media(max-width:820px){.ncx-tabs{margin:16px 16px 0}html.nc-x-tabs .ncx{padding-top:14px}}',
+
       '.ncx .foot{margin-top:10px;font-size:.84rem;opacity:.65}',
       '.ncx .foot a{text-decoration:underline}',
       '.ncx .idea{padding:14px 16px}',
@@ -854,6 +956,90 @@
       main.appendChild(box);
     }
     return box;
+  }
+
+  /* ==========================================================================
+     THE TAB STRIP
+     ==========================================================================
+     A SIBLING OF THE PANEL, NOT A PART OF IT. Every panel here draws itself by
+     writing the whole of #nc-x-panel, and three of them are other files
+     (posted.js, clipper.js, audio-editor.js) that know nothing about tabs. A
+     strip inside the box would be wiped by the first one to draw. Outside it,
+     none of them has to change, and the keyboard focus stays on the tab while
+     the panel underneath is replaced.
+
+     ONE PANEL AT A TIME, AS BEFORE. Choosing a tab only changes the address;
+     the router then draws that panel the way it always has. Ideas and Scripts
+     are never both in the page, which matters because they were written as
+     separate screens and are free to reuse an element id.
+
+     A real tablist: role=tablist / tab / tabpanel, aria-selected, the
+     selected tab is the one Tab reaches and the arrow keys move between them
+     (Home and End jump to the ends). The arrows follow the reading direction,
+     because this page is also read in Arabic, Persian and Urdu.
+     ========================================================================== */
+  function openTab(r) { if (r && hash() !== r) location.hash = r; }
+
+  function tabStrip(h, main, box) {
+    var root = document.documentElement;
+    var g = groupOf(h);
+    var strip = main.querySelector('#nc-x-tabs');
+    if (!g) {
+      if (strip && strip.style.display !== 'none') strip.style.display = 'none';
+      if (box.getAttribute('role') === 'tabpanel') {
+        box.removeAttribute('role');
+        box.removeAttribute('aria-labelledby');
+      }
+      root.classList.remove('nc-x-tabs');
+      return;
+    }
+    if (!strip) {
+      strip = document.createElement('div');
+      strip.id = 'nc-x-tabs';
+      strip.className = 'ncx-tabs';
+      strip.setAttribute('role', 'tablist');
+      strip.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest && e.target.closest('[role=tab]');
+        if (b) openTab(b.getAttribute('data-route'));
+      });
+      strip.addEventListener('keydown', function (e) {
+        var tabs = [].slice.call(strip.querySelectorAll('[role=tab]'));
+        var i = tabs.indexOf(document.activeElement);
+        if (i < 0) return;
+        var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        try { if (getComputedStyle(strip).direction === 'rtl') step = -step; } catch (x) {}
+        var to = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1
+               : step ? (i + step + tabs.length) % tabs.length : -1;
+        if (to < 0) return;
+        e.preventDefault();
+        tabs[to].focus();
+        openTab(tabs[to].getAttribute('data-route'));
+      });
+      main.insertBefore(strip, box);
+    }
+    /* Rebuilt only when the GROUP changes. Moving between two tabs of one
+       group rewrites three attributes and no nodes, which is what keeps the
+       focus where the arrow key put it. */
+    var name = PANELS[h].group;
+    if (strip.getAttribute('data-group') !== name) {
+      strip.setAttribute('data-group', name);
+      strip.innerHTML = g.tabs.map(function (r) {
+        var t = PANELS[r].tab;
+        return '<button type="button" role="tab" id="nc-x-tab-' + r.slice(1) + '" data-route="' + r +
+               '" aria-controls="nc-x-panel" data-t="' + t.key + '">' + esc(tr(t.key) || t.label) + '</button>';
+      }).join('');
+    }
+    var title = (g.key && tr(g.key)) || g.label;
+    if (strip.getAttribute('aria-label') !== title) strip.setAttribute('aria-label', title);
+    [].forEach.call(strip.querySelectorAll('[role=tab]'), function (b) {
+      var on = b.getAttribute('data-route') === h;
+      if (b.getAttribute('aria-selected') !== String(on)) b.setAttribute('aria-selected', String(on));
+      if (b.tabIndex !== (on ? 0 : -1)) b.tabIndex = on ? 0 : -1;
+    });
+    if (strip.style.display === 'none') strip.style.display = '';
+    box.setAttribute('role', 'tabpanel');
+    box.setAttribute('aria-labelledby', 'nc-x-tab-' + h.slice(1));
+    root.classList.add('nc-x-tabs');
   }
 
   function esc(s) { return window.ncEscape(s); }
@@ -2967,6 +3153,7 @@
       document.documentElement.classList.toggle('nc-x-full', !!mine.full);
       if (page) page.style.display = 'none';
       box.style.display = '';
+      tabStrip(h, main, box);
       /* BACK TO THE PLAIN COLUMN BEFORE ANY OTHER PANEL DRAWS.
          Trend Spotter adds .ncx-wide to get the app's own styling and the
          full width; nothing else wants either. Cleared here rather than in
@@ -2998,6 +3185,7 @@
       document.documentElement.classList.remove('nc-x-open');
       document.documentElement.classList.remove('nc-x-full');
       box.style.display = 'none';
+      tabStrip(h, main, box);
       if (page) page.style.display = '';
     }
     markActive();
@@ -3104,15 +3292,23 @@
      nova.js's phone menu renders this list under the site's own rows. Home is
      first because "get me out of this panel" is the commonest thing wanted
      from a menu opened inside one. */
-  window.NC_PHONE_ROUTES = [{
-    href: '#/', label: tr('st_home') || 'Studio home',
-    path: 'M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5'
-  }].concat(Object.keys(PANELS).map(function (h) {
-    return { href: '#' + h, label: (PANELS[h].key && tr(PANELS[h].key)) || PANELS[h].label,
-             path: PANELS[h].icon };
-  }));
+  /* Built from RAIL, so it is the rail's rows in the rail's order. It used to
+     be built from PANELS, which is in the order the panels were written and
+     listed every tab of a group as a row of its own.
 
-  window.NC_TRENDS_NAV = { fixRail: fixRail, route: route, panels: PANELS };
+     `also` is the other addresses that should light the row: the tabs of a
+     group, and for home the empty address a first visit arrives with. */
+  window.NC_PHONE_ROUTES = RAIL.map(function (r) {
+    if (r === '/') {
+      return { href: '#/', label: tr('st_home') || 'Studio home',
+               path: 'M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5', also: ['', '#'] };
+    }
+    var spec = rowSpec(r), g = groupOf(r);
+    return { href: '#' + r, label: (spec.key && tr(spec.key)) || spec.label, path: spec.icon,
+             also: g ? g.tabs.map(function (t) { return '#' + t; }) : null };
+  });
+
+  window.NC_TRENDS_NAV = { fixRail: fixRail, route: route, panels: PANELS, groups: GROUPS, rail: RAIL };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
