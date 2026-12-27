@@ -174,6 +174,40 @@ add('12 a request that fails once is asked again, and a broken answer is said in
   if (raw.test(r.words) || r.words.length < 20) return 'ncPlainError gives: ' + r.words;
 });
 
+add('6 a long export is not held in memory: the file is written in pieces and the sound is mixed in pieces', async (e) => {
+  const cp = require('child_process'), os = require('os'), path = require('path'), fs = require('fs');
+  try { cp.execSync('ffmpeg -version', { stdio: 'ignore' }); } catch (x) { console.log('     (no ffmpeg here: skipped)'); return; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-long-')), ff = (args) => cp.execSync('ffmpeg -nostdin -loglevel error -y ' + args, { cwd: dir, maxBuffer: 1 << 28 });
+  ff(`-f lavfi -i "sine=frequency=330:duration=62" -c:a pcm_s16le tone.wav`);
+  ff(`-f lavfi -i "nullsrc=s=640x360:r=30:d=5,geq=lum='random(1)*255':cb=128:cr=128" -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -g 30 noise.mp4`);   /* nothing compresses worse than noise: a big file from a short test */
+  const { p } = e; await p.setInputFiles('input[type=file][accept^="video"]', [path.join(dir, 'tone.wav'), path.join(dir, 'noise.mp4')]);
+  await p.waitForFunction(() => S().assets.filter((a) => a.duration > 0).length === 2, null, { timeout: 60000 });
+  await p.evaluate(() => { S().clips.slice().forEach((c) => S().deleteClip(c.id)); const A = S().assets.find((a) => a.kind === 'audio'), V = S().assets.find((a) => a.kind === 'video');
+    S().addClipFromAsset(A.id, S().tracks.find((t) => t.kind === 'audio').id, 0); for (let i = 0; i < 12; i++) S().addClipFromAsset(V.id, vtrack(), i * 5);
+    S().clips.filter((c) => c.assetId === V.id).forEach((c) => S().updateClip(c.id, { volume: 0 }));
+    /* measured from outside the exporter: the longest stretch of sound mixed in one go, and the biggest single block handed over as the file */
+    window.__mem = { sound: 0, block: 0 }; const OAC = window.OfflineAudioContext, B = window.Blob;
+    window.OfflineAudioContext = function (ch, len, rate) { if (typeof ch === 'object') { len = ch.length; rate = ch.sampleRate; } __mem.sound = Math.max(__mem.sound, len / rate); return new OAC(...arguments); }; window.OfflineAudioContext.prototype = OAC.prototype;
+    window.Blob = function (parts, opt) { (parts || []).forEach((x) => { if (x && typeof x.byteLength === 'number') __mem.block = Math.max(__mem.block, x.byteLength); }); return new B(parts || [], opt); }; window.Blob.prototype = B.prototype; });
+  await p.waitForTimeout(800); await p.evaluate(() => [...document.querySelectorAll('.ncmod')].forEach((m) => m.remove()));
+  const x = await e.exportIt({ bitrate: 8 }, 500000), file = await x.file.path(), size = fs.statSync(file).size, mem = await p.evaluate(() => window.__mem);
+  /* controls: it is a real, whole video with its sound, and a big one */
+  if (size < 30 * 1048576) return 'control: the export should be a big file, it is ' + (size / 1048576).toFixed(1) + ' MB';
+  const probe = String(cp.execSync(`ffprobe -v error -show_entries stream=codec_type,nb_frames,duration -of compact "${file}"`));
+  const vf = +(/codec_type=video\|duration=[\d.]+\|nb_frames=(\d+)/.exec(probe) || [])[1], ad = +(/codec_type=audio\|duration=([\d.]+)/.exec(probe) || [])[1];
+  if (vf !== x.frames.length || !(vf >= 1700)) return 'control: the file holds ' + vf + ' frames, ' + x.frames.length + ' were made :: ' + probe;
+  if (!(Math.abs(ad - vf / 30) < 1)) return 'control: ' + (vf / 30) + 's of picture and ' + ad + 's of sound';
+  let bad = ''; try { bad = String(cp.execSync(`ffmpeg -nostdin -v error -i "${file}" -f null - 2>&1`, { maxBuffer: 1 << 26 })).trim(); } catch (er) { bad = 'ffmpeg could not read it'; }
+  if (bad) return 'control: the file does not decode cleanly: ' + bad.slice(0, 200);
+  /* the tone is one steady note from start to end: a join between two pieces of the mix that dropped or doubled anything would show as a dip or a jump */
+  const pcm = cp.execSync(`ffmpeg -nostdin -v error -i "${file}" -vn -ac 1 -ar 8000 -f s16le -`, { maxBuffer: 1 << 26 }), rms = [];
+  for (let i = 8000; i + 400 <= pcm.length / 2 - 8000; i += 400) { let q = 0; for (let j = 0; j < 400; j++) { const v = pcm.readInt16LE((i + j) * 2); q += v * v; } rms.push(Math.sqrt(q / 400)); }
+  const lo = Math.min(...rms), hi = Math.max(...rms); if (!(lo > 1000 && lo / hi > 0.9)) return 'the sound is not steady across the joins: loudness runs from ' + Math.round(lo) + ' to ' + Math.round(hi);
+  /* and the two things that were wrong */
+  if (mem.sound > 40) return 'the sound was mixed ' + Math.round(mem.sound) + ' seconds in one go (the timeline is ' + Math.round(vf / 30) + 's)';
+  if (mem.block > 8 * 1048576) return 'the file was handed over as one block of ' + (mem.block / 1048576).toFixed(1) + ' MB (the file is ' + (size / 1048576).toFixed(1) + ' MB)';
+});
+
 (async () => { let bad = 0;
   for (const c of CASES.filter((c) => c.name.includes(only))) { const e = await open(c.opt || {}); let why = '';
     try { why = await c.run(e); } catch (x) { why = 'threw: ' + String(x && x.message || x).slice(0, 400); }

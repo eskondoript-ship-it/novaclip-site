@@ -512,22 +512,198 @@
       });
     }).catch(function () { return null; });
   }
+  /* ==========================================================================
+     THE SOUND, IN PIECES
+     ==========================================================================
+     The other half of "long exports crash". The whole timeline's sound was
+     mixed into one buffer before anything else happened: 23 MB for every
+     minute, so 230 MB for a ten minute video and 700 MB for half an hour,
+     held while it was encoded, on top of every source's decoded soundtrack,
+     which was then kept until the next export began.
+
+     It is mixed half a minute at a time now, each piece encoded and let go
+     before the next is made, and the decoded soundtracks are let go as soon
+     as the last piece is done.
+
+     EACH PIECE STARTS A LITTLE EARLY. A piece is mixed from two seconds before
+     the part that is kept, and those two seconds are thrown away: an echo or
+     a compressor from the Mixer is then already running when the kept part
+     begins, the way it would be had the mix never stopped.
+     ========================================================================== */
+  var MIX_PIECE = 30, MIX_LEAD = 2;      /* seconds */
+  function mixRows() {
+    var list = audible();
+    if (!list.length || typeof OfflineAudioContext !== 'function') return Promise.resolve([]);
+    var ctx;
+    try { ctx = new OfflineAudioContext(2, 1, AUDIO_RATE); } catch (e) { return Promise.resolve([]); }
+    return Promise.all(list.map(function (it) {
+      return decodeAsset(ctx, it.asset).then(function (buf) { return { it: it, buf: buf }; });
+    })).then(function (rows) {
+      return rows.filter(function (r) { return r.buf && (r.it.clip.duration || 0) > 0; });
+    });
+  }
+  /* The sound from t0 to t1, as { buf, skip }: `skip` frames at the front are
+     the lead-in. null when nothing sounds in it. */
+  function mixPiece(rows, t0, t1) {
+    var s0 = Math.max(0, t0 - MIX_LEAD), any = false;
+    var ctx;
+    try { ctx = new OfflineAudioContext(2, Math.max(1, Math.round((t1 - s0) * AUDIO_RATE)), AUDIO_RATE); }
+    catch (e) { return Promise.reject(e); }
+    for (var i = 0; i < rows.length; i++) {
+      var buf = rows[i].buf, c = rows[i].it.clip;
+      var at = Math.max(0, c.start || 0), dur = Math.max(0, c.duration || 0), end = at + dur;
+      if (!dur || end <= s0 || at >= t1) continue;
+      try {
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        var speed = rateOfClip(c);
+        if (speed !== 1) src.playbackRate.value = speed;
+        var g = ctx.createGain();
+        var vol = (typeof c.volume === 'number') ? c.volume : 1;
+        if (vol < 0) vol = 0;
+        /* The same fades as ever, on a clock that starts at s0. A fade that
+           began before this piece is picked up at the level it had reached. */
+        var fi = Math.min(c.fadeIn || 0, dur / 2), fo = Math.min(c.fadeOut || 0, dur / 2);
+        var level = function (t) {
+          if (fi > 0 && t < at + fi) return Math.max(0.0001, vol * (t - at) / fi);
+          if (fo > 0 && t > end - fo) return Math.max(0.0001, vol * (end - t) / fo);
+          return vol;
+        };
+        var begin = Math.max(at, s0);
+        g.gain.setValueAtTime(fi > 0 && begin <= at ? 0.0001 : level(begin), begin - s0);
+        if (fi > 0 && at + fi > begin) g.gain.linearRampToValueAtTime(vol, at + fi - s0);
+        if (fo > 0) {
+          if (end - fo > begin) g.gain.setValueAtTime(vol, end - fo - s0);
+          g.gain.linearRampToValueAtTime(0.0001, end - s0);
+        }
+        src.connect(g);
+        /* what the Mixer was set to, on the way out (mixer.js) */
+        if (window.NC_MIX && window.NC_MIX.insert) window.NC_MIX.insert(ctx, c.audio, g, ctx.destination);
+        else g.connect(ctx.destination);
+        var off = Math.max(0, c.sourceStart || 0), take = dur * speed;
+        /* a reversed clip: its window of the source, copied out backwards (see renderAudio) */
+        if (c.speed && c.speed.reverse && !c.ncRev) {
+          var sr = buf.sampleRate, from = Math.max(0, Math.floor(off * sr));
+          var len = Math.min(Math.floor(take * sr), buf.length - from);
+          if (len > 0) {
+            var rb = ctx.createBuffer(buf.numberOfChannels, len, sr);
+            for (var ch = 0; ch < buf.numberOfChannels; ch++) {
+              var sd = buf.getChannelData(ch), dd = rb.getChannelData(ch);
+              for (var nn = 0; nn < len; nn++) dd[nn] = sd[from + len - 1 - nn];
+            }
+            src.buffer = rb; off = 0;
+          }
+        }
+        /* how far into the clip this piece begins */
+        var into = (begin - at) * speed;
+        src.start(begin - s0, off + into, Math.max(0, take - into));
+        any = true;
+      } catch (e) { /* one clip failing is a silent clip, not a failed export */ }
+    }
+    if (!any) return Promise.resolve(null);
+    return ctx.startRendering().then(function (out) { return { buf: out, skip: Math.round((t0 - s0) * AUDIO_RATE) }; });
+  }
+  /* Mix and encode, a piece at a time. -> the pack, or null if this codec
+     cannot do all of it. */
+  function packPieces(rows, secs, kind) {
+    if (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function') return Promise.resolve(null);
+    var chans = 2, cfg = { codec: kind === 'aac' ? 'mp4a.40.2' : 'opus', sampleRate: AUDIO_RATE, numberOfChannels: chans, bitrate: AUDIO_BPS };
+    return AudioEncoder.isConfigSupported(cfg).then(function (sup) {
+      if (!sup || !sup.supported) return null;
+      return new Promise(function (resolve) {
+        var enc, failed = '', chunks = [], desc = null, settled = false, guard = 0;
+        var done = function (v) { if (settled) return; settled = true; clearTimeout(guard); try { if (enc && enc.state !== 'closed') enc.close(); } catch (e) {} resolve(v); };
+        /* A minute with nothing encoded is an encoder that has stopped; a long
+           song that is still coming out is not. */
+        var alive = function () { clearTimeout(guard); guard = setTimeout(function () { failed = failed || 'the sound encoder did not finish'; done(null); }, 60000); };
+        try {
+          enc = new AudioEncoder({
+            output: function (chunk, meta) {
+              try {
+                var data = new Uint8Array(chunk.byteLength);
+                chunk.copyTo(data);
+                if (!desc && meta && meta.decoderConfig) desc = meta.decoderConfig;
+                chunks.push({ data: data, type: chunk.type === 'delta' ? 'delta' : 'key', ts: chunk.timestamp, dur: chunk.duration || 0 });
+                alive();
+              } catch (e) { failed = failed || String((e && e.message) || e); }
+            },
+            error: function (e) { failed = failed || String((e && e.message) || e); }
+          });
+          enc.configure(cfg);
+        } catch (e) { return done(null); }
+        var total = Math.max(1, Math.ceil(secs * AUDIO_RATE)), CH = 4096, sent = 0, t0 = 0;
+        alive();
+        /* one piece's samples into the encoder, a few buffers at a time */
+        function feed(left, right, skip, n) {
+          return new Promise(function (res) {
+            var at = 0;
+            (function go() {
+              try {
+                var burst = 0;
+                while (at < n && !failed && burst < 24 && enc.encodeQueueSize < 24) {
+                  var m = Math.min(CH, n - at), inter = new Float32Array(m * chans);
+                  if (left) for (var i = 0; i < m; i++) { inter[i * 2] = left[skip + at + i]; inter[i * 2 + 1] = right[skip + at + i]; }
+                  var data = new AudioData({ format: 'f32', sampleRate: AUDIO_RATE, numberOfFrames: m, numberOfChannels: chans,
+                                             timestamp: Math.round((sent + at) / AUDIO_RATE * 1e6), data: inter });
+                  enc.encode(data); data.close();
+                  at += m; burst++;
+                }
+              } catch (e) { failed = failed || String((e && e.message) || e); }
+              if (failed || settled) return res();
+              if (at < n) return setTimeout(go, 0);
+              sent += n; res();
+            })();
+          });
+        }
+        (function next() {
+          if (settled) return;
+          if (failed) return done(null);
+          if (sent >= total) {
+            return enc.flush().then(function () {
+              if (failed || !chunks.length) return done(null);
+              /* ALL OF IT, OR NOT THIS CODEC. Part of a song is not a result. */
+              var last = chunks[chunks.length - 1], first = chunks[0].ts;
+              var covered = (last.ts + last.dur - first) / 1e6;
+              if (covered < secs * 0.97 - 0.05) return done(null);
+              done({ codec: kind, sampleRate: AUDIO_RATE, channels: chans, chunks: chunks, first: first, description: desc });
+            }, function () { done(null); });
+          }
+          t0 = sent / AUDIO_RATE;
+          var n = Math.min(total - sent, Math.round(MIX_PIECE * AUDIO_RATE)), t1 = (sent + n) / AUDIO_RATE;
+          mixPiece(rows, t0, t1).then(function (piece) {
+            if (!piece) return feed(null, null, 0, n);                 /* nothing sounds here: silence */
+            var b = piece.buf, have = Math.max(0, b.length - piece.skip);
+            if (b.duration > memStats.soundPiece) memStats.soundPiece = b.duration;
+            var L = b.getChannelData(0), R = b.numberOfChannels > 1 ? b.getChannelData(1) : L;
+            if (have >= n) return feed(L, R, piece.skip, n);
+            /* a frame short through rounding: what there is, then silence */
+            return feed(L, R, piece.skip, have).then(function () { return feed(null, null, 0, n - have); });
+          }).then(next, function (e) { failed = failed || String((e && e.message) || e); done(null); });
+        })();
+      });
+    }).catch(function () { return null; });
+  }
+
   /* -> { pack } the sound, ready; { none:true } nothing audible came out of
      the mix; { failed: why } there is sound and no way to write it here. */
   function prepareAudio(opusOnly) {
     var secs = timelineSeconds();
     if (!(secs > 0)) return Promise.resolve({ none: true });
-    return renderAudio(secs).then(function (buf) {
-      if (!buf) return { none: true };
+    memStats.soundPiece = 0;
+    return mixRows().then(function (rows) {
+      if (!rows.length) return { none: true };
       /* A WebM holds Opus and not AAC, so for one of those AAC is not tried. */
-      return (opusOnly ? Promise.resolve(null) : packAudio(buf, 'aac')).then(function (p) {
+      return (opusOnly ? Promise.resolve(null) : packPieces(rows, secs, 'aac')).then(function (p) {
         if (p) return { pack: p };
-        return packAudio(buf, 'opus').then(function (q) {
+        return packPieces(rows, secs, 'opus').then(function (q) {
           return q ? { pack: q } : { failed: opusOnly ? 'this browser could not encode the sound as Opus'
                                                       : 'this browser could not encode the sound as AAC or as Opus' };
         });
       });
-    }).catch(function (e) { return { failed: 'mixing the sound threw: ' + ((e && e.message) || e) }; });
+    }).catch(function (e) { return { failed: 'mixing the sound threw: ' + ((e && e.message) || e) }; })
+      /* The decoded soundtracks are not needed once the sound is packed, and
+         were kept until the next export began. */
+      .then(function (r) { decoded = {}; return r; });
   }
 
   /* ---- THE SOURCES HAVE TO FOLLOW THE VIRTUAL CLOCK ---------------------
@@ -2122,6 +2298,59 @@
     return { Muxer: Muxer, ArrayBufferTarget: function () {} };
   })();
 
+  /* ==========================================================================
+     A LONG FILE IS NOT HELD IN MEMORY
+     ==========================================================================
+     Reported: "Long exports crash".
+
+     The MP4 was built with the index first ("fast start"), and to put the
+     index first the writer has to keep every encoded frame until the last one
+     is in, then lay the whole file out in one block of memory. So an export
+     held its own file in memory once while it ran and about twice more for a
+     moment at the end. Ten minutes of 1080p is some 600 MB: three times that
+     is more than a phone gives a tab, and past about a gigabyte of file the
+     single block cannot be allocated on any machine, so the export failed at
+     100%.
+
+     A long export is now written front to back. Each few megabytes are handed
+     to the browser as a Blob, which it keeps outside the page (on disk once
+     there is a lot of it), and the page holds only the piece being filled.
+     The index goes at the end of the file instead, as it does in what a phone
+     camera records. A short export is written exactly as before.
+
+     The sound is laid in beside the picture as it goes rather than all of it
+     after the last frame, so the two are next to each other in the file.
+     ========================================================================== */
+  var STREAM_AT = 48 * 1048576;     /* expected bytes from which the file is written front to back */
+  var SEAL_AT = 4 * 1048576;        /* bytes kept in the page before they are handed over */
+  function Sink() { this.blobs = []; this.open = []; this.openBytes = 0; this.size = 0; this.patches = []; this.peak = 0; }
+  Sink.prototype.seal = function () {
+    if (!this.open.length) return;
+    this.blobs.push(new Blob(this.open)); this.open = []; this.openBytes = 0;
+  };
+  Sink.prototype.write = function (data, position) {
+    var copy = new Uint8Array(data.byteLength);
+    copy.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+    if (position < this.size) { this.patches.push({ at: position, data: copy }); return; }   /* a length filled in afterwards */
+    if (position > this.size) { this.open.push(new Uint8Array(position - this.size)); this.openBytes += position - this.size; this.size = position; }
+    this.open.push(copy); this.openBytes += copy.length; this.size += copy.length;
+    if (this.openBytes > this.peak) this.peak = this.openBytes;
+    if (this.openBytes >= SEAL_AT) this.seal();
+  };
+  Sink.prototype.finish = function (type) {
+    this.seal();
+    var blob = new Blob(this.blobs, { type: type });
+    this.patches.sort(function (a, b) { return a.at - b.at; });
+    for (var i = 0; i < this.patches.length; i++) {
+      var q = this.patches[i];
+      if (q.at + q.data.length > blob.size) continue;
+      blob = new Blob([blob.slice(0, q.at), q.data, blob.slice(q.at + q.data.length)], { type: type });
+    }
+    this.blobs = []; this.patches = [];
+    return blob;
+  };
+  var memStats = { fileHeld: 0, streamed: false, soundPiece: 0 };
+
   function makeOffline(canvas, mime, bps, fps, audioPack, onFail, softEncoder, video) {
     video = video || { kind: 'avc', codec: '' };
     /* softEncoder: '' for the machine's own choice, or the codec string of a
@@ -2129,7 +2358,17 @@
     /* Which container: decided by the mime it was asked for. */
     var webm = /webm/i.test(String(mime || ''));
     var M = webm ? WEBM : window.Mp4Muxer;
-    var target = new M.ArrayBufferTarget();
+    /* Front to back when the file will be a big one (see A LONG FILE above). */
+    var sink = null;
+    try {
+      var expect = (bps || 0) / 8 * timelineSeconds();
+      var from = typeof window.__ncExportStreamAt === 'number' ? window.__ncExportStreamAt : STREAM_AT;
+      if (!webm && M.StreamTarget && expect >= from) sink = new Sink();
+    } catch (e) { sink = null; }
+    memStats.streamed = !!sink; memStats.fileHeld = 0;
+    var target = sink ? new M.StreamTarget({ onData: function (data, position) { sink.write(data, position); }, chunked: true, chunkSize: 1048576 })
+                      : new M.ArrayBufferTarget();
+    var audioPut = 0;                /* how many packets of sound are in the file so far */
     var muxer, encoder, ok = true;
     /* The first thing that went wrong in the encoder or the muxer, in its own
        words. Both used to set `ok = false` and say nothing, so an export could
@@ -2154,7 +2393,7 @@
         } : {
           target: target,
           video: { codec: softEncoder ? 'avc' : video.kind, width: w, height: h, frameRate: fps },
-          fastStart: 'in-memory',            /* the moov atom first, so it plays while downloading */
+          fastStart: sink ? false : 'in-memory',   /* the index first, so it plays while downloading; at the end for a long file */
           firstTimestampBehavior: 'offset'
         };
         if (audioPack) cfg.audio = { codec: audioPack.codec, sampleRate: audioPack.sampleRate, numberOfChannels: audioPack.channels };
@@ -2163,6 +2402,7 @@
           output: function (chunk, meta) {
             try { muxer.addVideoChunk(chunk, meta); written++; }
             catch (e) { ok = false; if (!encWhy) encWhy = 'writing the file failed: ' + ((e && e.message) || e); }
+            if (sink) soundUpTo((chunk.timestamp || 0) + 500000);
           },
           error: function (e) { ok = false; if (!encWhy) encWhy = 'the video encoder stopped: ' + ((e && e.message) || e); }
         });
@@ -2173,6 +2413,20 @@
         encoder.configure(ecfg);
         return true;
       } catch (e) { return false; }
+    }
+
+    /* Sound up to `us` microseconds goes into the file. */
+    function soundUpTo(us) {
+      if (!audioPack || !muxer) return;
+      while (audioPut < audioPack.chunks.length) {
+        var c = audioPack.chunks[audioPut], ts = Math.max(0, c.ts - audioPack.first);
+        if (ts >= us) break;
+        try {
+          muxer.addAudioChunkRaw(c.data, c.type, ts, c.dur,
+            audioPut === 0 && audioPack.description ? { decoderConfig: audioPack.description } : undefined);
+        } catch (x) { /* one refused packet is a click, not a failed export */ }
+        audioPut++;
+      }
     }
 
     var asked = fps;                 /* what was requested, before measuring */
@@ -2502,7 +2756,11 @@
                  be seeked — the first thing to look at when an export is
                  slow, because a seeked source is the slow one. */
               get decoded() { return decStats.decoded; },
-              get seeked() { return decStats.seeked; }
+              get seeked() { return decStats.seeked; },
+              /* What the page held at once: of the file, and of the sound while
+                 it was being mixed (see A LONG FILE and THE SOUND, IN PIECES). */
+              get streamed() { return memStats.streamed; }, get fileHeld() { return memStats.fileHeld; },
+              get soundPiece() { return memStats.soundPiece; }
             };
             if (!build()) { failExport(new Error('Could not initialize video encoder')); return; }
 
@@ -2656,19 +2914,11 @@
         if (why || !ok) { try { console.warn('[NovaClip] export: ' + (why || encWhy) + ' — but every frame was already written, so the file is kept.'); } catch (x) {} }
         ok = true;
         if (audioPack) {
-          var lim = seconds * 1e6 + 1, put = 0;
-          for (var i = 0; i < audioPack.chunks.length; i++) {
-            var c = audioPack.chunks[i], ts = Math.max(0, c.ts - audioPack.first);
-            if (ts >= lim) break;                       /* the picture was shorter than the timeline */
-            try {
-              muxer.addAudioChunkRaw(c.data, c.type, ts, c.dur,
-                put === 0 && audioPack.description ? { decoderConfig: audioPack.description } : undefined);
-              put++;
-            } catch (x) { /* one refused packet is a click, not a failed export */ }
-          }
-          api.__audio = { codec: audioPack.codec, packets: put };
+          soundUpTo(seconds * 1e6 + 1);                 /* no further: the picture can be shorter than the timeline */
+          api.__audio = { codec: audioPack.codec, packets: audioPut };
         }
         muxer.finalize();
+        if (sink) memStats.fileHeld = sink.peak;
         /* KEY EVENTS FOR ANALYTICS. Four moments say whether the site works for
            people, not just whether they visit: an account made, an export finished,
            a checkout started, a payment done. gtag only exists on pages that carry the
@@ -2680,6 +2930,7 @@
           });
         } catch (x) {}
         return webm ? new Blob(muxer.parts, { type: 'video/webm' })
+                    : sink ? sink.finish('video/mp4')
                     : new Blob([target.buffer], { type: 'video/mp4' });
       });
     }
