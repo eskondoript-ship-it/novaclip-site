@@ -51,11 +51,6 @@
   function indonesian() {
     try { return (localStorage.getItem('nc_lang') || '') === 'id'; } catch (e) { return false; }
   }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
   /* The address, if it is one this line may hold; otherwise ''. */
   function good(link) {
     var u;
@@ -75,19 +70,29 @@
     '.nc-find a small{font:600 11px/1.2 Inter,system-ui,sans-serif;opacity:.72}' +
     '.nc-find svg{flex:none}';
 
-  function html() {
-    var id = indonesian();
-    var items = LINKS.map(function (l) {
+  /* Built as elements, with the words put in as text, so there is nothing to
+     escape: only the icons above are HTML, and they are fixed. */
+  function row() {
+    var id = indonesian(), nav = document.createElement('nav'), n = 0;
+    nav.className = 'nc-find';
+    nav.setAttribute('aria-label', id ? 'NovaClip di tempat lain' : 'NovaClip elsewhere');
+    var h = document.createElement('span');
+    h.className = 'nc-find-h'; h.textContent = id ? 'Temukan NovaClip' : 'Find NovaClip';
+    nav.appendChild(h);
+    LINKS.forEach(function (l) {
       var href = good(l);
-      if (!href) return '';
-      var what = id ? l.whatId : l.what;
-      var say = l.name + (what ? ' — ' + what : '') + (id ? ' (dibuka di tab baru)' : ' (opens in a new tab)');
-      return "<a href='" + esc(href) + "' target='_blank' rel='noopener noreferrer' data-nc-link='" + esc(l.id) + "' aria-label='" + esc(say) + "'>" +
-        (ICON[l.id] || '') + '<span>' + esc(l.name) + (what ? ' <small>' + esc(what) + '</small>' : '') + '</span></a>';
-    }).join('');
-    if (!items) return '';
-    return "<nav class='nc-find' aria-label='" + (id ? 'NovaClip di tempat lain' : 'NovaClip elsewhere') + "'>" +
-      "<span class='nc-find-h'>" + (id ? 'Temukan NovaClip' : 'Find NovaClip') + '</span>' + items + '</nav>';
+      if (!href) return;
+      var what = id ? l.whatId : l.what, a = document.createElement('a');
+      a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.setAttribute('data-nc-link', l.id);
+      a.setAttribute('aria-label', l.name + (what ? ' — ' + what : '') + (id ? ' (dibuka di tab baru)' : ' (opens in a new tab)'));
+      a.innerHTML = ICON[l.id] || '';
+      var t = document.createElement('span');
+      t.appendChild(document.createTextNode(l.name));
+      if (what) { var sm = document.createElement('small'); sm.textContent = what; t.appendChild(document.createTextNode(' ')); t.appendChild(sm); }
+      a.appendChild(t); nav.appendChild(a); n++;
+    });
+    return n ? nav : null;
   }
 
   function paint() {
@@ -107,8 +112,11 @@
         if (fine) tv.insertBefore(d, fine); else tv.appendChild(d);
         spots.push(d);
       }
-      var h = html();
-      spots.forEach(function (el) { el.innerHTML = h; });
+      spots.forEach(function (el) {
+        while (el.firstChild) el.removeChild(el.firstChild);
+        var r = row();
+        if (r) el.appendChild(r);
+      });
     } catch (e) { /* a row of links is never worth breaking a page for */ }
   }
 
