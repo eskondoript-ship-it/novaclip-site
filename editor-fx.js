@@ -401,6 +401,15 @@
     if (!c) { c = _sc[n] = document.createElement('canvas'); }
     if (c.width !== w) c.width = w;
     if (c.height !== h) c.height = h;
+    /* WHAT THE LAST PAINTER LEFT ON IT IS NOT THIS ONE'S. Lens fringe ended
+       each frame with 'destination-in' still set on its three canvases, so
+       from the second frame on each of them came out as a sheet of pure red,
+       green or blue and the three added up to white: the clip turned white
+       and stayed white. Channel split had the same fault, and Whip pan left
+       its fade on the mask every other transition draws with. Size alone
+       resets a canvas only when the size changes; this does it every time. */
+    var g = c.getContext('2d');
+    if (g) { g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none'; }
     return c;
   }
   /* A SCRATCH CANVAS REMEMBERS WHAT THE LAST PAINTER DID TO IT.
@@ -1670,6 +1679,98 @@
     return null;
   }
 
+  /* ==========================================================================
+     THE CLIP ON THE OTHER SIDE OF THE CUT
+     ==========================================================================
+     Reported: "The Push transition goes black for a moment" and "Whip pan dips
+     to black". Measured on two pictures side by side: Push on the start of the
+     second gave six frames of plain black at the cut and then slid in over
+     black; Whip pan started from black.
+
+     A transition belongs to one clip and runs inside that clip's own time, so
+     by the time the second clip starts arriving the first one is over and
+     there is nothing behind it. "Pushes the old frame out of the way" had no
+     old frame to push.
+
+     So while a clip is arriving, the clip that ended where it starts is kept
+     on screen underneath, standing on its last frame; while a clip is
+     leaving, the clip that starts where it ends is underneath on its first.
+     For Push the one underneath is moved out as the other moves in.
+
+     WHEN IT IS NOT DONE.
+       - The neighbour has a transition of its own on that edge. An end
+         transition on one and a start transition on the next was set up as
+         "out, then in", and that is what plays.
+       - Titles and sounds. Two titles one after the other are not one shot
+         becoming another.
+       - A video that has not been wound to its first frame yet. Showing
+         whatever frame it happens to be sitting on is worse than black.
+     ========================================================================== */
+  var PUSHES = { push: 1 };
+  var paired = {};             /* clip id -> the draw it was last paired with a neighbour in */
+  function neighbour(clips, clip, before) {
+    var edge = before ? (clip.start || 0) : (clip.start || 0) + (clip.duration || 0);
+    for (var i = 0; i < clips.length; i++) {
+      var c = clips[i];
+      if (c.id === clip.id || c.trackId !== clip.trackId) continue;
+      if (Math.abs((before ? (c.start || 0) + (c.duration || 0) : (c.start || 0)) - edge) < .02) return c;
+    }
+    return null;
+  }
+  /* Which frame of its file a clip is held on: its last when the next clip is
+     arriving over it, its first when the one before is leaving over it. */
+  function heldFrame(n, last) {
+    var rate = (n.speed && n.speed.rate) || 1;
+    return (n.sourceStart || 0) + (last ? Math.max(0, (n.duration || 0) * rate - 1 / 30) : 0);
+  }
+  /* WOUND TO THAT FRAME BEFORE IT IS NEEDED. A video that is not on screen is
+     wherever it was last left, so without this the clip underneath was right
+     while playing, missing while scrubbing and missing in the exported file.
+     Called for every video that is not playing, in the preview and in an
+     export; it does nothing unless that clip is about to be held. */
+  window.__ncCue = function (el, clip, t) {
+    try {
+      if (!el || typeof HTMLVideoElement !== 'function' || !(el instanceof HTMLVideoElement) || el.seeking) return;
+      if (clip.speed && clip.speed.freezeFrame) return;
+      var st = window.__ncStore && window.__ncStore.getState(); if (!st) return;
+      var early = (clip.start || 0) - t, late = t - ((clip.start || 0) + (clip.duration || 0)), last;
+      if (early > 0 && early < 1.2) last = false; else if (late >= 0 && late < 1.2) last = true; else return;
+      var mine = last ? clip.transitionOut : clip.transitionIn;
+      if (mine && mine.duration > 0) return;
+      var other = neighbour(st.clips, clip, !last), theirs = other && (last ? other.transitionIn : other.transitionOut);
+      if (!theirs || !(theirs.duration > 0)) return;
+      var want = heldFrame(clip, last);
+      if (Math.abs(el.currentTime - want) > (last ? .2 : .05)) el.currentTime = want;
+    } catch (e) {}
+  };
+
+  window.__ncHeld = function (clips, track, t, mediaOf, active) {
+    if (!active || !active.length || !track || track.kind !== 'video') return null;
+    var out = null;
+    for (var i = 0; i < active.length; i++) {
+      var p = active[i], act = activeTransition(p, t);
+      if (!act || !act.id) continue;
+      var arriving = act.dir === 'in', n = neighbour(clips, p, arriving);
+      if (!n || n.kind === 'text' || n.kind === 'audio') continue;
+      var own = arriving ? n.transitionOut : n.transitionIn;
+      if (own && own.duration > 0) continue;
+      var ht = arriving ? (n.start || 0) + (n.duration || 0) - 1 / 120 : (n.start || 0);
+      if (activeTransition(n, ht)) continue;              /* a clip shorter than its own transition */
+      try {
+        var el = mediaOf ? mediaOf(n) : null;
+        if (el && typeof HTMLVideoElement === 'function' && el instanceof HTMLVideoElement) {
+          var want = heldFrame(n, arriving);
+          if (n.speed && n.speed.freezeFrame) want = el.currentTime;
+          if (el.readyState < 2 || el.seeking || Math.abs(el.currentTime - want) > .3) continue;
+        }
+      } catch (e) { continue; }
+      if (PUSHES[act.id]) paired[p.id] = window.__ncDrawN | 0;
+      (out = out || []).push({ clip: n, t: ht, act: PUSHES[act.id]
+        ? { id: act.id, p: 1 - act.p, dir: arriving ? 'out' : 'in', rev: act.rev, held: true, pair: true } : null });
+    }
+    return out;
+  };
+
   window.__ncGrade = function (ctx, clip, parts) {
     /* A painter armed on the last clip that never got drawn would fire on
        this one. Disarm before anything else. */
@@ -1703,6 +1804,10 @@
       /* Worked out here rather than inside, because the hook below needs the
          same answer and asking twice is how the two drift apart. */
       var actNow = activeTransition(clip, t);
+      /* the clip being held under its neighbour's transition (see above) */
+      var heldNow = window.__ncHeldAct;
+      if (heldNow && heldNow.clip && heldNow.clip.id === clip.id) actNow = heldNow.act || null;
+      else if (actNow && PUSHES[actNow.id] && paired[clip.id] === (window.__ncDrawN | 0)) actNow.pair = true;
       installPainter(ctx, clip, t, actNow);
 
       /* The two effects that are movement rather than colour. Time-based, so
@@ -1746,11 +1851,16 @@
   function transit(ctx, act, parts, w, h) {
       /* Reversed, the movement runs the other way: see THE REVERSE above. */
       var step = tstep(act.id, act.p, act.rev ? (act.dir === 'out' ? 'in' : 'out') : act.dir);
+      /* Two frames pushing each other touch. On its own a Push travels a
+         little more than the frame so it is fully gone at the end; as a pair
+         that extra showed as a black stripe between the two. */
+      if (act.pair && step.tx) step.tx = step.tx / 1.2;
       if (act.rev && step.clip && step.clip.kind !== 'wipe') {
         step.clip = { kind: step.clip.kind, dir: step.clip.dir, p: 1 - Math.max(0, Math.min(1, step.clip.p)), inv: true };
       }
       var pp = Math.max(act.p, 0.0005);
-      var base = ctx.globalAlpha / pp;
+      /* a held clip has had no fade put on it, so there is none to take off */
+      var base = act.held ? ctx.globalAlpha : ctx.globalAlpha / pp;
       ctx.globalAlpha = Math.max(0, Math.min(1, base * step.a));
       var extra = applyStep(ctx, step, w, h);
       for (var i = 0; i < extra.length; i++) parts.push(extra[i]);
