@@ -390,10 +390,19 @@ async function codeForKey(env, key, cursor) {
    the page should not have to know that. Tags are only sent when there are
    some: most posts have none, and the whole room goes out in one answer to a
    phone. */
-const showPost = (p, me) => ({ id: p.id, name: p.name, face: p.face, text: p.text, at: p.at,
-                               channel: cleanChannel(p.channel),
-                               ...(p.tags && p.tags.length ? { tags: p.tags } : {}),
-                               ...(me && p.code === me ? { mine: true } : {}) });
+const showPost = (p, me, gone) => {
+  /* Replies go out inside their post, oldest first, and like the post they go
+     out without the account they came from. One a moderator hid is not sent:
+     the mark is on the reply itself as well as in the list of hidden ids,
+     because that list only remembers the last five hundred. */
+  const replies = (p.replies || []).filter((r) => r && !r.hidden && !(gone || []).includes(r.id))
+    .map((r) => ({ id: r.id, name: r.name, text: r.text, at: r.at, ...(me && r.code === me ? { mine: true } : {}) }));
+  return { id: p.id, name: p.name, face: p.face, text: p.text, at: p.at,
+           channel: cleanChannel(p.channel),
+           ...(p.tags && p.tags.length ? { tags: p.tags } : {}),
+           ...(replies.length ? { replies } : {}),
+           ...(me && p.code === me ? { mine: true } : {}) };
+};
 
 /* A friends list as its owner may see it. Rows written before handles existed
    get one now, and the list is written back once so it is not done again. */
@@ -1172,6 +1181,7 @@ async function guardSays(env, text) {
 const knownRoom = (r) => r === 'main' || /^g-[a-z0-9]{6,12}$/.test(r);
 const roomOf = (v) => String(v || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
 const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id));
+const showAll = (posts, gone, me) => seen(posts, gone).map((p) => showPost(p, me, gone));
 
 /* ---------------------------------------------------------------------------
    A ROOM IS NOT A CHANNEL, AND HOW MUCH A ROOM MAY HOLD
@@ -1202,6 +1212,12 @@ const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(go
 const POST_CHANNELS = ['general', 'creative', 'study', 'tech', 'music', 'advice', 'wellness'];
 const POST_MAX = 600;                  /* a title of 80, a blank line, 500 of words, and a little over */
 const TAGS_MAX = 5, TAG_MAX = 20;
+/* A REPLY is kept inside the post it answers, so a thread costs no extra
+   value and no extra read. Twenty to a post and 300 characters each: a thread
+   is a conversation under a post, not a second feed, and the room is still
+   one value that a phone downloads whole. */
+const REPLY_MAX = 300, REPLIES_MAX = 20;
+const newId = () => randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10);
 const FEED_POSTS = 120, FEED_CHARS = 150000;
 const cleanChannel = (v) => POST_CHANNELS.includes(v) ? v : 'general';
 function cleanTags(v) {
@@ -1530,7 +1546,7 @@ const MIN_AGE = 13;
    groups, and the Academy, where teenagers sell lessons to teenagers. The
    page hides those; this is what holds when the page is edited. */
 const ADULT_AGE = 19;
-const TEEN_ONLY = new Set(['/post', '/friends/add', '/friends/accept', '/groups/create', '/groups/join',
+const TEEN_ONLY = new Set(['/post', '/post/reply', '/friends/add', '/friends/accept', '/groups/create', '/groups/join',
   '/academy/publish', '/academy/buy', '/academy/free', '/academy/rate', '/academy/profile/save', '/academy/consent']);
 const LOCKABLE = ['ai', 'academy', 'games', 'community', 'editor'];
 
@@ -1546,7 +1562,7 @@ function cleanZone(v) {
    The daily minutes are not here: only the browser knows how long somebody
    has been looking at it. */
 const LOCK_OF = {
-  '/post': 'community', '/friends/add': 'community', '/friends/accept': 'community',
+  '/post': 'community', '/post/reply': 'community', '/friends/add': 'community', '/friends/accept': 'community',
   '/groups/create': 'community', '/groups/join': 'community',
   '/academy/publish': 'academy', '/academy/buy': 'academy', '/academy/free': 'academy',
   '/academy/rate': 'academy', '/academy/profile/save': 'academy', '/scores': 'games', '/ai/token': 'ai'
@@ -2778,7 +2794,14 @@ async function handle(request, env, ctx, tally) {
       }
       for (const r of rooms) {
         const posts = (await get('feed:' + r)) || [], left = posts.filter((p) => p.code !== code);
-        if (left.length !== posts.length) await env.DB.put('feed:' + r, JSON.stringify(left));
+        /* and what they said under other people's posts */
+        let cut = left.length !== posts.length;
+        for (const p of left) {
+          if (!p.replies || !p.replies.some((x) => x.code === code)) continue;
+          p.replies = p.replies.filter((x) => x.code !== code); cut = true;
+          if (!p.replies.length) delete p.replies;
+        }
+        if (cut) await env.DB.put('feed:' + r, JSON.stringify(left));
       }
       const queue = (await get('mod:queue')) || [], rest = queue.filter((r) => r.code !== code);
       if (rest.length !== queue.length) await env.DB.put('mod:queue', JSON.stringify(rest));
@@ -4332,14 +4355,22 @@ async function handle(request, env, ctx, tally) {
         const me = await proves(env, body), grp = await env.DB.get('grp:' + room.slice(2), 'json');
         if (!grp || !me || !grp.members.includes(me)) return json({ error: 'only members of a group can report a post in it' }, 403);
       }
-      const post = ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === id);
-      if (!post) return json({ error: 'that post is not there any more' }, 404);
+      const inPost = ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === id);
+      if (!inPost) return json({ error: 'that post is not there any more' }, 404);
+      /* ONE REPLY, NOT THE WHOLE POST. The row is about the reply: its words,
+         whoever wrote it, and `re` for the post it is under, so hiding it or
+         pausing somebody from that row touches the reply and its writer and
+         leaves the post and its writer alone. */
+      const rid = body.reply == null ? '' : String(body.reply);
+      const post = rid ? (POST_ID.test(rid) ? (inPost.replies || []).find((r) => r.id === rid) : null) : inPost;
+      if (!post) return json({ error: 'that reply is not there any more' }, 404);
+      const about = rid || id;
 
       const queue = (await env.DB.get('mod:queue', 'json')) || [];
       /* One row per post. Ten people reporting the same thing is one job for a
          moderator, not ten — but the count is what tells them it is urgent.
          Ten people, not one person ten times. */
-      const found = queue.find((r) => r.postId === id);
+      const found = queue.find((r) => r.postId === about);
       if (found) {
         found.by = Array.isArray(found.by) ? found.by : [];
         if (found.by.includes(who) || found.by.length >= 25) return json({ ok: true, already: true });
@@ -4348,7 +4379,7 @@ async function handle(request, env, ctx, tally) {
         found.at = Date.now();
       } else {
         queue.unshift({
-          postId: id, room,
+          postId: about, room, ...(rid ? { re: id } : {}),
           reason: cleanName(body.reason || 'Not specified').slice(0, 60),
           note: String(body.note || '').replace(/[\x00-\x1f]/g, '').slice(0, 200),
           /* What was reported, as it was: deleting the post does not empty the
@@ -4402,7 +4433,8 @@ async function handle(request, env, ctx, tally) {
         await env.DB.put('mod:hidden', JSON.stringify(hidden.slice(-500)));
         /* And on the post itself, which does not run out after five hundred. */
         const inRoom = 'feed:' + ((row && row.room) || 'main'), feed = (await env.DB.get(inRoom, 'json')) || [];
-        const it = feed.find((x) => x.id === id);
+        const under = row && row.re ? feed.find((x) => x.id === row.re) : null;
+        const it = under ? (under.replies || []).find((x) => x.id === id) : feed.find((x) => x.id === id);
         if (it && !!it.hidden !== (act === 'hide')) { it.hidden = act === 'hide'; await env.DB.put(inRoom, JSON.stringify(feed)); }
         if (row) row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'dismiss') {
@@ -4411,9 +4443,20 @@ async function handle(request, env, ctx, tally) {
         /* A message the model held back, and a person says is fine. */
         if (!row || row.kind !== 'held' || row.state !== 'open' || !row.code) return json({ error: 'that one is not waiting' }, 400);
         const key = 'feed:' + row.room, feed = (await env.DB.get(key, 'json')) || [];
+        if (row.re) {
+          /* It was a reply, so it becomes a reply. If the post has gone or the
+             thread filled up while it waited, there is nowhere to put it. */
+          const under = feed.find((x) => x.id === row.re && !x.hidden);
+          if (!under) return json({ error: 'the post it answered is not there any more' }, 404);
+          under.replies = under.replies || [];
+          if (under.replies.length >= REPLIES_MAX) return json({ error: 'full', max: REPLIES_MAX }, 409);
+          under.replies.push({ id: row.postId, code: row.code, name: row.name, text: String(row.text || '').slice(0, REPLY_MAX), at: Date.now() });
+          await env.DB.put(key, JSON.stringify(fitFeed(feed, under.id)));
+        } else {
         feed.unshift({ id: row.postId, code: row.code, name: row.name, face: row.face || '⭐', text: row.text, at: Date.now(),
                        ...(cleanChannel(row.channel) !== 'general' ? { channel: row.channel } : {}), ...(cleanTags(row.tags).length ? { tags: cleanTags(row.tags) } : {}) });
         await env.DB.put(key, JSON.stringify(fitFeed(feed, row.postId)));
+        }
         row.state = 'posted';
       } else if (act === 'lift') {
         const code = (row && row.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend))) || '';
@@ -4527,7 +4570,7 @@ async function handle(request, env, ctx, tally) {
       /* Taken out here. It used to be sent to everybody with a list of the ids
          the page should please not show. */
       const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), env.DB.get('mod:hidden', 'json')]);
-      return json({ ok: true, room, posts: seen(posts, gone).map((p) => showPost(p, me)) });
+      return json({ ok: true, room, posts: showAll(posts, gone, me) });
     }
 
     if (path === '/post' && request.method === 'POST') {
@@ -4573,7 +4616,61 @@ async function handle(request, env, ctx, tally) {
       posts.unshift(made);
       const kept = fitFeed(posts, made.id);
       await env.DB.put('feed:' + room, JSON.stringify(kept));
-      return json({ ok: true, posts: seen(kept, await env.DB.get('mod:hidden', 'json')).map((p) => showPost(p, g.code)) });
+      return json({ ok: true, posts: showAll(kept, await env.DB.get('mod:hidden', 'json'), g.code) });
+    }
+
+    /* ---------- replies ----------
+       A reply is a message from one child to another under a post, so it goes
+       through everything a post does, in the same order and before anything
+       is stored: the account gate (13 to 17, not paused, the parent's switch),
+       the name, the screen, the model, the flood check. The door at the top of
+       handle() knows this route by the same two lists as /post. */
+    if (path === '/post/reply' && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      const text = String(body.text || '').trim();
+      if (!text) return json({ error: 'nothing to post' }, 400);
+      if (text.length > REPLY_MAX) return tooLong(REPLY_MAX, 'reply');
+      const name = cleanName(body.name), room = roomOf(body.room), id = typeof body.id === 'string' ? body.id : '';
+      if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
+      if (room.startsWith('g-')) {
+        const grp = await env.DB.get('grp:' + room.slice(2), 'json');
+        if (!grp) return json({ error: 'no such group' }, 404);
+        if (!grp.members.includes(g.code)) return json({ error: 'join the group first' }, 403);
+      }
+      const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), env.DB.get('mod:hidden', 'json')]);
+      const post = POST_ID.test(id) ? seen(posts, gone).find((p) => p.id === id) : null;
+      if (!post) return json({ error: 'that post is not there any more' }, 404);
+      if ((post.replies || []).length >= REPLIES_MAX) {
+        return json({ error: 'full', max: REPLIES_MAX,
+          why: 'This post already has ' + REPLIES_MAX + ' replies, which is as many as one post can hold. Start a new post to carry on.' }, 409);
+      }
+      if (!screen(name).ok) return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.name }, 400);
+      const no = await judge(env, g.code, text, name, room, '', { row: { re: id } });
+      if (no) return no;
+      const sp = await spamCheck(env, g.code, text);
+      if (sp.spam) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
+      post.replies = post.replies || [];
+      post.replies.push({ id: newId(), code: g.code, name, text, at: Date.now() });
+      await env.DB.put('feed:' + room, JSON.stringify(fitFeed(posts, id)));
+      return json({ ok: true, post: showPost(post, g.code, gone) });
+    }
+
+    /* Your own, and nobody else's: not the writer of the post, not another
+       replier. A moderator hides; only the writer deletes. */
+    if (path === '/post/reply/delete' && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      const room = roomOf(body.room), id = typeof body.id === 'string' ? body.id : '', rid = typeof body.reply === 'string' ? body.reply : '';
+      if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
+      const posts = (await env.DB.get('feed:' + room, 'json')) || [];
+      const post = posts.find((p) => p.id === id);
+      const mine = post && (post.replies || []).find((r) => r.id === rid && r.code === g.code);
+      if (!mine) return json({ error: 'that reply is not yours to delete, or is not there any more' }, 404);
+      post.replies = post.replies.filter((r) => r !== mine);
+      if (!post.replies.length) delete post.replies;
+      await env.DB.put('feed:' + room, JSON.stringify(posts));
+      return json({ ok: true, post: showPost(post, g.code, await env.DB.get('mod:hidden', 'json')) });
     }
 
     if (path === '/post/delete' && request.method === 'POST') {
@@ -4584,7 +4681,7 @@ async function handle(request, env, ctx, tally) {
       // you can delete your own; nobody else's
       const left = posts.filter(p => !(p.id === body.id && p.code === g.code));
       if (left.length !== posts.length) await env.DB.put('feed:' + room, JSON.stringify(left));
-      return json({ ok: true, posts: seen(left, await env.DB.get('mod:hidden', 'json')).map((p) => showPost(p, g.code)) });
+      return json({ ok: true, posts: showAll(left, await env.DB.get('mod:hidden', 'json'), g.code) });
     }
 
     // ---------- friends ----------
@@ -4725,7 +4822,7 @@ async function handle(request, env, ctx, tally) {
     }
 
     return json({ error: 'not found', endpoints: ['/account', '/account/resolve', '/account/recovery', '/account/handle', '/save', '/board',
-      '/me', '/feed', '/post', '/post/delete', '/friends', '/friends/add', '/friends/accept',
+      '/me', '/feed', '/post', '/post/delete', '/post/reply', '/post/reply/delete', '/friends', '/friends/add', '/friends/accept',
       '/friends/remove', '/groups', '/groups/create', '/groups/join', '/groups/leave'] }, 404);
   }
 };
