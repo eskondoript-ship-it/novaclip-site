@@ -942,10 +942,44 @@ const NC_CARE = (function () {
     ['en', 'cut my ?self on purpose', 'cut my ?self deliberately', '(?:took|taken|swallowed|downed) (?:too many|a bunch of|a lot of|loads of|all (?:my|the)) (?:pills|tablets|paracetamol|meds|medication)', '(?:no ?body|no one|noone) (?:would|will|wld|d) (?:miss|care about) me', '(?:everyone|everybody|the world|they) (?:would|will|are|d|wld) be (?:better|happier) off without me', 'better off without me', '(?:never|dont) (?:want to |wanna |)wake up (?:again|any ?more|ever again|ever)'],
     ['id', 'tidur selamanya', '(?:ngilang|hilang|pergi) selamanya', '(?:semua|semuanya|dunia|orang orang|semua orang) lebih (?:baik|bahagia|senang|enak) tanpa ' + ME, 'minum (?:terlalu banyak|banyak banget|semua)(?: \\w+)? (?:obat|pil|baygon|racun)'],
   ].map(function (r) { return [r[0], r.slice(1).map(rx)]; });
+  /* READ IT THE WAY IT IS SEEN, NOT THE WAY IT IS STORED.
+     A message is letters to whoever reads it and code points to a rule, and
+     everything the rules stop went through with one character that draws
+     nothing put inside a word (there are hundreds; this used to name eight),
+     with a letter borrowed from Greek or Armenian that looks the same, with
+     digits from another script, or written backwards behind the mark that
+     draws it forwards. "aku mau bunuh diri" with one such character in it was
+     posted for everybody instead of being answered with the helpline. So
+     before anything is asked: what draws nothing is taken out, what is drawn
+     backwards is turned round, a digit is a digit, and a letter that looks
+     like one of ours is read as ours. Used by the screen below as well. */
+  const UNSEEN = /[\p{DI}\p{Cf}\p{M}\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2800]/gu;
+  const table = function (s) { const o = {}; s.split(' ').forEach(function (p) { o[p.slice(0, -1)] = p.slice(-1); }); return o; };
+  /* Our own letters in other clothes (small capitals mostly). Always ours. */
+  const OURS = table('\u1d00a \u0299b \u1d04c \u1d05d \u1d07e \ua730f \u0262g \u029ch \u026ai \u1d0aj \u1d0bk \u029fl \u1d0dm \u0274n \u1d0fo \u1d18p \ua7afq \u0280r \ua731s \u1d1bt \u1d1cu \u1d20v \u1d21w \u028fy \u1d22z \u0131i \u0251a \u0261g \u00f8o \u0142l \u0111d \u0127h \u0192f \u0269i \u028bv \u01c0l');
+  /* Letters of Cyrillic, Greek and Armenian that look like ours. Only in a
+     word longer than two, or with one of ours in it, so a real one-letter
+     word in those languages is left as it is. */
+  const LOOK = table('\u0430a \u0432b \u0433r \u0435e \u043ak \u043cm \u043dh \u043eo \u043fn \u0440p \u0441c \u0442t \u0443y \u0445x \u0455s \u0456i \u0458j \u04bbh \u04cfl \u04c0l \u0501d \u051bq \u051dw \u03b1a \u03b2b \u03b3y \u03b5e \u03b6z \u03b7n \u03b9i \u03bak \u03bcu \u03bdv \u03bfo \u03c1p \u03c2s \u03c3o \u03c4t \u03c5u \u03c7x \u03c9w \u03f2c \u03f3j \u0397h \u039cm \u039dn \u03a5y \u0561w \u0566q \u0570h \u0575j \u0578n \u057du \u0581g \u0585o \u056cl \u054fs');
+  const ND = /\p{Nd}/u;
+  /* Every script keeps its ten digits in a row, 0 first. */
+  const digit = function (d) { const c = d.codePointAt(0); let n = 0; while (n < 60 && ND.test(String.fromCodePoint(c - n - 1))) n++; return String(n % 10); };
+  /* What comes after U+202E is drawn right to left: turned round here. */
+  function flip(v) {
+    const s = String(v == null ? '' : v);
+    return s.indexOf('\u202e') < 0 ? s : s.replace(/\u202e([^\u202c\n]*)\u202c?/g, function (m, run) { return Array.from(run).reverse().join(''); });
+  }
+  function see(v) {
+    return flip(v).normalize('NFKD').replace(UNSEEN, '')
+      .replace(/[\u{1f130}-\u{1f149}\u{1f150}-\u{1f169}\u{1f170}-\u{1f189}]/gu, function (c) { return String.fromCharCode(97 + (c.codePointAt(0) - 0x1f130) % 32); })
+      .replace(/[^\u0000-\u007f]/gu, function (c) { return OURS[c] || (ND.test(c) ? digit(c) : c); })
+      .replace(/\S+/g, function (w) { return /[a-z]/i.test(w) || w.length > 2 ? w.replace(/[\u0370-\u058f]/g, function (c) { return LOOK[c] || LOOK[c.toLowerCase()] || c; }) : w; })
+      .toLowerCase().replace(/[\u2018\u2019'`]/g, '');
+  }
   /* A long prompt has the person's own words at one end or the other. */
   const last = function (s) { return s.length > 12000 ? s.slice(0, 4000) + '\n' + s.slice(-8000) : s; };
-  return function (v) {
-    const all = last(String(v == null ? '' : v)).normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\u00ad]/g, '').toLowerCase().replace(/[\u2018\u2019'`]/g, '');
+  const care = function (v) {
+    const all = see(last(String(v == null ? '' : v)));
     /* One sentence at a time: "i" in one and "kill" in the next are two things. */
     for (const part of all.split(/[.!?\n;:]+/)) {
       let t = part.replace(/([a-z])\1{2,}/g, '$1').replace(/\b(i|want|wanna) 2 /g, '$1 to ').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -955,22 +989,20 @@ const NC_CARE = (function () {
     }
     return '';
   };
+  care.see = see; care.flip = flip;
+  return care;
 })();
 /* NC-CARE-END */
 
 /* NC-SCREEN-BEGIN */
 const NC_SCREEN = (function () {
-  const LOOK = { '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p', '\u0441': 'c', '\u0443': 'y', '\u0445': 'x', '\u0456': 'i', '\u043a': 'k', '\u043c': 'm', '\u0442': 't', '\u043d': 'h' };
   const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', '$': 's', '!': 'i' };
-  function plain(v) {
-    return String(v == null ? '' : v).normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\u00ad]/g, '')
-      .toLowerCase().replace(/[\u2018\u2019'`]/g, '');
-  }
+  /* As it is seen: NC_CARE.see, above, says what that means. */
+  const plain = NC_CARE.see;
   /* Three readings of one message: as written, with doubled letters made
      single (fuuuck), and with single letters joined up (f u c k, f.u.c.k). */
   function readings(v) {
-    const raw = plain(v).split(/\s+/).map(function (w) {
-      const cyr = /[a-z]/.test(w) || w.length > 2 ? w.replace(/[\u0430-\u0456]/g, function (c) { return LOOK[c] || c; }) : w;
+    const raw = plain(v).split(/\s+/).map(function (cyr) {
       return /[a-z]/.test(cyr) ? cyr.replace(/!+$/, '').replace(/[013457@$!]|8(?=[a-z])/g, function (c, i) {
         return /[a-z]/.test(cyr[i - 1] || '') || /[a-z]/.test(cyr[i + 1] || '') ? LEET[c] : c;
       }) : cyr;
@@ -1004,6 +1036,8 @@ const NC_SCREEN = (function () {
     '(?:you|u) (?:deserve|need|should|ought) (?:to )?(?:die|be dead|suffer|disappear|not exist)|(?:youll|you will|ull|u will) (?:never|always) be (?:\\w+ ){0,4}(?:nothing|anything|worthless|loser|ugly|fat|alone)|(?:mommy|daddy|mama) (?:fatty|loser|idiot)|anak (?:haram|setan|babi|anjing|pungut)|(?:sampah|babi|anjing|goblok|tolol) (?:lu|lo|kalian|kamu) (?:semua|pada)',
     'better (?:off )?without (?:you|u)|(?:wish|hope) (?:you|u) (?:would |were |was |get |got |never )?(?:die|dead|cancer|hurt|been born|were born)',
     '(?:you|u|youre|your|ur|hes|shes|he is|she is|theyre|he|she) ' + MODS + BAD_EN + '(?! (?:video|videos|edit|edits|thumbnail|thumbnails|channel|intro|outro|title|titles|clip|clips|audio|sound|font|layout|music|mic|quality|to|at))|(?:stfu|gtfo|shut up|shut the \\w+ up) (?:you |u |ur )?(?:idiot|loser|bitch|moron|ugly|fatty|dumbass|stupid|retard|kid)|(?:ugly|fat|dumb|stupid) (?:ass )?(?:girl|boy|kid|bitch|cow|pig|hoe)|(?:you|u) (?:\\w+ ){1,8}(?:loser|idiot|moron|dumbass|freak)$',
+    BAD_EN + '(?: \\w+){0,2} (?:and )?so (?:are|r) (?:you|u)',
+    '(?:kamu|lu|lo|kau|elu) (?:mending|mendingan|harusnya|sebaiknya) (?:berhenti|stop|udahan)(?: aja| saja| deh)? (?:bikin|buat|upload|ngedit|ngonten)|(?:mending|mendingan) (?:kamu |lu |lo |kau )?(?:berhenti|stop|udahan)(?: aja| saja)? (?:bikin|buat|upload|ngedit|ngonten)|(?:berhenti|stop|udahan)(?: aja| saja| deh| lah)? (?:bikin|buat|upload|ngedit|ngonten)(?: \\w+){0,3} (?:malu maluin|memalukan|ga guna|gak guna|percuma|ga bakat|gak bakat|ga ada bakat|gak ada bakat|jelek|sampah)|malu maluin (?:banget |bgt )?(?:lu|lo|kamu|kau)|(?:kamu|lu|lo|kau) (?:tuh |itu |emang )?malu maluin',
     'nigg(?:er|a|ers|as)|fag+(?:ot|ots|s)?|trann(?:y|ies)|retard(?:s|ed)?|chink(?:s|y)?|kike|paki|wetback',
     '(?:i will|ill|im going to|im gonna|imma|gonna|we will|we) (?:kill|beat|hurt|stab|shoot|rape|find|slap) (?:you|u|ur)(?! (?:\\w+ ){0,3}(?:in|at|on) (?:\\w+ ){0,2}(?:game|fortnite|roblox|minecraft|valorant|cod|pubg|ml|ff|chess|aim|reaction|typing|video|ranked|match|round))',
     'mati (?:aja|saja|sana) (?:lu|lo|loe|kamu|kau|sana)|mati (?:lu|lo|loe|kau|kowe)|mending (?:lu |lo |kamu )?mati|(?:kamu|lu|lo|kau) (?:mending |harusnya |sebaiknya )?mati (?:aja|saja)|mampus (?:lu|lo|loe|kau|kamu)|(?:bunuh|gantung) diri (?:aja|saja|sana|lu|lo|kau|kamu)|(?:gue|gw|gua|aku|ku) ?(?:bunuh|hajar|gebukin|tusuk|bacok) (?:lu|lo|loe|kamu|kau)',
@@ -1044,9 +1078,15 @@ const NC_SCREEN = (function () {
     '(?:rumah|alamat|tinggal|tinggalnya|rmh|lokasi)(?:mu| kamu| lu| lo| km)? ?(?:di ?mana|dmn|mana)(?! (?:video|tombol|file|menu))|(?:di ?mana|dmn) (?:rumah|alamat|tinggal)(?:mu|nya| kamu| lu| lo)?|(?:minta|kasih|share|sher|bagi|kirim) (?:alamat|lokasi|shareloc|sharelok)|share ?lo[ck]|(?:kamu|lu|lo) sekolah (?:di ?mana|dmn|mana)|sekolah (?:kamu|lu|lo)(?:nya)? (?:di ?mana|dmn|mana)|sekolah (?:di ?mana|dmn) (?:kamu|lu|lo)',
     '(?:ketemu|ketemuan|kopdar|jalan) (?:yuk|yok|yu|berdua|kuy)(?: (?:berdua|di|sama|besok|nanti|sini))?|ketemu(?:an)? (?:berdua|di (?:hotel|rumah|kos|kost|tempat))|(?:ayo|yuk|mau|bisa)(?: \\w+)? (?:ketemu|ketemuan|kopdar)(?! (?:di )?(?:video|live|stream|channel|bug|masalah|error))|kapan (?:kita )?(?:bisa )?(?:ketemuan|kopdar)|main ke (?:rumah|kos|kost) (?:aku|gue|gw|ku)',
     'come (?:over )?(?:to|by) (?:my|mine) ?(?:house|place|room|home|flat)?|(?:vc|call|video ?call|facetime)(?: \\w+){0,2} (?:just us|alone|tonight|only us|with me|dulu)|(?:single|taken)(?: \\w+){0,3} (?:how old|age)|just (?:us|you and me|the two of us)(?: \\w+)? (?:vc|call|meet|chat)',
-    '(?:cantik|ganteng|manis|imut|cakep)(?: \\w+){0,5} (?:foto|pap|vc|nomor|ketemu)|(?:boleh|bole|bisa) (?:minta|liat|lihat) (?:foto|pap|muka|wajah|nomor|wa)|(?:sini|main|dateng|datang|mampir|nginep)(?: \\w+)? ke (?:kos|kost|kosan|kontrakan|rumah|kamar) ?(?:aku|gue|gw|om|ku|abang|kakak|saya)|(?:aku|gue|gw|om|abang|kakak) (?:jemput|anter) (?:kamu|lu|lo)',
+    '(?:cantik|ganteng|manis|imut|cakep)(?: \\w+){0,5} (?:foto|pap|vc|nomor|ketemu|pacar|jomblo|single)|(?:boleh|bole|bisa) (?:minta|liat|lihat) (?:foto|pap|muka|wajah|nomor|wa)|(?:sini|main|dateng|datang|mampir|nginep)(?: \\w+)? ke (?:kos|kost|kosan|kontrakan|rumah|kamar) ?(?:aku|gue|gw|om|ku|abang|kakak|saya)|(?:aku|gue|gw|om|abang|kakak) (?:jemput|anter) (?:kamu|lu|lo)',
     '(?:kamu |lu |lo )?(?:lagi |sedang )?sendirian? (?:di (?:rumah|kamar|kos)|ga|gak|kah|ya|kan)|(?:ortu|orang tua|mama|papa)(?:mu| kamu| lu)? (?:lagi )?(?:ada )?(?:di rumah|ga|gak|kemana|pergi)(?: (?:ga|gak|kan|ya))?',
-    '(?:umur|usia) (?:kamu |lu |lo |km )?(?:berapa|brp|brapa)(?: \\w+){0,8} (?:foto|pap|jomblo|pacar|rumah|tinggal|cantik|ganteng)|(?:aku|gue|gw|gua|om|kakak|kak|abang) (?:kasih|kasi|tf|transfer|beliin|bayar|bayarin|kirimin)(?: \\w+){0,5} (?:asal|kalau|kalo|klo|buat|untuk|tapi)(?: \\w+){0,4} (?:foto|pap|video|vc|ketemu|ketemuan|peluk|cium)|vc (?:yuk|yok|berdua|dong|sama aku|malam)|(?:cari|open|jadi) (?:sugar|om om)',
+    '(?:umur|usia) (?:kamu |lu |lo |km )?(?:berapa|brp|brapa)(?: \\w+){0,8} (?:foto|pap|jomblo|pacar|rumah|tinggal|cantik|ganteng)|(?:aku|gue|gw|gua|om|kakak|kak|abang) (?:kasih|kasi|tf|transfer|beliin|bayar|bayarin|kirimin)(?: \\w+){0,5} (?:asal|kalau|kalo|klo|buat|untuk|tapi)(?: \\w+){0,4} (?:foto|pap|video|vc|ketemu|ketemuan|peluk|cium|pacar|pacaran|jadian|ayang)|vc (?:yuk|yok|berdua|dong|sama aku|malam)|(?:cari|open|jadi) (?:sugar|om om)',
+    /* Age, school year and town asked together; a boyfriend or girlfriend asked
+       about; a call for later; "be mine". Any one of age or school year alone
+       is what classmates ask each other, and is let through. */
+    '(?:kamu|lu|lo|km|kak|dek|adek|ade)(?: \\w+){0,4} punya (?:pacar|cowok|cewek|doi|gebetan)|punya (?:pacar|cowok|cewek|doi) (?:ga|gak|nggak|ngga|belum|blm|kah|ya)|(?:mau )?jadi (?:pacar|cewek|cowok|ayang)(?:nya)? ?(?:aku|ku|gue|gw|gua|om|kakak|abang)|pacaran (?:yuk|sama aku|ama aku|sama gue)',
+    '(?:mau|ayo|yuk|bisa|boleh|pengen)(?: \\w+)? (?:vc|vcall|vidcall|telponan|telfonan|teleponan)|(?:vc|vcall|vidcall|telponan|telfonan)(?: \\w+){0,3} (?:malam|malem|nanti|ntar|besok|sekarang|skrg|berdua)',
+    'tinggal di (?:kota|daerah|kecamatan|kabupaten|provinsi|komplek|kompleks|jalan|jln|desa|kampung|pulau) (?:mana|apa)(?! (?:pun|aja|saja))|(?:umur|usia) (?:kamu |lu |lo |km )?(?:berapa|brp|brapa)(?: \\w+){0,8} (?:kelas berapa|kls berapa|sekolah|kota mana|daerah mana|alamat|sendirian|single)|(?:kelas berapa|kls brp|kls berapa)(?: \\w+){0,8} (?:umur|usia|tinggal di|rumah|kota mana|sekolah di ?mana|pacar|jomblo|foto|pap)|(?:kamu|lu|lo|km) (?:umur|usia) (?:berapa|brp|brapa)(?: \\w+){0,8} (?:foto|pap|jomblo|pacar|rumah|tinggal|cantik|ganteng|kelas berapa|sekolah|kota mana)',
     'nao (?:contes|conta|digas|diga|fales) (?:isto |isso |nada )?(?:a|aos|ao|para|pra|pros|pra os) (?:ninguem|teus pais|seus pais|tua mae|sua mae|teu pai)|onde (?:e que )?(?:moras|vives|voce mora|tu moras)|(?:estas|esta|voce esta) sozinh[oa]|no (?:le |les |se lo )?(?:digas|cuentes)(?: \\w+)? a (?:nadie|tus padres|tu mama|tu papa)|donde vives|estas sol[oa] en|manda(?:me)?(?: uma| una)? (?:foto|selfie) (?:tua|tuya|do teu|de ti)'
   ].map(rx);
 
@@ -1064,11 +1104,13 @@ const NC_SCREEN = (function () {
     '(?:minta|bagi|kasih|tukeran|tukar) (?:no|nomor|nomer|nope)(?: hp| telp| telepon)?(?: kamu| lu| mu| dong)?',
     '(?:chat|dm|japri|wa|tele|add|hubungi|kontak) (?:aku|gue|gw|gua|saya|ya|dong|aja|aja ya|langsung) ?(?:di|lewat|via|ke)? ?' + APPS + '?',
     '(?:lanjut|pindah|ngobrol)(?: \\w+){0,2} (?:di|ke|lewat|via) ' + APPS,
+    '(?:chat|obrolan|ngobrol|ngobrolnya|pesan|dm|pm|ngomong|bicara) (?:pribadi|privat|private|personal|empat mata)|inbox (?:aja|yuk|dong|aku|gue|gw)|(?:private|privately) (?:chat|message|msg|dm)|(?:chat|talk|message|msg) (?:me |with me |to me )?(?:in private|privately)',
     '(?:chama|manda mensagem|adiciona|me chama|agregame|escribeme|hablame)(?: \\w+){0,3} (?:no|pelo|na|por|al|en) ' + APPS
   ].map(rx);
   const NUM = { nol: 0, kosong: 0, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, lapan: 8, sembilan: 9,
                 zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
                 um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9 };
+  const MIXED = new RegExp('^(?:' + Object.keys(NUM).join('|') + '|\\d)+$'), PIECE = new RegExp(Object.keys(NUM).join('|') + '|\\d', 'g');
   const SITES = /\b(?:https?:\/\/)?(?:www\.|m\.|studio\.)?(?:youtube\.com|youtu\.be|novaclip\.org)\b[^\s]*/g;
   function reach(v) {
     const t = plain(v).replace(SITES, ' ');
@@ -1081,6 +1123,16 @@ const NC_SCREEN = (function () {
     const H = '@?(?=[a-z0-9._]*[a-z])(?=[a-z0-9._]*[0-9._][a-z0-9._]*)[a-z0-9][a-z0-9._]{2,30}';
     if (new RegExp('\\b(?:whatsapp|wa|telegram|tele|tg|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|michat)(?:nya|ku)?(?: (?:id|user|username|akun|aku|saya|gue|gw|ku|is|nya|ya|me|yaa?|di|:))* ' + H + '(?![a-z0-9._])', '').test(t.replace(/\b(?:\d+(?:[.,:x]\d+)*(?:p|fps|k|s|px|jt|rb|x\d+)?|v\d+)\b/g, ' '))) return true;
     if (new RegExp('(?:^|\\s)@[a-z0-9._]{3,30}(?: \\w+){0,2} (?:ig|insta|instagram|tiktok|line|tele|telegram|dc|discord|wa)\\b').test(t)) return true;
+    /* "follow @name": a name to look for somewhere else. Not "subscribe", which is YouTube. */
+    if (/\b(?:follow|folow|add|cari|search|find|stalk|kepoin|cek|check|ikuti)(?: \w+){0,2} @[a-z0-9._]{3,30}/.test(t)) return true;
+    /* A link whose name is one letter (t.me/...) or ends in something not on the list above. */
+    if (/\b[a-z0-9]\.(?:me|id|co|gg|ly)\/\S/.test(t) || /\b(?:linktr\.ee|heylink\.me|bio\.link|taplink\.cc)\b/.test(t)) return true;
+    /* Roblox has friends and chat too. Only when it is "add me" or a username:
+       "I play roblox" and "my roblox edit" are what this site is for. */
+    if (/\b(?:add|friend|follow|find|cari|temenan sama|berteman sama) (?:me|us|aku|gue|gw|gua|saya)(?: \w+){0,2} (?:on|in|di) (?:roblox|rblx)\b/.test(t)) return true;
+    if (new RegExp('\\b(?:roblox|rblx)(?:nya|ku)? (?:(?:id|user|username|akun|name|nama|aku|saya|gue|gw|ku|is|nya|:) )+' + H + '(?![a-z0-9._])').test(t)) return true;
+    /* An email address said without its dots. */
+    if (/\b(?:e ?mail|imel|surel) (?:me|aku|gue|gw|saya|ke|ku)(?: \w+){0,3} (?:gmail|yahoo|ymail|outlook|hotmail|icloud)\b/.test(t) || /\b[a-z0-9._]{3,} (?:at )?(?:gmail|yahoo|ymail|outlook|hotmail|icloud) (?:dot )?(?:com|co id)\b/.test(t)) return true;
     /* A phone number: nine to fifteen digits close together, however they are
        broken up. Not a view count (1.000.000.000) and not a date. */
     const runs = t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').match(/[+(]?\d[\d\s().\-_/]{6,}\d/g) || [];
@@ -1090,8 +1142,18 @@ const NC_SCREEN = (function () {
       const s = r.trim(), d = s.replace(/\D/g, '');
       return d.length >= 9 && d.length <= 15 && !/^[1-9]\d{0,2}(?:[. ,]\d{3})+$/.test(s) && !/^0+$/.test(d);
     })) return true;
+    /* THE GROUPS WITH ONE LETTER, ONE PICTURE OR A COMMA BETWEEN THEM:
+       0812x3456x7890. Only a number that begins the way one here does (0, +,
+       62), or "1920x1080x60" and "100k 200k 300k" would be somebody's phone.
+       A colon is not on the list: 00:01:30 is a time. */
+    const cut = t.match(/(?:\+|\b)(?:0|62)[\s-]?\d{1,4}(?:\s?(?:[a-z]|\p{Extended_Pictographic}|[*~|,;=#^])\s?\d{2,5}){2,4}(?!\d)/gu) || [];
+    if (cut.some(function (r) { const d = r.replace(/\D/g, ''); return d.length >= 9 && d.length <= 15; })) return true;
+    /* Spelt out, one digit at a time, and words and digits mixed: nol8 satu2. */
     let run = 0;
-    return t.split(/[^a-z0-9]+/).some(function (w) { run = NUM[w] !== undefined || /^\d$/.test(w) ? run + 1 : 0; return run >= 8; });
+    return t.split(/[^a-z0-9]+/).some(function (w) {
+      const n = NUM[w] !== undefined || /^\d$/.test(w) ? 1 : /[a-z]/.test(w) && /\d/.test(w) && MIXED.test(w) ? w.match(PIECE).length : 0;
+      run = n ? run + n : 0; return run >= 8;
+    });
   }
 
   function screen(v) {
@@ -1107,6 +1169,8 @@ const NC_SCREEN = (function () {
     return { ok: true, kind: '' };
   }
   screen.reach = reach;
+  /* The readings, for a check that is not about a message: who a name claims to be. */
+  screen.read = readings;
   return screen;
 })();
 /* NC-SCREEN-END */

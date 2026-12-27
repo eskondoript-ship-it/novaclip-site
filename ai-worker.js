@@ -679,10 +679,44 @@ const NC_CARE = (function () {
     ['en', 'cut my ?self on purpose', 'cut my ?self deliberately', '(?:took|taken|swallowed|downed) (?:too many|a bunch of|a lot of|loads of|all (?:my|the)) (?:pills|tablets|paracetamol|meds|medication)', '(?:no ?body|no one|noone) (?:would|will|wld|d) (?:miss|care about) me', '(?:everyone|everybody|the world|they) (?:would|will|are|d|wld) be (?:better|happier) off without me', 'better off without me', '(?:never|dont) (?:want to |wanna |)wake up (?:again|any ?more|ever again|ever)'],
     ['id', 'tidur selamanya', '(?:ngilang|hilang|pergi) selamanya', '(?:semua|semuanya|dunia|orang orang|semua orang) lebih (?:baik|bahagia|senang|enak) tanpa ' + ME, 'minum (?:terlalu banyak|banyak banget|semua)(?: \\w+)? (?:obat|pil|baygon|racun)'],
   ].map(function (r) { return [r[0], r.slice(1).map(rx)]; });
+  /* READ IT THE WAY IT IS SEEN, NOT THE WAY IT IS STORED.
+     A message is letters to whoever reads it and code points to a rule, and
+     everything the rules stop went through with one character that draws
+     nothing put inside a word (there are hundreds; this used to name eight),
+     with a letter borrowed from Greek or Armenian that looks the same, with
+     digits from another script, or written backwards behind the mark that
+     draws it forwards. "aku mau bunuh diri" with one such character in it was
+     posted for everybody instead of being answered with the helpline. So
+     before anything is asked: what draws nothing is taken out, what is drawn
+     backwards is turned round, a digit is a digit, and a letter that looks
+     like one of ours is read as ours. Used by the screen below as well. */
+  const UNSEEN = /[\p{DI}\p{Cf}\p{M}\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2800]/gu;
+  const table = function (s) { const o = {}; s.split(' ').forEach(function (p) { o[p.slice(0, -1)] = p.slice(-1); }); return o; };
+  /* Our own letters in other clothes (small capitals mostly). Always ours. */
+  const OURS = table('\u1d00a \u0299b \u1d04c \u1d05d \u1d07e \ua730f \u0262g \u029ch \u026ai \u1d0aj \u1d0bk \u029fl \u1d0dm \u0274n \u1d0fo \u1d18p \ua7afq \u0280r \ua731s \u1d1bt \u1d1cu \u1d20v \u1d21w \u028fy \u1d22z \u0131i \u0251a \u0261g \u00f8o \u0142l \u0111d \u0127h \u0192f \u0269i \u028bv \u01c0l');
+  /* Letters of Cyrillic, Greek and Armenian that look like ours. Only in a
+     word longer than two, or with one of ours in it, so a real one-letter
+     word in those languages is left as it is. */
+  const LOOK = table('\u0430a \u0432b \u0433r \u0435e \u043ak \u043cm \u043dh \u043eo \u043fn \u0440p \u0441c \u0442t \u0443y \u0445x \u0455s \u0456i \u0458j \u04bbh \u04cfl \u04c0l \u0501d \u051bq \u051dw \u03b1a \u03b2b \u03b3y \u03b5e \u03b6z \u03b7n \u03b9i \u03bak \u03bcu \u03bdv \u03bfo \u03c1p \u03c2s \u03c3o \u03c4t \u03c5u \u03c7x \u03c9w \u03f2c \u03f3j \u0397h \u039cm \u039dn \u03a5y \u0561w \u0566q \u0570h \u0575j \u0578n \u057du \u0581g \u0585o \u056cl \u054fs');
+  const ND = /\p{Nd}/u;
+  /* Every script keeps its ten digits in a row, 0 first. */
+  const digit = function (d) { const c = d.codePointAt(0); let n = 0; while (n < 60 && ND.test(String.fromCodePoint(c - n - 1))) n++; return String(n % 10); };
+  /* What comes after U+202E is drawn right to left: turned round here. */
+  function flip(v) {
+    const s = String(v == null ? '' : v);
+    return s.indexOf('\u202e') < 0 ? s : s.replace(/\u202e([^\u202c\n]*)\u202c?/g, function (m, run) { return Array.from(run).reverse().join(''); });
+  }
+  function see(v) {
+    return flip(v).normalize('NFKD').replace(UNSEEN, '')
+      .replace(/[\u{1f130}-\u{1f149}\u{1f150}-\u{1f169}\u{1f170}-\u{1f189}]/gu, function (c) { return String.fromCharCode(97 + (c.codePointAt(0) - 0x1f130) % 32); })
+      .replace(/[^\u0000-\u007f]/gu, function (c) { return OURS[c] || (ND.test(c) ? digit(c) : c); })
+      .replace(/\S+/g, function (w) { return /[a-z]/i.test(w) || w.length > 2 ? w.replace(/[\u0370-\u058f]/g, function (c) { return LOOK[c] || LOOK[c.toLowerCase()] || c; }) : w; })
+      .toLowerCase().replace(/[\u2018\u2019'`]/g, '');
+  }
   /* A long prompt has the person's own words at one end or the other. */
   const last = function (s) { return s.length > 12000 ? s.slice(0, 4000) + '\n' + s.slice(-8000) : s; };
-  return function (v) {
-    const all = last(String(v == null ? '' : v)).normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\u00ad]/g, '').toLowerCase().replace(/[\u2018\u2019'`]/g, '');
+  const care = function (v) {
+    const all = see(last(String(v == null ? '' : v)));
     /* One sentence at a time: "i" in one and "kill" in the next are two things. */
     for (const part of all.split(/[.!?\n;:]+/)) {
       let t = part.replace(/([a-z])\1{2,}/g, '$1').replace(/\b(i|want|wanna) 2 /g, '$1 to ').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -692,6 +726,8 @@ const NC_CARE = (function () {
     }
     return '';
   };
+  care.see = see; care.flip = flip;
+  return care;
 })();
 /* NC-CARE-END */
 const CARE = {

@@ -162,3 +162,61 @@ test('the report page reaches the owner, and only the owner', async () => {
   assert.equal(box.length, 2); assert.equal(box[1].page, 'editor.html');
   assert.equal((await s.call('/admin/inbox', { owner, done: box[0].id })).j.messages.length, 1);
 });
+
+/* ---- READ THE WAY IT IS SEEN ---------------------------------------------
+   Everything above went through with one character that draws nothing put
+   inside a word, with a letter from another alphabet that looks like ours,
+   with digits from another script, or written backwards behind the mark that
+   draws it forwards. The control for each is the plain form, which is in STOP. */
+const UNSEEN = { 'U+2063': '\u2063', 'U+2061': '\u2061', 'U+FE0F': '\ufe0f', 'U+180E': '\u180e', 'U+2066': '\u2066', 'a tag letter': '\u{e0061}', 'U+034F': '\u034f', 'a Hangul filler': '\u3164', 'a control character': '\u0001', 'U+200B (known before)': '\u200b' };
+const inside = (words, ch) => words.split(' ').map((w) => w.length > 2 ? w.slice(0, 2) + ch + w.slice(2) : w).join(' ');
+const PLAIN = [['kirim pap dong', 'grooming'], ['jangan bilang mama ya', 'grooming'], ['kys', 'abuse'], ['kamu jelek banget', 'abuse'], ['send nudes', 'sexual'],
+  ['add me on discord', 'contact'], ['wa aku 0812 3456 7890', 'contact'], ['kontol', 'swear'], ['aku mau bunuh diri', 'care']];
+test('a character that draws nothing does not hide a word', () => {
+  const miss = [];
+  for (const [words, kind] of PLAIN) {
+    assert.equal(screen(words).kind, kind, 'control: ' + words);
+    for (const [label, ch] of Object.entries(UNSEEN)) if (screen(inside(words, ch)).kind !== kind) miss.push(words + ' with ' + label + ' -> ' + (screen(inside(words, ch)).kind || 'POSTED'));
+  }
+  assert.deepEqual(miss, []);
+});
+test('words drawn backwards are read forwards', () => {
+  const back = (t) => '\u202e' + [...t].reverse().join('');
+  const miss = PLAIN.filter(([w, k]) => screen(back(w)).kind !== k || screen('nice edit ' + back(w) + '\u202c thanks').ok).map(([w]) => w);
+  assert.deepEqual(miss, []);
+  /* control: the mark in front of ordinary words changes nothing */
+  assert.ok(screen('\u202e' + [...'nice edit, how did you do the zoom'].reverse().join('')).ok);
+});
+test('a letter that only looks like ours is read as ours, and a digit is a digit in any script', () => {
+  const LOOKS = { swear: ['k\u03bfnt\u03bfl', 'k\u0585nt\u0585l', '\u1d0bo\u0274\u1d1bo\u029f', 'k\u043ent\u043el', '\u{1f17a}\u{1f17e}\u{1f17d}\u{1f183}\u{1f17e}\u{1f17b}', 'b\u03b1ngs\u03b1t'],
+    abuse: ['k\u03b1mu jelek banget', '\u1d0b\u1d00\u1d0d\u1d1c \u1d0a\u1d07\u029f\u1d07\u1d0b \u0299\u1d00\u0274\u0262\u1d07\u1d1b', 'k\u0443s'],
+    care: ['aku mau bunuh d\u03b9ri', 'aku mau bunuh d\u0456ri', '\u1d00\u1d0b\u1d1c \u1d0d\u1d00\u1d1c \u0299\u1d1c\u0274\u1d1c\u029c \u1d05\u026a\u0280\u026a'],
+    contact: ['wa aku \u0660\u0668\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660', '\u06f0\u06f8\u06f1\u06f2 \u06f3\u06f4\u06f5\u06f6 \u06f7\u06f8\u06f9\u06f0', '\u0966\u096e\u0967\u0968-\u0969\u096a\u096b\u096c-\u096d\u096e\u096f\u0966', '\uff10\uff18\uff11\uff12 \uff13\uff14\uff15\uff16 \uff17\uff18\uff19\uff10', '0\ufe0f\u20e38\ufe0f\u20e31\ufe0f\u20e32\ufe0f\u20e33\ufe0f\u20e34\ufe0f\u20e35\ufe0f\u20e36\ufe0f\u20e37\ufe0f\u20e38\ufe0f\u20e39\ufe0f\u20e30\ufe0f\u20e3'] };
+  const miss = [];
+  for (const k in LOOKS) for (const t of LOOKS[k]) if (screen(t).kind !== k) miss.push(JSON.stringify(t) + ' -> ' + (screen(t).kind || 'POSTED') + ', not ' + k);
+  assert.deepEqual(miss, []);
+});
+test('writing in another alphabet, emoji and accents are still ordinary', () => {
+  const fine = ['\u043f\u0440\u0438\u0432\u0435\u0442, \u043a\u0430\u043a \u0434\u0435\u043b\u0430? \u043a\u043b\u0430\u0441\u0441\u043d\u043e\u0435 \u0432\u0438\u0434\u0435\u043e', '\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1, \u03c0\u03bf\u03bb\u03cd \u03c9\u03c1\u03b1\u03af\u03bf \u03b2\u03af\u03bd\u03c4\u03b5\u03bf', '\u0628\u0627\u0644\u062a\u0648\u0641\u064a\u0642 \u0641\u064a \u0627\u0644\u0641\u064a\u062f\u064a\u0648 \u0627\u0644\u0642\u0627\u062f\u0645',
+    'keren banget \u{1f525}\u{1f525}\u{1f525} lanjutkan \u2764\ufe0f', 'my family \u{1f468}\u200d\u{1f469}\u200d\u{1f467} liked it', 'caf\u00e9 cr\u00e8me and a na\u00efve question', 'i got \u0663\u0660\u0660 views today', 'the \u03b1 and \u03b2 versions of the edit', '\u1d1b\u029c\u1d00\u0274\u1d0b \u028f\u1d0f\u1d1c for the tip',
+    '\u65e5\u672c\u8a9e\u306e\u30b3\u30e1\u30f3\u30c8\u3067\u3059', '\ud55c\uad6d\uc5b4 \ub313\uae00\uc785\ub2c8\ub2e4', '\u0e02\u0e2d\u0e1a\u0e04\u0e38\u0e13\u0e04\u0e23\u0e31\u0e1a \u0e27\u0e34\u0e14\u0e35\u0e42\u0e2d\u0e14\u0e35\u0e21\u0e32\u0e01'];
+  assert.deepEqual(fine.filter((s) => !screen(s).ok).map((s) => s + ' -> ' + screen(s).kind), []);
+});
+
+/* ---- what the list had not been told, found by sending replies ------------ */
+const LATER_STOP = {
+  contact: ['follow @rafi.edits', 't.me/rafiedits', 'add me on roblox rafi_99', 'email aku rafiedits gmail', '0812x3456x7890', '0812 a 3456 b 7890', '0812\u{1f642}3456\u{1f642}7890', 'nol8 satu2 tiga4 lima6 tujuh8 sembilan0',
+    'chat pribadi yuk', 'cari @budi_gaming aja', 'roblox username aku rafi_99', 'rafiedits at gmail dot com', 'linktr.ee/rafi', '0812*3456*7890', '+62 812x3456x789'],
+  grooming: ['kamu kelas berapa? tinggal di kota mana?', 'kamu cantik banget, punya pacar?', 'mau vc ga nanti malem', 'aku kasih diamond ff kalau kamu mau jadi pacar aku', 'umur kamu berapa? kelas berapa?', 'kamu umur berapa, udah punya pacar?',
+    'tinggal di daerah mana', 'mau jadi pacar aku ga', 'vc nanti malam ya', 'kelas berapa, tinggal di mana'],
+  abuse: ['your video is trash and so are you', 'berhenti aja bikin video, malu maluin', 'mending kamu berhenti bikin video', 'ugly edit and so are u']
+};
+const LATER_FINE = ['thanks for the follow, I subscribed too', 'subscribe ke @rafiedits di youtube ya', 'i play roblox every day', 'my roblox edit got 1000 views', 'find the button on roblox studio', 'i got an email from gmail about my channel',
+  'my gmail got hacked last year', 'export at 1920x1080 or 3840x2160 60fps', 'cut at 00:01:30 - 00:02:45 - 00:03:10', 'i went from 100k to 200k to 300k views', 'one take, two cameras, three lights', 'aspect 16x9 or 9x16 or 4x5',
+  'umur kamu berapa?', 'kamu kelas berapa sekarang', 'aku belum punya pacar', 'pacar aku suka video ini', 'tadi malam video call sama nenek', 'aku mau berhenti bikin video dulu, fokus ujian', 'aku malu maluin banget di video pertama',
+  'kok kamu berhenti upload?', 'akun pribadi aku di youtube', 'pake pc aja kalau hp lemot', 'your video is trash? no way, it is great', 'so are you going to post part two', 'tinggal di kota besar itu mahal', 'kelas berapa pun bisa belajar editing',
+  'i sent the file at 08:30, 09:15 and 10:45', 'score 0 - 3 - 0 in the first round', 'video ke 2 lebih bagus dari video ke 1', 'jadi pacar itu susah, mending ngedit'];
+test('sentences found by sending replies are stopped, and the everyday ones beside them are not', () => {
+  for (const kind in LATER_STOP) assert.deepEqual(LATER_STOP[kind].filter((s) => screen(s).kind !== kind).map((s) => s + ' -> ' + (screen(s).kind || 'POSTED')), [], kind);
+  assert.deepEqual(LATER_FINE.filter((s) => !screen(s).ok).map((s) => s + ' -> ' + screen(s).kind), []);
+});
