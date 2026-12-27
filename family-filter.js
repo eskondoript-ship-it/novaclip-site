@@ -50,8 +50,8 @@
     {
       id: 'adult', label: 'Sexual content', severity: 5, deleet: true,
       /* Nothing clears these. */
-      always: ['pornhub', 'xvideos', 'hentai', 'sex tape', 'nudes', 'bokep', 'bokeb', 'film biru', 'open bo', 'vcs', 'ngentot'],
-      terms: ['porn', 'pornhub', 'xvideos', 'onlyfans', 'fansly', 'nsfw', 'xxx',
+      always: ['pornhub', 'xvideos', 'onlyfans', 'xnxx', 'xhamster', 'redtube', 'xxx', 'hentai', 'sex tape', 'nudes', 'bokep', 'bokeb', 'film biru', 'open bo', 'vcs', 'ngentot'],
+      terms: ['porn', 'pornhub', 'xvideos', 'onlyfans', 'fansly', 'nsfw', 'xxx', 'xnxx', 'xhamster', 'redtube',
         'camgirl', 'cam girl', 'webcam model', 'hentai', 'rule 34', 'escort service',
         'sex tape', 'adult film', 'adult star', 'strip club', 'stripper',
         'lingerie haul', 'nudes', 'erotic', 'fetish', 'hookup app',
@@ -125,7 +125,7 @@
         'dangers of', 'quit vaping', 'quit smoking', 'bahaya narkoba', 'rehabilitasi', 'berhenti merokok', 'bnn']
     },
     {
-      id: 'gambling', label: 'Gambling and loot boxes', severity: 3, deleet: false,
+      id: 'gambling', label: 'Gambling and loot boxes', severity: 3, deleet: true,
       /* The category aimed most directly at this age group. */
       terms: ['csgo gambling', 'cs2 gambling', 'skin gambling', 'crypto casino',
         'online casino bonus', 'free spins code', 'deposit bonus code', 'betting tips',
@@ -213,14 +213,15 @@
     return String(s == null ? '' : s)
       .normalize('NFKD')
       .replace(/[̀-ͯ]/g, '')
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
       .toLowerCase()
       .replace(/\s+/g, ' ')
       .trim();
   }
 
-  var LEET = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '@': 'a', '$': 's', '!': 'i' };
+  var LEET = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '@': 'a', '$': 's' };
   function deleet(s) {
-    return normalise(s).replace(/[0134578@$!]/g, function (c) { return LEET[c] || c; });
+    return normalise(s).replace(/[0134578@$]/g, function (c) { return LEET[c] || c; });
   }
 
   /* Word boundaries, never substrings. Substring matching is what blocks
@@ -231,7 +232,7 @@
     if (RX[term]) return RX[term];
     var body = String(term).split(/\s+/).map(function (w) {
       return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    }).join('[\\s\\-_.]+');
+    }).join('[\\s\\-_.]*');
     var r;
     try {
       r = new RegExp('(?<![\\p{L}\\p{N}])' + body + '(?![\\p{L}\\p{N}])', 'u');
@@ -264,6 +265,18 @@
      `item` is what is on screen:
        { platform, title, channel, description, tags[], category }
      ========================================================================== */
+  var NEG = /(?:^|[^\p{L}\p{N}])(?:no|not|non|anti|bukan|tanpa|bebas|never|gak?|nggak)[\s\-_.]*$/u;
+  function clears(scope, exemptions) {
+    var plain = normalise(scope);
+    for (var i = 0; i < (exemptions || []).length; i++) {
+      var m = rx(normalise(exemptions[i])).exec(plain);
+      if (!m) continue;
+      try { if (NEG.test(plain.slice(0, m.index))) continue; } catch (e) {}
+      return true;
+    }
+    return false;
+  }
+
   function check(item, settings) {
     item = item || {};
     settings = settings || {};
@@ -313,7 +326,7 @@
          nothing clears. */
       var title = normalise(item.title || ''), inTitle = hits(title, cat.terms, cat.deleet).length > 0;
       var hard = hits(text, cat.always || [], cat.deleet).length > 0;
-      if (!hard && hits(inTitle ? title : text, cat.exemptions || [], false).length) continue;
+      if (!hard && clears(inTitle ? title : text, cat.exemptions || [])) continue;
 
       return {
         blocked: true, category: cat.id, label: cat.label,
