@@ -1345,6 +1345,43 @@
         return orig.apply(this, arguments);
       }; });
     });
+    /* A MOVE FOLLOWS THE CLIP. "Drop in" and "Pop in" write the clip's height
+       and size as points along its length, and those points won over the
+       sliders from then on: Scale did nothing after Pop in, and Drop in landed
+       where the clip used to be whatever height was set afterwards. Now a
+       change to one of these carries its move with it: position and rotation
+       shift it, size and opacity scale it. */
+    var trInner = next.updateClipTransform;
+    if (trInner) {
+      var KF_ADD = { positionX: 1, positionY: 1, rotation: 1 }, KF_MUL = { scale: 1, opacity: 1 };
+      var tr = function (id, patch) {
+        var before = clipOf(id), kf = before && before.keyframes, was = (before && before.transform) || {}, moved = null;
+        if (kf && typeof kf === 'object' && !Array.isArray(kf) && patch && typeof patch === 'object') {
+          Object.keys(patch).forEach(function (p) {
+            var rows = kf[p];
+            if (!Array.isArray(rows) || !rows.length || !(KF_ADD[p] || KF_MUL[p])) return;
+            var old = was[p] == null ? (KF_MUL[p] ? 1 : 0) : +was[p], now = +patch[p];
+            if (!isFinite(now) || !isFinite(old) || now === old) return;
+            moved = moved || {};
+            moved[p] = rows.map(function (f) {
+              if (!f || typeof f.value !== 'number') return f;
+              return Object.assign({}, f, { value: +(KF_ADD[p] ? f.value + (now - old) : Math.abs(old) > 1e-6 ? f.value * now / old : now).toFixed(5) });
+            });
+          });
+        }
+        var r = trInner.apply(this, arguments);
+        if (moved) {
+          try {
+            store().setState({ clips: state().clips.map(function (x) {
+              return x.id === id ? Object.assign({}, x, { keyframes: Object.assign({}, x.keyframes, moved) }) : x;
+            }) });
+          } catch (e) {}
+        }
+        return r;
+      };
+      tr.__ncCore = true; next.updateClipTransform = tr;
+    }
+
     /* 11. SPEED CHANGES THE LENGTH, NOT THE CONTENT (see 11 at the top).
        The same stretch of the file before and after: twice as fast is half
        as long, half as fast is twice as long. Keyframes keep their place in

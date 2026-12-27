@@ -55,6 +55,31 @@ add('9 glass is seen through, and the holes in a leaf stay holes', async (e) => 
   if (!(b.inside[0] > 150) || !(b.glass[3] < 200)) return 'with pictures off the glass is solid again: ' + JSON.stringify(b);
 });
 
+/* where the one bright thing on the preview is, with the playhead t seconds into the selected clip */
+const WHERE = async (p, t) => p.evaluate(async (t) => { const c = S().clips.find((x) => x.id === S().selectedClipId); window.__ncStore.setState({ playhead: c.start + t }); await new Promise((r) => setTimeout(r, 350));
+  const cv = [...document.querySelectorAll('canvas')].filter((c) => c.width >= 300 && c.offsetParent).sort((a, b) => b.width * b.height - a.width * a.height)[0], k = document.createElement('canvas'); k.width = 160; k.height = 90; const g = k.getContext('2d'); g.drawImage(cv, 0, 0, 160, 90);
+  const d = g.getImageData(0, 0, 160, 90).data; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let y = 0; y < 90; y++) for (let x = 0; x < 160; x++) { const i = (y * 160 + x) * 4; if (d[i] + d[i + 1] + d[i + 2] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  return { w: x1 - x0, cy: (y0 + y1) / 2, seen: x1 >= 0 }; }, t);
+add('8 the Scale slider still works on a 3D clip that has "Pop in" on it', async (e) => {
+  const { p } = e; await p.waitForFunction(() => window.NC_3D && window.NC_MOVES, null, { timeout: 20000 });
+  await p.evaluate(() => { NC_3D.add('cube'); NC_3D.change({ spin: 0 }); }); const a = await WHERE(p, 2); if (!a.seen || a.w < 15) return 'control: the model is not on the preview ' + JSON.stringify(a);
+  await p.evaluate(() => S().updateClipTransform(S().selectedClipId, { scale: 1.4 })); const b = await WHERE(p, 2); if (!(b.w > a.w * 1.6)) return 'control: Scale should work before any move: ' + a.w + ' to ' + b.w;
+  await p.evaluate(() => { S().updateClipTransform(S().selectedClipId, { scale: 0.7 }); NC_MOVES.run('pop'); }); const c = await WHERE(p, 2);
+  await p.evaluate(() => S().updateClipTransform(S().selectedClipId, { scale: 1.4 })); const d = await WHERE(p, 2);
+  if (!(d.w > c.w * 1.6)) return 'after Pop in, Scale 0.7 to 1.4 changed the width from ' + c.w + ' to ' + d.w;
+  const small = await WHERE(p, 0.01); if (!(small.w < d.w * 0.5)) return 'and the pop itself is gone: it starts at ' + small.w + ' of ' + d.w;
+});
+add('10 "Drop in" lands at the height the clip is set to', async (e) => {
+  const { p } = e; await p.waitForFunction(() => window.NC_3D && window.NC_MOVES, null, { timeout: 20000 });
+  await p.evaluate(() => { NC_3D.add('cube'); NC_3D.change({ spin: 0 }); NC_MOVES.run('drop'); }); const a = await WHERE(p, 2);
+  await p.evaluate(() => S().updateClipTransform(S().selectedClipId, { positionY: -0.5 })); const b = await WHERE(p, 2);
+  if (!(b.cy < a.cy - 15)) return 'height set after Drop in: it still lands at ' + b.cy + ' (was ' + a.cy + ')';
+  const top = await WHERE(p, 0.02); if (top.seen && !(top.cy < b.cy - 10)) return 'and it no longer falls from above: starts at ' + top.cy;
+  /* set first, then Drop in */
+  await p.evaluate(() => { NC_MOVES.run('clear'); S().updateClipTransform(S().selectedClipId, { positionY: 0.4 }); NC_MOVES.run('drop'); }); const c = await WHERE(p, 2);
+  if (!(c.cy > a.cy + 10)) return 'height set before Drop in: lands at ' + c.cy + ' (middle is ' + a.cy + ')';
+});
+
 (async () => { let bad = 0;
   for (const c of CASES.filter((c) => c.name.includes(only))) { const e = await open(c.opt || {}); let why = '';
     try { why = await c.run(e); } catch (x) { why = 'threw: ' + String(x && x.message || x).slice(0, 400); }
