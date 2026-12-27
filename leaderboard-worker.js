@@ -1180,6 +1180,13 @@ async function guardSays(env, text) {
    name used to open a chat nobody had listed and nobody could moderate. */
 const knownRoom = (r) => r === 'main' || /^g-[a-z0-9]{6,12}$/.test(r);
 const roomOf = (v) => String(v || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
+/* The whole of who may read a room. Everybody reads `main`; a group is read
+   by its members and nobody else. */
+async function mayRead(env, room, code) {
+  if (!room.startsWith('g-')) return knownRoom(room);
+  const grp = await env.DB.get('grp:' + room.slice(2), 'json');
+  return !!(grp && code && grp.members.includes(code));
+}
 const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id));
 const showAll = (posts, gone, me) => seen(posts, gone).map((p) => showPost(p, me, gone));
 
@@ -2792,6 +2799,8 @@ async function handle(request, env, ctx, tally) {
         if (g.owner === code) g.owner = g.members[0];
         await env.DB.put('grp:' + id, JSON.stringify(g));
       }
+      /* and the groups it left with something of its own still in them */
+      for (const id of (await get('wasgrp:' + code)) || []) if (!rooms.includes('g-' + id)) rooms.push('g-' + id);
       for (const r of rooms) {
         const posts = (await get('feed:' + r)) || [], left = posts.filter((p) => p.code !== code);
         /* and what they said under other people's posts */
@@ -2837,7 +2846,7 @@ async function handle(request, env, ctx, tally) {
       if (kid) await drop('kid:s:' + kid);
       for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
       for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'got:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
-        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'code:']) await drop(k + code);
+        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'code:']) await drop(k + code);
       return json({ ok: true, deleted: true, paying });
     }
 
@@ -4377,6 +4386,18 @@ async function handle(request, env, ctx, tally) {
         found.by.push(who);
         found.count = (found.count || 1) + 1;
         found.at = Date.now();
+        /* SOMEBODY NEW IS ASKING, SO SOMEBODY HAS TO LOOK AGAIN. The count went
+           up and the row stayed closed: dismissed once, a second child's report
+           was never seen, and the child was told "a moderator will look". A
+           row that is hidden stays hidden; anything else is open again.
+           A message the model held and a moderator let through keeps its row
+           as "held", which the moderator's page reads as "waiting to be
+           posted". Reported now, it is an ordinary report about something
+           that is on the wall, so that is what the row becomes. */
+        if (found.state !== 'open' && found.state !== 'hidden') {
+          found.state = 'open';
+          if (found.kind === 'held') { delete found.kind; found.reason = cleanName(body.reason || 'Not specified').slice(0, 60); found.room = room; if (rid) found.re = id; }
+        }
       } else {
         queue.unshift({
           postId: about, room, ...(rid ? { re: id } : {}),
@@ -4433,8 +4454,13 @@ async function handle(request, env, ctx, tally) {
         await env.DB.put('mod:hidden', JSON.stringify(hidden.slice(-500)));
         /* And on the post itself, which does not run out after five hundred. */
         const inRoom = 'feed:' + ((row && row.room) || 'main'), feed = (await env.DB.get(inRoom, 'json')) || [];
+        /* A reply is looked for under the post its row names, and when there
+           is no row (it fell off the end of the queue) under every post in the
+           room. Without that only the list of ids had it, and that list
+           forgets after five hundred: the reply came back. */
         const under = row && row.re ? feed.find((x) => x.id === row.re) : null;
-        const it = under ? (under.replies || []).find((x) => x.id === id) : feed.find((x) => x.id === id);
+        let it = under ? (under.replies || []).find((x) => x.id === id) : feed.find((x) => x.id === id);
+        if (!it) for (const p of feed) { it = (p.replies || []).find((x) => x.id === id); if (it) break; }
         if (it && !!it.hidden !== (act === 'hide')) { it.hidden = act === 'hide'; await env.DB.put(inRoom, JSON.stringify(feed)); }
         if (row) row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'dismiss') {
@@ -4670,17 +4696,30 @@ async function handle(request, env, ctx, tally) {
       post.replies = post.replies.filter((r) => r !== mine);
       if (!post.replies.length) delete post.replies;
       await env.DB.put('feed:' + room, JSON.stringify(posts));
-      return json({ ok: true, post: showPost(post, g.code, await env.DB.get('mod:hidden', 'json')) });
+      /* Your reply is gone either way. The post comes back with the answer
+         only if you could read it by asking /feed: not one a moderator has
+         hidden, and not a group's after you have left the group. It used to
+         come back whatever it was, with everything said under it. */
+      const gone = await env.DB.get('mod:hidden', 'json');
+      if (!seen([post], gone).length || !(await mayRead(env, room, g.code))) return json({ ok: true });
+      return json({ ok: true, post: showPost(post, g.code, gone) });
     }
 
     if (path === '/post/delete' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
       const room = roomOf(body.room);
+      if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
       const posts = (await env.DB.get('feed:' + room, 'json')) || [];
       // you can delete your own; nobody else's
       const left = posts.filter(p => !(p.id === body.id && p.code === g.code));
       if (left.length !== posts.length) await env.DB.put('feed:' + room, JSON.stringify(left));
+      /* THE ANSWER IS THE ROOM, SO IT IS ONLY FOR SOMEBODY WHO MAY READ THE ROOM.
+         This route never asked. Anybody signed in, an adult included, named a
+         group and any id and was sent every post in it and every reply. Taking
+         your own post down is still allowed after you have left a group; being
+         sent what the group says is not. */
+      if (!(await mayRead(env, room, g.code))) return json({ ok: true });
       return json({ ok: true, posts: showAll(left, await env.DB.get('mod:hidden', 'json'), g.code) });
     }
 
@@ -4814,8 +4853,21 @@ async function handle(request, env, ctx, tally) {
         grp.members = grp.members.filter(m => m !== g.code);
         /* An empty group is deleted rather than left as a ghost somebody can
            still join by guessing the code. */
-        if (!grp.members.length) await env.DB.delete('grp:' + id);
-        else await env.DB.put('grp:' + id, JSON.stringify(grp));
+        if (!grp.members.length) { await env.DB.delete('grp:' + id); await env.DB.delete('feed:g-' + id); }
+        else {
+          await env.DB.put('grp:' + id, JSON.stringify(grp));
+          /* WHAT THEY WROTE STAYS, SO IT HAS TO BE FINDABLE LATER. Leaving a
+             group does not take your words out of it, and deleting the account
+             only looked in the groups it was still in: a post or a reply from
+             before stayed in the room for good, with the account's code on it.
+             So the room is remembered (only when something of theirs is in
+             it), and /account/delete walks that list too. */
+          const wrote = ((await env.DB.get('feed:g-' + id, 'json')) || []).some((p) => p.code === g.code || (p.replies || []).some((r) => r.code === g.code));
+          if (wrote) {
+            const was = (await env.DB.get('wasgrp:' + g.code, 'json')) || [];
+            if (!was.includes(id)) await env.DB.put('wasgrp:' + g.code, JSON.stringify(was.concat(id).slice(-60)));
+          }
+        }
       }
       await env.DB.put('mygrp:' + g.code, JSON.stringify(had.filter(x => x !== id)));
       return json({ ok: true });
