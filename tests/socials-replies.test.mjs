@@ -82,12 +82,13 @@ test('a post the model holds back keeps its channel and tags when a moderator le
 
 test('a room is kept small enough to read on a free plan, by letting the oldest posts go first', async () => {
   const s = await setup(), a = await s.user('Ana'), b = await s.user('Budi');
-  /* What is stored is longer than what was typed: a line break is two characters there and
-     an odd one is six. 120 posts of 600 of those would be over 400,000. */
-  const odd = ('ka\u0001\u0002').repeat(150).slice(0, 598) + 'z';
+  /* What is stored is longer than what was typed: a line break, a quote and a backslash are
+     two characters each there. (A control character was six, until they stopped being kept:
+     tests/socials-safety.test.mjs, R8.) 120 posts of 600 of those would be over 150,000. */
+  const odd = ('\\"\n').repeat(200).slice(0, 598) + 'z';
   for (let i = 0; i < 4; i++) await post(s, i % 2 ? a : b, odd + i);
   assert.equal(stored(s).length, 4, 'control: nothing goes while there is room');
-  const one = JSON.stringify(stored(s)[0]).length; assert.ok(one > 1400, 'control: one of them is ' + one);
+  const one = JSON.stringify(stored(s)[0]).length; assert.ok(one > 1250, 'control: one of them is ' + one);
   const old = []; for (let i = 0; i < 119; i++) old.push({ ...stored(s)[0], id: 'old' + String(i).padStart(7, '0'), at: 1000 - i });
   s.map.set('feed:main', JSON.stringify(old));
   assert.ok(s.map.get('feed:main').length > 150000, 'control: 119 of them are already too many: ' + s.map.get('feed:main').length);

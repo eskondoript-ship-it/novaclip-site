@@ -197,11 +197,34 @@ function cleanMode(v) {
   const s = String(v || 'medium').toLowerCase();
   return MODES.includes(s) ? s : 'medium';
 }
+/* WHAT IS KEPT IS WHAT WOULD BE SEEN. Characters that draw nothing are not
+   kept: control characters (they are also six characters each in the stored
+   room), the marks that turn the direction of writing round, zero-width
+   spaces, the blank Hangul letters. What was written backwards behind a
+   right-to-left mark is kept the way it would have been drawn, so the screen
+   reads the same words a person would. The joiners inside an emoji, and the
+   mark that makes a heart red, stay: they are part of something visible. */
+const UNSEEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180b-\u180f\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu;
+const shown = (v) => NC_CARE.flip(String(v == null ? '' : v).replace(/\t/g, ' ')).replace(UNSEEN, '');
+/* A post or a reply: line breaks stay, nothing else that cannot be seen does. */
+const said = (v) => shown(v).trim();
 function cleanName(v) {
-  // strip control characters, so a name cannot smuggle in newlines or escapes
-  const s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24);
+  // no control characters either, so a name cannot smuggle in newlines or escapes
+  const s = shown(v).replace(/\n/g, '').trim().slice(0, 24);
   return s || 'Anonymous';
 }
+/* Something was sent as a name and nothing of it can be seen. */
+const blankName = (v) => String(v == null ? '' : v).trim() !== '' && !/[\p{L}\p{N}\p{S}\p{P}]/u.test(shown(v));
+/* Two names a reader could not tell apart have one of these. A name with no
+   letter in it (two flames, say) is only the same as itself. */
+const nameKey = (v) => NC_CARE.see(v).replace(/[^\p{L}\p{N}]/gu, '') || shown(v).trim();
+/* A NAME THAT SAYS "I WORK HERE". A reply signed "NovaClip Moderator" asking
+   for a recovery code was stored and shown like any other. Nobody who works
+   here needs one of these names to post, so nobody gets one, except an
+   account that really is a moderator. Whole words, so "Modric" and "Admiral"
+   are names; "novaclip" and "moderator" anywhere in it. */
+const STAFF_NAME = /nova ?cl[il1]p|novatools|moderator|administrator|\b(?:mods?|admins?|adm[il1]n|staff?|helpdesk|customer service|petugas|pengurus|pengelola)\b/;
+const staffName = (v) => NC_SCREEN.read(String(v == null ? '' : v).replace(/([a-z])([A-Z])/g, '$1 $2')).some((r) => STAFF_NAME.test(r));
 
 /* Keys and codes come from crypto.getRandomValues, never Math.random: a save key
    guessable from the clock is not a key. The code alphabet drops I, O, 0 and 1,
@@ -390,12 +413,17 @@ async function codeForKey(env, key, cursor) {
    the page should not have to know that. Tags are only sent when there are
    some: most posts have none, and the whole room goes out in one answer to a
    phone. */
+/* The replies a reader is sent. The twenty a post may hold are counted from
+   these: counting the hidden ones as well gave a thread that showed five
+   replies and a box, and refused whatever was typed in it as the twenty-first. */
+const showing = (p, gone) => (p.replies || []).filter((r) => r && !r.hidden && !(gone || []).includes(r.id));
+const threadFull = (p, gone) => showing(p, gone).length >= REPLIES_MAX || (p.replies || []).length >= REPLIES_MAX * 3;
 const showPost = (p, me, gone) => {
   /* Replies go out inside their post, oldest first, and like the post they go
      out without the account they came from. One a moderator hid is not sent:
      the mark is on the reply itself as well as in the list of hidden ids,
      because that list only remembers the last five hundred. */
-  const replies = (p.replies || []).filter((r) => r && !r.hidden && !(gone || []).includes(r.id))
+  const replies = showing(p, gone)
     .map((r) => ({ id: r.id, name: r.name, text: r.text, at: r.at, ...(me && r.code === me ? { mine: true } : {}) }));
   return { id: p.id, name: p.name, face: p.face, text: p.text, at: p.at,
            channel: cleanChannel(p.channel),
@@ -548,7 +576,9 @@ const DAY_ACCOUNT = 120, DAY_CONNECTION = 400, DAY_KEPT_BACK = 60;
    again, and nothing is ever refused for only being read. */
 const DAY_SITE = 700;
 const DAY_READS = /^\/(me|feed|friends|groups|ai\/token|account\/state|academy\/(item|profile|mine|standing)|parent\/email\/state|coins\/balance|age\/standing)$/;
-const DAY_VITAL = /^\/(account\/(login|password|rotate|delete|names|register|state)|parent\/.*|report|appeal|age\/pass\/use)$/;
+/* Taking your own post or reply down is on this list: it is the safe direction,
+   and an account that has used its day could not take back what it had said. */
+const DAY_VITAL = /^\/(account\/(login|password|rotate|delete|names|register|state)|parent\/.*|report|appeal|age\/pass\/use|post\/delete|post\/reply\/delete)$/;
 /* Signed by another worker, or the owner's own: not a person's share. */
 const DAY_FREE = /^\/(entitlement\/sync|kid\/webhook|admin\/.*|mod\/.*|age\/pass\/mint)$/;
 const DAY_SEEN = new Map();
@@ -1203,6 +1233,8 @@ const STOP_SAYS = {
   contact: 'Phone numbers, addresses and private apps cannot be shared here. It keeps strangers away from people\'s real lives.',
   spam: 'That looks like flooding. Slow down and post it once.',
   name: 'That name cannot be shown to other people. Change it on your Profile page.',
+  staff: 'That name looks like it belongs to NovaClip or a moderator. Change it on your Profile page.',
+  twin: 'Somebody else in this conversation already has that name. Change yours a little on your Profile page, so people can tell you apart.',
   abuse: 'That is aimed at hurting somebody, so it was not posted.',
   sexual: 'Sexual messages are not allowed on NovaClip, so it was not posted.',
   grooming: 'Asking for pictures, secrets, meetings or where somebody lives is not allowed here, so it was not posted.',
@@ -1295,7 +1327,7 @@ function cleanTags(v) {
   const out = [];
   for (const t of Array.isArray(v) ? v.slice(0, 20) : []) {
     if (typeof t !== 'string') continue;
-    const s = Array.from(t.slice(0, 200).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')).slice(0, TAG_MAX).join('');
+    const s = Array.from(shown(t.slice(0, 200)).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')).slice(0, TAG_MAX).join('');
     if (s && !out.includes(s)) out.push(s);
     if (out.length >= TAGS_MAX) break;
   }
@@ -1353,25 +1385,26 @@ async function judge(env, code, text, name, room, face, more) {
     ' Warning ' + w.n + ' of ' + (WARN_MAX - 1) + ': after that, posting is paused for ' + SUSPEND_DAYS + ' days.' }, 400);
 }
 
-/* Spam, measured server-side. Three ways people flood a feed, all of them
-   caught from what the server has actually stored rather than what the client
-   claims. */
-async function spamCheck(env, code, text) {
-  const now = Date.now();
-  const recent = (await env.DB.get('rate:' + code, 'json')) || [];
-  const live = recent.filter(r => now - r.at < 60000);
-
-  if (live.length >= 8) return { spam: true, why: 'more than eight posts in a minute' };
-  const same = live.filter(r => r.t === text.slice(0, 80)).length;
-  if (same >= 2) return { spam: true, why: 'the same message over and over' };
-  if (/(.)\1{9,}/.test(text)) return { spam: true, why: 'a wall of one character' };
+/* FLOODING, MEASURED FROM THE ROOM ITSELF. Three ways people flood a feed.
+   What this account sent in the last minute used to be kept in a key of its
+   own, written for every post and every reply: two of the site's thousand
+   writes a day for each message, where the message itself is one. The room
+   that is about to be written already holds what the account sent and when,
+   so it is counted from there and nothing extra is written. Returns why, or
+   ''. */
+function flooding(posts, code, text, now) {
+  if (/(.)\1{9,}/.test(text)) return 'a wall of one character';
   const letters = text.replace(/[^a-z]/gi, '');
-  if (letters.length > 14 && letters === letters.toUpperCase())
-    return { spam: true, why: 'shouting in capitals' };
-
-  live.push({ at: now, t: text.slice(0, 80) });
-  await env.DB.put('rate:' + code, JSON.stringify(live.slice(-20)), { expirationTtl: 300 });
-  return { spam: false };
+  if (letters.length > 14 && letters === letters.toUpperCase()) return 'shouting in capitals';
+  const start = text.slice(0, 80);
+  let n = 0, same = 0;
+  for (const p of posts || []) for (const m of [p].concat(p.replies || [])) {
+    if (!m || m.code !== code || now - m.at >= 60000) continue;
+    n++;
+    if (String(m.text || '').slice(0, 80) === start) same++;
+  }
+  if (n >= 8) return 'more than eight posts in a minute';
+  return same >= 2 ? 'the same message over and over' : '';
 }
 
 /* Is this account on the exposed list and not changed yet? The list is one key,
@@ -4394,6 +4427,13 @@ async function handle(request, env, ctx, tally) {
       for (const k of modKeys) if (validKey(k) && (await currentKey(env, k)) === b.key) return as;
       return '';
     };
+    /* Null when a name may go out with a post or a reply, or the answer to
+       send. Read as it was sent and as it is kept: both have to pass. */
+    const nameStop = async (b, name) => {
+      if (!screen(name).ok || !screen(String(b.name == null ? '' : b.name).slice(0, 200)).ok || blankName(b.name)) return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.name }, 400);
+      if (staffName(name) && !(await isMod(b))) return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.staff }, 400);
+      return null;
+    };
     /* The shape of every id randomFrom() makes for a post. */
     const POST_ID = /^[a-z0-9]{10}$/;
 
@@ -4539,7 +4579,7 @@ async function handle(request, env, ctx, tally) {
           const under = feed.find((x) => x.id === row.re && !x.hidden);
           if (!under) return json({ error: 'the post it answered is not there any more' }, 404);
           under.replies = under.replies || [];
-          if (under.replies.length >= REPLIES_MAX) return json({ error: 'full', max: REPLIES_MAX }, 409);
+          if (threadFull(under, await env.DB.get('mod:hidden', 'json'))) return json({ error: 'full', max: REPLIES_MAX }, 409);
           under.replies.push({ id: row.postId, code: row.code, name: row.name, text: String(row.text || '').slice(0, REPLY_MAX), at: Date.now() });
           await env.DB.put(key, JSON.stringify(fitFeed(feed, under.id)));
         } else {
@@ -4666,7 +4706,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/post' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const text = String(body.text || '').trim();
+      const text = said(body.text);
       if (!text) return json({ error: 'nothing to post' }, 400);
       if (text.length > POST_MAX) return tooLong(POST_MAX, 'post');
       const name = cleanName(body.name), face = String(body.face || '⭐').slice(0, 8), room = roomOf(body.room);
@@ -4678,9 +4718,13 @@ async function handle(request, env, ctx, tally) {
       /* The order matters. Judged BEFORE storing, so nothing stopped is ever
          readable by anyone, even for a second. The name goes out with every
          message, so it is held to the same rules. */
-      if (!screen(name).ok) return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.name }, 400);
+      const noName = await nameStop(body, name);
+      if (noName) return noName;
       const no = await judge(env, g.code, text, name, room, face, { row: where, read: tags.length ? text + '\n' + tagLine : text });
       if (no) return no;
+      /* The name is printed in front of the words, so a reader has the two as
+         one line: "wa 0812" as a name and "3456 7890" as the message. */
+      if (!screen(name + ' ' + text).ok) return (await judge(env, g.code, name + ' ' + text, name, room, face)) || json({ error: 'not_sent', kind: 'contact', why: STOP_SAYS.contact }, 400);
       /* And the tags, which go out with it too. The words are judged on their
          own first, above, because a tag could otherwise be used to talk the
          screen out of something ("lets meet" is stopped; "lets meet deadline"
@@ -4690,9 +4734,6 @@ async function handle(request, env, ctx, tally) {
         const bad = [tagLine, ...tags, text + ' ' + tagLine].find((t) => !screen(t).ok);
         if (bad) return (await judge(env, g.code, bad, name, room, face)) || json({ error: 'not_sent', kind: 'contact', why: STOP_SAYS.contact }, 400);
       }
-      const sp = await spamCheck(env, g.code, text);
-      if (sp.spam) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
-
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
       /* A group feed is only writable by its members, or a group is just a
          public room with a name on it. */
@@ -4702,6 +4743,7 @@ async function handle(request, env, ctx, tally) {
         if (!grp.members.includes(g.code)) return json({ error: 'join the group first' }, 403);
       }
       const posts = (await env.DB.get('feed:' + room, 'json')) || [];
+      if (flooding(posts, g.code, text, Date.now())) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
       const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), code: g.code, name, face, text, at: Date.now(), ...where };
       posts.unshift(made);
       const kept = fitFeed(posts, made.id);
@@ -4718,7 +4760,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/post/reply' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const text = String(body.text || '').trim();
+      const text = said(body.text);
       if (!text) return json({ error: 'nothing to post' }, 400);
       if (text.length > REPLY_MAX) return tooLong(REPLY_MAX, 'reply');
       const name = cleanName(body.name), room = roomOf(body.room), id = typeof body.id === 'string' ? body.id : '';
@@ -4728,18 +4770,58 @@ async function handle(request, env, ctx, tally) {
         if (!grp) return json({ error: 'no such group' }, 404);
         if (!grp.members.includes(g.code)) return json({ error: 'join the group first' }, 403);
       }
-      const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), env.DB.get('mod:hidden', 'json')]);
-      const post = POST_ID.test(id) ? seen(posts, gone).find((p) => p.id === id) : null;
-      if (!post) return json({ error: 'that post is not there any more' }, 404);
-      if ((post.replies || []).length >= REPLIES_MAX) {
-        return json({ error: 'full', max: REPLIES_MAX,
-          why: 'This post already has ' + REPLIES_MAX + ' replies, which is as many as one post can hold. Start a new post to carry on.' }, 409);
+      const full = () => json({ error: 'full', max: REPLIES_MAX,
+        why: 'This post already has ' + REPLIES_MAX + ' replies, which is as many as one post can hold. Start a new post to carry on.' }, 409);
+      const find = async () => {
+        const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), env.DB.get('mod:hidden', 'json')]);
+        return { posts, gone, post: POST_ID.test(id) ? seen(posts, gone).find((p) => p.id === id) : null };
+      };
+      /* Looked at once now, to say "not there" and "full" before anything is
+         checked. This copy of the room is NOT the one written back: see below. */
+      const early = await find();
+      if (!early.post) return json({ error: 'that post is not there any more' }, 404);
+      if (threadFull(early.post, early.gone)) return full();
+      const noName = await nameStop(body, name);
+      if (noName) return noName;
+      /* ONE NAME IS ONE PERSON IN A CONVERSATION. Budi's account replied under
+         Ana's post signed "Ana", and nothing on the page told the two apart.
+         The name comes with each request, so it is checked against everybody
+         else already in this thread. */
+      if (name !== 'Anonymous' && [early.post].concat(early.post.replies || []).some((m) => m && m.code !== g.code && nameKey(m.name) === nameKey(name))) {
+        return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.twin }, 400);
       }
-      if (!screen(name).ok) return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.name }, 400);
       const no = await judge(env, g.code, text, name, room, '', { row: { re: id } });
       if (no) return no;
-      const sp = await spamCheck(env, g.code, text);
-      if (sp.spam) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
+      /* A REPLY IS READ WITH WHAT IS ROUND IT. Each one used to be read alone,
+         so a phone number went through as three replies, "kamu" / "jelek" /
+         "banget" as three more, and half a number in the name with the other
+         half in the reply. Somebody else reads them one under the other. So:
+         the name with the words; this account's last few lines in the thread
+         with the new one on the end (and its post on the front, if the post is
+         its own); and a reply of a word or two as what it is, something said
+         TO the writer ("bodoh" is "kamu bodoh"). What fails is answered by
+         judge(), so it counts the way it would have in one message. */
+      /* The end of what they said before is enough: the pieces of something
+         cut up are short and close together, and the screen costs time. */
+      const before = (early.post.code === g.code ? [early.post.text] : []).concat(showing(early.post, early.gone).filter((r) => r.code === g.code).slice(-5).map((r) => r.text)).join('\n').slice(-400);
+      const few = text.split(/\s+/).length;
+      const reads = [name + ' ' + text]
+        .concat(before && screen(before).ok ? [before + '\n' + text] : [])
+        .concat((few <= 2 ? ['kamu ' + text] : []).concat(few === 1 ? ['you are ' + text] : []).filter((t) => screen(t).kind === 'abuse'));
+      const bad = reads.find((t) => !screen(t).ok);
+      if (bad) return (await judge(env, g.code, bad, name, room, '', { row: { re: id } })) || json({ error: 'not_sent', kind: 'contact', why: STOP_SAYS.contact }, 400);
+      /* THE ROOM IS READ AGAIN, NOW, AND THAT COPY IS THE ONE WRITTEN.
+         The checks above can take seconds (the model is given four). Writing
+         back the copy from before them undid whatever happened meanwhile:
+         somebody's new post was lost, a post its writer had deleted came
+         back, a moderator's hidden mark was wiped, and an account deleted in
+         those seconds had its posts and its code written into the room again
+         with nobody left who could remove them. One more read, no more
+         writes, and the gap is the same few milliseconds a post has. */
+      const { posts, gone, post } = await find();
+      if (!post) return json({ error: 'that post is not there any more' }, 404);
+      if (threadFull(post, gone)) return full();
+      if (flooding(posts, g.code, text, Date.now())) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
       post.replies = post.replies || [];
       post.replies.push({ id: newId(), code: g.code, name, text, at: Date.now() });
       await env.DB.put('feed:' + room, JSON.stringify(fitFeed(posts, id)));
