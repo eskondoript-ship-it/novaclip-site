@@ -1,7 +1,7 @@
 /* THE THIRTEEN (27 December 2026): bugs reported from using the editor, each one made to happen here first.
    node tests/browser/edit13.cjs            all of them
    node tests/browser/edit13.cjs looks      the ones whose name has "looks" in it */
-const { open } = require('./edit-rig.cjs');
+const { open } = require('./edit-rig.cjs'), { GLB } = require('./glb-sample.cjs');
 const only = process.argv[2] || '';
 /* the big canvas the editor draws on, made small and measured: [mean r,g,b], spread */
 const PREVIEW = () => { const cv = [...document.querySelectorAll('canvas')].filter((c) => c.width >= 300 && c.offsetParent).sort((a, b) => b.width * b.height - a.width * a.height)[0];
@@ -36,6 +36,23 @@ add('1 looks: Sharpen sharpens, it does not turn the picture dark', async (e) =>
   const z = out[0]; if (z.flat.join() !== '192,57,43,255') return 'control: the test picture is not what was expected ' + z.flat;
   for (const o of out.slice(1)) { if (Math.abs(o.mean - z.mean) > 4) return 'the picture changed brightness: ' + Math.round(z.mean) + ' to ' + Math.round(o.mean);
     if (o.flat.join() !== z.flat.join()) return 'a flat area changed: ' + o.flat; if (o.edge.join() === z.edge.join()) return 'the edge was not sharpened'; if (o.a !== 255) return 'the picture went see-through'; }
+});
+
+/* the hand-made model: a red box inside a glass box, and a card of leaves with a hole for its left half */
+const MODEL = async (p) => { await p.waitForFunction(() => window.NC_3D, null, { timeout: 20000 });
+  await p.evaluate(async (GLB) => { const OPT = {}; const m = await NC_3D.read(eval(GLB)); window.M = NC_3D._addMesh('glasshouse', m); NC_3D.change({ spin: 0, turn: 0, tilt: 0, tumble: 0 });
+    window.look = () => { NC_3D._render(M, 0); const at = (x, y) => [...M.ctx.getImageData(x, y, 1, 1).data]; return { glass: at(150, 320), inside: at(240, 320), hole: at(370, 320), leaf: at(460, 320), far: at(20, 20) }; }; }, GLB); };
+add('9 glass is seen through, and the holes in a leaf stay holes', async (e) => {
+  const { p } = e; await MODEL(p);
+  const a = await p.evaluate(() => look());
+  if (a.far[3] !== 0 || a.leaf[3] !== 255 || a.leaf[1] < a.leaf[0]) return 'control: the model is not where the test looks ' + JSON.stringify(a);
+  if (!(a.inside[0] > 150 && a.inside[0] > a.inside[2] * 2)) return 'the red box inside the glass cannot be seen: ' + a.inside;
+  if (!(a.glass[3] > 40 && a.glass[3] < 200)) return 'the glass is not see-through: ' + a.glass;
+  if (a.hole[3] !== 0) return 'the hole in the leaf card is filled in: ' + a.hole;
+  const b = await p.evaluate(() => { NC_3D.change({ tex: 'none' }); return look(); });
+  if (b.hole[3] !== 0) return 'with pictures off the hole is filled in: ' + b.hole;
+  if (!(b.leaf[1] > 80 && b.leaf[1] > b.leaf[0] * 2)) return 'with pictures off the leaf is not leaf-coloured: ' + b.leaf;
+  if (!(b.inside[0] > 150) || !(b.glass[3] < 200)) return 'with pictures off the glass is solid again: ' + JSON.stringify(b);
 });
 
 (async () => { let bad = 0;

@@ -948,7 +948,7 @@
       imgs.push({ bytes: bytes, mime: im.mimeType || 'image/png', cut: !!cut });
       return slotOf[src];
     }
-    var vs = [], fs = [], fc = [], uvs = [], fts = [], anyColour = false, anyUv = false, anyTex = false;
+    var vs = [], fs = [], fc = [], uvs = [], fts = [], fas = [], anyColour = false, anyUv = false, anyTex = false, anyGlass = false;
     function addMesh(mi, M) {
       var prims = (json.meshes[mi] || {}).primitives || [];
       for (var i = 0; i < prims.length; i++) {
@@ -964,6 +964,15 @@
         var mat = pr.material != null && json.materials ? json.materials[pr.material] : null;
         var bc = mat && mat.pbrMetallicRoughness && mat.pbrMetallicRoughness.baseColorFactor;
         if (bc) { anyColour = true; col = [bc[0], bc[1], bc[2]].map(function (c) { return Math.round(Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2) * 255); }); }
+        /* GLASS. A part its file calls see-through was drawn solid, so a car's
+           windows were grey slabs and whatever sat inside a bottle was gone. How
+           much shows through is the fourth number of its colour, or, in files
+           that say "transmission" instead, most of it. */
+        var see = 255;
+        if (mat && mat.alphaMode === 'BLEND' && bc && bc[3] < 1) see = Math.max(26, Math.round(Math.max(0, bc[3]) * 255));
+        var tm = mat && mat.extensions && mat.extensions.KHR_materials_transmission;
+        if (tm && tm.transmissionFactor > 0) see = Math.min(see, Math.round(255 * (1 - .7 * Math.min(1, tm.transmissionFactor))));
+        if (see < 250) anyGlass = true;
         /* The picture on this part, and where each corner sits on it. */
         var tc = pr.attributes.TEXCOORD_0 != null ? accessorF(pr.attributes.TEXCOORD_0) : null;
         var bt = mat && mat.pbrMetallicRoughness && mat.pbrMetallicRoughness.baseColorTexture;
@@ -979,6 +988,7 @@
           fs.push(base + i0, base + i1, base + i2);
           fc.push(col[0], col[1], col[2]);
           fts.push(slot < 0 ? 255 : slot);
+          fas.push(see);
           if (tc) uvs.push(tc[i0 * 2] * su + ou, tc[i0 * 2 + 1] * sv + ov, tc[i1 * 2] * su + ou, tc[i1 * 2 + 1] * sv + ov, tc[i2 * 2] * su + ou, tc[i2 * 2 + 1] * sv + ov);
           else uvs.push(0, 0, 0, 0, 0, 0);
         }
@@ -998,6 +1008,7 @@
     var out = mesh(vs, fs, anyColour ? fc : null);
     if (anyUv) out.uv = new Float32Array(uvs);
     if (anyTex) { out.ft = new Uint8Array(fts); out.imgs = imgs; }
+    if (anyGlass) out.fa = new Uint8Array(fas);
     return out;
   }
 
@@ -1015,7 +1026,7 @@
         if (at === undefined) { at = vs.length / 3; map.set(key, at); vs.push(m.v[i], m.v[i + 1], m.v[i + 2]); }
         remap[i / 3] = at;
       }
-      var fs = [], fc = m.fc ? [] : null, uv = m.uv ? [] : null, ft = m.ft ? [] : null;
+      var fs = [], fc = m.fc ? [] : null, uv = m.uv ? [] : null, ft = m.ft ? [] : null, fa = m.fa ? [] : null;
       for (i = 0; i < m.f.length; i += 3) {
         var a = remap[m.f[i]], b = remap[m.f[i + 1]], c = remap[m.f[i + 2]];
         if (a === b || b === c || a === c) continue;
@@ -1025,10 +1036,12 @@
            the picture stays where it was even though the shape is coarser. */
         if (uv) for (var q = 0; q < 6; q++) uv.push(m.uv[i * 2 + q]);
         if (ft) ft.push(m.ft[i / 3]);
+        if (fa) fa.push(m.fa[i / 3]);
       }
       best = mesh(vs, fs, fc);
       if (uv) best.uv = new Float32Array(uv);
       if (ft) best.ft = new Uint8Array(ft);
+      if (fa) best.fa = new Uint8Array(fa);
       if (m.imgs) best.imgs = m.imgs;
       if (fs.length / 3 <= FACE_MAX) break;
     }
@@ -1107,6 +1120,13 @@
     var d = g.getImageData(0, 0, w, h);
     return { w: w, h: h, px: new Uint32Array(d.data.buffer.slice(0)), cut: false };
   }
+  /* The average of a picture where it is not a hole. Worked out once. */
+  function solidColour(t) {
+    if (t.avg !== undefined) return t.avg;
+    var r = 0, g = 0, b = 0, n = 0, px = t.px, step = Math.max(1, (px.length / 4096) | 0);
+    for (var i = 0; i < px.length; i += step) { var q = px[i]; if ((q >>> 24) >= 110) { r += q & 255; g += (q >> 8) & 255; b += (q >> 16) & 255; n++; } }
+    return (t.avg = n ? ((0xFF000000 | (Math.round(b / n) << 16) | (Math.round(g / n) << 8) | Math.round(r / n)) >>> 0) : 0xFF808080);
+  }
   function decodeBytes(bytes, mime) {
     try {
       var blob = new Blob([bytes], { type: mime || 'image/png' });
@@ -1144,6 +1164,10 @@
         if (m.fc) {
           var u = (m.uv[i * 6] + m.uv[i * 6 + 2] + m.uv[i * 6 + 4]) / 3, v = (m.uv[i * 6 + 1] + m.uv[i * 6 + 3] + m.uv[i * 6 + 5]) / 3;
           var px = t.px[((((v + 64) * t.h) | 0) & (t.h - 1)) * t.w + ((((u + 64) * t.w) | 0) & (t.w - 1))];
+          /* The middle of a leaf's card is often the gap between two leaves,
+             and a gap has no colour: it read as black. Then the picture's
+             colour where it has any. */
+          if (t.cut && (px >>> 24) < 110) px = solidColour(t);
           m.fc[i * 3] = px & 255; m.fc[i * 3 + 1] = (px >> 8) & 255; m.fc[i * 3 + 2] = (px >> 16) & 255;
         }
       }
@@ -1274,7 +1298,15 @@
   /* What is to be drawn on this model now, or null for flat colours. */
   function activeTex(M) {
     var s = M.spec, m = M.mesh, kind = s.tex || 'none';
-    if (kind === 'none' || s.style === 'wire') return null;
+    if (s.style === 'wire') return null;
+    /* Pictures off, on a model whose pictures have holes in them (leaves, a
+       fence): the holes are still holes. Each card was drawn whole, a tree
+       of squares. And glass needs the pixel renderer to be seen through. */
+    if (kind === 'none') {
+      var holes = !!(m.tex && m.ft && m.uv && m.tex.some(function (t) { return t && t.cut; }));
+      if (holes) return { list: m.tex, ft: m.ft, uv: m.uv, tile: 1, holes: true };
+      return m.fa ? { list: [], ft: null, uv: null, tile: 1, flat: true } : null;
+    }
     if (kind === 'file') {
       if (!(m.tex && m.tex.length && m.uv && m.ft)) return null;
       return { list: m.tex, ft: m.ft, uv: m.uv, tile: 1 };
@@ -1301,7 +1333,21 @@
     var m = M.mesh, s = M.spec, f = m.f, tv = M.tv, rv = M.rv, nf = f.length / 3, uv = T.uv, ft = T.ft, list = T.list, tile = T.tile;
     var base = hexRgb(s.color), own = s.own && m.fc, fc = m.fc;
     var lx = -.42, ly = .62, lz = .66, EPS = -1e-4;
-    for (var fi = 0; fi < nf; fi++) {
+    /* SOLID FIRST, THEN THE GLASS, FAR TO NEAR. Glass is laid over what is
+       already there and leaves the depth alone, so the thing behind a window
+       is still there to be seen through the next one. */
+    var fa = m.fa || null, holesOnly = !!T.holes, flatOnly = !!T.flat, order = null, glass = [];
+    if (fa) {
+      for (var gi = 0; gi < nf; gi++) if (fa[gi] < 250) glass.push(gi);
+      if (glass.length) {
+        glass.sort(function (p, q) { return (tv[f[p * 3] * 3 + 2] + tv[f[p * 3 + 1] * 3 + 2] + tv[f[p * 3 + 2] * 3 + 2]) - (tv[f[q * 3] * 3 + 2] + tv[f[q * 3 + 1] * 3 + 2] + tv[f[q * 3 + 2] * 3 + 2]); });
+        order = new Uint32Array(nf); var on = 0;
+        for (gi = 0; gi < nf; gi++) if (fa[gi] >= 250) order[on++] = gi;
+        for (gi = 0; gi < glass.length; gi++) order[on++] = glass[gi];
+      }
+    }
+    for (var oi = 0; oi < nf; oi++) {
+      var fi = order ? order[oi] : oi, al = fa && fa[fi] < 250 ? fa[fi] : 255, ia, da, oa;
       var a = f[fi * 3] * 3, b = f[fi * 3 + 1] * 3, c = f[fi * 3 + 2] * 3;
       var ax = tv[a] * ss, ay = tv[a + 1] * ss, az = tv[a + 2], bx = tv[b] * ss, by = tv[b + 1] * ss, bz = tv[b + 2], cx = tv[c] * ss, cy = tv[c + 1] * ss, cz = tv[c + 2];
       var area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
@@ -1314,17 +1360,19 @@
       var nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
       var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
       var d = Math.abs((nx * lx + ny * ly + nz * lz) / nl), lit = .34 + .66 * d, sh = Math.pow(d, 22) * .3 * 255;
-      var tex = ft ? (ft[fi] === 255 ? null : list[ft[fi]]) : list[0];
+      var tex = flatOnly ? null : ft ? (ft[fi] === 255 ? null : list[ft[fi]]) : list[0];
+      if (holesOnly && tex && !tex.cut) tex = null;        /* no holes in this one: its flat colour */
       var inv = 1 / area;
       /* how much of corner A and corner B a pixel is, and how that changes a
          pixel to the right */
       var d0x = (by - cy) * inv, d0y = (cx - bx) * inv, d1x = (cy - ay) * inv, d1y = (ax - cx) * inv;
       var px0 = minx + .5, py0 = miny + .5;
       var w0r = ((bx - px0) * (cy - py0) - (cx - px0) * (by - py0)) * inv, w1r = ((cx - px0) * (ay - py0) - (ax - px0) * (cy - py0)) * inv;
-      var x, y, w0, w1, w2, z, at, r, g, bl;
+      var x, y, w0, w1, w2, z, at, r, g, bl, dst;
+      var col = own ? [fc[fi * 3], fc[fi * 3 + 1], fc[fi * 3 + 2]] : base;
+      var fr = Math.min(255, col[0] * lit + sh) | 0, fg = Math.min(255, col[1] * lit + sh) | 0, fb = Math.min(255, col[2] * lit + sh) | 0;
       if (!tex) {
-        var col = own ? [fc[fi * 3], fc[fi * 3 + 1], fc[fi * 3 + 2]] : base;
-        r = Math.min(255, col[0] * lit + sh) | 0; g = Math.min(255, col[1] * lit + sh) | 0; bl = Math.min(255, col[2] * lit + sh) | 0;
+        r = fr; g = fg; bl = fb;
         var flat = (0xFF000000 | (bl << 16) | (g << 8) | r) >>> 0;
         for (y = miny; y <= maxy; y++, w0r += d0y, w1r += d1y) {
           w0 = w0r; w1 = w1r; at = y * n + minx;
@@ -1333,7 +1381,10 @@
             if (w0 < EPS || w1 < EPS || w2 < EPS) continue;
             z = w0 * az + w1 * bz + w2 * cz;
             if (z <= zb[at]) continue;
-            zb[at] = z; u32[at] = flat;
+            if (al === 255) { zb[at] = z; u32[at] = flat; continue; }
+            /* glass over what is there, which may be nothing at all */
+            dst = u32[at]; da = (dst >>> 24) * (255 - al) / 255; oa = al + da;
+            u32[at] = ((Math.round(oa) << 24) | (((bl * al + ((dst >> 16) & 255) * da) / oa) << 16) | (((g * al + ((dst >> 8) & 255) * da) / oa) << 8) | ((r * al + (dst & 255) * da) / oa)) >>> 0;
           }
         }
         continue;
@@ -1349,9 +1400,11 @@
           if (z <= zb[at]) continue;
           var t = tp[(((w0 * v0 + w1 * v1 + w2 * v2) | 0) & mh) * tw + (((w0 * u0 + w1 * u1 + w2 * u2) | 0) & mw)];
           if (cut && (t >>> 24) < 110) continue;        /* a hole in the picture is a hole in the model */
-          r = (t & 255) * lit + sh; g = ((t >> 8) & 255) * lit + sh; bl = ((t >> 16) & 255) * lit + sh;
-          zb[at] = z;
-          u32[at] = (0xFF000000 | ((bl > 255 ? 255 : bl | 0) << 16) | ((g > 255 ? 255 : g | 0) << 8) | (r > 255 ? 255 : r | 0)) >>> 0;
+          if (holesOnly) { r = fr; g = fg; bl = fb; }
+          else { r = (t & 255) * lit + sh; g = ((t >> 8) & 255) * lit + sh; bl = ((t >> 16) & 255) * lit + sh; r = r > 255 ? 255 : r | 0; g = g > 255 ? 255 : g | 0; bl = bl > 255 ? 255 : bl | 0; }
+          if (al === 255) { zb[at] = z; u32[at] = (0xFF000000 | (bl << 16) | (g << 8) | r) >>> 0; continue; }
+          dst = u32[at]; da = (dst >>> 24) * (255 - al) / 255; oa = al + da;
+          u32[at] = ((Math.round(oa) << 24) | (((bl * al + ((dst >> 16) & 255) * da) / oa) << 16) | (((g * al + ((dst >> 8) & 255) * da) / oa) << 8) | ((r * al + (dst & 255) * da) / oa)) >>> 0;
         }
       }
     }
@@ -1514,7 +1567,7 @@
         var tx = db.transaction('mesh', 'readwrite');
         /* The pictures go in as the arrays of pixels the renderer reads, so
            nothing has to be decoded again when the project is opened. */
-        tx.objectStore('mesh').put({ v: m.v, f: m.f, fc: m.fc, uv: m.uv || null, ft: m.ft || null,
+        tx.objectStore('mesh').put({ v: m.v, f: m.f, fc: m.fc, uv: m.uv || null, ft: m.ft || null, fa: m.fa || null,
           tex: m.tex ? m.tex.map(function (t) { return t ? { w: t.w, h: t.h, px: t.px, cut: !!t.cut } : null; }) : null }, id);
         tx.oncomplete = function () { res(true); }; tx.onerror = function () { res(false); };
       });
@@ -1528,6 +1581,7 @@
           var x = q.result; if (!x || !x.v) { res(null); return; }
           var m = { v: x.v, f: x.f, fc: x.fc || null };
           if (x.uv) m.uv = x.uv;
+          if (x.fa) m.fa = x.fa;
           if (x.ft && x.tex) { m.ft = x.ft; m.tex = x.tex; }
           res(m);
         };
@@ -1985,6 +2039,7 @@
     wrap: function () { var c = current(); return c ? wrapOf(c.M) : 'around'; },
     /* for the tests: the model canvas of an asset, and a forced render */
     _model: function (assetId) { return BY_ASSET[assetId] || null; },
+    _addMesh: function (label, m) { return add(label, m, ''); },
     _render: render
   };
   boot();
