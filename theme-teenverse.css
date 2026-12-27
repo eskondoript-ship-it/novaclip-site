@@ -901,3 +901,29 @@ html[data-theme="light"] .tv-modal          { background: rgba(16,24,44,.45); }
 /* the hero's magenta wash is a tint on a dark ground; on white it needs to be
    fainter or it reads as a stain rather than as light */
 html[data-theme="light"] .tv-hero .g2       { background: rgba(176,0,155,.07); }
+
+/* ---- replies under a post ------------------------------------------------ */
+.tv-post .bar .r { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.tv-thread { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--tv-n800); display: grid; gap: 10px; }
+.tv-thread .none { margin: 0; font-size: 13px; color: var(--tv-n400); }
+.tv-reply { background: var(--tv-n900); border: 1px solid var(--tv-n800); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.tv-reply .rh { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tv-reply .rh b { font-size: 13px; color: #fff; }
+.tv-reply .rh .when { font-family: var(--tv-mono); font-size: 11px; color: var(--tv-n500); }
+.tv-reply p { margin: 6px 0 0; font-size: 14px; line-height: 1.55; color: var(--tv-n300); white-space: pre-line; overflow-wrap: anywhere; }
+.tv-reply .ra { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+.tv-reply .ra button {
+  min-height: 36px; padding: 0 10px; border: 0; border-radius: 6px; cursor: pointer;
+  background: transparent; color: var(--tv-n400); font-size: 12px; font-weight: 700;
+}
+.tv-reply .ra button:hover { color: #fff; background: var(--tv-n800); }
+.tv-replybox textarea {
+  width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px;
+  background: var(--tv-n900); color: #fff; border: 1px solid var(--tv-n700); border-radius: 10px;
+  padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.5;
+}
+.tv-replybox textarea:focus { outline: 2px solid var(--tv-green); outline-offset: 1px; }
+.tv-replybox .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.tv-replybox .left { font-family: var(--tv-mono); font-size: 12px; color: var(--tv-n400); }
+.tv-replybox .tv-btn { min-height: 44px; }
+.tv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

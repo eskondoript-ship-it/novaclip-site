@@ -266,8 +266,42 @@
     return out;
   }
 
+  /* REPLIES. A thread sits folded under its post and opens in place, so a
+     page of forty posts is still forty posts until somebody asks to read
+     one. What is typed is kept in S_.drafts, because every tap redraws the
+     whole list and a half-written reply would otherwise vanish with it. */
+  var REPLY_MAX = 300, REPLIES_MAX = 20;
+  function thread(p) {
+    var list = p.replies || [], full = list.length >= REPLIES_MAX;
+    var draft = (S_.drafts && S_.drafts[p.id]) || '';
+    return (
+      "<div class='tv-thread' data-th='" + esc(p.id) + "'>" +
+        (list.length ? list.map(function (r) {
+          return "<div class='tv-reply'><div class='rh'><b>" + esc(r.name || 'Someone') + '</b>' +
+            (r.mine ? "<span class='tv-chip'>YOU</span>" : '') +
+            "<span class='when'>" + ago(r.at) + '</span></div>' +
+            "<p>" + esc(r.text || '') + '</p>' +
+            "<div class='ra'>" +
+              (r.mine ? "<button type='button' data-rdel='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>Delete</button>" : '') +
+              "<button type='button' data-rflag='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>Report</button>" +
+            '</div></div>';
+        }).join('') : "<p class='none'>No replies yet. Say something kind or useful.</p>") +
+        (full
+          ? "<p class='none'>This post has " + REPLIES_MAX + " replies, which is as many as one post can hold. Start a new post to carry on.</p>"
+          : "<div class='tv-replybox'>" +
+              "<label class='tv-sr' for='tvR" + esc(p.id) + "'>Write a reply</label>" +
+              "<textarea id='tvR" + esc(p.id) + "' rows='2' maxlength='" + REPLY_MAX + "' data-rt='" + esc(p.id) +
+                "' placeholder='Write a reply'>" + esc(draft) + '</textarea>' +
+              "<div class='row'><span class='left' data-rc='" + esc(p.id) + "'>" + (REPLY_MAX - draft.length) + ' left</span>' +
+              "<button class='tv-btn tv-btn-mag' type='button' data-rs='" + esc(p.id) + "'>Send reply</button></div>" +
+            '</div>') +
+      '</div>'
+    );
+  }
+
   function postCard(p) {
-    var mine = myName() && p.name === myName();
+    var mine = p.mine || (myName() && p.name === myName());
+    var open = !!(S_.open && S_.open[p.id]), nReplies = (p.replies || []).length;
     var ups = ls('nc_tv_up', {});
     var up = !!ups[p.id];
     var reacts = p.reactions || {};
@@ -302,9 +336,14 @@
                      esc(p.id) + "' data-e='" + e + "'>" + e + (n ? ' ' + n : '') + '</button>';
             }).join('') +
           '</div>' +
+          "<div class='r'>" +
+          "<button class='tv-act" + (open ? ' on' : '') + "' type='button' data-rp='" + esc(p.id) + "' aria-expanded='" + open + "'>" +
+            I.msg + '<span>' + (nReplies ? 'Replies (' + nReplies + ')' : 'Reply') + '</span></button>' +
           "<button class='tv-act' type='button' data-flag='" + esc(p.id) + "' title='Report'>" +
             I.flag + '<span>Report</span></button>' +
           '</div>' +
+          '</div>' +
+          (open ? thread(p) : '') +
         '</div>' +
       '</article>'
     );
@@ -806,7 +845,7 @@
     S_.posts = ls('nc_tv_posts', []);
     if (!server()) { render(); return; }
     Promise.all([
-      api('/feed').catch(function () { return null; }),
+      (myKey() ? api('/feed', { key: myKey(), code: myCode(), room: 'main' }) : api('/feed')).catch(function () { return null; }),
       api('/groups', { key: myKey(), code: myCode() }).catch(function () { return null; }),
       loadHidden()
     ]).then(function (r) {
@@ -817,6 +856,7 @@
           return { id: p.id, name: p.name, title: t.length > 1 ? t[0] : '',
                    text: t.length > 1 ? t.slice(1).join('\n\n') : (p.text || ''),
                    channel: p.channel || 'general', tags: p.tags || [],
+                   mine: !!p.mine, replies: p.replies || [],
                    at: p.at, up: p.up || 0, avatar: '👤' };
         });
       }
@@ -885,6 +925,35 @@
     });
     [].forEach.call(m.querySelectorAll('[data-flag]'), function (b) {
       b.onclick = function () { report(b.getAttribute('data-flag')); };
+    });
+    /* replies */
+    [].forEach.call(m.querySelectorAll('[data-rp]'), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-rp');
+        S_.open = S_.open || {};
+        S_.open[id] = !S_.open[id];
+        render();
+        var box = S_.open[id] && document.getElementById('tvR' + id);
+        if (box) { try { box.focus({ preventScroll: true }); } catch (e) { box.focus(); } }
+      };
+    });
+    [].forEach.call(m.querySelectorAll('[data-rt]'), function (t) {
+      t.oninput = function () {
+        var id = t.getAttribute('data-rt');
+        S_.drafts = S_.drafts || {};
+        S_.drafts[id] = t.value;
+        var c = m.querySelector("[data-rc='" + id + "']");
+        if (c) c.textContent = (REPLY_MAX - t.value.length) + ' left';
+      };
+    });
+    [].forEach.call(m.querySelectorAll('[data-rs]'), function (b) {
+      b.onclick = function () { sendReply(b.getAttribute('data-rs'), b); };
+    });
+    [].forEach.call(m.querySelectorAll('[data-rdel]'), function (b) {
+      b.onclick = function () { deleteReply(b.getAttribute('data-in'), b.getAttribute('data-rdel')); };
+    });
+    [].forEach.call(m.querySelectorAll('[data-rflag]'), function (b) {
+      b.onclick = function () { report(b.getAttribute('data-in'), b.getAttribute('data-rflag')); };
     });
 
     var hp = $('tvHeroPost'); if (hp) hp.onclick = function () { openCreate(); };
@@ -969,11 +1038,46 @@
       }).catch(function () { toast('Could not reach the server.', 'error'); });
   }
 
-  function report(id) {
+  /* What the server sent back for one post replaces the replies the page
+     was holding for it, so the thread shown is the thread stored. */
+  function takeReplies(r) {
+    if (!r || !r.post) return;
+    var p = S_.posts.filter(function (x) { return String(x.id) === String(r.post.id); })[0];
+    if (p) p.replies = r.post.replies || [];
+  }
+  function sendReply(id, btn) {
+    var text = ((S_.drafts && S_.drafts[id]) || '').trim();
+    if (!text) return toast('Write a reply first.', 'error');
+    if (!myName()) return toast('Set a name on your profile first.', 'error');
+    if (!server()) return toast('Replies need the community server.', 'error');
+    if (btn) btn.disabled = true;
+    api('/post/reply', { key: myKey(), code: myCode(), name: myName(), room: 'main', id: id, text: text })
+      .then(function (r) {
+        if (btn) btn.disabled = false;
+        if (window.ncNotPosted && ncNotPosted(r)) return;
+        /* The post went while the reply was being written: show what is there now. */
+        if (r.error) { toast(r.why || r.detail || r.message || r.error, 'error'); if (/not there/.test(r.error)) load(); return; }
+        S_.drafts[id] = '';
+        takeReplies(r);
+        toast('Reply sent.', 'success');
+        render();
+      }).catch(function () { if (btn) btn.disabled = false; toast('Could not reach the server.', 'error'); });
+  }
+  function deleteReply(id, rid) {
+    if (!confirm('Delete your reply?')) return;
+    api('/post/reply/delete', { key: myKey(), code: myCode(), room: 'main', id: id, reply: rid })
+      .then(function (r) {
+        if (r.error) { toast(r.why || r.error, 'error'); return load(); }
+        takeReplies(r);
+        render();
+      }).catch(function () { toast('Could not reach the server.', 'error'); });
+  }
+
+  function report(id, reply) {
     var why = prompt('What is wrong with it?\n\nBullying / Unsafe / Spam / Something else');
     if (why === null) return;
     if (!server()) return toast('Reports need the community server.', 'error');
-    api('/report', { postId: id, room: 'main', key: myKey(), code: myCode(), reason: why || 'Not specified' }).then(function (r) {
+    api('/report', Object.assign({ postId: id, room: 'main', key: myKey(), code: myCode(), reason: why || 'Not specified' }, reply ? { reply: reply } : {})).then(function (r) {
       if (r.error) return toast(r.error, 'error');
       toast('Reported. A moderator will look.', 'success');
     }).catch(function () { toast('Could not send the report.', 'error'); });
