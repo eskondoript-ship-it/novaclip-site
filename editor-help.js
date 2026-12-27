@@ -146,7 +146,7 @@
       title: 'Audio',
       what: 'Music, voiceover and the five audio effects.',
       steps: [
-        '<b>Import Audio</b> for a file you have; <b>Record Voiceover</b> to speak into it now.',
+        '<b>Import Audio</b> for a file you have; <b>Record Voiceover</b> to speak into it now; <b>Text to speech</b> to type the words and let a voice say them.',
         'Drag what you imported onto an <b>A</b> lane.',
         'Select the audio clip, then use <b>Volume</b>, <b>Fade In</b> and <b>Fade Out</b> in the Audio tab on the right.',
         'Noise Reduction, EQ, Reverb, Bass Boost and Compressor each open their own controls.'
@@ -181,7 +181,7 @@
       steps: [
         'Pick the clip you want it to work on first — nearly all of these act on the selection.',
         '<b>Analysis</b>: Time the Captions lays empty caption cards on every phrase; Cut the Silence splits either side of each silent gap; Find the Scenes splits where the picture changes.',
-        '<b>Audio</b>: Read It Aloud speaks a text clip; Change a Voice runs on this device.',
+        '<b>Audio</b>: Text to Speech turns words you type into a voice on your timeline; Change a Voice runs on this device.',
         '<b>Color</b> and <b>Video</b>: Auto Color Grade, Auto Brightness, Contrast Boost, Punch In and the rest each make one change you can undo.'
       ],
       tip: 'Every one of these is a normal edit once it has run, so Ctrl+Z undoes it. Try one, look, undo — that is cheaper than reading about it.'
