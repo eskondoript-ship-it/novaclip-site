@@ -35,7 +35,7 @@
       url: '',
       hosts: ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'] },
     { id: 'discord',      name: 'Discord', what: '',                whatId: '',
-      url: '',
+      url: 'https://discord.gg/jnMJj8jYa',
       hosts: ['discord.gg', 'discord.com', 'www.discord.com'] }
   ];
 

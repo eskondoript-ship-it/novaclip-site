@@ -19,12 +19,12 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
     say(got.every((a) => a.target === '_blank' && /noopener/.test(a.rel) && /noreferrer/.test(a.rel)), tag + 'every link opens in a new tab and tells the other site nothing', JSON.stringify(got));
     const yt = got.filter((a) => /^youtube/.test(a.id)).map((a) => a.id + '=' + a.href).sort().join(' ');
     say(yt === 'youtube-game=https://www.youtube.com/channel/UCebGko6YQ-Ud6DKZTOcrKjw youtube=https://www.youtube.com/channel/UC_qm_Rr3ABqg9aMnT-n4d8w', tag + 'both YouTube channels are linked, each on its own line', yt);
+    say(got.some((a) => a.id === 'discord' && a.href === 'https://discord.gg/jnMJj8jYa'), tag + 'the Discord invite is linked', JSON.stringify(got.map((a) => a.href)));
     /* a Discord channel address only opens for people already in the server, so it is not shown; an invite is (the control, below) */
     await p.evaluate(() => ncLinks.set({ discord: 'https://discord.com/channels/1586762207713173526/1586762209856323630' }));
     say(!(await seen()).some((a) => a.id === 'discord'), tag + 'a Discord channel address, which is not an invite, is not shown');
     await p.evaluate(() => ncLinks.set({ discord: 'https://discord.com/invite/example' }));
     say((await seen()).some((a) => a.id === 'discord'), tag + 'a Discord invite is shown');
-    await p.evaluate(() => ncLinks.set({ discord: '' }));
     /* an address on the wrong site, a non-https one and a script are all left out; a right one is shown (the control) */
     await p.evaluate(() => ncLinks.set({ youtube: 'https://www.youtube.com/@example', 'youtube-game': 'https://evil.example/@novaclip', x: 'javascript:alert(1)', discord: 'http://discord.gg/abc' }));
     got = await seen(); const ids = got.map((a) => a.id).sort().join(',');
