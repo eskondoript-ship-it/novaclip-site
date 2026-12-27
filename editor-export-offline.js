@@ -453,65 +453,8 @@
     }
     return end;
   }
-  function packAudio(buffer, kind) {
-    if (!buffer || typeof AudioEncoder !== 'function' || typeof AudioData !== 'function') return Promise.resolve(null);
-    var chans = Math.min(2, buffer.numberOfChannels);
-    var cfg = { codec: kind === 'aac' ? 'mp4a.40.2' : 'opus', sampleRate: buffer.sampleRate,
-                numberOfChannels: chans, bitrate: AUDIO_BPS };
-    return AudioEncoder.isConfigSupported(cfg).then(function (sup) {
-      if (!sup || !sup.supported) return null;
-      return new Promise(function (resolve) {
-        var enc, failed = '', chunks = [], desc = null, settled = false;
-        var done = function (v) { if (settled) return; settled = true; try { if (enc && enc.state !== 'closed') enc.close(); } catch (e) {} resolve(v); };
-        try {
-          enc = new AudioEncoder({
-            output: function (chunk, meta) {
-              try {
-                var data = new Uint8Array(chunk.byteLength);
-                chunk.copyTo(data);
-                if (!desc && meta && meta.decoderConfig) desc = meta.decoderConfig;
-                chunks.push({ data: data, type: chunk.type === 'delta' ? 'delta' : 'key',
-                              ts: chunk.timestamp, dur: chunk.duration || 0 });
-              } catch (e) { failed = failed || String((e && e.message) || e); }
-            },
-            error: function (e) { failed = failed || String((e && e.message) || e); }
-          });
-          enc.configure(cfg);
-        } catch (e) { return done(null); }
-        var total = buffer.length, CH = 4096, at = 0;
-        var left = buffer.getChannelData(0), right = chans > 1 ? buffer.getChannelData(1) : left;
-        var guard = setTimeout(function () { failed = failed || 'the sound encoder did not finish'; done(null); }, 60000);
-        (function feed() {
-          try {
-            /* A few buffers at a time, and wait while the encoder is behind.
-               All of a song used to be queued in one go — 770 buffers for a
-               minute — and how an encoder takes that is its own business. */
-            var burst = 0;
-            while (at < total && !failed && burst < 24 && enc.encodeQueueSize < 24) {
-              var n = Math.min(CH, total - at), inter = new Float32Array(n * chans);
-              for (var i = 0; i < n; i++) { inter[i * chans] = left[at + i]; if (chans > 1) inter[i * chans + 1] = right[at + i]; }
-              var data = new AudioData({ format: 'f32', sampleRate: buffer.sampleRate, numberOfFrames: n,
-                                         numberOfChannels: chans, timestamp: Math.round(at / buffer.sampleRate * 1e6), data: inter });
-              enc.encode(data); data.close();
-              at += n; burst++;
-            }
-          } catch (e) { failed = failed || String((e && e.message) || e); }
-          if (failed) { clearTimeout(guard); return done(null); }
-          if (at < total) return setTimeout(feed, 0);
-          enc.flush().then(function () {
-            clearTimeout(guard);
-            if (failed || !chunks.length) return done(null);
-            /* ALL OF IT, OR NOT THIS CODEC. Part of a song is not a result. */
-            var last = chunks[chunks.length - 1], first = chunks[0].ts;
-            var covered = (last.ts + last.dur - first) / 1e6, want = total / buffer.sampleRate;
-            if (covered < want * 0.97 - 0.05) return done(null);
-            done({ codec: kind, sampleRate: buffer.sampleRate, channels: chans, chunks: chunks,
-                   first: first, description: desc });
-          }, function () { clearTimeout(guard); done(null); });
-        })();
-      });
-    }).catch(function () { return null; });
-  }
+  /* (The encoding itself is packPieces, below: the same order, a piece at a time.) */
+
   /* ==========================================================================
      THE SOUND, IN PIECES
      ==========================================================================
@@ -3351,6 +3294,9 @@
                encoder: typeof VideoEncoder === 'function',
                wrapped: !!(window.__ncPickRecorder && window.__ncPickRecorder.__offlineWrapped),
                active: !!window.__ncOfflineExport };
-    }
+    },
+    /* For the tests: the sound of the whole timeline mixed in one go (how it
+       was done, and what the pieces are checked against), and in pieces. */
+    _sound: { whole: renderAudio, rows: mixRows, piece: mixPiece, PIECE: MIX_PIECE }
   };
 })();

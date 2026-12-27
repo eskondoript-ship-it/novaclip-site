@@ -208,6 +208,35 @@ add('6 a long export is not held in memory: the file is written in pieces and th
   if (mem.block > 8 * 1048576) return 'the file was handed over as one block of ' + (mem.block / 1048576).toFixed(1) + ' MB (the file is ' + (size / 1048576).toFixed(1) + ' MB)';
 });
 
+add('6 the sound mixed in pieces is the same sound as the whole mix: fades, speed and a reversed clip, across the joins', async (e) => {
+  const cp = require('child_process'), os = require('os'), path = require('path'), fs = require('fs');
+  try { cp.execSync('ffmpeg -version', { stdio: 'ignore' }); } catch (x) { console.log('     (no ffmpeg here: skipped)'); return; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-mix-'));   /* a rising note, so that sound put a moment early or late is a different sound */
+  cp.execSync(`ffmpeg -nostdin -loglevel error -y -f lavfi -i "aevalsrc='0.5*sin(2*PI*(200+9*t)*t)':s=48000:d=70" -c:a pcm_s16le chirp.wav`, { cwd: dir });
+  const { p } = e; await p.setInputFiles('input[type=file][accept^="video"]', [path.join(dir, 'chirp.wav')]);
+  await p.waitForFunction(() => S().assets.filter((a) => a.kind === 'audio' && a.duration > 0).length === 1, null, { timeout: 30000 });
+  const r = await p.evaluate(async () => { S().clips.slice().forEach((c) => S().deleteClip(c.id)); const A = S().assets.find((a) => a.kind === 'audio'), at = S().tracks.find((t) => t.kind === 'audio').id;
+    const put = (start, patch) => { S().addClipFromAsset(A.id, at, start); const c = S().clips[S().clips.length - 1]; S().updateClip(c.id, patch); };
+    put(0, { duration: 26, sourceStart: 1.5, fadeIn: 2, fadeOut: 1.5, volume: 0.8 });
+    put(26.5, { duration: 11, sourceStart: 4, speed: { rate: 2, reverse: false }, fadeIn: 5 });  /* half way up its fade-in where the second piece is begun (28s), and still fading at the join (30s) */
+    put(38, { duration: 24.5, sourceStart: 10, fadeOut: 7, volume: 0.6 });                        /* part way down its fade-out where the third piece is begun (58s) */
+    put(63, { duration: 5, sourceStart: 20, speed: { rate: 1, reverse: true } });
+    const X = NC_EXPORT_OFFLINE._sound; if (!X) return { none: true };
+    const secs = 68, whole = await X.whole(secs), rows = await X.rows(), L = whole.getChannelData(0), n = L.length, got = new Float32Array(n); let longest = 0;
+    for (let t0 = 0; t0 < secs; t0 += X.PIECE) { const t1 = Math.min(secs, t0 + X.PIECE), pc = await X.piece(rows, t0, t1); if (!pc) continue; longest = Math.max(longest, pc.buf.duration);
+      const d = pc.buf.getChannelData(0), o = Math.round(t0 * 48000); for (let i = 0; i + pc.skip < d.length && o + i < n; i++) got[o + i] = d[pc.skip + i]; }
+    let worst = 0, where = 0, shifted = 0, loud = 0; for (let i = 0; i < n; i++) { const d = Math.abs(got[i] - L[i]); if (d > worst) { worst = d; where = i / 48000; } if (i > 480) shifted = Math.max(shifted, Math.abs(got[i - 480] - L[i])); loud = Math.max(loud, Math.abs(L[i])); }
+    return { worst, where, shifted, loud, longest, fades: S().clips.map((c) => (c.fadeIn || 0) + '/' + (c.fadeOut || 0)).join(','), speeds: S().clips.map((c) => (c.speed && c.speed.rate) + (c.speed && c.speed.reverse ? 'r' : '')).join(',') }; });
+  if (r.none) return 'there is no way to mix the sound in pieces';
+  if (r.speeds !== '1,2,1,1r') return 'control: the clips are not as set: ' + r.speeds;
+  if (r.fades !== '2/1.5,5/0,0/7,0/0') return 'control: the fades are not as set: ' + r.fades;
+  if (!(r.loud > 0.3)) return 'control: the whole mix is silent';
+  if (!(r.shifted > 0.2)) return 'control: the same sound a hundredth of a second late should read as different, it differs by ' + r.shifted;
+  if (r.longest > 40) return 'a piece was ' + r.longest + 's long';
+  if (process.env.NC_SHOW) console.log('     worst difference ' + r.worst + ' at ' + r.where.toFixed(2) + 's');
+  if (r.worst > 0.002) return 'the pieces differ from the whole mix by ' + r.worst.toFixed(4) + ' at ' + r.where.toFixed(2) + 's';
+});
+
 (async () => { let bad = 0;
   for (const c of CASES.filter((c) => c.name.includes(only))) { const e = await open(c.opt || {}); let why = '';
     try { why = await c.run(e); } catch (x) { why = 'threw: ' + String(x && x.message || x).slice(0, 400); }
