@@ -80,6 +80,20 @@ add('10 "Drop in" lands at the height the clip is set to', async (e) => {
   if (!(c.cy > a.cy + 10)) return 'height set before Drop in: lands at ' + c.cy + ' (middle is ' + a.cy + ')';
 });
 
+add('11 a 3D clip put at the playhead stays there when it is cut', async (e) => {
+  const { p } = e; await p.waitForFunction(() => window.NC_3D && window.NC_TIDY !== undefined || window.NC_3D, null, { timeout: 20000 });
+  await p.evaluate(() => S().setPlayhead(4)); await p.evaluate(() => { NC_3D.add('cube'); }); await p.waitForTimeout(300);
+  const a = await p.evaluate(() => S().clips.map((c) => c.start)); if (a.join() !== '4') return 'control: the model should be added at the playhead (4): ' + a;
+  await p.evaluate(() => S().setPlayhead(6)); await p.waitForTimeout(200); await p.evaluate(() => S().splitClip(S().clips[0].id, 6));
+  const b = await p.evaluate(() => ({ at: S().clips.map((c) => c.start).sort((x, y) => x - y), ph: S().playhead }));
+  if (b.at.length !== 2) return 'control: the cut should make two pieces: ' + b.at;
+  if (b.at.join() !== '4,6' || Math.abs(b.ph - 6) > 0.01) return 'after the cut the pieces are at ' + b.at + ' with the playhead at ' + b.ph + ' (wanted 4,6 and 6)';
+  /* control: footage that is adrift is still pulled to the front by a cut, as asked for */
+  const c = await p.evaluate(() => { S().clips.slice().forEach((x) => S().deleteClip(x.id)); S().addAssets([{ id: 'vid_t', name: 'v', kind: 'video', url: 'blob:none', duration: 10, width: 640, height: 360, createdAt: 1 }]);
+    const tk = S().tracks.filter((t) => t.kind === 'video')[0]; S().addClipFromAsset('vid_t', tk.id, 3); const id = S().clips[0].id; S().setPlayhead(5); S().splitClip(id, 5); return S().clips.map((x) => x.start).sort((x, y) => x - y).join(); });
+  if (c !== '0,2') return 'control: a cut video that was adrift should close up to the front (0,2): ' + c;
+});
+
 (async () => { let bad = 0;
   for (const c of CASES.filter((c) => c.name.includes(only))) { const e = await open(c.opt || {}); let why = '';
     try { why = await c.run(e); } catch (x) { why = 'threw: ' + String(x && x.message || x).slice(0, 400); }

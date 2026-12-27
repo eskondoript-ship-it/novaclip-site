@@ -283,7 +283,18 @@
            and sliding the lane after the first one put the rest in the
            wrong place or outside the clip. */
         if (window.__ncNoTidy) return out;
-        if (track && kind === 'video' && now && now.clips && now.clips.length > had && had >= 0) tidyAfterSplit(track);
+        /* (4) Nor a 3D MODEL, A STICKER OR A PICTURE. They sit on a video lane
+           but they are put where the playhead is for the same reason a title
+           is: a model added at four seconds and then cut in two went to zero,
+           as if where it had been put counted for nothing. Only footage is
+           pulled to the front. */
+        var footage = true;
+        try {
+          var as = (now && now.assets) || [], mine = null;
+          for (var q2 = 0; q2 < as.length; q2++) if (clip && as[q2].id === clip.assetId) mine = as[q2];
+          if (mine && mine.kind !== 'video') footage = false;
+        } catch (e) {}
+        if (track && kind === 'video' && footage && now && now.clips && now.clips.length > had && had >= 0) tidyAfterSplit(track);
         return out;
       };
     }
