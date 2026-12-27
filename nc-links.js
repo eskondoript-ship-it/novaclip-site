@@ -23,10 +23,10 @@
 
   var LINKS = [
     { id: 'youtube',      name: 'YouTube', what: 'NovaClip',        whatId: 'NovaClip',
-      url: '',
+      url: 'https://www.youtube.com/channel/UC_qm_Rr3ABqg9aMnT-n4d8w',
       hosts: ['youtube.com', 'www.youtube.com', 'm.youtube.com'] },
     { id: 'youtube-game', name: 'YouTube', what: 'the Roblox game', whatId: 'game Roblox',
-      url: '',
+      url: 'https://www.youtube.com/channel/UCebGko6YQ-Ud6DKZTOcrKjw',
       hosts: ['youtube.com', 'www.youtube.com', 'm.youtube.com'] },
     { id: 'roblox',       name: 'Roblox',  what: 'play NovaClip',   whatId: 'mainkan NovaClip',
       url: 'https://www.roblox.com/games/137330312527051/NovaClip',
@@ -57,6 +57,10 @@
     try { u = new URL(String(link.url || '').trim()); } catch (e) { return ''; }
     if (u.protocol !== 'https:' || u.username || u.password) return '';
     if (link.hosts.indexOf(u.hostname.toLowerCase()) < 0) return '';
+    /* Discord: an INVITE, not the address of a channel. discord.com/channels/…
+       is what the address bar shows when you are already in the server; for
+       everybody else it opens a page that says they have no access. */
+    if (link.id === 'discord' && u.hostname.toLowerCase() !== 'discord.gg' && !/^\/invite\/[\w-]+\/?$/.test(u.pathname)) return '';
     return u.href;
   }
 
