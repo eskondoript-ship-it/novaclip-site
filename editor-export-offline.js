@@ -2264,6 +2264,68 @@
      The sound is laid in beside the picture as it goes rather than all of it
      after the last frame, so the two are next to each other in the file.
      ========================================================================== */
+  /* ==========================================================================
+     ONE EXPORT AT A TIME, ACROSS TABS
+     ==========================================================================
+     Reported: "two editor tabs at once may crash".
+
+     Two tabs editing side by side were tried and did nothing wrong; each
+     saves as its own project (see THE SAME PROJECT, OPEN TWICE in
+     editor.html). What two tabs can do that one cannot is export at the same
+     moment: two encoders, two sets of decoded video and two files being
+     built, in a browser that gives a phone one small budget for all of it.
+
+     So an export waits its turn. If another tab of this site is exporting,
+     this one says so and begins the moment that one is done. There is a
+     button to begin anyway. The browser lets go of the turn by itself when
+     a tab is closed or dies, so a turn cannot be left taken.
+     ========================================================================== */
+  var turnBox = null;
+  function turnSay(onNow) {
+    turnHide();
+    var id = false; try { id = (localStorage.getItem('nc_lang') || '') === 'id'; } catch (e) {}
+    var box = document.createElement('div');
+    box.className = 'nc-export-turn'; box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;left:0;right:0;bottom:18px;margin:0 auto;width:min(92vw,460px);box-sizing:border-box;z-index:2147483000;' +
+      'background:#11131E;color:#E6E9F2;border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:12px 14px;' +
+      'font:500 13px/1.45 Inter,system-ui,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.5);display:flex;gap:10px;align-items:center';
+    var t = document.createElement('span');
+    t.textContent = id ? 'Tab NovaClip lain sedang mengekspor. Ekspor ini dimulai begitu yang itu selesai.'
+                       : 'Another NovaClip tab is exporting. This export starts as soon as that one finishes.';
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = id ? 'Mulai sekarang' : 'Start now';
+    b.style.cssText = 'flex:none;border:0;border-radius:10px;min-height:40px;padding:8px 14px;background:#7C5CFF;color:#fff;font:700 12px/1 Inter,system-ui,sans-serif;cursor:pointer';
+    b.onclick = onNow;
+    box.appendChild(t); box.appendChild(b);
+    (document.body || document.documentElement).appendChild(box);
+    turnBox = box;
+  }
+  function turnHide() { try { if (turnBox && turnBox.parentNode) turnBox.parentNode.removeChild(turnBox); } catch (e) {} turnBox = null; }
+  /* -> a promise of a function that gives the turn back. `cancelled` is the
+     editor's own "has this export been called off?". */
+  window.__ncExportTurn = function (cancelled) {
+    var none = function () {};
+    try { if (!navigator.locks || !navigator.locks.request) return Promise.resolve(none); } catch (e) { return Promise.resolve(none); }
+    return new Promise(function (resolve) {
+      var going = false, letGo = null, watch = 0, late = 0;
+      var go = function () {
+        if (going) return; going = true;
+        clearInterval(watch); clearTimeout(late); turnHide();
+        resolve(function () { var f = letGo; letGo = null; if (f) f(); else letGo = false; });
+      };
+      try {
+        navigator.locks.request('nc-export', function () {
+          return new Promise(function (free) {
+            if (letGo === false) return free();       /* begun without the turn and already over */
+            letGo = free; go();
+          });
+        }).catch(go);
+      } catch (e) { return go(); }
+      late = setTimeout(function () { if (!going) turnSay(go); }, 350);
+      watch = setInterval(function () { try { if (cancelled && cancelled()) go(); } catch (e) {} }, 400);
+    });
+  };
+
   var STREAM_AT = 48 * 1048576;     /* expected bytes from which the file is written front to back */
   var SEAL_AT = 4 * 1048576;        /* bytes kept in the page before they are handed over */
   function Sink() { this.blobs = []; this.open = []; this.openBytes = 0; this.size = 0; this.patches = []; this.peak = 0; }

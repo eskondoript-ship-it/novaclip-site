@@ -237,6 +237,54 @@ add('6 the sound mixed in pieces is the same sound as the whole mix: fades, spee
   if (r.worst > 0.002) return 'the pieces differ from the whole mix by ' + r.worst.toFixed(4) + ' at ' + r.where.toFixed(2) + 's';
 });
 
+add('13 two tabs do not export at the same moment: the second waits its turn, says so, and then makes its file', async (e) => {
+  const cp = require('child_process'), os = require('os'), path = require('path'), fs = require('fs');
+  try { cp.execSync('ffmpeg -version', { stdio: 'ignore' }); } catch (x) { console.log('     (no ffmpeg here: skipped)'); return; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-tabs-'));
+  cp.execSync(`ffmpeg -nostdin -loglevel error -y -f lavfi -i "testsrc2=s=640x360:r=30:d=5" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 v.mp4`, { cwd: dir });
+  const { p, c } = e, q = await c.newPage(), errs2 = []; q.on('pageerror', (x) => errs2.push(String(x).slice(0, 200))); q.on('crash', () => errs2.push('the second tab crashed'));
+  await q.addInitScript(() => { try { localStorage.removeItem('novaclip_project_current'); } catch (x) {} });
+  await q.goto('https://novaclip.org/editor.html'); await q.waitForFunction(() => window.__ncStore && window.NC_EXPORT_OFFLINE, null, { timeout: 40000 });
+  const fill = async (pg, n) => { await pg.bringToFront(); await pg.setInputFiles('input[type=file][accept^="video"]', [path.join(dir, 'v.mp4')]); await pg.waitForFunction(() => __ncStore.getState().assets.filter((a) => a.kind === 'video' && a.duration > 0).length >= 1, null, { timeout: 30000 });
+    await pg.evaluate((n) => { const st = () => __ncStore.getState(); st().clips.slice().forEach((c) => st().deleteClip(c.id)); const V = st().assets.find((a) => a.kind === 'video'), tr = st().tracks.find((t) => t.kind === 'video').id; for (let i = 0; i < n; i++) st().addClipFromAsset(V.id, tr, i * 5); }, n); await pg.waitForTimeout(500); };
+  const go = async (pg) => { await pg.bringToFront(); await pg.evaluate(() => { [...document.querySelectorAll('.ncmod')].forEach((m) => m.remove()); __ncStore.setState({ exportOpen: true, exportSettings: { resolution: '', aspect: 'project', quality: 480, fps: 30, bitrate: 2, codec: 'H.264', format: 'MP4' } }); });
+    await pg.waitForTimeout(700); const dl = pg.waitForEvent('download', { timeout: 200000 }); dl.catch(() => {}); await pg.getByRole('button', { name: 'Start Export' }).click({ timeout: 10000 }); return { dl }; };
+  const made = (pg) => pg.evaluate(() => { const L = NC_EXPORT_OFFLINE.last; return (L && L.frames) || 0; });
+  await fill(p, 12); await fill(q, 1);
+  const d1 = await go(p); await p.waitForFunction(() => NC_EXPORT_OFFLINE.last && NC_EXPORT_OFFLINE.last.frames > 5, null, { timeout: 60000 });   /* the first is under way */
+  const d2 = await go(q); await q.waitForTimeout(2500);
+  const mid = { first: await made(p), second: await made(q), said: await q.evaluate(() => { const b = document.querySelector('.nc-export-turn'); return b ? b.textContent : ''; }) };
+  const f1 = await d1.dl, after1 = await made(q), f2 = await d2.dl, s1 = fs.statSync(await f1.path()).size, s2 = fs.statSync(await f2.path()).size, end = { first: await made(p), second: await made(q), said: await q.evaluate(() => !!document.querySelector('.nc-export-turn')) };
+  await q.close();
+  /* controls: both tabs finish with a whole file */
+  if (errs2.length) return 'control: the second tab: ' + errs2[0];
+  if (end.first !== 1800 || end.second !== 150) return 'control: the files should hold 1800 and 150 frames, they hold ' + end.first + ' and ' + end.second;
+  if (s1 < 50000 || s2 < 20000) return 'control: a file is nearly empty: ' + s1 + ' and ' + s2 + ' bytes';
+  if (!(mid.first > 5 && mid.first < 1800)) return 'control: the first export should be under way when the second is asked for, it had made ' + mid.first + ' frames';
+  if (mid.second > 0) return 'the second tab was exporting while the first still was: ' + mid.second + ' frames made with the first at ' + mid.first + ' of 1800';
+  if (!/another novaclip tab/i.test(mid.said)) return 'the second tab is waiting and does not say why: "' + mid.said + '"';
+  if (after1 > 60) return 'the second export had made ' + after1 + ' frames by the time the first finished';
+  if (end.said) return 'the notice is still on the screen after the export';
+});
+
+add('13 "Start now" begins the export without waiting for the other tab', async (e) => {
+  const { p, c } = e, q = await c.newPage();
+  await q.addInitScript(() => { try { localStorage.removeItem('novaclip_project_current'); } catch (x) {} });
+  await q.goto('https://novaclip.org/editor.html'); await q.waitForFunction(() => window.__ncStore && window.NC_EXPORT_OFFLINE && window.__ncStamp, null, { timeout: 40000 }).catch(() => {});
+  if (!(await q.evaluate(() => typeof window.__ncExportTurn === 'function'))) { await q.close(); return 'exports do not take turns'; }
+  /* the other tab holds the turn, as it does while it exports, and never lets go */
+  await p.evaluate(() => { navigator.locks.request('nc-export', () => new Promise(() => {})); }); await p.waitForTimeout(300);
+  await q.bringToFront(); await q.evaluate(() => { const st = () => __ncStore.getState(), tr = st().tracks.find((t) => t.kind === 'text') || st().tracks[0]; st().addTextClip ? st().addTextClip() : null; });
+  const n = await q.evaluate(() => __ncStore.getState().clips.length); if (!n) { await q.evaluate(() => { const st = __ncStore.getState(); (st.addText || st.addTitle || (() => {}))(); }); }
+  if (!(await q.evaluate(() => __ncStore.getState().clips.length))) { await q.close(); return 'control: could not put anything on the second tab\'s timeline'; }
+  await q.evaluate(() => { __ncStore.setState({ exportOpen: true, exportSettings: { resolution: '', aspect: 'project', quality: 480, fps: 30, bitrate: 2, codec: 'H.264', format: 'MP4' } }); }); await q.waitForTimeout(700);
+  const dl = q.waitForEvent('download', { timeout: 90000 }); dl.catch(() => {}); await q.getByRole('button', { name: 'Start Export' }).click({ timeout: 10000 });
+  const btn = q.locator('.nc-export-turn button'); await btn.waitFor({ timeout: 8000 }); await q.waitForTimeout(1200);
+  const waiting = await q.evaluate(() => (NC_EXPORT_OFFLINE.last && NC_EXPORT_OFFLINE.last.frames) || 0); if (waiting) { await q.close(); return 'control: it should be waiting, it has made ' + waiting + ' frames'; }
+  await btn.click(); let ok = true; await dl.catch(() => { ok = false; }); const gone = await q.evaluate(() => !document.querySelector('.nc-export-turn')); await q.close();
+  if (!ok) return 'after "Start now" no file was made'; if (!gone) return 'the notice stayed on the screen';
+});
+
 (async () => { let bad = 0;
   for (const c of CASES.filter((c) => c.name.includes(only))) { const e = await open(c.opt || {}); let why = '';
     try { why = await c.run(e); } catch (x) { why = 'threw: ' + String(x && x.message || x).slice(0, 400); }
