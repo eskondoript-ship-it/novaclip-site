@@ -385,8 +385,14 @@ async function codeForKey(env, key, cursor) {
 }
 
 /* What the feed may say about a post. The code it is filed under is not on
-   the list, and `mine` is worked out here because the page cannot. */
+   the list, and `mine` is worked out here because the page cannot.
+   The channel is always said, because a post with none is in the lounge and
+   the page should not have to know that. Tags are only sent when there are
+   some: most posts have none, and the whole room goes out in one answer to a
+   phone. */
 const showPost = (p, me) => ({ id: p.id, name: p.name, face: p.face, text: p.text, at: p.at,
+                               channel: cleanChannel(p.channel),
+                               ...(p.tags && p.tags.length ? { tags: p.tags } : {}),
                                ...(me && p.code === me ? { mine: true } : {}) });
 
 /* A friends list as its owner may see it. Rows written before handles existed
@@ -1164,7 +1170,67 @@ async function guardSays(env, text) {
 /* Two kinds of room exist: the one everybody shares, and a group. Any other
    name used to open a chat nobody had listed and nobody could moderate. */
 const knownRoom = (r) => r === 'main' || /^g-[a-z0-9]{6,12}$/.test(r);
+const roomOf = (v) => String(v || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
 const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id));
+
+/* ---------------------------------------------------------------------------
+   A ROOM IS NOT A CHANNEL, AND HOW MUCH A ROOM MAY HOLD
+
+   A room is who can read it: `main` for everybody, or one group. A channel is
+   what a post in a room is about. socials.html has seven of them, sent one
+   with every post, and this file used to keep none: a post was stored as its
+   words and nothing else, so every one of them came back in the Hangout Lounge
+   and the six other channels were empty whatever was picked.
+
+   ONLY THE SEVEN THE PAGE HAS. Anything else is the lounge, so a channel name
+   is never somebody's writing shown to other people.
+
+   TAGS ARE SOMEBODY'S WRITING SHOWN TO OTHER PEOPLE. So they are letters and
+   digits only, five at most, twenty characters each, and they are read by the
+   same screen as the post: each one, the row of them (a phone number can be
+   spread over three), and the post with them on the end (a sentence can be
+   started in one and finished in the other).
+
+   HOW LONG. A whole room is one value: it is read, parsed and sent to a phone
+   every time anybody opens the page, and written back whole for every post. On
+   the free plan that is 10 ms of processor and a child on mobile data, so the
+   value has a size it may not pass (FEED_CHARS), and the lengths below are
+   what fits 120 ordinary posts under it with room to spare. A post that is too
+   long is REFUSED AND SAID SO. It used to be cut at 400 without a word, on a
+   page that let 2,090 be typed.
+   ------------------------------------------------------------------------ */
+const POST_CHANNELS = ['general', 'creative', 'study', 'tech', 'music', 'advice', 'wellness'];
+const POST_MAX = 600;                  /* a title of 80, a blank line, 500 of words, and a little over */
+const TAGS_MAX = 5, TAG_MAX = 20;
+const FEED_POSTS = 120, FEED_CHARS = 150000;
+const cleanChannel = (v) => POST_CHANNELS.includes(v) ? v : 'general';
+function cleanTags(v) {
+  const out = [];
+  for (const t of Array.isArray(v) ? v.slice(0, 20) : []) {
+    if (typeof t !== 'string') continue;
+    const s = Array.from(t.slice(0, 200).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')).slice(0, TAG_MAX).join('');
+    if (s && !out.includes(s)) out.push(s);
+    if (out.length >= TAGS_MAX) break;
+  }
+  return out;
+}
+const tooLong = (max, what) => json({ error: 'too_long', max,
+  why: 'That is longer than a ' + what + ' can be here (' + max + ' characters). Shorten it and send it again.' }, 400);
+/* The room as it is stored: the newest FEED_POSTS, and never more than
+   FEED_CHARS of them. When it is over, the OLDEST posts go, which is what has
+   always happened to the 121st. `keep` is the one post that must not be the
+   one to go: the one just written, or the one just replied to. */
+function fitFeed(posts, keep) {
+  const kept = posts.slice(0, FEED_POSTS);
+  let size = JSON.stringify(kept).length;
+  while (size > FEED_CHARS) {
+    const i = kept.findLastIndex((p) => p.id !== keep);
+    if (i < 0) break;
+    size -= JSON.stringify(kept[i]).length + 1;
+    kept.splice(i, 1);
+  }
+  return kept;
+}
 
 async function modRow(env, row) {
   const queue = (await env.DB.get('mod:queue', 'json')) || [];
@@ -1173,12 +1239,16 @@ async function modRow(env, row) {
 }
 
 /* Null when it may be posted, or the answer to send back. */
-async function judge(env, code, text, name, room, face) {
+/* `more.row` is what else the moderator's row has to remember so that a held
+   message can be posted where it was going (its channel and tags).
+   `more.read` is what the model reads when that is more than the words
+   themselves (the words with their tags). */
+async function judge(env, code, text, name, room, face, more) {
   let r = screen(text);
-  if (r.ok && !(await guardSays(env, text))) r = { ok: false, kind: 'held' };
+  if (r.ok && !(await guardSays(env, (more && more.read) || text))) r = { ok: false, kind: 'held' };
   if (r.ok) return null;
   if (r.kind === 'care') return json({ error: 'care', lang: r.lang, text: CARE_SAYS[r.lang] || CARE_SAYS.en }, 403);
-  const row = { room: room || 'main', kind: 'stopped', reason: r.kind, text: String(text).slice(0, 400), name, code, face };
+  const row = { room: room || 'main', kind: 'stopped', reason: r.kind, text: String(text).slice(0, POST_MAX), name, code, face, ...((more && more.row) || {}) };
   if (!r.serious) {
     if (r.kind === 'held') await modRow(env, { ...row, kind: 'held' });
     return json({ error: 'not_sent', kind: r.kind, why: STOP_SAYS[r.kind] }, 400);
@@ -4257,7 +4327,7 @@ async function handle(request, env, ctx, tally) {
       }
       const id = String(body.postId || '');
       if (!POST_ID.test(id)) return json({ error: 'which post?' }, 400);
-      const room = String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
+      const room = roomOf(body.room);
       if (room.startsWith('g-')) {
         const me = await proves(env, body), grp = await env.DB.get('grp:' + room.slice(2), 'json');
         if (!grp || !me || !grp.members.includes(me)) return json({ error: 'only members of a group can report a post in it' }, 403);
@@ -4284,7 +4354,7 @@ async function handle(request, env, ctx, tally) {
           /* What was reported, as it was: deleting the post does not empty the
              report. `code` stays on this side (see /mod/queue): without it, taking
              the post down was a way out of being paused for it. */
-          code: post.code, text: String(post.text || '').slice(0, 400), name: post.name,
+          code: post.code, text: String(post.text || '').slice(0, POST_MAX), name: post.name,
           by: [who], count: 1, at: Date.now(), state: 'open'
         });
       }
@@ -4341,8 +4411,9 @@ async function handle(request, env, ctx, tally) {
         /* A message the model held back, and a person says is fine. */
         if (!row || row.kind !== 'held' || row.state !== 'open' || !row.code) return json({ error: 'that one is not waiting' }, 400);
         const key = 'feed:' + row.room, feed = (await env.DB.get(key, 'json')) || [];
-        feed.unshift({ id: row.postId, code: row.code, name: row.name, face: row.face || '⭐', text: row.text, at: Date.now() });
-        await env.DB.put(key, JSON.stringify(feed.slice(0, 120)));
+        feed.unshift({ id: row.postId, code: row.code, name: row.name, face: row.face || '⭐', text: row.text, at: Date.now(),
+                       ...(cleanChannel(row.channel) !== 'general' ? { channel: row.channel } : {}), ...(cleanTags(row.tags).length ? { tags: cleanTags(row.tags) } : {}) });
+        await env.DB.put(key, JSON.stringify(fitFeed(feed, row.postId)));
         row.state = 'posted';
       } else if (act === 'lift') {
         const code = (row && row.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend))) || '';
@@ -4444,8 +4515,7 @@ async function handle(request, env, ctx, tally) {
     /* POST with the code and key to have your own posts marked `mine`; GET for
        everybody else. Neither says whose any other post is. */
     if (path === '/feed') {
-      const room = String((request.method === 'POST' ? body.room : url.searchParams.get('room')) || 'main')
-        .replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
+      const room = roomOf(request.method === 'POST' ? body.room : url.searchParams.get('room'));
       const me = request.method === 'POST' ? await proves(env, body) : '';
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
       /* A group's posts are for its members, to read as well as to write. */
@@ -4463,19 +4533,33 @@ async function handle(request, env, ctx, tally) {
     if (path === '/post' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const text = String(body.text || '').trim().slice(0, 400);
+      const text = String(body.text || '').trim();
       if (!text) return json({ error: 'nothing to post' }, 400);
+      if (text.length > POST_MAX) return tooLong(POST_MAX, 'post');
+      const name = cleanName(body.name), face = String(body.face || '⭐').slice(0, 8), room = roomOf(body.room);
+      const channel = cleanChannel(body.channel), tags = cleanTags(body.tags), tagLine = tags.join(' ');
+      /* Only what is not the ordinary case is stored: most posts are in the
+         lounge with no tags, and the room is one value with a size. */
+      const where = { ...(channel !== 'general' ? { channel } : {}), ...(tags.length ? { tags } : {}) };
 
       /* The order matters. Judged BEFORE storing, so nothing stopped is ever
          readable by anyone, even for a second. The name goes out with every
          message, so it is held to the same rules. */
-      if (!screen(cleanName(body.name)).ok) return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.name }, 400);
-      const no = await judge(env, g.code, text, cleanName(body.name), String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main', String(body.face || '⭐').slice(0, 8));
+      if (!screen(name).ok) return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.name }, 400);
+      const no = await judge(env, g.code, text, name, room, face, { row: where, read: tags.length ? text + '\n' + tagLine : text });
       if (no) return no;
+      /* And the tags, which go out with it too. The words are judged on their
+         own first, above, because a tag could otherwise be used to talk the
+         screen out of something ("lets meet" is stopped; "lets meet deadline"
+         is somebody talking about homework). What fails here is answered by
+         judge(), so a tag meant to hurt is a warning like any other. */
+      if (tags.length) {
+        const bad = [tagLine, ...tags, text + ' ' + tagLine].find((t) => !screen(t).ok);
+        if (bad) return (await judge(env, g.code, bad, name, room, face)) || json({ error: 'not_sent', kind: 'contact', why: STOP_SAYS.contact }, 400);
+      }
       const sp = await spamCheck(env, g.code, text);
       if (sp.spam) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
 
-      const room = String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
       /* A group feed is only writable by its members, or a group is just a
          public room with a name on it. */
@@ -4485,17 +4569,17 @@ async function handle(request, env, ctx, tally) {
         if (!grp.members.includes(g.code)) return json({ error: 'join the group first' }, 403);
       }
       const posts = (await env.DB.get('feed:' + room, 'json')) || [];
-      posts.unshift({ id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10),
-                      code: g.code, name: cleanName(body.name), face: String(body.face || '⭐').slice(0, 8),
-                      text, at: Date.now() });
-      await env.DB.put('feed:' + room, JSON.stringify(posts.slice(0, 120)));
-      return json({ ok: true, posts: seen(posts.slice(0, 120), await env.DB.get('mod:hidden', 'json')).map((p) => showPost(p, g.code)) });
+      const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), code: g.code, name, face, text, at: Date.now(), ...where };
+      posts.unshift(made);
+      const kept = fitFeed(posts, made.id);
+      await env.DB.put('feed:' + room, JSON.stringify(kept));
+      return json({ ok: true, posts: seen(kept, await env.DB.get('mod:hidden', 'json')).map((p) => showPost(p, g.code)) });
     }
 
     if (path === '/post/delete' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const room = String(body.room || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
+      const room = roomOf(body.room);
       const posts = (await env.DB.get('feed:' + room, 'json')) || [];
       // you can delete your own; nobody else's
       const left = posts.filter(p => !(p.id === body.id && p.code === g.code));
