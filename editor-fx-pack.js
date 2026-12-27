@@ -2363,35 +2363,47 @@
     g.restore();
   };
 
-  /* 7. SHARPEN — an unsharp mask: the frame minus a blurred copy of itself,
-        added back on top. Clarity lifts local contrast; this one bites. */
+  /* 7. SHARPEN — an unsharp mask: what the frame has that a blurred copy of it
+        has not, added back on top. Clarity lifts local contrast; this one bites.
+
+        IT USED TO REPLACE THE PICTURE WITH ITS EDGES. "difference" keeps how far
+        the frame is from its blur and throws away which way, so the frame became
+        an edge map, and the original was then added back at only 1.4 times the
+        strength: at the 0.15 to 0.3 the looks use, the picture came out at a
+        fifth of its brightness, nearly black. Now the two directions are kept
+        apart: the part where the frame is brighter than its blur is added, the
+        part where it is darker is taken away, and a flat area is left exactly as
+        it was. Still composites and no pixel loop, so it stays usable at 1080p. */
   PAINT.sharpen = function (g, w, h, v) {
-    var amt = v * P('sharpen', 'amount', 0.8);
+    var amt = clamp(v * P('sharpen', 'amount', 0.8) * 1.6, 0, 1);
     if (amt < 0.02) return;
-    var blur = copyOf(2, g, w, h);
-    var bg = blur.getContext('2d');
+    var orig = copyOf(2, g, w, h);
     var soft = sc(3, w, h), sg = soft.getContext('2d');
-    sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, w, h);
+    sg.clearRect(0, 0, w, h);
     sg.filter = 'blur(' + (P('sharpen', 'radius', 2) * (window.__ncK > 0 ? window.__ncK : 1)).toFixed(2) + 'px)';
-    sg.drawImage(blur, 0, 0);
+    sg.drawImage(orig, 0, 0);
     sg.filter = 'none';
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'difference';
-    g.globalAlpha = 1;
+    /* the lower of the two at every point */
+    var low = sc(4, w, h), lg = low.getContext('2d');
+    lg.clearRect(0, 0, w, h); lg.drawImage(orig, 0, 0);
+    lg.globalCompositeOperation = 'darken'; lg.drawImage(soft, 0, 0);
+    /* frame minus that: where the frame is the brighter one */
+    var up = sc(5, w, h), ug = up.getContext('2d');
+    ug.clearRect(0, 0, w, h); ug.drawImage(orig, 0, 0);
+    ug.globalCompositeOperation = 'difference'; ug.drawImage(low, 0, 0);
+    /* blur minus that: where the frame is the darker one */
+    sg.globalCompositeOperation = 'difference'; sg.drawImage(low, 0, 0);
+    sg.globalCompositeOperation = 'source-over';
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none';
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = amt;
+    g.drawImage(up, 0, 0);
+    /* taking away is adding to the negative */
+    g.globalAlpha = 1; g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = amt;
     g.drawImage(soft, 0, 0);
-    g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = clamp(amt, 0, 1);
-    g.drawImage(blur, 0, 0);
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 1;
-    g.restore();
-    /* difference leaves the edge map; adding the original back twice at the
-       right weight is the unsharp result. Done with composites rather than a
-       pixel loop so it stays usable at 1080p. */
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = clamp(amt * 0.6, 0, 1);
-    g.drawImage(blur, 0, 0);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'difference'; g.fillRect(0, 0, w, h);
+    /* and only where there was a picture to begin with */
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(orig, 0, 0);
     g.restore();
   };
 

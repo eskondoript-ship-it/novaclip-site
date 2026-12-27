@@ -1,0 +1,46 @@
+/* THE THIRTEEN (27 December 2026): bugs reported from using the editor, each one made to happen here first.
+   node tests/browser/edit13.cjs            all of them
+   node tests/browser/edit13.cjs looks      the ones whose name has "looks" in it */
+const { open } = require('./edit-rig.cjs');
+const only = process.argv[2] || '';
+/* the big canvas the editor draws on, made small and measured: [mean r,g,b], spread */
+const PREVIEW = () => { const cv = [...document.querySelectorAll('canvas')].filter((c) => c.width >= 300 && c.offsetParent).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  const k = document.createElement('canvas'); k.width = 32; k.height = 18; const g = k.getContext('2d'); g.drawImage(cv, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data; let s = [0, 0, 0], q = 0; const n = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; } const m = s.map((x) => x / n);
+  for (let i = 0; i < d.length; i += 4) q += (d[i] - m[0]) ** 2 + (d[i + 1] - m[1]) ** 2 + (d[i + 2] - m[2]) ** 2; return { m: m.map(Math.round), sd: Math.round(Math.sqrt(q / n / 3)) }; };
+const CASES = [];
+const add = (name, run) => CASES.push({ name, run });
+
+add('1 looks: a look keeps the picture, on screen and in the file', async (e) => {
+  const { p } = e; await p.evaluate(() => addPic('a', 0, 1)); await p.waitForTimeout(400);
+  const plain = await p.evaluate(PREVIEW); if (plain.sd < 50) return 'control: the plain picture should have its colours, spread ' + plain.sd;
+  const ids = await p.evaluate(() => NC_LOOKS.looks.filter((l) => l.color).map((l) => l.id)), flat = [], big = [];
+  for (const id of ids) {
+    const col = await p.evaluate((id) => { NC_LOOKS.reset(); NC_LOOKS.apply(id); return S().clips[0].color; }, id); await p.waitForTimeout(120);
+    for (const k of ['brightness', 'contrast', 'saturation', 'exposure', 'gamma', 'lift', 'gain']) if (Math.abs(col[k] || 0) > 1) big.push(id + '.' + k + '=' + col[k]);
+    const v = await p.evaluate(PREVIEW); if (v.sd < plain.sd * 0.45) flat.push(id + ' spread ' + v.sd);
+  }
+  if (big.length || flat.length) return ids.length + ' looks; past the end of a slider: ' + big.slice(0, 6).join(', ') + ' | flat on screen: ' + flat.slice(0, 6).join(', ') + (flat.length > 6 ? ' and ' + (flat.length - 6) + ' more' : '');
+  await p.evaluate(() => { NC_LOOKS.reset(); NC_LOOKS.apply('matte-fade'); }); const x = await e.exportIt(), f = x.frames[10] || {};
+  if (!(f.sd > plain.sd * 0.45)) return 'the exported frame is flat: ' + JSON.stringify(f);
+  /* a project saved while it was wrong */
+  const healed = await p.evaluate(() => { NC_LOOKS.reset(); const c = S().clips[0]; S().updateClipColor(c.id, { contrast: -14, lift: 14, saturation: -12, whites: -8 }); NC_LOOKS.heal(); return S().clips[0].color; });
+  if (healed.contrast !== -0.14 || healed.lift !== 0.14 || healed.whites !== -8) return 'an old project is not put right: ' + JSON.stringify(healed);
+});
+
+add('1 looks: Sharpen sharpens, it does not turn the picture dark', async (e) => {
+  const { p } = e, out = [];
+  for (const v of [0, 0.15, 0.3, 1]) out.push(await p.evaluate((v) => new Promise((r) => { window.__ncK = 1; const k = document.createElement('canvas'); k.width = 640; k.height = 360; const g = k.getContext('2d', { willReadFrequently: true }), im = new Image(); im.src = card();
+    im.onload = () => { g.drawImage(im, 0, 0); if (v) NC_FX.PAINT.sharpen(g, 640, 360, v); const d = g.getImageData(0, 0, 640, 360).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+      const at = (x, y) => [...g.getImageData(x, y, 1, 1).data]; r({ mean: s / (d.length / 4) / 3, flat: at(50, 50), edge: at(239, 50), a: at(600, 300)[3] }); }; }), v));
+  const z = out[0]; if (z.flat.join() !== '192,57,43,255') return 'control: the test picture is not what was expected ' + z.flat;
+  for (const o of out.slice(1)) { if (Math.abs(o.mean - z.mean) > 4) return 'the picture changed brightness: ' + Math.round(z.mean) + ' to ' + Math.round(o.mean);
+    if (o.flat.join() !== z.flat.join()) return 'a flat area changed: ' + o.flat; if (o.edge.join() === z.edge.join()) return 'the edge was not sharpened'; if (o.a !== 255) return 'the picture went see-through'; }
+});
+
+(async () => { let bad = 0;
+  for (const c of CASES.filter((c) => c.name.includes(only))) { const e = await open(c.opt || {}); let why = '';
+    try { why = await c.run(e); } catch (x) { why = 'threw: ' + String(x && x.message || x).slice(0, 400); }
+    if (!why && !c.errorsOk && e.errs.length) why = 'page errors: ' + e.errs.slice(0, 3).join(' | ');
+    console.log(why ? 'FAIL' : 'ok  ', c.name, why || ''); if (why) bad++; await e.close(); }
+  process.exit(bad ? 1 : 0); })().catch((e) => { console.error(e); process.exit(1); });

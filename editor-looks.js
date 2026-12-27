@@ -501,7 +501,10 @@
      rather than keep its own copy. */
   window.NC_LOOKS = { version: VERSION, looks: LOOKS, cats: CATS,
                       /* for editor-tools.js, which keeps one panel open at a time */
-                      close: function () { close(); }, isOpen: function () { return !!panel; } };
+                      close: function () { close(); }, isOpen: function () { return !!panel; },
+                      /* by id, on the selected clip: what a press on a tile does */
+                      apply: function (id) { var l = LOOKS.filter(function (x) { return x.id === id; })[0]; return l ? apply(l) : false; },
+                      reset: function () { return reset(); }, heal: function () { healed = null; heal(); } };
 
   /* ==========================================================================
      THE STORE
@@ -535,13 +538,48 @@
     try { if (g && typeof g.pushHistory === 'function') g.pushHistory(); } catch (e) {}
   }
 
+  /* THE LOOKS ARE WRITTEN IN PER CENT, AND SEVEN OF THE CLIP'S COLOUR FIELDS ARE
+     NOT. brightness, contrast, saturation, exposure, gamma, lift and gain run
+     from -1 to 1 (see grade.js); the rest run from -100 to 100. A look's
+     "contrast: 8" was stored as 8, which is eight times the end of the slider:
+     the picture went flat grey, in the preview and in the exported file. So
+     those seven are divided by a hundred on the way in, which is what the
+     tiles have always drawn. */
+  var UNIT = ['brightness', 'contrast', 'saturation', 'exposure', 'gamma', 'lift', 'gain'];
+  function clipUnits(color) {
+    var out = {};
+    Object.keys(color || {}).forEach(function (k) { out[k] = UNIT.indexOf(k) >= 0 ? color[k] / 100 : color[k]; });
+    return out;
+  }
+  /* And a project saved while that was wrong still holds the big numbers. No
+     slider can make one of these seven larger than 1, so anything past that is
+     one of ours, and is put right the moment the project is on the timeline. */
+  var healed = null;
+  function heal() {
+    var g = store();
+    if (!g || !g.clips || g.clips === healed || typeof g.updateClipColor !== 'function') return;
+    healed = g.clips;
+    g.clips.forEach(function (c) {
+      var fix = null;
+      UNIT.forEach(function (k) {
+        var v = c.color && Number(c.color[k]);
+        if (v && Math.abs(v) > 1.5) { fix = fix || {}; fix[k] = Math.max(-1, Math.min(1, v / 100)); }
+      });
+      if (fix) { try { g.updateClipColor(c.id, fix); } catch (e) {} }
+    });
+  }
+  (function watch() {
+    if (!window.__ncStore || !window.__ncStore.subscribe) { setTimeout(watch, 400); return; }
+    try { window.__ncStore.subscribe(heal); heal(); } catch (e) {}
+  })();
+
   function apply(look) {
     var g = store();
     var clip = selected();
     if (!g || !clip) return false;
     pushHistory();
     if (look.fx) g.updateClipEffects(clip.id, look.fx);
-    if (look.color) g.updateClipColor(clip.id, look.color);
+    if (look.color) g.updateClipColor(clip.id, clipUnits(look.color));
     if (look.speed) g.updateClipSpeed(clip.id, look.speed);
     if (look.xform) g.updateClipTransform(clip.id, look.xform);
     /* A look that is also a way of moving. Each move is its own Undo step
