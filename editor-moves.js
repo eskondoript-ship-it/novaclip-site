@@ -800,7 +800,7 @@
       setTimeout(watch, 0);                       /* the clip may have been changed meanwhile: look again */
     }, function (e) {
       delete revBusy[c.id]; delete revJobs[key];
-      undoFlag('That clip could not be reversed: ' + ((e && e.message) || e));
+      undoFlag('That clip could not be reversed: ' + (window.ncPlainError ? window.ncPlainError(e, 'its file is no longer open in the editor. Add the file again, then reverse it.') : ((e && e.message) || e)));
     });
   }
 

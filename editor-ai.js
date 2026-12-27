@@ -340,7 +340,7 @@
             ' found and split' + (cancelled ? ' (stopped early).' : '.'));
       }
     } catch (e) {
-      say((e && e.message) || 'That did not work.', true);
+      say((window.ncPlainError ? window.ncPlainError(e) : (e && e.message)) || 'That did not work.', true);
     }
     try { if (v) v.src = ''; } catch (e) {}
     ui.done();

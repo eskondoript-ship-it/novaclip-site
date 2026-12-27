@@ -5281,18 +5281,71 @@ function ncSyncOn() { return !!ncServer(); }
     const wait = window.__ncFetchWait || (/^https:\/\/novaclip-ai\./.test(url) ? 150000 : 30000);
     let late = false;
     const t = mine ? setTimeout(() => { late = true; ctl.abort(); }, wait) : 0;
-    return real.call(this, input, mine ? Object.assign({}, init, { signal: ctl.signal }) : init).then((r) => r, (e) => {      /* the clock runs on: an answer can stop halfway */
-      clearTimeout(t);
-      if (!mine && e && e.name === 'AbortError') throw e;                /* the caller stopped it */
+    const plain = (e) => {
       const err = new Error(words(late ? 'slow' : navigator.onLine === false ? 'off' : 'gone'));
       /* `error` too: some pages read that, and with none there they said "the
          server refused it" about a server that had never been asked. */
       err.unreachable = true; err.error = err.message; err.cause = e;
-      throw err;
+      return err;
+    };
+    const send = () => real.call(this, input, mine ? Object.assign({}, init, { signal: ctl.signal }) : init);
+    /* ONE MORE TRY FOR A QUESTION THAT CHANGES NOTHING. Reported as "random
+       Failed to fetch errors": on mobile data a request now and then dies
+       before it leaves the phone, and the very next one goes through. A GET
+       is safe to ask twice, so it is asked twice before anybody is told.
+       Anything that writes, spends or sends is not repeated: it may have
+       arrived. */
+    const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    const again = (e) => {
+      if (late || navigator.onLine === false || (method !== 'GET' && method !== 'HEAD')) throw e;
+      if (e && e.name === 'AbortError') throw e;
+      return new Promise((go) => setTimeout(go, 600)).then(send);
+    };
+    return send().catch(again).then((r) => {
+      /* THE ANSWER CAN STOP HALFWAY TOO, and that was the other half of the
+         report: the clock runs on after the first byte, and a connection that
+         drops in the middle of a long AI answer fails where the page reads
+         it, as the browser's own "Failed to fetch" or "signal is aborted".
+         Said in the same words as a request that never arrived. An answer
+         that arrived whole and is not what was expected is left alone. */
+      try {
+        ['json', 'text', 'arrayBuffer', 'blob'].forEach((m) => {
+          const read = r[m];
+          if (typeof read !== 'function') return;
+          r[m] = function () {
+            return read.apply(r, arguments).then((v) => { clearTimeout(t); return v; }, (e) => {
+              clearTimeout(t);
+              if (e && e.name === 'SyntaxError') throw e;                 /* it arrived; it is just not JSON */
+              if (!mine && e && e.name === 'AbortError') throw e;        /* the caller stopped it */
+              throw plain(e);
+            });
+          };
+        });
+      } catch (e) {}
+      return r;
+    }, (e) => {
+      clearTimeout(t);
+      if (!mine && e && e.name === 'AbortError') throw e;                /* the caller stopped it */
+      throw plain(e);
     });
   };
   timed.__ncTimed = true;
   window.fetch = timed;
+  /* THE SAME FOR EVERYTHING ELSE THAT SHOWS AN ERROR. A tool that reads a clip
+     from this device, or a file from the site, printed whatever the browser
+     said. `ncPlainError(e, what)` gives the tool's own sentence when the
+     browser's is one of its network ones. */
+  window.ncPlainError = function (e, what) {
+    const m = String((e && e.message) || e || '');
+    if (e && e.unreachable) return m;
+    if (!m || /^(TypeError: )?(Failed to fetch|Load failed|NetworkError|network error|The network connection was lost)|signal is aborted|The user aborted|The operation was aborted/i.test(m)) {
+      const id = lang() === 'id';
+      return what || (navigator.onLine === false
+        ? (id ? 'Kamu sedang offline. Sambungkan ke internet, lalu coba lagi.' : 'You are offline. Connect to the internet and try again.')
+        : (id ? 'Itu tidak bisa dimuat. Periksa koneksimu, lalu coba lagi.' : 'That could not be loaded. Check your connection and try again.'));
+    }
+    return m;
+  };
 })();
 
 async function ncApi(path, opts) {

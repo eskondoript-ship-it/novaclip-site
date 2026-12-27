@@ -94,6 +94,86 @@ add('11 a 3D clip put at the playhead stays there when it is cut', async (e) => 
   if (c !== '0,2') return 'control: a cut video that was adrift should close up to the front (0,2): ' + c;
 });
 
+/* the preview, small: mean colour and how much of it is plain white */
+const SEEN = (p) => p.evaluate(async () => { await new Promise((r) => setTimeout(r, 450)); const cv = [...document.querySelectorAll('canvas')].filter((c) => c.width >= 300 && c.offsetParent).sort((a, b) => b.width * b.height - a.width * a.height)[0], k = document.createElement('canvas'); k.width = 160; k.height = 90; const g = k.getContext('2d'); g.drawImage(cv, 0, 0, 160, 90);
+  const d = g.getImageData(0, 0, 160, 90).data; let s = 0, white = 0; for (let i = 0; i < d.length; i += 4) { s += d[i] + d[i + 1] + d[i + 2]; if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) white++; } return { lum: s / (3 * 160 * 90), white: white / (160 * 90) }; });
+add('3 Lens fringe keeps the picture, frame after frame', async (e) => {
+  const { p } = e; await p.evaluate(() => addPic('a', 0, 3, 'A')); await p.waitForTimeout(600); const plain = await SEEN(p);
+  if (plain.white > 0.1 || plain.lum < 60) return 'control: the plain card is wrong ' + JSON.stringify(plain);
+  for (const v of [0.35, 1]) { await p.evaluate((v) => { S().updateClipEffects(S().clips[0].id, { chroma: v }); S().setPlayhead(1 + v / 10); }, v); const a = await SEEN(p);
+    if (a.white > 0.2 || Math.abs(a.lum - plain.lum) > 25) return 'Lens fringe at ' + v + ' on screen: ' + Math.round(a.white * 100) + '% white, brightness ' + Math.round(a.lum) + ' (plain ' + Math.round(plain.lum) + ')'; }
+  const x = await e.exportIt(), f = x.frames; if (f.length < 80) return 'control: the export made ' + f.length + ' frames';
+  const off = f.filter((q) => Math.abs((q.m[0] + q.m[1] + q.m[2]) / 3 - plain.lum) > 25 || q.sd < 40).length;
+  if (off) return off + ' of ' + f.length + ' exported frames are not the picture (frame 30: ' + f[30].m.map(Math.round) + ' spread ' + Math.round(f[30].sd) + ')';
+  /* the same fault in Channel split (the transition): the frames in the middle of it were white */
+  await p.evaluate(() => { S().updateClipEffects(S().clips[0].id, { chroma: 0 }); S().setClipTransition(S().clips[0].id, 'in', { type: 'rgbsplit', duration: 1 }); });
+  const y = await e.exportIt(), w = y.frames.slice(3, 28).filter((q) => q.m[0] > 235 && q.m[1] > 235 && q.m[2] > 200).length; if (w) return 'Channel split: ' + w + ' white frames';
+});
+/* two clips side by side with a transition on one edge: how bright each exported frame is around the cut at 2s */
+const CUT = async (e, type, where, make) => { const { p } = e;
+  await p.evaluate(({ type, where }) => { S().clips.slice().forEach((c) => S().deleteClip(c.id)); const a = addPic('a' + Math.random(), 0, 2, 'A'), b = addPic('b' + Math.random(), 2, 2, 'B');
+    if (where === 'out' || where === 'both') S().setClipTransition(a, 'out', { type, duration: 0.6 }); if (where === 'in' || where === 'both') S().setClipTransition(b, 'in', { type, duration: 0.6 }); }, { type, where });
+  await p.waitForTimeout(500); const x = await e.exportIt(); return x.frames.slice(40, 82).map((q) => Math.round((q.m[0] + q.m[1] + q.m[2]) / 3)); };
+const noDip = (name, type) => add(name, async (e) => {
+  const cut = await CUT(e, 'none', 'cut'); if (Math.min(...cut) < 110) return 'control: a plain cut should never be dark: ' + cut.join(' ');
+  for (const where of ['in', 'out']) { const l = await CUT(e, type, where), low = Math.min(...l), black = l.filter((v) => v < 12).length;
+    if (black || low < 80) return type + ' on the ' + (where === 'in' ? 'start of the second clip' : 'end of the first') + ': ' + black + ' black frames, darkest ' + low + ' of ' + cut[0] + ' :: ' + l.join(' '); }
+  /* control: an end transition AND a start transition is "out, then in", and still goes through black */
+  const both = await CUT(e, type, 'both'); if (Math.min(...both) > 12) return 'control: out-then-in should still pass through black: ' + both.join(' ');
+});
+noDip('4 Push does not go black at the cut', 'push');
+noDip('5 Whip pan does not dip to black', 'whip');
+add('4+5 between two real videos the exported file shows the other clip, not black', async (e) => {
+  const cp = require('child_process'), os = require('os'), path = require('path'), fs = require('fs');
+  try { cp.execSync('ffmpeg -version', { stdio: 'ignore' }); } catch (x) { console.log('     (no ffmpeg here: skipped)'); return; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-vid-')), mk = (n, fade, mix) => cp.execSync(`ffmpeg -nostdin -loglevel error -y -f lavfi -i "color=c=white:s=640x360:r=30:d=4,fade=t=${fade}:st=0:d=4,colorchannelmixer=${mix}" -f lavfi -i "sine=frequency=440:duration=4" -c:v libx264 -pix_fmt yuv420p -g 15 -c:a aac -shortest ${path.join(dir, n)}`);
+  mk('a.mp4', 'out', 'gg=0.2:bb=0.2'); mk('b.mp4', 'in', 'rr=0.2:gg=0.2');                       /* a: red, fading out. b: blue, fading in. */
+  const { p } = e; await p.setInputFiles('input[type=file][accept^="video"]', [path.join(dir, 'a.mp4'), path.join(dir, 'b.mp4')]);
+  await p.waitForFunction(() => S().assets.filter((a) => a.kind === 'video' && a.duration > 0).length === 2, null, { timeout: 30000 });
+  const run = async (type, where) => { await p.evaluate(({ type, where }) => { const A = S().assets.find((a) => /^a/.test(a.name)), B = S().assets.find((a) => /^b/.test(a.name)); S().clips.slice().forEach((c) => S().deleteClip(c.id));
+      S().addClipFromAsset(A.id, vtrack(), 0); const a = S().clips[S().clips.length - 1].id; S().updateClip(a, { start: 0, duration: 2, sourceStart: 1 });
+      S().addClipFromAsset(B.id, vtrack(), 2); const b = S().clips[S().clips.length - 1].id; S().updateClip(b, { start: 2, duration: 2, sourceStart: 1 });
+      if (type) S().setClipTransition(where === 'out' ? a : b, where, { type, duration: 0.6 }); }, { type, where });
+    await p.waitForTimeout(700); await p.evaluate(() => [...document.querySelectorAll('.ncmod')].forEach((m) => m.remove())); const x = await e.exportIt(); return x.frames; };
+  const plain = await run('', ''); if (plain.length < 110 || plain[30].m[0] < 60 || plain[90].m[2] < 60) return 'control: the two videos did not export as red then blue: ' + plain.length + ' frames';
+  /* the first clip fades out: what is under it must be the second clip's first frame (blue about 63), not black and not some other frame */
+  const out = await run('fade', 'out'), blueAtCut = out[58].m[2], first = plain[60].m[2];
+  if (Math.abs(blueAtCut - first) > 14) return 'under a fade out, blue just before the cut is ' + Math.round(blueAtCut) + ', the next clip starts at ' + Math.round(first);
+  /* the second clip pushes in: the first is still there on its last frame (red about 63) while it goes */
+  const inn = await run('push', 'in'), redAfter = inn[62].m[0], last = plain[59].m[0];
+  if (redAfter < last * 0.6) return 'under a push in, red just after the cut is ' + Math.round(redAfter) + ', the last frame of the first clip had ' + Math.round(last);
+});
+
+add('12 a request that fails once is asked again, and a broken answer is said in words', async (e) => {
+  const { p, c } = e;
+  await c.addInitScript(() => { const nat = window.fetch; window.__hits = {};
+    window.fetch = function (input) { const u = String((input && input.url) || input), m = /__t=(\w+)/.exec(u); if (!m) return nat.apply(this, arguments);
+      const k = m[1], n = window.__hits[k] = (window.__hits[k] || 0) + 1, dead = () => Promise.reject(new TypeError('Failed to fetch'));
+      if (k === 'flaky') return n === 1 ? dead() : Promise.resolve(new Response('{"ok":1}'));
+      if (k === 'cut') return Promise.resolve(new Response(new ReadableStream({ start(q) { q.enqueue(new TextEncoder().encode('{"a":')); setTimeout(() => q.error(new TypeError('Failed to fetch')), 30); } })));
+      if (k === 'notjson') return Promise.resolve(new Response('<html>'));
+      return dead(); }; });
+  await p.reload(); await p.waitForFunction(() => window.fetch && window.fetch.__ncTimed, null, { timeout: 30000 });
+  const r = await p.evaluate(async () => { const W = 'https://novaclip-ai.eskondori-pt.workers.dev/x?__t=', out = {}, why = (x) => ({ m: String(x && x.message), un: !!(x && x.unreachable), name: x && x.name });
+    out.flaky = await fetch(W + 'flaky').then((r) => r.json()).then((j) => 'ok' + j.ok, (x) => 'FAILED ' + x.message); out.flakyHits = __hits.flaky;
+    out.post = await fetch(W + 'post', { method: 'POST', body: '{}' }).then(() => ({ m: 'resolved' }), why); out.postHits = __hits.post;
+    out.dead = await fetch(W + 'dead').then(() => ({ m: 'resolved' }), why); out.deadHits = __hits.dead;
+    out.cut = await fetch(W + 'cut').then((r) => r.json()).then(() => ({ m: 'resolved' }), why);
+    out.notjson = await fetch(W + 'notjson').then((r) => r.json()).then(() => ({ m: 'resolved' }), why);
+    out.other = await fetch('https://example.invalid/x?__t=other').then(() => ({ m: 'resolved' }), why); out.otherHits = __hits.other;
+    const pe = window.ncPlainError || ((x) => x.message); out.words = pe(new TypeError('Failed to fetch')); out.kept = pe(new Error('That file is bigger than 60 MB.')); return out; });
+  const raw = /failed to fetch|aborted|networkerror/i;
+  if (r.other.m !== 'Failed to fetch' || r.otherHits !== 1) return 'control: a request to somebody else should be left exactly as it was: ' + JSON.stringify(r.other) + ' x' + r.otherHits;
+  if (r.notjson.name !== 'SyntaxError') return 'control: an answer that arrived but is not JSON should still say so: ' + JSON.stringify(r.notjson);
+  if (r.kept !== 'That file is bigger than 60 MB.') return 'control: an error with its own words keeps them: ' + r.kept;
+  if (r.flaky !== 'ok1' || r.flakyHits !== 2) return 'a GET that failed once: ' + r.flaky + ' after ' + r.flakyHits + ' tries';
+  if (r.postHits !== 1) return 'a POST must not be sent twice: sent ' + r.postHits + ' times';
+  if (raw.test(r.post.m) || !r.post.un) return 'a failed POST says: ' + r.post.m;
+  if (r.deadHits !== 2 || raw.test(r.dead.m) || !r.dead.un) return 'a GET that keeps failing: ' + r.deadHits + ' tries, says: ' + r.dead.m;
+  if (raw.test(r.cut.m) || !r.cut.un) return 'an answer cut off halfway says: ' + r.cut.m;
+  if (raw.test(r.words) || r.words.length < 20) return 'ncPlainError gives: ' + r.words;
+});
+
 (async () => { let bad = 0;
   for (const c of CASES.filter((c) => c.name.includes(only))) { const e = await open(c.opt || {}); let why = '';
     try { why = await c.run(e); } catch (x) { why = 'threw: ' + String(x && x.message || x).slice(0, 400); }

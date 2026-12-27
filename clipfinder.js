@@ -174,7 +174,7 @@
         });
       })
       .catch(function (e) {
-        msg.textContent = 'Could not reach the worker: ' + (e && e.message ? e.message : 'no answer');
+        msg.textContent = 'Could not reach the worker: ' + ((window.ncPlainError ? window.ncPlainError(e) : (e && e.message)) || 'no answer');
       });
   }
 
@@ -224,7 +224,7 @@
         out.textContent = text || 'The AI did not answer. Try again in a moment.';
       })
       .catch(function (e) {
-        out.textContent = 'The AI did not answer: ' + (e && e.message ? e.message : 'unknown');
+        out.textContent = 'The AI did not answer: ' + ((window.ncPlainError ? window.ncPlainError(e) : (e && e.message)) || 'unknown');
       })
       .then(function () { btn.disabled = false; btn.textContent = was; });
   }

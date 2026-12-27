@@ -297,7 +297,7 @@
             ' planned. Nothing has changed yet.' + extra +
             (p.note ? ' — ' + p.note : ''), 'ok');
       }).catch(function (e) {
-        say(e.message || 'The AI could not be reached.', 'warn');
+        say((window.ncPlainError ? window.ncPlainError(e) : (e && e.message)) || 'The AI could not be reached.', 'warn');
       }).then(function () { bPlan.disabled = false; });
     };
 

@@ -517,7 +517,12 @@
 
   function loadFrom(url, name) {
     say('info', 'Reading the sound…');
-    return fetch(url).then(function (r) { return r.arrayBuffer(); })
+    /* Reading the file and decoding it fail for different reasons, and were
+       both answered with "the browser may not be able to read its audio
+       track". A clip whose file is gone (the page was reloaded since it was
+       added) is not a clip with a strange soundtrack. */
+    var gone = false;
+    return fetch(url).then(function (r) { return r.arrayBuffer(); }, function (e) { gone = true; throw e; })
       .then(function (ab) { return audioCtx().decodeAudioData(ab); })
       .then(function (buf) {
         if (buf.duration > V.limits.maxSeconds)
@@ -530,6 +535,7 @@
       })
       .catch(function () {
         srcBuf = null; $('ncVcGo').disabled = true;
+        if (gone) { say('no', '<b>That clip\u2019s file is no longer open here.</b> It happens after the page is reloaded. Add the file again and it will work.'); return; }
         say('no', '<b>That would not decode.</b> If it is a video, the browser may not be ' +
           'able to read its audio track — try exporting the audio first, or record a line instead.');
       });
@@ -574,7 +580,7 @@
         au.play().catch(function () {});
       } catch (e) {
         $('ncVcGo').disabled = false;
-        say('no', '<b>That did not work.</b> ' + window.ncEscape(e && e.message));
+        say('no', '<b>That did not work.</b> ' + window.ncEscape(window.ncPlainError ? window.ncPlainError(e) : (e && e.message)));
       }
     }, 30);
   }
