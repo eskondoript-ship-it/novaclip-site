@@ -626,7 +626,11 @@ const T = {
   st_photo_own: { en:"Short of room? Open the Photo editor on its own page.", zh:"地方不够？在自己的页面打开图片编辑器。", hi:"जगह कम है? फ़ोटो एडिटर को अपने पेज पर खोलें।", es:"¿Te falta espacio? Abre el editor de Foto en su propia página.", ar:"المساحة ضيقة؟ افتح محرر الصور في صفحته.", fr:"Trop à l’étroit ? Ouvre l’éditeur Photo sur sa propre page.", bn:"জায়গা কম? ফটো এডিটরকে নিজের পেজে খুলুন।", pt:"Pouco espaço? Abre o editor de Foto na sua própria página.", ru:"Мало места? Открой редактор Фото на своей странице.", ur:"جگہ کم ہے؟ فوٹو ایڈیٹر کو اپنے صفحے پر کھولیں۔", id:"Kurang ruang? Buka editor Foto di halamannya sendiri.", de:"Zu wenig Platz? Öffne den Foto-Editor auf seiner eigenen Seite.", ja:"手狭ですか？写真エディタを単独ページで開いてください。", tr:"Yer mi dar? Fotoğraf düzenleyiciyi kendi sayfasında aç.", ko:"공간이 부족한가요? 사진 편집기를 전용 페이지에서 여세요.", fa:"جا کم است؟ ویرایشگر عکس را در صفحهٔ خودش باز کن.", uk:"Замало місця? Відкрий редактор Фото на власній сторінці.", it:"Poco spazio? Apri l’editor Foto nella sua pagina.", pl:"Mało miejsca? Otwórz edytor Zdjęć na własnej stronie.", vi:"Chật chỗ? Mở trình sửa Ảnh ở trang riêng." },
   /* THE STUDIO MENU, REGROUPED. English and Indonesian; every other language
      reads the English until somebody who speaks it writes the line. The tabs
-     inside one menu row: Studio holds Overview and What you posted. */
+     inside one menu row: Studio holds Overview and What you posted, and
+     Video Planner holds Ideas, Scripts and Thumbnails. */
+  st_plan_h: { en:"Video Planner", id:"Perencana Video" },
+  st_plan_why: { en:"Ideas, scripts and thumbnails for your next video", id:"Ide, naskah, dan thumbnail untuk video berikutnya" },
+  st_tab_ideas: { en:"Ideas", id:"Ide" },
   st_tab_over: { en:"Overview", id:"Ringkasan" },
   st_tab_posted: { en:"What you posted", id:"Yang sudah kamu unggah" },
   st_trends_h: { en:"Trend Spotter", zh:"趋势雷达", hi:"ट्रेंड स्पॉटर", es:"Detector de tendencias", ar:"راصد الاتجاهات", fr:"Détecteur de tendances", bn:"ট্রেন্ড স্পটার", pt:"Detector de tendências", ru:"Ловец трендов", ur:"ٹرینڈ اسپاٹر", id:"Pemantau tren", de:"Trend-Spürnase", ja:"トレンド探索", tr:"Trend Bulucu", ko:"트렌드 탐색기", fa:"ردیاب ترند", uk:"Ловець трендів", it:"Rilevatore di tendenze", pl:"Wykrywacz trendów", vi:"Dò xu hướng" },

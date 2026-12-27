@@ -204,13 +204,18 @@
     '/trends':     { label: 'Trend Spotter', key: 'st_trends_h',
                      icon: 'M3 17l6-6 4 4 7-7M14 8h7v7',
                      why: 'Find what is actually rising in your niche' },
+    /* These three are the tabs of "Video Planner" — see GROUPS below. Each is
+       still its own screen at its own address. */
     '/ideas':      { label: 'Video Ideas', key: 'st_ideas_h',
+                     group: 'plan', tab: { key: 'st_tab_ideas', label: 'Ideas' },
                      icon: 'M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z',
                      why: 'Turn a trend into titles, hooks and formats' },
     '/scripts':    { label: 'Scripts', key: 'st_scripts_h',
+                     group: 'plan', tab: { key: 'st_scripts_h', label: 'Scripts' },
                      icon: 'M4 3h11l5 5v13H4zM15 3v5h5M8 13h8M8 17h5',
                      why: 'Turn a trend into a script, here' },
     '/thumbnails': { label: 'Thumbnails', key: 'st_thumb_h',
+                     group: 'plan', tab: { key: 'st_thumb_h', label: 'Thumbnails' },
                      icon: 'M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6',
                      why: 'Make a 1280x720 thumbnail, here' },
     '/studio':     { label: 'Studio', key: 'st_studio_h',
@@ -233,14 +238,22 @@
      ONE ROW IN THE MENU, SEVERAL SCREENS BEHIND IT
      ==========================================================================
      Asked for: "merge what you have posted and studio together in one studio
-     sidebar". The menu had a row for the channel snapshot and another for the
-     list of posted videos, and they are two halves of one question: how is
-     the channel doing.
+     sidebar" and "merge thumbnail, videos ideas, and scripts into a single
+     sidebar in studio pick the name yourself".
+
+     The menu had a row for the channel snapshot and another for the list of
+     posted videos, and they are two halves of one question: how is the
+     channel doing. It had three rows for an idea, its script and its
+     thumbnail, and those are three steps of one job done in one sitting:
+     planning the next video. So that one is called Video Planner — it says
+     what the three have in common in words a fourteen-year-old would use,
+     where "Pre-production" or "Create" would not.
 
      A group is one row in the menu and a strip of tabs above the panel. Each
-     screen KEEPS THE ADDRESS IT ALWAYS HAD (#/studio, #/posted), because
-     start.html, the mini window and the panels' own hand-offs all link to
-     them. What changes is that the address opens a tab, and every address in
+     screen KEEPS THE ADDRESS IT ALWAYS HAD (#/studio, #/posted, #/ideas,
+     #/scripts, #/thumbnails), because start.html, the mini window and the
+     panels' own hand-offs ("Write the script" sets the address to #/scripts)
+     all link to them. What changes is that the address opens a tab, and every address in
      the group lights the same row.
 
      `row` is the address the menu row points at, which is the first tab. A
@@ -248,6 +261,10 @@
      tab is called (`tab`).
      ========================================================================== */
   var GROUPS = {
+    plan:   { row: '/ideas', label: 'Video Planner', key: 'st_plan_h',
+              icon: 'M9 3h6v4H9zM9 5H5v16h14V5h-4M8 12h8M8 16h5',
+              why: 'Ideas, scripts and thumbnails for your next video', whyKey: 'st_plan_why',
+              tabs: ['/ideas', '/scripts', '/thumbnails'] },
     studio: { row: '/studio', label: 'Studio', key: 'st_studio_h',
               icon: PANELS['/studio'].icon, why: PANELS['/studio'].why,
               tabs: ['/studio', '/posted'] }
@@ -265,27 +282,21 @@
   /* THE MENU, TOP TO BOTTOM. One list, read by the rail, the phone drawer and
      the phone menu, so the three cannot disagree about what is in it or in
      what order. An address that is a tab inside a group is not in it. */
-  var RAIL = ['/', '/trends', '/ideas', '/scripts', '/thumbnails', '/editor', '/photo',
+  var RAIL = ['/', '/trends', '/ideas', '/editor', '/photo',
               '/hype', '/clipper', '/audio', '/studio'];
 
-  /* Old hrefs in the bundle, and where each should now point. All four are
-     panels in this file now, so all four are rewritten to a hash rather than
-     to another page.
+  /* The bundle's own rows that stay, and where each points. Listed so the
+     loop in fixRail gives every one of them the same treatment — the label
+     through the table, a data-t so the language pass keeps it, and for
+     '/ideas' a new name: that row is the bundle's, and it is the one kept as
+     "Video Planner". Without '/' and '/trends' here a Persian rail read Home
+     and Trend Spotter in English under translated rows.
 
-     LEAVE is empty and stays declared. It is the escape hatch for a route that
-     becomes a real page again later, and an empty object costs nothing next to
-     the router below having to grow an `if` back when that happens. */
-  /* '/', '/trends' and '/ideas' are the bundle's own rows and already point
-     where they should. They are listed so the loop in fixRail gives them the
-     same treatment as the rest — the label through the table, and a data-t so
-     the language pass keeps it. Without them a Persian rail read Home, Trend
-     Spotter and Video Ideas in English under eight translated rows. */
+     LEAVE is the escape hatch for an address that has moved. */
   var REWRITE = {
     '/':           '#/',
     '/trends':     '#/trends',
     '/ideas':      '#/ideas',
-    '/scripts':    '#/scripts',
-    '/thumbnails': '#/thumbnails',
     '/editor':     '#/editor'
   };
   /* The two rows the bundle owns that are not panels in this file: the app's
@@ -316,7 +327,11 @@
      publish.html is NOT deleted. It is still a page, it still works, and
      clipper.js, nova-help.js and the service worker all still reference it.
      What is gone is the door to it from Studio's rail. */
-  var DROP = ['/publish'];
+  /* AND SO ARE SCRIPTS AND THUMBNAILS, AS ROWS.
+     They are tabs of Video Planner now. The bundle still ships a row for
+     each, and the addresses #/scripts and #/thumbnails still open — it is
+     only the two rows that go. */
+  var DROP = ['/publish', '/scripts', '/thumbnails'];
 
   /* Scoped to one rail, because on a phone there are two. The desktop rail is
      always in the document (hidden below 900px) and the drawer mounts beside
@@ -450,7 +465,7 @@
          it knew — and Home was not one of them, so Home was never lit. */
     });
 
-    /* Take the two that belong to the main sidebar out of this one. */
+    /* Take out the rows the bundle ships that this menu no longer has. */
     DROP.forEach(function (route) {
       var a = railItem(side, '#' + route);
       if (a) a.remove();
@@ -820,20 +835,24 @@
          THE TABS OVER A GROUP'S PANEL
 
          A strip the width of the column below it, so it reads as the top of
-         the same card stack rather than as a second menu. Equal thirds or
-         halves: on a 360px phone three tabs get about a hundred pixels each,
-         and a tab sized to its word would leave "Thumbnails" wide and "Ideas"
-         a sliver. 44px tall because that is the smallest thing a thumb hits
-         first time.
+         the same card stack rather than as a second menu. 44px tall because
+         that is the smallest thing a thumb hits first time.
+
+         Each tab starts from the width of its own word and they share what
+         is left over. Equal thirds was the first version, and on a 360px
+         phone a third is 92px: "Thumbnails" does not fit in it and came out
+         as "Thumbnai" over a lone "l". A label only ever breaks at a space,
+         and if a language's words are too long for one line the strip wraps
+         to a second one instead of running off the screen.
 
          The selected tab is filled, not only tinted, and aria-selected says
          the same thing to a screen reader — colour is not the only signal. */
-      '.ncx-tabs{display:flex;gap:6px;margin:24px 30px 0;max-width:880px;padding:5px;',
+      '.ncx-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:24px 30px 0;max-width:880px;padding:5px;',
       '  border-radius:14px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);',
       '  background:color-mix(in srgb,currentColor 4%,transparent)}',
-      '.ncx-tabs button{flex:1 1 0;min-width:0;min-height:44px;padding:8px 8px;border:0;',
+      '.ncx-tabs button{flex:1 1 auto;min-height:44px;padding:8px 10px;border:0;',
       '  border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:.92rem;',
-      '  font-weight:700;line-height:1.25;cursor:pointer;opacity:.78;overflow-wrap:anywhere}',
+      '  font-weight:700;line-height:1.25;cursor:pointer;opacity:.78}',
       '.ncx-tabs button:hover{opacity:1;background:color-mix(in srgb,currentColor 8%,transparent)}',
       '.ncx-tabs button[aria-selected="true"]{opacity:1;color:#06121a;',
       '  background:linear-gradient(110deg,#7c5cff,#22d3ee)}',
@@ -841,7 +860,8 @@
       /* The panel under a strip starts closer to it: its own 28px of top
          padding was drawn for a panel that begins the page. */
       'html.nc-x-tabs .ncx{padding-top:18px}',
-      '@media(max-width:820px){.ncx-tabs{margin:16px 16px 0}html.nc-x-tabs .ncx{padding-top:14px}}',
+      '@media(max-width:820px){.ncx-tabs{margin:16px 16px 0}html.nc-x-tabs .ncx{padding-top:14px}',
+      '  .ncx-tabs button{padding:8px 6px;font-size:.88rem}}',
 
       '.ncx .foot{margin-top:10px;font-size:.84rem;opacity:.65}',
       '.ncx .foot a{text-decoration:underline}',
@@ -1037,9 +1057,10 @@
       if (b.tabIndex !== (on ? 0 : -1)) b.tabIndex = on ? 0 : -1;
     });
     if (strip.style.display === 'none') strip.style.display = '';
-    box.setAttribute('role', 'tabpanel');
-    box.setAttribute('aria-labelledby', 'nc-x-tab-' + h.slice(1));
-    root.classList.add('nc-x-tabs');
+    var by = 'nc-x-tab-' + h.slice(1);
+    if (box.getAttribute('role') !== 'tabpanel') box.setAttribute('role', 'tabpanel');
+    if (box.getAttribute('aria-labelledby') !== by) box.setAttribute('aria-labelledby', by);
+    if (!root.classList.contains('nc-x-tabs')) root.classList.add('nc-x-tabs');
   }
 
   function esc(s) { return window.ncEscape(s); }
