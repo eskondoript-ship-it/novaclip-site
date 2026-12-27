@@ -67,6 +67,7 @@ const SHELL = [
   '/nova.js',
   '/nova-ask.js',
   '/nova-guide.js',
+  '/nc-links.js',
   '/nova-help.js',
   '/nova-mascot.js',
   '/nc-float.js',
