@@ -13,10 +13,12 @@
    That was with a text clip picked. With none it only said "Select a text clip with something written in it."
    Nothing was ever added to the timeline and the speech model was never asked.
 
-   TWO MORE THINGS THIS TEST CAUGHT WHILE THE NEW BOX WAS BEING BUILT, each seen failing first:
+   THREE MORE THINGS THIS TEST CAUGHT WHILE THE NEW BOX WAS BEING BUILT, each seen failing first:
      - with the box open and the new clip picked, Delete removed the clip and Space played the video behind it
        ({"clips":3,"playing":false} became {"clips":2,"playing":true}): the box now keeps the keys to itself;
-     - in Indonesian on a 360 by 740 phone the two buttons at the bottom were cut off by 25px.
+     - in Indonesian on a 360 by 740 phone the two buttons at the bottom were cut off by 25px;
+     - with a picture picked, the box opened with "Your Text Here" in it (every clip carries those words):
+       only a text clip's words are handed over now.
 
    Controls: the tone is measured after it comes back out of the timeline (length, loudness, pitch), so "it is
    playable sound" cannot pass on a silent or empty file; after every refusal the next press works, so a refusal
@@ -82,6 +84,10 @@ async function run(width, lang) {
   say(await go.isDisabled(), tag + 'and there is nothing to make until something is typed');
   await box.getByRole('button', { name: w.close }).click(); await p.waitForTimeout(250);
   say(!(await isOpen()), tag + 'the X closes it');
+  /* a picture is picked, not a text clip. Every clip carries the words "Your Text Here" inside it, and they are not what anybody typed */
+  await p.evaluate(() => S().selectClip(S().clips.find((c) => c.assetId === 'pic1').id)); await p.waitForTimeout(200); await tool.click(); await p.waitForTimeout(500);
+  say(await isOpen() && (await text.inputValue()) === '', tag + 'with a picture picked it opens empty too, not with the placeholder every clip carries', await text.inputValue().catch(() => '(not open)'));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(250);
 
   /* ---- the button in the Audio panel ---- */
   if (phone) await p.evaluate(() => S().setActivePanel('audio')); else await p.locator('nav button', { hasText: /^Audio$/ }).first().click();
