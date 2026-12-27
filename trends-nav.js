@@ -189,14 +189,12 @@
     '/audio':      { label: 'Audio editor', key: 'st_aud_h',
                      icon: 'M3 12h2l2-7 3 14 3-11 2 4h6',
                      why: 'Open a sound, cut it, fade it, save it' },
-    /* Next to the audio editor because they are two halves of one job: this
-       one makes a voice out of typed words, that one trims the result. They
-       are separate files because only this one talks to the network, and the
-       audio editor's promise that nothing leaves the device has to stay
-       true. */
-    '/voice':      { label: 'Text to speech', key: 'tts_h',
-                     icon: 'M12 3v12m0 0a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM5 11a7 7 0 0 0 14 0M12 18v3',
-                     why: 'Type a line, pick a voice, save a WAV' },
+    /* TEXT TO SPEECH WAS HERE AND IS GONE FROM THIS MENU.
+       Asked for directly: "remove the voice to speech tool in the studio
+       sidebar keep the one in editor". The voice tool lives in the editor
+       now, next to the timeline the voice is for. tts.js is still in the
+       repo; this page no longer loads it. An old link to #/voice is sent on
+       to the editor — see LEAVE below. */
     /* The seventh tool, and the one that looks backwards. Every other panel
        here helps make the next video; this one reads the ones already out. */
     '/posted':     { label: 'What you posted', key: 'st_post_h',
@@ -256,7 +254,11 @@
     '/':       { label: 'Home', key: 'home' }
   };
 
-  var LEAVE = {};
+  /* One entry now: the old address of the voice tool. Somebody with a
+     bookmark, or the link on start.html, should land where the tool went and
+     not on a blank screen. A hash rather than a page, so it stays inside
+     Studio and opens the Editor panel here. */
+  var LEAVE = { '/voice': '#/editor' };
   /* THE AI EDITOR ROW IS DROPPED, ON PURPOSE.
      Asked for directly: "delete Ai editor not ai clipper". The bundle still
      ships the row, so taking it out of PANELS alone would leave a rail link
@@ -407,7 +409,6 @@
        the clipper is still making. */
     addItem(nav, 'clipper', PANELS['/clipper'], '#/clipper');
     addItem(nav, 'audio', PANELS['/audio'], '#/audio');
-    addItem(nav, 'voice', PANELS['/voice'], '#/voice');
     addItem(nav, 'posted', PANELS['/posted'], '#/posted');
     addItem(nav, 'studio', PANELS['/studio'], '#/studio');
   }
@@ -2790,20 +2791,9 @@
       'Reload the page; if it keeps happening the file is missing from the server.</p>';
   }
 
-  /* tts.js draws this one. Same arrangement again: its own file, because it
-     is the only audio tool here that makes a network call. */
-  function voicePanel(box) {
-    if (window.NC_TTS && typeof window.NC_TTS.mount === 'function') {
-      window.NC_TTS.mount(box);
-      return;
-    }
-    if (box.dataset.view === 'voice-missing') return;
-    box.dataset.view = 'voice-missing';
-    box.innerHTML =
-      '<h1>' + (tr('tts_h') || 'Text to speech') + '</h1>' +
-      '<p class="lede">tts.js did not load, so there is nothing to show. ' +
-      'Reload the page; if it keeps happening the file is missing from the server.</p>';
-  }
+  /* voicePanel() WAS HERE. It drew tts.js at #/voice, and the row, the route
+     and the script tag in trends.html went together. The tool itself is in
+     the editor. */
 
   /* posted.js draws this one. Same arrangement as the clipper and the audio
      editor: the panel is its own file and this one only routes to it. */
@@ -2952,7 +2942,8 @@
   function route() {
     var h = hash();
 
-    /* Somebody with an old bookmark for a route that is now a real page. */
+    /* Somebody with an old bookmark for a route that has moved. replace(),
+       so the back button does not bounce them straight back here. */
     if (LEAVE[h]) { location.replace(LEAVE[h]); return; }
 
     var main = $('main.nc-main');
@@ -2992,7 +2983,6 @@
       else if (h === '/photo') photoPanel(box);
       else if (h === '/clipper') clipperPanel(box);
       else if (h === '/audio') audioPanel(box);
-      else if (h === '/voice') voicePanel(box);
       else if (h === '/posted') postedPanel(box);
       else studioPanel(box);
       /* A panel opened from halfway down the trends list should start at the
