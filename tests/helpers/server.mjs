@@ -4,9 +4,10 @@ let n = 0;
 export async function setup(extra = {}) {
   const src = readFileSync(new URL('../../leaderboard-worker.js', import.meta.url), 'utf8');
   const srv = (await import('data:text/javascript;base64,' + Buffer.from(src + '\n//h' + process.pid + (++n)).toString('base64'))).default;
-  const map = new Map(), io = { puts: 0, dies: Infinity };
-  const DB = { map, get: async (k, t) => { const v = map.has(k) ? map.get(k) : null; return t === 'json' && v ? JSON.parse(v) : v; },
-    put: async (k, v) => { if (io.puts >= io.dies) throw new Error('KV put() limit exceeded for the day.'); io.puts++; map.set(k, String(v)); }, delete: async (k) => { map.delete(k); },
+  const map = new Map(), meta = new Map(), io = { puts: 0, dies: Infinity };
+  const DB = { map, meta, get: async (k, t) => { const v = map.has(k) ? map.get(k) : null; return t === 'json' && v ? JSON.parse(v) : v; },
+    getWithMetadata: async (k) => ({ value: map.has(k) ? map.get(k) : null, metadata: meta.get(k) || null }),
+    put: async (k, v, o) => { if (io.puts >= io.dies) throw new Error('KV put() limit exceeded for the day.'); io.puts++; map.set(k, String(v)); if (o && o.metadata) meta.set(k, o.metadata); else meta.delete(k); }, delete: async (k) => { map.delete(k); meta.delete(k); },
     list: async ({ prefix, cursor, limit = 1000 }) => { const all = [...map.keys()].filter((k) => k.startsWith(prefix)).sort(), at = Number(cursor || 0);
       return { keys: all.slice(at, at + limit).map((name) => ({ name })), list_complete: at + limit >= all.length, cursor: String(at + limit) }; } };
   const env = { DB, PEPPER: 'p', GRANT_SECRET: 'grant-secret-for-tests', ...extra };

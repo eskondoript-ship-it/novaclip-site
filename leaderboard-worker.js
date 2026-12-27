@@ -523,6 +523,16 @@ function netOf(ip) {
    note is written when somebody reaches the end, so the other copies know.
    --------------------------------------------------------------------------- */
 const DAY_ACCOUNT = 120, DAY_CONNECTION = 400, DAY_KEPT_BACK = 60;
+/* AN ADDRESS IS NOT A PERSON (R4ACC-03). A school, or a whole mobile network in
+   Indonesia, is one address, and one person there could use its share up on
+   purpose: then nobody on it could read the feed, save, or ask for the AI until
+   the next day. So the address share is for what has no account behind it, and
+   for accounts made today (or making a hundred would be the way round). An
+   account from before today spends its own share. Only when the whole site is
+   near the end of its day (DAY_SITE of the 1,000) is a busy address held back
+   again, and nothing is ever refused for only being read. */
+const DAY_SITE = 700;
+const DAY_READS = /^\/(me|feed|friends|groups|ai\/token|account\/state|academy\/(item|profile|mine|standing)|parent\/email\/state|coins\/balance|age\/standing)$/;
 const DAY_VITAL = /^\/(account\/(login|password|rotate|delete|names|register|state)|parent\/.*|report|appeal|age\/pass\/use)$/;
 /* Signed by another worker, or the owner's own: not a person's share. */
 const DAY_FREE = /^\/(entitlement\/sync|kid\/webhook|admin\/.*|mod\/.*|age\/pass\/mint)$/;
@@ -547,14 +557,27 @@ async function dayAdd(env, key, n) {
   const r = await env.METER.get(env.METER.idFromName('day:' + today() + ':' + key)).fetch('https://meter/', { method: 'POST', body: JSON.stringify({ add: n, ttl: toMidnight() }) });
   return (await r.json()).v;
 }
-/* [key, share] for this request, or nothing for the ones that are exempt. */
-function dayShares(path, code, who) {
+/* [key, share, when] for this request, or nothing for the ones that are exempt.
+   'tight' is a share that only holds once the site is near its end; 'count' is
+   only counted. `signed` is the account that proved itself, `fresh` that it was
+   made today. */
+function dayShares(path, code, who, signed, fresh) {
   if (DAY_FREE.test(path)) return [];
   const more = DAY_VITAL.test(path) ? DAY_KEPT_BACK : 0;
-  return (code ? [['a:' + code, DAY_ACCOUNT + more]] : []).concat([['c:' + who, DAY_CONNECTION + more]]);
+  const mine = signed && code ? [['a:' + code, DAY_ACCOUNT + more]] : [];
+  return mine.concat(signed && !fresh ? [] : [['c:' + who, DAY_CONNECTION + more]],
+    [['n:' + who, DAY_CONNECTION + more, 'tight'], ['all', DAY_SITE, 'count']]);
 }
 async function dayUsedUp(env, shares) {
-  for (const [key, most] of shares) if ((await dayRecord(env, key)).n >= most) return key[0] === 'a' ? 'account' : 'connection';
+  let site = -1;
+  for (const [key, most, when] of shares) {
+    if (when === 'count' || (await dayRecord(env, key)).n < most) continue;
+    if (when === 'tight') {
+      if (site < 0) site = (await dayRecord(env, 'all')).n;
+      if (site < DAY_SITE) continue;
+    }
+    return key[0] === 'a' ? 'account' : 'connection';
+  }
   return '';
 }
 async function daySpend(env, shares, n) {
@@ -570,7 +593,8 @@ async function daySpend(env, shares, n) {
 }
 /* The same database, counting what is written to it. */
 function countedDB(db, tally) {
-  return { get: (...a) => db.get(...a), list: (...a) => db.list(...a), getWithMetadata: (...a) => db.getWithMetadata(...a),
+  return { get: (...a) => db.get(...a), list: (...a) => db.list(...a),
+           getWithMetadata: typeof db.getWithMetadata === 'function' ? (...a) => db.getWithMetadata(...a) : undefined,
            put: (...a) => { tally.n++; return db.put(...a); }, delete: (...a) => { tally.n++; return db.delete(...a); } };
 }
 
@@ -2257,9 +2281,26 @@ async function handle(request, env, ctx, tally) {
       try { body = await request.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
       if (!body || typeof body !== 'object') body = {};
       /* the backup is sent with its key alone */
-      const whose = body.key ? cleanCode(body.code || '') || (path === '/save' ? 'k' + (await sha256Hex('save|' + body.key)).slice(0, 24) : '') : '';
-      const shares = dayShares(path, whose, who);
-      const full = await dayUsedUp(env, shares);
+      /* WHOSE WRITING THIS IS. Proved, not claimed: the code with its key, or a
+         key this server has already tied to an account. */
+      let whose = '', signed = false, fresh = false;
+      if (validKey(body.key)) {
+        const code = cleanCode(body.code || '');
+        if (code) {
+          const row = typeof env.DB.getWithMetadata === 'function' ? await env.DB.getWithMetadata('code:' + code) : { value: await env.DB.get('code:' + code) };
+          if (row && row.value && sameSecret(row.value, String(body.key))) { whose = code; signed = true; fresh = !!(row.metadata && row.metadata.d === today()); }
+        } else {
+          /* A backup is sent with its key alone. Until the key has been tied to
+             an account from before today it counts on the address as well. */
+          const of = (await env.DB.get('k2c:' + body.key)) || '';
+          const row = of && typeof env.DB.getWithMetadata === 'function' ? await env.DB.getWithMetadata('code:' + of) : null;
+          fresh = !of || !row || !row.value || !!(row.metadata && row.metadata.d === today());
+          if (path === '/save') { whose = 'k' + (await sha256Hex('save|' + body.key)).slice(0, 24); signed = true; }
+          else { whose = of; signed = !!of; }
+        }
+      }
+      const shares = dayShares(path, whose, who, signed, fresh);
+      const full = DAY_READS.test(path) ? '' : await dayUsedUp(env, shares);
       if (full) return json({ error: 'too much for one day', why: 'day', of: full,
         detail: full === 'account' ? 'This account has saved as much as one account can in a day. What is on this device is safe, and saving starts again at midnight UTC.'
           : 'This internet connection has saved as much as one can in a day. What is on this device is safe, and saving starts again at midnight UTC.' }, 429);
@@ -2395,7 +2436,8 @@ async function handle(request, env, ctx, tally) {
       let code = newCode(), tries = 0;
       // a collision here would hand someone else's save to a stranger
       while (await env.DB.get('code:' + cleanCode(code)) && tries++ < 5) code = newCode();
-      await env.DB.put('code:' + cleanCode(code), key);
+      /* The day it was made rides on the record itself: see AN ADDRESS IS NOT A PERSON. */
+      await env.DB.put('code:' + cleanCode(code), key, { metadata: { d: today() } });
       await env.DB.put('save:' + key, JSON.stringify({ data: {}, at: Date.now() }));
       return json({ key, code });
     }
