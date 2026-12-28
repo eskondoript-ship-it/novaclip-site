@@ -237,7 +237,8 @@ h1 { animation: anIn .7s cubic-bezier(.2,.9,.3,1.15) both; }
    all — 1.34, and this is the line that explains why every chart is missing,
    so it is the worst one on the page to lose. --nc-amber is the palette's
    theme-aware version and goes dark brown on light. */
-.perfnote.warn { color: var(--nc-amber,#ffd24a); }
+/* A fixed amber: the colour themes set --nc-amber to their accent, and Vaporwave's is a purple nobody can read here. */
+.perfnote.warn { color: #ffd24a; }
 html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
 .perfnote code { background: rgba(0,0,0,0.35); padding: 1px 5px; border-radius: 4px; }
 .moneybox { margin: 6px 0 14px; padding: 13px 15px; border-radius: 12px;
@@ -754,8 +755,10 @@ function yearSay(msg, warn) {
    half-finished bar at the end of a trend line reads as a collapse. */
 function yearRange() {
   const now = new Date();
-  const end = new Date(now.getFullYear(), now.getMonth(), 0);          // last day of last month
-  const start = new Date(end.getFullYear(), end.getMonth() - 11, 1);   // 12 months back, day 1
+  /* YouTube refuses a monthly report unless BOTH dates are the first of a month.
+     This sent the last day, so the chart failed on every channel. */
+  const end = new Date(now.getFullYear(), now.getMonth() - 1, 1);      // last month, day 1
+  const start = new Date(end.getFullYear(), end.getMonth() - 11, 1);   // 12 months in all, day 1
   return { start: ymd(start), end: ymd(end) };
 }
 
@@ -945,6 +948,7 @@ async function renderPerformance() {
     perfSay('No views in the last ' + perfDays + ' days, so there is nothing to chart yet. Upload something and come back.', true);
     document.getElementById('perfKpis').innerHTML = '';
     perfEmpty(true);
+    drawMoney();
     return;
   }
   perfSay('Straight from your channel, for the ' + perfDays + ' days ending yesterday. Today is left out because it is still counting.');
@@ -1024,7 +1028,12 @@ async function renderPerformance() {
     ], { scales: { x: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 }, maxRotation: 0, autoSkip: true }, grid: { display: false } },
                    y: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.05)' } } } });
   } catch (e) { console.warn('subs series', e); }
+  drawMoney();
+}
 
+/* Its own function because a channel with no views in the window stops above,
+   and that used to take the earnings button away with the charts. */
+async function drawMoney() {
   /* ---- money ----
      The one number a fabricated dashboard is most tempting to invent, so it is
      the one to be strictest about. Three honest outcomes: a real figure, "not
@@ -1042,7 +1051,14 @@ async function renderPerformance() {
         'you need 1,000 subscribers and 4,000 watch hours (or 10M Shorts views) to apply.';
   } catch (e) {
     money.className = 'moneybox off';
-    money.innerHTML = /scope|permission|insufficient|forbidden/i.test(e.message || '') || e.code === 403
+    /* Allowed a moment ago and still refused: asking for the same thing again would go round in circles. */
+    let asked = false;
+    try { asked = !!(JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null') || {}).money; } catch (e2) {}
+    const refused = e.code === 403 || /scope|permission|insufficient|forbidden/i.test(e.message || '');
+    money.innerHTML = asked && refused
+      ? 'YouTube did not give any earnings for this channel. That is normal until a channel is in the YouTube Partner Programme. ' +
+        'If you left the earnings box unticked on Google\'s screen, <a href="#" onclick="ncReconnect(\'money\');return false;" style="color:#00F0FF">ask again</a>.'
+      : /scope|permission|insufficient|forbidden/i.test(e.message || '') || e.code === 403
       ? 'Earnings are hidden because the money permission was not granted. That is a fine choice — ' +
         '<a href="#" onclick="ncReconnect(\'money\');return false;" style="color:#00F0FF">allow earnings</a> if you want them here.'
       : 'Earnings unavailable: ' + ncEsc(e.message);
@@ -1172,7 +1188,7 @@ function saveToken(t, channel) {
   /* THE PASS ITSELF, FOR THIS TAB ONLY. It opens somebody's YouTube account,
      and it used to be left in long-lived storage for anything on the site to
      read. */
-  try { sessionStorage.setItem('nc_yt_t', JSON.stringify({ t: t, exp: Date.now() + 50 * 60 * 1000, wide: ytExtra === 'comments' })); } catch (e) {}
+  try { sessionStorage.setItem('nc_yt_t', JSON.stringify({ t: t, exp: Date.now() + 50 * 60 * 1000, wide: ytExtra === 'comments', money: ytExtra === 'money' })); } catch (e) {}
 }
 function rememberChannel(title) {
   if (!title) return;
