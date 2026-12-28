@@ -19,7 +19,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     check('R3N2-01 ' + (inner || url) + ': nobody there is not counted', idle < 15000, idle);
     check('R3N2-01 ' + (inner || url) + ': ninety seconds of playing are counted', used > 70000 && used < 115000, used);
     for (let i = 0; i < 14; i++) { await f.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))).catch(() => {}); await wait(1000); }
-    check('R3N2-01 ' + (inner || url) + ': the three-minute limit closes it', await p.evaluate(() => { ncRulesApplyNow && ncRulesApplyNow(); const w = document.getElementById('ncRuleWall'); return !!w && w.dataset.why === 'capped'; }).catch(() => p.evaluate(() => { const w = document.getElementById('ncRuleWall'); return !!w && w.dataset.why === 'capped'; })), await ms());
+    check('R3N2-01 ' + (inner || url) + ': the three-minute limit closes it', /* the page looks at the clock every 20 seconds, so the wall is given one such look to arrive (this used to ask at the 40th second exactly, and lost the race about as often as it won) */ await p.waitForFunction(() => { const w = document.getElementById('ncRuleWall'); return !!w && w.dataset.why === 'capped'; }, null, { timeout: 24000 }).then(() => true, () => false), await ms());
   }));
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
