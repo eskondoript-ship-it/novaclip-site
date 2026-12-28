@@ -631,6 +631,13 @@ const T = {
   st_plan_h: { en:"Video Planner", id:"Perencana Video" },
   st_plan_why: { en:"Ideas, scripts and thumbnails for your next video", id:"Ide, naskah, dan thumbnail untuk video berikutnya" },
   st_tab_ideas: { en:"Ideas", id:"Ide" },
+  /* Two rows added to that menu. AI Editor takes its name from the key
+     "publish" above, which already says it in every language. */
+  st_postall_h: { en:"Post everywhere", id:"Posting ke semua" },
+  st_postall_why: { en:"Send one video to YouTube, TikTok and Instagram, one after another", id:"Kirim satu video ke YouTube, TikTok, dan Instagram, satu per satu" },
+  st_postall_missing: { en:"This tool did not load. Reload the page.", id:"Alat ini tidak termuat. Muat ulang halaman." },
+  st_aied_why: { en:"Say what you want and the AI plans the edit", id:"Tulis yang kamu mau dan AI merencanakan editannya" },
+  st_aied_p: { en:"Say what you want changed. The AI reads your timeline and plans the edit with NovaClip's own tools. Nothing changes until you press Apply.", id:"Tulis apa yang mau diubah. AI membaca linimasamu dan merencanakan editan dengan alat NovaClip sendiri. Tidak ada yang berubah sampai kamu menekan Terapkan." },
   st_tab_over: { en:"Overview", id:"Ringkasan" },
   st_tab_posted: { en:"What you posted", id:"Yang sudah kamu unggah" },
   st_trends_h: { en:"Trend Spotter", zh:"趋势雷达", hi:"ट्रेंड स्पॉटर", es:"Detector de tendencias", ar:"راصد الاتجاهات", fr:"Détecteur de tendances", bn:"ট্রেন্ড স্পটার", pt:"Detector de tendências", ru:"Ловец трендов", ur:"ٹرینڈ اسپاٹر", id:"Pemantau tren", de:"Trend-Spürnase", ja:"トレンド探索", tr:"Trend Bulucu", ko:"트렌드 탐색기", fa:"ردیاب ترند", uk:"Ловець трендів", it:"Rilevatore di tendenze", pl:"Wykrywacz trendów", vi:"Dò xu hướng" },

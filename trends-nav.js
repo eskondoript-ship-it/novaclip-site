@@ -171,6 +171,20 @@
        were working from. Same treatment as the Editor and the AI Editor:
        full:true, because it is a tool with its own rail, dock and canvas and a
        940px column is not where you retouch an image. */
+    /* THE AI THAT EDITS THE VIDEO ON THE TIMELINE.
+       Asked for: "add a ai editor that edits the vids for you using the tools
+       in novaclip". That is the editor itself with ai-director.js's panel
+       already open: you say what you want, it reads the timeline, plans the
+       edit in the editor's own tools, and nothing changes until you press
+       Apply. Same frame and same full screen as the Editor row above; the
+       only difference is `ai=1` on the address, which ai-director.js reads.
+
+       NOT THE ROW THAT WAS REMOVED. See DROP below. The words come from the
+       old row's key because they are the same two words in twenty languages
+       and a second key would be a second translation to keep in step. */
+    '/ai-editor':  { label: 'AI Editor', key: 'publish', full: true,
+                     icon: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z',
+                     why: 'Say what you want and the AI plans the edit', whyKey: 'st_aied_why' },
     '/photo':      { label: 'Photo', key: 'photo', full: true,
                      icon: 'M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6M8.5 9.5a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4z',
                      why: 'Crop, retouch and export a still — the same tool as photo.html' },
@@ -189,6 +203,14 @@
     '/audio':      { label: 'Audio editor', key: 'st_aud_h',
                      icon: 'M3 12h2l2-7 3 14 3-11 2 4h6',
                      why: 'Open a sound, cut it, fade it, save it' },
+    /* One video, every place it goes. studio-post.js draws it; this file only
+       routes to it, the same arrangement as the clipper and the audio editor.
+       After the making and before the measuring, which is where posting
+       sits. */
+    '/post':       { label: 'Post everywhere', key: 'st_postall_h',
+                     icon: 'M12 15V4M8 8l4-4 4 4M5 14v5h14v-5',
+                     why: 'Send one video to YouTube, TikTok and Instagram, one after another',
+                     whyKey: 'st_postall_why' },
     /* TEXT TO SPEECH WAS HERE AND IS GONE FROM THIS MENU.
        Asked for directly: "remove the voice to speech tool in the studio
        sidebar keep the one in editor". The voice tool lives in the editor
@@ -282,8 +304,8 @@
   /* THE MENU, TOP TO BOTTOM. One list, read by the rail, the phone drawer and
      the phone menu, so the three cannot disagree about what is in it or in
      what order. An address that is a tab inside a group is not in it. */
-  var RAIL = ['/', '/trends', '/ideas', '/editor', '/photo',
-              '/hype', '/clipper', '/audio', '/studio'];
+  var RAIL = ['/', '/trends', '/ideas', '/editor', '/ai-editor', '/photo',
+              '/hype', '/clipper', '/audio', '/post', '/studio'];
 
   /* The bundle's own rows that stay, and where each points. Listed so the
      loop in fixRail gives every one of them the same treatment — the label
@@ -317,12 +339,21 @@
      not on a blank screen. A hash rather than a page, so it stays inside
      Studio and opens the Editor panel here. */
   var LEAVE = { '/voice': '#/editor' };
-  /* THE AI EDITOR ROW IS DROPPED, ON PURPOSE.
-     Asked for directly: "delete Ai editor not ai clipper". The bundle still
+  /* THE BUNDLE'S OWN "PUBLISH" ROW IS DROPPED, ON PURPOSE.
+     It was once relabelled "AI Editor" and opened publish.html in a frame: a
+     page that looks at a FINISHED video and suggests improvements. The owner
+     asked for it to go — "delete Ai editor not ai clipper". The bundle still
      ships the row, so taking it out of PANELS alone would leave a rail link
      pointing at a route this file no longer renders — a dead row, which is
      worse than the panel being there. DROP removes the bundle's own row, and
      REWRITE no longer touches '/publish' so nothing points at it.
+
+     THE "AI EDITOR" ROW IN THE MENU TODAY IS A DIFFERENT THING, at a
+     different address. '/ai-editor' (see PANELS) is the timeline editor with
+     the AI panel open, asked for later and separately: "an ai editor that
+     edits the vids for you using the tools in novaclip". If you are here to
+     remove or restore one of them, check which: '/publish' is the old frame
+     around publish.html and stays dropped; '/ai-editor' is the new one.
 
      publish.html is NOT deleted. It is still a page, it still works, and
      clipper.js, nova-help.js and the service worker all still reference it.
@@ -3129,6 +3160,44 @@
      maintained for a year by mistake. publish.html itself is untouched and
      still opens on its own. */
 
+  /* THE AI EDITOR: the editor, with ai-director.js's panel open.
+     Its own frame and its own view name, not the Editor panel's frame with a
+     flag flipped: the two rows are two doors, and somebody who opens the
+     Editor after this one should get the plain editor, not a panel they did
+     not ask for sitting over the preview. The project is the same either way,
+     because the editor keeps it on this device, not in the frame.
+
+     The link in the corner goes to editor.html?ai=1, so "open on its own
+     page" keeps the panel open there as well. */
+  function aiEditorPanel(box) {
+    if (box.dataset.view === 'ai-editor') return;
+    box.dataset.view = 'ai-editor';
+    box.innerHTML =
+      exitBar(tr('publish') || 'AI Editor', 'editor.html?ai=1') +
+      '<h1 data-t="publish">' + (tr('publish') || 'AI Editor') + '</h1>' +
+      '<p class="lede" data-t="st_aied_p">' + tr('st_aied_p') + '</p>' +
+      '<div class="frame tall"><iframe id="ncxAiEditor" title="AI Editor" ' +
+        'src="editor.html?embed=1&amp;ai=1" loading="lazy" ' +
+        'allow="camera; microphone; clipboard-write"></iframe></div>' +
+      '<p class="foot"><a href="editor.html?ai=1" data-t="st_editor_own">' + tr('st_editor_own') + '</a></p>';
+    wireExit(box);
+  }
+
+  /* studio-post.js draws this one. If the file did not load, say so rather
+     than showing an empty card. */
+  function postAllPanel(box) {
+    if (window.NC_POST && typeof window.NC_POST.mount === 'function') {
+      window.NC_POST.mount(box);
+      return;
+    }
+    if (box.dataset.view === 'post-missing') return;
+    box.dataset.view = 'post-missing';
+    box.innerHTML =
+      '<h1 data-t="st_postall_h">' + (tr('st_postall_h') || 'Post everywhere') + '</h1>' +
+      '<p class="lede" data-t="st_postall_missing">' + (tr('st_postall_missing') ||
+      'This tool did not load. Reload the page.') + '</p>';
+  }
+
   function photoPanel(box) {
     if (box.dataset.view === 'photo') return;
     box.dataset.view = 'photo';
@@ -3188,6 +3257,8 @@
       else if (h === '/thumbnails') thumbPanel(box);
       else if (h === '/hype') hypePanel(box);
       else if (h === '/editor') editorPanel(box);
+      else if (h === '/ai-editor') aiEditorPanel(box);
+      else if (h === '/post') postAllPanel(box);
       else if (h === '/photo') photoPanel(box);
       else if (h === '/clipper') clipperPanel(box);
       else if (h === '/audio') audioPanel(box);
