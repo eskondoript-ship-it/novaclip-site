@@ -587,7 +587,9 @@ async function enterDash() {
       'The numbers above are unaffected either way.</p>';
     return;
   }
-  document.getElementById('connectrow').style.display = 'none';
+  /* Kept when the parent's scanner sent somebody here: its button is in this row, and hiding it left them with nothing to press. */
+  if (!window.ncAskingComments) document.getElementById('connectrow').style.display = 'none';
+  else { connectRow(null, ''); const ask = document.getElementById('ytallow'); if (ask) setTimeout(() => ask.scrollIntoView({ block: 'center' }), 600); }
   document.getElementById('dash').style.display = 'block';
   /* The four headline tiles have numbers in them by the time this runs —
      studioFill() is called with the channel a few lines before enterDash(). */
@@ -1347,6 +1349,9 @@ async function afterSignIn(result) {
 
     signedInUI(got.snippet.title);
 
+    /* This permission is only for the parent's scanner, so go back to it, in this tab where the pass is. */
+    if (ytExtra === 'comments') { location.assign('parent.html'); return; }
+
     /* A switch was asked for by id. Google decides what its picker offers and
        which account the person taps, so the channel that comes back is not
        necessarily the one that was requested — say so rather than drawing one
@@ -1411,6 +1416,7 @@ window.ncReconnect = function (extra) {
   if (want !== 'comments') return;
   const row = document.getElementById('connectrow');
   if (!row) return;
+  window.ncAskingComments = true;
   row.style.display = 'block';
   note('The comment scanner needs one more permission. Google calls it "Manage your YouTube account", because it has no smaller one for comments. ' +
     'NovaClip only reads with it and gives it back after the scan. <br><button type="button" id="ytallow" class="gbtn" style="margin-top:10px">Allow reading comments</button>');
