@@ -78,6 +78,11 @@ whoever one day has consented viewing data to fit it with.
    forgetting halved and doubled, and with the AI's scores scaled by the
    confidence it gave. It is not a confidence interval. Random sampling was
    left out so the same input always gives the same answer.
+4b. Time between two segments that nothing covers still counts: open questions
+   fade across it, and the gap is listed as a warning.
+4c. "Answered" means at least half of the question was closed over the whole
+   video (1 − Π(1 − c) ≥ 0.5). A promise that is 1% answered is still reported.
+4d. A quote the AI gives is shown only if those words are in what was typed.
 5. Fitting, held-out validation and the baseline comparisons in section 6 of
    the spec are **not done**. They need real viewing data collected with
    consent, which does not exist here.

@@ -176,3 +176,102 @@ test('the same input gives the same output, and the core asks nothing of the net
   for (const w of ['fetch(', 'XMLHttpRequest', 'Math.random', 'Date.now', 'new Date', 'localStorage', 'document.', 'eval(', 'Function(']) assert.ok(!src.includes(w), w);
   assert.ok(src.includes('Math.exp'), 'control: the comment-stripped source is not empty');
 });
+
+/* ---- added after review: each of these was a way to break a formula without a test noticing ---- */
+test('raising a question that is still open: b = u\' + (1 − u\')·g, and never past 1', () => {
+  const r = U.run(base({ questions: [Q('a', { lambda: 0.05 })], events: [{ segment: 0, question: 'a', raises: { e: 1, a: 1, s: 1, n: 0.5 } }, { segment: 1, question: 'a', raises: R }, { segment: 2, question: 'a', raises: { e: 1, a: 1, s: 1, n: 0.4 } }] }));
+  const t = r.questions[0].track; near(t[1].b, 1); const u1 = Math.exp(-0.5); near(t[1].u, u1); near(t[2].b, u1 + (1 - u1) * 0.4); assert.ok(t[2].b <= 1 && t[2].b > u1);
+});
+test('two reports of the same answer are joined, not added', () => {
+  const r = U.run(base({ questions: [Q('a', { lambda: 0 }), Q('a2', { sameAs: 'a' })], events: [{ segment: 0, question: 'a', raises: R },
+    { segment: 1, question: 'a', kind: 'partial', closure: 0.4 }, { segment: 1, question: 'a2', kind: 'partial', closure: 0.4 }] }));
+  near(r.questions[0].track[1].c, 0.4); near(r.questions[0].track[1].u, 0.6);
+});
+test('curiosity and worry are different channels (an uneven threat tells them apart), and an event can move a question into confusion', () => {
+  const r = U.run(base({ questions: [Q('a', { lambda: 0, threat: 0.2, confusion: 0.25, relevance: 0.5 })] }));
+  near(r.steps[0].U, 0.5 * 0.75 * 0.8); near(r.steps[0].D, 0.5 * 0.75 * 0.2); near(r.steps[0].C, 0.5 * 0.25);
+  const c = U.run(base({ questions: [Q('a', { lambda: 0 })], events: [{ segment: 0, question: 'a', raises: R, confusion: 0.9 }] }));
+  near(c.steps[0].C, 0.9); near(c.steps[0].U, 0.1);
+});
+test('the stopping score z is the formula, term by term and sign by sign', () => {
+  const fit = { calibrated: true, alpha: -4, C: 0.7, D: -0.3, O: 0.9, F: 0.2, J: 0.4, U: 0.6, R: 0.8, H: 0.5, habit: 0.3, genre: 0.1, baseline: (x) => 2 * x };
+  const r = U.run(base({ segments: segs(4).map((s, k) => Object.assign(s, { redundancy: 0.3 * k })), questions: [Q('a', { threat: 0.3, confusion: 0.2 }), Q('b', { kind: 'promise' })],
+    events: [{ segment: 0, question: 'a', raises: R }, { segment: 0, question: 'b', raises: R }, { segment: 2, question: 'a', kind: 'partial', closure: 0.6 }] }), { fitted: fit });
+  let S = 1, EW = 0;
+  r.steps.forEach((s, k) => { const z = -4 + 2 * (s.end / 40) + 0.7 * s.C - 0.3 * s.D + 0.9 * s.O + 0.2 * s.F + 0.4 * s.J - 0.6 * s.U - 0.8 * s.R + 0.5 * 0.3 + 0.1;
+    near(r.stopping.steps[k].z, z, 1e-12); const h = 1 - Math.exp(-10 * Math.exp(z)); near(r.stopping.steps[k].h, h, 1e-12); const n = S * (1 - h); EW += 10 * (S + n) / 2; S = n; near(r.stopping.steps[k].S, S, 1e-12); });
+  near(r.stopping.expectedWatch, EW, 1e-9); assert.ok(r.steps[2].R > 0 && r.steps[0].D > 0 && r.steps[1].J > 0, 'control: the terms are not all zero');
+  assert.equal(M.hazard(1, NaN), 0); assert.throws(() => M.survival([{ k: 0, dt: 10, end: 10, U: 2, C: 2, D: 0, O: 0, F: 0, J: 0, R: 0 }], 10, { C: 1e308, U: 1e308 }), /overflow/);
+});
+test('the likelihood: a survived interval counts log(1 − h), and a row with no h is skipped', () => {
+  near(M.logLikelihood([{ atRisk: true, stopped: true, h: 0.2 }, { atRisk: true, stopped: false, h: 0.3 }, { atRisk: true, stopped: true }]), Math.log(0.2) + Math.log(0.7));
+});
+test('fatigue uses all three terms', () => {
+  const r = U.run(base({ questions: ['a', 'b', 'c', 'd'].map((id) => Q(id, { lambda: 0 })), events: ['a', 'b', 'c', 'd'].map((id) => ({ segment: 0, question: id, raises: R })) }));
+  const d = U.DEFAULTS; assert.ok(r.steps[0].O > 1); near(r.steps[0].F, 10 * (d.phi1 + d.phi2 * r.steps[0].O));
+  near(r.steps[1].F, Math.exp(-d.mu * 10) * r.steps[0].F + 10 * (d.phi1 + d.phi2 * r.steps[1].O));
+});
+test('a missing score really is counted as 0.5', () => {
+  const r = U.run({ duration: 20, segments: segs(2), questions: [{ id: 'a', introduced: 0, lambda: 0 }], events: [{ segment: 0, question: 'a', raises: { e: 1 } }, { segment: 1, question: 'a', kind: 'partial' }] });
+  assert.equal(r.questions[0].relevance, 0.5); near(r.questions[0].track[0].g, 0.125); near(r.questions[0].track[1].c, 0.5);
+  assert.ok(r.assumed.some((x) => x.field === 'closure'));
+});
+test('the sensitivity range is the three re-runs, not just the number itself', () => {
+  const inp = () => base({ questions: [Q('a', { lambda: 0.04, confidence: 0.6 })] });
+  const r = U.run(inp()), slow = U.run(inp(), { params: { lambda: 0.02 } }), fast = U.run(inp(), { params: { lambda: 0.08 } });
+  const q = (x) => { const i = inp(); i.questions[0].lambda = x; return U.run(i); };
+  /* the question carries its own rate here, so the halving and doubling do not move it: only the confidence does */
+  near(r.steps[3].range.high, r.steps[3].B); near(r.steps[3].range.low, 0.6 * r.steps[3].B); assert.ok(r.steps[3].range.high > r.steps[3].range.low);
+  const g = base(); g.questions[0].confidence = 1; const rr = U.run(g, { params: { lambda: 0.04 } });
+  near(rr.steps[3].range.high, slow.steps[3].B === undefined ? 0 : U.run(g, { params: { lambda: 0.02 } }).steps[3].B); near(rr.steps[3].range.low, U.run(g, { params: { lambda: 0.08 } }).steps[3].B);
+  assert.ok(q(0.04).steps[3].B > 0 && fast.ok);
+});
+test('dependencies: a small weight is left alone, the other question\'s relevance and openness both count, itself and repeats do not', () => {
+  const two = (a, b, ev) => U.run(base({ questions: [Q('a', Object.assign({ relevance: 0.2, lambda: 0 }, a)), Q('b', Object.assign({ lambda: 0 }, b))], events: ev || [{ segment: 0, question: 'a', raises: R }, { segment: 0, question: 'b', raises: R }] })).questions[0];
+  near(two({ dependsOn: [{ id: 'b', weight: 0.2 }] }, {}).track[0].r, 0.2 + 0.5 * 0.2); near(two({ dependsOn: [{ id: 'b', weight: 0.2 }] }, {}).dependsOn[0].weight, 0.2);
+  near(two({ dependsOn: [{ id: 'b', weight: 1 }] }, { relevance: 0.6 }).track[0].r, 0.2 + 0.5 * 0.6);
+  near(two({ dependsOn: [{ id: 'b', weight: 1 }] }, {}, [{ segment: 0, question: 'a', raises: R }, { segment: 0, question: 'b', raises: R, kind: 'full' }]).track[0].r, 0.2);
+  near(two({ dependsOn: [{ id: 'a', weight: 1 }] }, {}).track[0].r, 0.2);
+  near(two({ dependsOn: [{ id: 'b', weight: 0.4 }, { id: 'b', weight: 0.4 }] }, {}).track[0].r, 0.2 + 0.5 * 0.4);
+  assert.equal(U.run(base({ questions: [Q('a', { dependsOn: [{ id: 'b', weight: 1e308 }] }), Q('b')] })).ok, false);
+});
+test('names like "constructor" and "__proto__" are ordinary ids, not doors', () => {
+  for (const n of ['constructor', 'toString', '__proto__', 'valueOf']) {
+    assert.equal(U.run(base({ events: [{ segment: 0, question: n, raises: R }] })).ok, false, 'event naming ' + n);
+    assert.equal(U.run(base({ questions: [Q('a', { sameAs: n })] })).ok, false, 'sameAs ' + n);
+    assert.equal(U.run(base({ questions: [Q('a', { dependsOn: [{ id: n }] })] })).ok, false, 'dependsOn ' + n);
+    const own = U.run(base({ questions: [Q(n, { lambda: 0 })], events: [{ segment: 0, question: n, raises: R }] }));
+    assert.equal(own.ok, true); assert.equal(own.questions.length, 1); near(own.steps[0].B, 1);
+    assert.equal(U.run(base({ questions: [Q(n), Q(n)], events: [] })).ok, false, 'twice ' + n);
+    assert.equal(U.run(base({ questions: [Q('a'), Q(n, { sameAs: 'a' })] })).ok, true, 'a duplicate called ' + n + ' is not a circle');
+  }
+  assert.equal({}.polluted, undefined);
+});
+test('a closure number with no kind is believed; a kind that says otherwise wins', () => {
+  const f = (e) => U.run(base({ questions: [Q('a', { lambda: 0 })], events: [{ segment: 0, question: 'a', raises: R }, Object.assign({ segment: 1, question: 'a' }, e)] })).questions[0].final;
+  near(f({ closure: 0.9 }), 0.1); assert.equal(f({ closure: 1 }), 0); near(f({ closure: 0.9, kind: 'none' }), 1);
+});
+test('a promise that is 1% answered is still reported as not kept', () => {
+  const codes = (ev) => U.run({ duration: 120, segments: segs(12), questions: [Q('p', { kind: 'promise' })], events: [{ segment: 0, question: 'p', raises: R }].concat(ev) }).findings.map((f) => f.code);
+  assert.ok(codes([]).includes('promise_not_kept')); assert.ok(codes([{ segment: 1, question: 'p', kind: 'partial', closure: 0.01 }]).includes('promise_not_kept'));
+  assert.ok(!codes([{ segment: 1, question: 'p', kind: 'partial', closure: 0.7 }]).includes('promise_not_kept'), 'control: mostly answered and then faded is not reported');
+});
+test('time nothing covers still counts: questions fade across a gap, and the gap is said', () => {
+  const gap = U.run({ duration: 120, segments: [{ start: 0, end: 10 }, { start: 110, end: 120 }], questions: [Q('a')], events: [{ segment: 0, question: 'a', raises: R }] });
+  const full = U.run({ duration: 120, segments: [{ start: 0, end: 10 }, { start: 10, end: 110 }, { start: 110, end: 120 }], questions: [Q('a')], events: [{ segment: 0, question: 'a', raises: R }] });
+  near(gap.questions[0].final, full.questions[0].final); assert.ok(gap.warnings.some((w) => /Nothing covers/.test(w))); assert.equal(full.warnings.length, 0);
+  assert.ok(U.run(base({ segments: [{ start: 5, end: 40 }] })).warnings.some((w) => /opening/.test(w)));
+});
+test('more refusals: repetition, event confusion, a segment that ends before it starts, weights, and the size limits', () => {
+  const no = (ch) => { const i = base(); ch(i); assert.equal(U.run(i).ok, false); };
+  no((i) => { i.segments[0].redundancy = 7; }); no((i) => { i.events[0].confusion = 5; }); no((i) => { i.segments[2] = { start: 25, end: 21 }; });
+  no((i) => { i.questions.push(Q('b')); i.questions[0].dependsOn = [{ id: 'b', weight: -2 }]; });
+  no((i) => { i.questions.push(Q('b')); i.questions[0].dependsOn = Array.from({ length: 9 }, () => ({ id: 'b' })); });
+  no((i) => { i.duration = 610; i.segments = segs(61); }); no((i) => { i.questions = Array.from({ length: 41 }, (_, k) => Q('q' + k)); i.events = []; });
+  no((i) => { i.events = Array.from({ length: 401 }, () => ({ segment: 0, question: 'a', raises: R })); });
+});
+test('a question nothing raises is said to be unraised, and bad parameters fall back to the defaults', () => {
+  assert.ok(U.run(base({ questions: [Q('a'), Q('ghost')] })).findings.some((f) => f.code === 'never_raised' && f.question === 'ghost'));
+  const p = U.run(base(), { params: { lambda: -0.1, gammaO: 0, zeta: 9 } }).params;
+  assert.equal(p.lambda, U.DEFAULTS.lambda); assert.equal(p.gammaO, U.DEFAULTS.gammaO); assert.equal(p.zeta, 1);
+});

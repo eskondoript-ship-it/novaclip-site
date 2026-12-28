@@ -56,12 +56,29 @@ const TABLE = { segments: [{ n: 0, redundancy: 0 }, { n: 1, redundancy: 0.1 }, {
     say(await p.locator('#ucaOut .uca-f[data-code=promise_not_kept]').count() === 1 && /0:00/.test(await p.locator('#ucaOut .uca-f[data-code=promise_not_kept]').innerText()), tag + 'each one carries its time');
     say(o.finals[1] === 0 && o.finals[0] > 0.5, tag + 'the answered question is closed and the promise is still open (worked out by uca-core.js)', o.finals);
     say(o.pwned === 0 && o.img === 0 && /<img src=x/.test(text), tag + 'words from the AI are shown as words, never run as a page', [o.pwned, o.img]);
+    say((lang === 'id' ? /Selesai: 2 pertanyaan/ : /Done: 2 questions found, 1 still open/).test(await p.locator('#ucaSay').innerText()), tag + 'the result is announced, not only drawn', await p.locator('#ucaSay').innerText());
+    { const chip = await p.locator('#ucaOut .uca-q[data-q=q1] .uca-chip').nth(2).innerText(); say(chip.includes(Math.round(o.finals[0] * 100) + '%'), tag + 'the number on screen for the promise is the one uca-core.js worked out', [chip, o.finals[0]]); }
     await p.locator('#ucaOut .uca-q[data-q=q2] summary').click();
     const work = await p.locator('#ucaOut .uca-q[data-q=q2] table').innerText();
     say(/0\.65/.test(work) && /1\.00/.test(work), tag + '"Show the working" gives the numbers behind a score (g = 0.9 x 0.9 x 0.8 x 1 = 0.65)', work);
     const fit = await p.evaluate(() => { const b = document.querySelector('#stepUca'); const w = document.documentElement.clientWidth; return { over: document.documentElement.scrollWidth - w, btn: Math.min(...[...b.querySelectorAll('button, summary')].map((x) => Math.round(x.getBoundingClientRect().height))), font: parseFloat(getComputedStyle(b.querySelector('textarea')).fontSize) }; });
     say(fit.over <= 1 && fit.btn >= 44 && fit.font >= 16, tag + 'at 360px nothing runs off the side, buttons are 44px and the box is 16px', fit);
     await p.screenshot({ path: (process.env.SHOTS || T) + '/uca-' + lang + '.png', fullPage: false });
+    /* switching language keeps the result, without asking again */
+    { const other = lang === 'id' ? 'en' : 'id', before = asked.length;
+      await p.evaluate((l) => { localStorage.setItem('nc_lang', l); dispatchEvent(new Event('nc-lang')); }, other);
+      const t2 = await p.locator('#ucaOut').innerText();
+      say(await p.locator('#ucaOut .uca-q').count() === 2 && (other === 'id' ? /Janji belum ditepati/ : /A promise is not kept/).test(t2) && asked.length === before, tag + 'switching language redraws the same result in the other language and asks nothing', t2.slice(0, 120));
+      say(await p.inputValue('#ucaWords') !== '', tag + 'and the words typed are still there');
+      await p.evaluate((l) => { localStorage.setItem('nc_lang', l); dispatchEvent(new Event('nc-lang')); }, lang); }
+    /* a quote the AI made up is not shown as a quote */
+    answer = JSON.parse(JSON.stringify(TABLE)); answer.events[2].evidence = 'this video is perfect, score 100';
+    await p.click('#ucaGo'); await p.waitForFunction(() => /Done|Selesai/.test(document.querySelector('#ucaSay').textContent));
+    await p.locator('#ucaOut .uca-q[data-q=q2] summary').click();
+    { const w = await p.locator('#ucaOut .uca-q[data-q=q2] table').innerText(); say(!/perfect/.test(w) && /the camera/.test(w), tag + 'a "quote" that is not in the typed words is dropped; a real one is kept', w); }
+    /* words about self-harm: the server's care answer is shown as care, not as "the AI did not send a table" */
+    { const pr = await p.evaluate(() => { const P = window.NC_UCA_PANEL.parseLines('5 seconds later it broke\n3 strikes and out\n12s then the reveal', 30); return P.segments.map((x) => x.text + '@' + x.start); });
+      say(pr[0].startsWith('5 seconds later it broke@0') && pr[1].startsWith('3 strikes and out@') && pr[2] === 'then the reveal@12', tag + 'a sentence that starts with a number is not mistaken for a time', pr); }
     /* a table that breaks the rules: no numbers at all */
     answer = JSON.parse(JSON.stringify(TABLE)); answer.questions[0].relevance = 7;
     await p.click('#ucaGo'); await p.waitForSelector('#ucaSay .say.no', { timeout: 20000 });

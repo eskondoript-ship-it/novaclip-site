@@ -31,7 +31,7 @@
      g = e·a·s·n                          how strongly segment k raises i
      b = u' + (1 − u')·g                  activation before any answer
      u = (1 − c)·b·exp(−λ·age)            what is still open afterwards
-     r = clip(w + ζ·Σj A(i,j)·w(j)·u(j))  relevance, lifted by what depends on it
+     r = clip(w + ζ·Σj A(i,j)·w(j)·u(j))  relevance, lifted by the open questions it is tied to
      U = Σ r·u·(1−q)·(1−τ)                constructive curiosity
      D = Σ r·u·(1−q)·τ                    threat-related uncertainty
      C = Σ r·u·q                          confusion
@@ -57,6 +57,11 @@
      4. A missing optional score is not an error. A neutral 0.5 is used and
         the place is listed in `assumed`, so the page can say "3 values were
         missing" instead of pretending to precision it does not have.
+     4b. Time between two segments that nothing covers still counts as time:
+        open questions fade across it and fatigue recovers across it, and
+        the gap is listed as a warning.
+     4c. "Answered" is judged by how much was closed in total, not by any
+        closure above zero: a promise that is 1% answered is still reported.
      5. The spread around a result is a SENSITIVITY RANGE: the model re-run
         with forgetting halved and doubled and with the extraction scores
         pulled down by their own stated confidence. It is not a confidence
@@ -73,7 +78,7 @@
      so they can be changed and so nobody mistakes them for measurements. */
   var DEFAULTS = {
     lambda: 0.02,      /* forgetting rate per second: an open question halves in about 35 s */
-    zeta: 0.5,         /* how much a question borrows from the ones that depend on it */
+    zeta: 0.5,         /* how much a question borrows from the open questions listed in its dependsOn */
     gammaO: 4,         /* softness of the overload threshold */
     bStar: 2,          /* overload starts around two full-strength open questions */
     mu: 0.05,          /* fatigue recovery per second */
@@ -99,7 +104,7 @@
 
   /* h = 1 − exp(−Δt·e^z), kept inside [0,1] for any z. */
   function hazard(dt, z) {
-    if (!(dt > 0)) return 0;
+    if (!(dt > 0) || z !== z) return 0;
     var rate = Math.exp(Math.min(z, 700));
     return clip(-Math.expm1(-dt * rate), 0, 1);
   }
@@ -141,18 +146,19 @@
       if (s.start < -eps || s.end > T + eps) bad(w + ': lies outside 0 to ' + T + ' seconds.');
       if (s.end < s.start) bad(w + ': ends before it starts.');
       if (s.start < prevEnd - eps) bad(w + ': starts before the one before it ended.');
+      if (k > 0 && s.start > prevEnd + 0.5) warnings.push('Nothing covers ' + prevEnd.toFixed(1) + ' s to ' + s.start.toFixed(1) + ' s. Open questions still fade across it.');
       prevEnd = s.end;
       var J = 0;
       if (s.redundancy !== undefined && s.redundancy !== null) { if (unit(s.redundancy)) J = s.redundancy; else bad(w + ': redundancy must be a number from 0 to 1.'); }
       segments.push({ start: Math.max(0, s.start), end: Math.min(T, s.end), redundancy: J, evidence: text(s.evidence) });
     });
 
-    var byId = {}, questions = [];
+    var byId = Object.create(null), questions = [];
     qsIn.forEach(function (q, n) {
       var w = 'question ' + n;
       if (!q || typeof q.id !== 'string' || !ID.test(q.id)) return bad(w + ': id must be 1 to 40 letters, digits, - or _.');
       w = 'question ' + q.id;
-      if (Object.prototype.hasOwnProperty.call(byId, q.id)) return bad(w + ': the id is used twice.');
+      if (byId[q.id]) return bad(w + ': the id is used twice.');
       var intro = q.introduced;
       if (!isNum(intro) || intro < -eps || intro > T + eps) { bad(w + ': introduced must be a time inside the video.'); intro = 0; }
       var lam = null;
@@ -163,7 +169,7 @@
         else q.dependsOn.forEach(function (d) {
           if (!d || typeof d.id !== 'string' || !ID.test(d.id)) return bad(w + ': a dependency has no valid id.');
           var wt = d.weight === undefined ? 1 : d.weight;
-          if (!isNum(wt) || wt < 0) return bad(w + ': a dependency weight must be 0 or more.');
+          if (!isNum(wt) || wt < 0 || wt > 1e6) return bad(w + ': a dependency weight must be from 0 to 1000000.');
           deps.push({ id: d.id, weight: wt, confidence: d.confidence === undefined ? null : (unit(d.confidence) ? d.confidence : null) });
         });
       }
@@ -186,14 +192,14 @@
     /* A duplicate points at the question it repeats. Follow the chain to the
        one real question; a chain that comes back on itself is refused. */
     function canon(id) {
-      var seen = {}, at = id;
+      var seen = Object.create(null), at = id;
       while (byId[at] && byId[at].sameAs) {
         if (seen[at]) return null;
         seen[at] = 1; at = byId[at].sameAs;
       }
       return byId[at] ? at : undefined;
     }
-    var canonOf = {};
+    var canonOf = Object.create(null);
     questions.forEach(function (q) {
       var c = canon(q.id);
       if (c === null) bad('question ' + q.id + ': sameAs goes round in a circle.');
@@ -229,6 +235,8 @@
       } else if (out.kind === 'partial') { out.c = DEFAULTS.missing; assumed.push({ where: w, field: 'closure', used: DEFAULTS.missing }); }
       /* The kind and the number have to agree; where they do not, the kind
          wins, because it is the plainer statement. */
+      var stated = e.kind !== undefined && e.kind !== null;
+      if (!stated && out.c > 0) out.kind = out.c >= 1 ? 'full' : 'partial';   /* a number with no kind: the number says which */
       if (out.kind === 'full') out.c = 1;
       if (out.kind === 'none' || out.kind === 'contradiction') out.c = 0;
       if (out.kind === 'partial' && out.c >= 1) out.kind = 'full';
@@ -262,7 +270,8 @@
   function cascade(clean, p, shade) {
     var segs = clean.segments, T = clean.duration;
     var real = clean.questions.filter(function (q) { return clean.canonOf[q.id] === q.id; });
-    var ix = {};
+    var ix = Object.create(null), confOf = Object.create(null);
+    clean.questions.forEach(function (q) { confOf[q.id] = q.confidence; });
     real.forEach(function (q, n) { ix[q.id] = n; });
 
     /* Dependencies, between real questions only, each row adding to at most 1. */
@@ -281,10 +290,10 @@
 
     /* Reports for the same real question in the same segment are joined, not
        added: the larger g, the larger c. */
-    var cell = {};
+    var cell = Object.create(null);
     clean.events.forEach(function (e) {
       var q = clean.canonOf[e.question], key = e.segment + '|' + q;
-      var conf = shade ? clean.questions.filter(function (x) { return x.id === e.question; })[0].confidence : 1;
+      var conf = shade ? confOf[e.question] : 1;
       var g = e.g === null ? 0 : e.g * conf, c = e.c * conf;
       var had = cell[key] || (cell[key] = { g: 0, c: 0, kind: 'none', confusion: null, evidence: [], count: 0 });
       had.count++;
@@ -301,15 +310,18 @@
     var seen = real.map(function () { return false; });
     var conf = real.map(function (q) { return q.confusion; });
     var F = 0, steps = [], track = real.map(function () { return []; });
+    var prevEnd = segs.length ? segs[0].start : 0;
 
     segs.forEach(function (s, k) {
       var dt = Math.max(0, s.end - s.start);
+      var span = Math.max(dt, s.end - prevEnd);      /* the segment plus any uncovered time before it */
+      prevEnd = s.end;
       var b = [], c = [], r = [], rows = [];
       real.forEach(function (q, i) {
         var ev = cell[k + '|' + q.id] || null;
         var g = ev ? ev.g : 0, cc = ev ? ev.c : 0;
         var first = !seen[i] && g > 0;
-        var age = dt;
+        var age = span;
         if (first) age = clip(s.end - Math.max(s.start, q.introduced), 0, dt);
         var lam = q.lambda === null ? p.lambda : q.lambda;
         b[i] = u[i] + (1 - u[i]) * g;
@@ -335,7 +347,7 @@
         track[i].push(rows[i]);
       });
       var B = U + D + C, O = overload(B, p), J = s.redundancy;
-      F = Math.exp(-p.mu * dt) * F + dt * (p.phi1 + p.phi2 * O + p.phi3 * J);
+      F = Math.exp(-p.mu * span) * F + dt * (p.phi1 + p.phi2 * O + p.phi3 * J);
       steps.push({ k: k, start: s.start, end: s.end, dt: dt, U: U, D: D, C: C, B: B, R: R, O: O, J: J, F: F });
     });
 
@@ -358,6 +370,7 @@
     steps.forEach(function (s) {
       var z = b('alpha') + (f(T > 0 ? s.end / T : 0) || 0) + b('C') * s.C + b('D') * s.D + b('O') * s.O + b('F') * s.F + b('J') * s.J -
               b('U') * s.U - b('R') * s.R + b('H') * (isNum(beta.habit) ? beta.habit : 0) + b('genre');
+      if (z !== z) throw new Error('The stopping coefficients overflow: z is not a number.');
       var h = hazard(s.dt, z), next = S * (1 - h);
       EW += s.dt * (S + next) / 2;
       out.push({ k: s.k, z: z, h: h, S: next });
@@ -373,7 +386,7 @@
   function logLikelihood(rows) {
     var ll = 0, eps = 1e-12;
     (rows || []).forEach(function (r) {
-      if (!r || !r.atRisk) return;
+      if (!r || !r.atRisk || !isNum(r.h)) return;
       var h = clip(r.h, eps, 1 - eps);
       ll += r.stopped ? Math.log(h) : Math.log(1 - h);
     });
@@ -384,12 +397,15 @@
      Codes and numbers, not sentences: the page owns the words, in the
      reader's language. Every finding names the question and the time, so the
      reason for it can be shown. None of them says "add a cliffhanger". */
-  var OPEN = 0.25, FADED = 0.15, WAS = 0.3;
+  var OPEN = 0.25, FADED = 0.15, WAS = 0.3, ANSWERED = 0.5;
   function findings(res, p) {
     var out = [];
     res.questions.forEach(function (q) {
       if (!q.raised) { out.push({ code: 'never_raised', at: q.introduced, question: q.id }); return; }
-      var answered = q.track.some(function (t) { return t.c > 0; });
+      /* the share of the question closed over the whole video: 1 − Π(1 − c) */
+      var left = 1;
+      q.track.forEach(function (t) { left *= 1 - t.c; });
+      var share = 1 - left, answered = share >= ANSWERED;
       var firstOpen = -1, peak = 0;
       q.track.forEach(function (t, k) {
         var s = res.steps[k];
@@ -399,8 +415,8 @@
         if (t.b > peak) peak = t.b;
       });
       if (q.final >= OPEN || (!answered && peak >= OPEN)) {
-        out.push({ code: q.kind === 'promise' ? 'promise_not_kept' : (answered ? 'left_half_answered' : 'never_answered'),
-                   at: q.introduced, question: q.id, value: q.final });
+        out.push({ code: q.kind === 'promise' ? 'promise_not_kept' : (share > 0 ? 'left_half_answered' : 'never_answered'),
+                   at: q.introduced, question: q.id, value: q.final, answered: share });
       }
       if (q.threat >= 0.5 && peak >= OPEN) out.push({ code: 'leans_on_worry', at: q.introduced, question: q.id, value: q.threat });
     });

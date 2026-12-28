@@ -21,10 +21,12 @@
 
    Nothing, until "Ask the AI to find the questions" is pressed. Then: the
    title, the words typed into the box, and the length of the video. Not the
-   video, not the sound, not a frame, not the filename, not who you are. The
+   video, not the sound, not a frame, not the filename, not your name. The
    box under the button shows the exact text first. The request goes through
    ncAiHeaders(), which is where a parent's "AI off" and the age rules are
-   enforced, the same as every other AI button on the site.
+   enforced, the same as every other AI button on the site. That means the
+   request carries the same AI pass every AI button carries, and the panel
+   says so.
 
    NovaClip cannot hear a video here, so the words have to be typed or
    pasted. That is said on the panel rather than hidden.
@@ -69,7 +71,8 @@
     var lines = String(raw || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean).map(function (s) {
       var m = s.match(/^\[?(\d{1,2}):([0-5]\d)\]?\s*[-–:]?\s*(.+)$/) || null, t = null, text = s;
       if (m) { t = Number(m[1]) * 60 + Number(m[2]); text = m[3]; }
-      else if ((m = s.match(/^\[?(\d{1,4}(?:\.\d)?)\s*s\]?\s*[-–:]?\s*(.+)$/i))) { t = Number(m[1]); text = m[2]; }
+      /* "12s then" is a time; "5 seconds later" and "3 strikes" are sentences */
+      else if ((m = s.match(/^\[?(\d{1,4}(?:\.\d)?)s\]?(?:\s+|\s*[-–:]\s*)(.+)$/i))) { t = Number(m[1]); text = m[2]; }
       if (t !== null && (t < 0 || t >= duration)) t = null;
       return { t: t, text: text.slice(0, 300) };
     });
@@ -116,6 +119,7 @@
     'threat: how much the question is about something frightening or worrying. confidence: how sure you are this question is really there.\n' +
     'raises (only in a segment that raises or re-raises the question): e = how clearly the words support it, a = how likely a viewer notices, s = how likely they understand, n = how new it is.\n' +
     'kind and closure (only in a segment that addresses the question): full = answered, partial = partly (closure is the share answered), contradiction = the video says something that conflicts with what it said before.\n' +
+    'dependsOn (optional): other questions this one is tied to, so that while they are open this one matters more.\n' +
     'At most 12 questions. ids are q1, q2 and so on. Quotes are at most 12 words, copied from the material. Use the language of the material for "text".';
 
   function buildPrompt(title, parsed, duration) {
@@ -127,21 +131,27 @@
   /* ---- the AI's table, turned into the calculator's input -------------------
      Only the fields the calculator knows are copied across. uca-core.js then
      checks every one of them; this is not the check. */
+  function fold(v) { return String(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
   function toInput(o, title, parsed, duration) {
     var segs = parsed.segments.map(function (s) { return { start: s.start, end: s.end, evidence: s.text }; });
     (Array.isArray(o.segments) ? o.segments : []).forEach(function (s) {
-      if (s && segs[s.n] && typeof s.redundancy === 'number') segs[s.n].redundancy = s.redundancy;
+      var n = s && s.n;
+      if (Number.isInteger(n) && n >= 0 && n < segs.length && typeof s.redundancy === 'number') segs[n].redundancy = s.redundancy;
     });
+    /* A quote is kept only if those words really are in what was typed. The
+       AI is asked to copy; this is the check that it did. */
+    var hay = fold(title + ' ' + parsed.segments.map(function (x) { return x.text; }).join(' '));
+    function quote(v) { return typeof v === 'string' && v.trim() && hay.indexOf(fold(v)) >= 0 ? v : ''; }
     var qs = (Array.isArray(o.questions) ? o.questions : []).slice(0, 12).map(function (q) {
       q = q || {};
-      var k = Number(q.introducedSegment);
-      return { id: q.id, text: q.text, kind: q.kind, introduced: segs[k] ? segs[k].start : 0,
+      var k = q.introducedSegment;
+      return { id: q.id, text: q.text, kind: q.kind, introduced: Number.isInteger(k) && k >= 0 && k < segs.length ? segs[k].start : 0,
                relevance: q.relevance, confusion: q.confusion, threat: q.threat, confidence: q.confidence,
-               sameAs: q.sameAs, dependsOn: Array.isArray(q.dependsOn) ? q.dependsOn.slice(0, 8) : undefined, evidence: q.evidence };
+               sameAs: q.sameAs, dependsOn: Array.isArray(q.dependsOn) ? q.dependsOn.slice(0, 8) : undefined, evidence: quote(q.evidence) };
     });
     var ev = (Array.isArray(o.events) ? o.events : []).slice(0, 300).map(function (e) {
       e = e || {};
-      return { segment: e.segment, question: e.question, raises: e.raises, kind: e.kind, closure: e.closure, evidence: e.evidence };
+      return { segment: e.segment, question: e.question, raises: e.raises, kind: e.kind, closure: e.closure, evidence: quote(e.evidence) };
     });
     return { duration: duration, title: title, model: 'ai-extraction-1', segments: segs, questions: qs, events: ev };
   }
@@ -157,6 +167,10 @@
         generationConfig: { temperature: 0, maxOutputTokens: 3000, responseMimeType: 'application/json' } } })
     });
     var j = await res.json().catch(function () { return {}; });
+    /* The server answers with care, not a table, when the words are about
+       somebody hurting themselves. nova.js shows that card; this must not
+       bury it under "the AI did not answer with a table". */
+    if (window.ncCareCard && window.ncCareCard(res, JSON.stringify(j))) { var care = new Error(L('Take a moment. The video can wait.', 'Istirahat sebentar. Videonya bisa menunggu.')); care.care = true; throw care; }
     if (!res.ok) throw new Error(j.why || j.error || j.reason || L('The AI answered ' + res.status + '.', 'AI menjawab ' + res.status + '.'));
     var cand = j.candidates && j.candidates[0];
     var text = cand && cand.content && cand.content.parts && cand.content.parts.map(function (p) { return p.text || ''; }).join('').trim();
@@ -191,19 +205,19 @@
       case 'repeats': return [L('This part repeats itself', 'Bagian ini mengulang'),
         L('Most of this stretch says what was already said. It can be shorter.',
           'Sebagian besar bagian ini mengulang yang sudah dikatakan. Bisa dipersingkat.'), 'warn'];
-      case 'faded_before_answer': return [L('The answer comes after people have forgotten the question', 'Jawabannya datang setelah orang lupa pertanyaannya'),
-        L('By the time ' + name + ' is answered it was raised a long while ago. Remind viewers of the question in one line just before the answer.',
-          'Saat ' + name + ' dijawab, pertanyaannya sudah lama lewat. Ingatkan penonton dengan satu kalimat tepat sebelum jawabannya.'), 'warn'];
-      case 'leans_on_worry': return [L('This leans on worry', 'Bagian ini mengandalkan rasa cemas'),
-        L(name + ' holds attention by worrying people. If it stays, make sure the video answers it honestly and soon.',
-          name + ' menahan perhatian dengan membuat orang cemas. Kalau tetap dipakai, pastikan video menjawabnya dengan jujur dan segera.'), 'warn'];
+      case 'faded_before_answer': return [L('The answer comes long after the question', 'Jawabannya datang lama setelah pertanyaannya'),
+        L(name + ' is answered a long while after it was raised. Saying the question again in one line just before the answer may make it clearer.',
+          name + ' dijawab lama setelah dimunculkan. Mengulang pertanyaannya dalam satu kalimat tepat sebelum jawabannya mungkin membuatnya lebih jelas.'), 'warn'];
+      case 'leans_on_worry': return [L('This is about something worrying', 'Ini tentang hal yang mencemaskan'),
+        L(name + ' is about something worrying. Do not leave people worried: answer it honestly and soon, or take it out.',
+          name + ' adalah tentang hal yang mencemaskan. Jangan biarkan orang cemas: jawab dengan jujur dan segera, atau buang saja.'), 'warn'];
       case 'never_raised': return null;
     }
     return null;
   }
 
   /* ---- the panel ---------------------------------------------------------------- */
-  var ROOT = null, duration = 0, last = null;
+  var ROOT = null, duration = 0, last = null, lastEst = false, turn = 0;
 
   function css() {
     if (document.getElementById('ucaCss')) return;
@@ -251,8 +265,8 @@
     var peek = el('button', 'btn', L('Show exactly what will be sent', 'Tampilkan persis apa yang dikirim')); peek.type = 'button'; peek.id = 'ucaPeek';
     row.appendChild(go); row.appendChild(peek); ROOT.appendChild(row);
     ROOT.appendChild(el('p', 'muted', L(
-      'Sends the title, the words in the box and the length of the video. Not the video, not the sound, not a picture, not the filename.',
-      'Mengirim judul, kata-kata di kotak, dan panjang video. Bukan videonya, bukan suaranya, bukan gambar, bukan nama filenya.')));
+      'Sends the title, the words in the box and the length of the video, with the same AI pass every AI button here uses (so limits and a parent\'s AI-off apply). Not the video, not the sound, not a picture, not the filename. The text is sent in English around your words, exactly as shown.',
+      'Mengirim judul, kata-kata di kotak, dan panjang video, dengan tiket AI yang sama seperti semua tombol AI di sini (supaya batas dan AI-mati dari orang tua berlaku). Bukan videonya, bukan suaranya, bukan gambar, bukan nama filenya. Teks dikirim dalam bahasa Inggris di sekitar kata-katamu, persis seperti yang ditampilkan.')));
     var pre = el('pre'); pre.id = 'ucaSent'; pre.hidden = true; ROOT.appendChild(pre);
     var say = el('div'); say.id = 'ucaSay'; say.setAttribute('role', 'status'); say.setAttribute('aria-live', 'polite'); ROOT.appendChild(say);
     var out = el('div'); out.id = 'ucaOut'; ROOT.appendChild(out);
@@ -271,18 +285,26 @@
       var g = gather();
       if (!g.parsed.segments.length) return tell('no', L('Type what is said first', 'Ketik dulu apa yang diucapkan'), L('There is nothing to read yet.', 'Belum ada yang bisa dibaca.'));
       go.disabled = true;
+      /* the answer belongs to THIS clip and THIS press; one that arrives after
+         another video was loaded is dropped */
+      var mine = ++turn, len = duration;
       tell('ok', L('Asking the AI to list the questions…', 'Meminta AI mendaftar pertanyaannya…'), '');
       askAI(g.prompt).then(function (o) {
-        var res = window.NC_UCA.run(toInput(o, g.title, g.parsed, duration));
+        if (mine !== turn) return;
+        var res = window.NC_UCA.run(toInput(o, g.title, g.parsed, len));
         if (!res.ok) {
-          out.textContent = '';
-          return tell('no', L('The AI\'s table did not pass the checks, so nothing was worked out', 'Tabel dari AI tidak lolos pemeriksaan, jadi tidak ada yang dihitung'), res.errors[0] || '');
+          last = null; document.getElementById('ucaOut').textContent = '';
+          return tell('no', L('The AI\'s table did not pass the checks, so nothing was worked out', 'Tabel dari AI tidak lolos pemeriksaan, jadi tidak ada yang dihitung'),
+            L('The check that failed: ', 'Pemeriksaan yang gagal (dalam bahasa Inggris): ') + (res.errors[0] || ''));
         }
-        tell('', '', '');
         render(res, g.parsed.estimated);
+        var open = res.questions.filter(function (q) { return q.raised && q.final >= 0.25; }).length, n = res.questions.filter(function (q) { return q.raised; }).length;
+        tell('ok', L('Done: ' + n + ' questions found, ' + open + ' still open at the end', 'Selesai: ' + n + ' pertanyaan ditemukan, ' + open + ' masih terbuka di akhir'), '');
       }).catch(function (e) {
+        if (mine !== turn) return;
+        if (e && e.care) return tell('', '', '');
         tell('no', L('That did not work', 'Itu tidak berhasil'), e && e.message ? e.message : String(e));
-      }).then(function () { go.disabled = false; });
+      }).then(function () { var b = document.getElementById('ucaGo'); if (b) b.disabled = false; });
     });
   }
 
@@ -317,7 +339,7 @@
   }
 
   function render(res, estimated) {
-    last = res;
+    last = res; lastEst = !!estimated;
     var out = document.getElementById('ucaOut'); if (!out) return;
     out.textContent = '';
     var byId = {}; res.questions.forEach(function (q) { byId[q.id] = q; });
@@ -340,7 +362,7 @@
 
     out.appendChild(chart(res));
     var leg = el('div', 'legend');
-    [['#22d3ee', L('curiosity', 'penasaran')], ['#f59e0b', L('worry', 'cemas')], ['#ff3d9a', L('confusion', 'bingung')], ['rgba(128,128,128,.9)', L('dashed line: where it becomes too much at once (an assumption)', 'garis putus-putus: batas terlalu banyak sekaligus (asumsi)')]]
+    [['#22d3ee', L('bottom: curiosity', 'bawah: penasaran')], ['#f59e0b', L('middle: worry', 'tengah: cemas')], ['#ff3d9a', L('top: confusion', 'atas: bingung')], ['rgba(128,128,128,.9)', L('dashed line: where it becomes too much at once (an assumption)', 'garis putus-putus: batas terlalu banyak sekaligus (asumsi)')]]
       .forEach(function (l) { var s = el('span'); var i = el('i'); i.style.background = l[0]; s.appendChild(i); s.appendChild(document.createTextNode(l[1])); leg.appendChild(s); });
     out.appendChild(leg);
 
@@ -357,7 +379,7 @@
     if (!shown) out.appendChild(el('p', 'muted', L('Nothing stands out. Every question this found gets an answer, and nothing piles up.',
                                                    'Tidak ada yang menonjol. Setiap pertanyaan yang ditemukan mendapat jawaban, dan tidak ada yang menumpuk.')));
 
-    out.appendChild(el('h3', '', L('The questions, and why each score is what it is', 'Pertanyaannya, dan kenapa skornya begitu')));
+    out.appendChild(el('h3', '', L('The questions as the AI worded them, and why each score is what it is', 'Pertanyaannya menurut kata-kata AI, dan kenapa skornya begitu')));
     raised.forEach(function (q) {
       var box = el('div', 'uca-q'); box.setAttribute('data-q', q.id);
       box.appendChild(el('span', 'muted', clock(q.introduced) + '  '));
@@ -372,7 +394,7 @@
       box.appendChild(chips);
       var det = el('details'); det.appendChild(el('summary', '', L('Show the working', 'Tampilkan hitungannya')));
       var wrap = el('div', 'uca-scroll'), tb = el('table'), hr = el('tr');
-      [L('Time', 'Waktu'), L('Raised (g)', 'Dimunculkan (g)'), L('Answered (c)', 'Dijawab (c)'), L('Left open (u)', 'Tersisa (u)'), L('From the words', 'Dari kata-katanya')]
+      [L('Time', 'Waktu'), L('Raised (g)', 'Dimunculkan (g)'), L('Answered (c)', 'Dijawab (c)'), L('Left open (u)', 'Tersisa (u)'), L('Quote from your words', 'Kutipan dari kata-katamu')]
         .forEach(function (h) { hr.appendChild(el('th', '', h)); });
       tb.appendChild(hr);
       q.track.forEach(function (t, k) {
@@ -390,16 +412,17 @@
                    'Rentang dalam kurung adalah rentang sensitivitas: hitungan yang sama dengan laju lupa dibagi dua dan dikali dua, dan dengan bacaan AI yang kurang dipercaya. Ini bukan selang kepercayaan.')];
     if (estimated) notes.push(L('Some lines had no time, so their times are estimates.', 'Beberapa baris tidak punya waktu, jadi waktunya perkiraan.'));
     if (res.assumed.length) notes.push(L(res.assumed.length + ' values the AI left out were filled with a neutral 0.5.', res.assumed.length + ' nilai yang tidak diisi AI diisi angka netral 0,5.'));
-    res.warnings.forEach(function (w) { notes.push(w); });
+    res.warnings.forEach(function (w) { notes.push(L('', '(Inggris) ') + w); });
     notes.push(L('The AI lists the questions and can misread a video; the numbers are only as good as that list. Model ' + res.version + '.',
                  'AI mendaftar pertanyaannya dan bisa salah membaca video; angkanya hanya sebaik daftar itu. Model ' + res.version + '.'));
     notes.forEach(function (n) { out.appendChild(el('p', 'muted', n)); });
   }
 
-  function show(analysis) {
+  function show(analysis, sameClip) {
     ROOT = document.getElementById('stepUca');
     if (!ROOT || !window.NC_UCA || !analysis || !(analysis.duration > 0)) return;
     duration = analysis.duration;
+    if (!sameClip) { last = null; turn++; }       /* a new clip: the old result is not about it */
     css();
     /* a new clip keeps what was typed: the words are usually the same video, re-cut */
     var keepT = ROOT.querySelector('#ucaTitle'), keepW = ROOT.querySelector('#ucaWords');
@@ -407,9 +430,10 @@
     frame();
     ROOT.querySelector('#ucaTitle').value = t; ROOT.querySelector('#ucaWords').value = w;
     ROOT.hidden = false;
+    if (sameClip && last) render(last, lastEst);   /* a language switch keeps the result, in the new language */
   }
 
   window.NC_UCA_PANEL = { show: show, render: render, parseLines: parseLines, buildPrompt: buildPrompt, toInput: toInput,
                           last: function () { return last; } };
-  addEventListener('nc-lang', function () { if (ROOT && !ROOT.hidden && duration) show({ duration: duration }); });
+  addEventListener('nc-lang', function () { if (ROOT && !ROOT.hidden && duration) show({ duration: duration }, true); });
 })();
