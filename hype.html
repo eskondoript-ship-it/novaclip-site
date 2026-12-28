@@ -200,6 +200,9 @@ html[data-embed] .step:first-of-type{margin-top:0}
     <div id='say2'></div>
   </div>
 
+  <!-- The Experimental Uncertainty Cascade Analyzer. hype-uca.js draws it; uca-core.js does the sums. -->
+  <div class='step' id='stepUca' hidden></div>
+
   <!-- 3 ------------------------------------------------------------------ -->
   <div class='step' id='step3' hidden>
     <h2><span class='n'>3</span>The plan</h2>
@@ -251,6 +254,8 @@ html[data-embed] .step:first-of-type{margin-top:0}
 <script src='export-fix.js'></script>
 <script src='late-sound.js'></script>
 <script src='hype.js'></script>
+<script src='uca-core.js'></script>
+<script src='hype-uca.js'></script>
 <script src='category-scene.js'></script>
 <script src='categories.js'></script>
 <script src='nova.js'></script>
@@ -356,6 +361,7 @@ html[data-embed] .step:first-of-type{margin-top:0}
       say('say2', '', '');
     }
     drawCurve();
+    if (window.NC_UCA_PANEL) window.NC_UCA_PANEL.show(a);
   }
 
   function drawCurve() {
