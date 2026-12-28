@@ -257,15 +257,8 @@
       '</div>' +
       '<div class="say" id="xpSay"></div>' +
       '<div id="xpRows"></div>' +
-      '<p class="note"><b>Why there is no "post at 6pm" button here.</b> ' +
-        'Buffer can schedule because it runs on its own servers and holds your ' +
-        'accounts. NovaClip has no server — a website cannot upload anything once ' +
-        'its tab is shut, and a queue that says a video went out when it did not is ' +
-        'worse than no queue. So this does everything except the press: the caption ' +
-        'each place wants, the video handed straight to the app on a phone, and a ' +
-        'record of where it has actually gone. For a genuine scheduled post, upload ' +
-        'to YouTube now and use <b>YouTube’s own scheduled publishing</b> — that ' +
-        'runs on their machines.</p>';
+      '<p class="note"><b>Want it to go out later?</b> ' +
+        '<a href="trends.html#/post">Post everywhere</a> has a queue and a calendar.</p>';
   }
 
   function gather() {

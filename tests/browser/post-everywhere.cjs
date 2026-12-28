@@ -1,140 +1,183 @@
-/* POST EVERYWHERE (trends.html#/post, drawn by studio-post.js): one video and one set of words, sent to each
-   app in turn. On a phone each press hands the video and that app's caption to the share sheet; on a laptop
-   it copies the caption, downloads the video once and opens that app's upload page. A video is only ever
-   called posted after the person says so. The panel makes no network request at all.
-   Controls: "Yes" marks a place and it is still marked after a reload (so "Not yet" is known to leave it
-   unmarked for what was pressed); eight hashtags are typed so a cap of five is seen to cut; and a request
-   made on purpose at the end shows that the list of requests would have caught one.
-   node tests/browser/post-everywhere.cjs */
+/* POST EVERYWHERE (trends.html#/post): studio-post.js draws it, studio-yt.js sends to YouTube.
+   Google is a stand-in on this machine: the sign-in file is swapped for one that hands back a pretend pass, and
+   the upload address is answered here. Nothing reaches the real YouTube.
+   Controls: "Not yet" leaves a place unmarked while "Yes" marks it; eight hashtags are typed so a cap of five is
+   seen to cut; the same post is sent with and without YouTube connected; the pretend YouTube counts the videos it
+   made, so a second copy would be seen.
+   node tests/browser/post-everywhere.cjs [part]   parts: phone-en phone-id laptop youtube trouble rules */
 const { rig } = require('./rig.cjs'), { seed } = require('./seed.cjs'); let fails = 0;
 const { execFileSync } = require('child_process'), os = require('os'), path = require('path'), fs = require('fs');
-const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : more || ''); };
-const SHOTS = process.env.SHOTS || '/tmp';
-const VIDEO = path.join(os.tmpdir(), 'nc-post-' + process.pid + '.mp4');
-const TITLE = 'My first speedrun', TAGS = 'gaming, minecraft, speedrun, tips, funny, fyp, shorts, viral';
+const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : more == null ? '' : typeof more === 'string' ? more : JSON.stringify(more)); };
+const SHOTS = process.env.SHOTS || os.tmpdir(), ONLY = process.argv[2];
+const VIDEO = path.join(os.tmpdir(), 'nc-post-' + process.pid + '.mp4'), name = path.basename(VIDEO);
+const TITLE = 'My <first> speedrun', TAGS = 'gaming, minecraft, speedrun, tips, funny, fyp, shorts, viral';
 const DESC = 'I finished the whole tutorial in under a minute. ' + 'Here is every trick I used, one by one, so you can do it too. '.repeat(60);
-const WORDS = { en: { yes: 'Yes, it is posted', no: 'Not yet', up: 'Is it up?', sum: /2 of 3/, why: /no server/i, none: /video/i },
-  id: { yes: 'Ya, sudah diposting', no: 'Belum', up: 'Sudah tayang?', sum: /2 dari 3/, why: /server/i, none: /video/i } };
+const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addScope(s){this.s.push(s)}setCustomParameters(){}static credentialFromResult(r){return r.c}}" +
+  "export const inMemoryPersistence={},browserPopupRedirectResolver={};export const initializeAuth=()=>({});" +
+  "export const signInWithPopup=async(a,p)=>{window.__scopes=p.s;if(window.__refuse)throw{code:window.__refuse};return{c:{accessToken:'pretend-pass'}}};";
 (async () => {
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=10:duration=1', '-pix_fmt', 'yuv420p', VIDEO]);
-  const size = fs.statSync(VIDEO).size, name = path.basename(VIDEO);
-  const r = await rig();
-  const open = async (o, lang, phone) => {
-    const c = await r.newCtx({ acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'], ...o }), p = await c.newPage(), errs = [], downloads = [];
-    p.on('pageerror', (e) => errs.push(String(e).slice(0, 200))); p.on('download', (d) => downloads.push(d.suggestedFilename()));
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=90x160:rate=10:duration=2', '-pix_fmt', 'yuv420p', VIDEO]);
+  const size = fs.statSync(VIDEO).size, r = await rig();
+  const open = async (o, lang, phone, rules) => {
+    const c = await r.newCtx({ acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'], ...o }), errs = [], downloads = [];
+    /* the pretend YouTube */
+    const yt = { made: [], opens: [], puts: [], plan: [], got: 0 };
+    await c.route('**/vendor/firebase/firebase-auth.js', (q) => q.fulfill({ contentType: 'text/javascript', body: FIREBASE }));
+    await c.route('**/vendor/firebase/firebase-app.js', (q) => q.fulfill({ contentType: 'text/javascript', body: 'export const initializeApp=()=>({});' }));
+    await c.route('https://oauth2.googleapis.com/**', (q) => { yt.revoked = true; return q.fulfill({ status: 200, body: '' }); });
+    await c.route('https://www.googleapis.com/**', async (q) => {
+      const rq = q.request(), u = rq.url(), h = await rq.allHeaders();
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*, authorization, content-type, content-range, x-upload-content-length, x-upload-content-type', 'access-control-allow-methods': 'GET, POST, PUT', 'access-control-expose-headers': 'Location, Range' };
+      const send = (status, body, more) => q.fulfill({ status, headers: { ...cors, ...more }, contentType: 'application/json', body: JSON.stringify(body || {}) });
+      if (rq.method() === 'OPTIONS') return send(200);
+      if (h.authorization !== 'Bearer pretend-pass') return send(401, { error: { message: 'no pass' } });
+      if (u.includes('/channels')) return send(200, { items: [{ id: 'UCme', snippet: { title: 'My Channel' } }] });
+      const step = yt.plan.shift();
+      if (rq.method() === 'POST') {
+        if (step && step.status) return send(step.status, step.body);
+        yt.opens.push(JSON.parse(rq.postData())); yt.got = 0;
+        return send(200, {}, { Location: 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=u' + yt.opens.length });
+      }
+      const range = h['content-range'] || '', n = (rq.postDataBuffer() || Buffer.alloc(0)).length; yt.puts.push(range + '|' + n);
+      const done = () => { const st = { ...yt.opens[yt.opens.length - 1].status }; if (yt.force) Object.assign(st, yt.force); if (!yt.made.length || yt.finished !== yt.opens.length) { yt.made.push(st); yt.finished = yt.opens.length; } return { id: 'vid-0000' + yt.made.length, status: st }; };
+      if (range.startsWith('bytes */')) return yt.finished === yt.opens.length ? send(200, done()) : yt.got ? send(308, null, { Range: 'bytes=0-' + (yt.got - 1) }) : send(308);
+      if (step === 'half') { yt.got = 1000; return q.abort(); }
+      if (step === 'lostanswer') { done(); return q.abort(); }
+      if (step && step.status) return send(step.status, step.body);
+      if (step === 'slow') await new Promise((k) => setTimeout(k, 1500));
+      return send(201, done());
+    });
+    const p = await c.newPage();
+    p.on('pageerror', (e) => errs.push(String(e).slice(0, 200))); p.on('download', async (d) => downloads.push([d.suggestedFilename(), await d.path()]));
     await c.addInitScript((phone) => { try { sessionStorage.setItem('nc_ask_seen', '1'); } catch (e) {}
-      window.__shares = []; window.__opens = []; window.open = (u, t, f) => { window.__opens.push([String(u), t, f]); return null; };
+      window.__shares = []; window.__opens = []; window.__sent = [];
+      /* the browser tool cannot see a file inside a request, so what is handed over is measured here */
+      const send = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (b) { if (b instanceof Blob) window.__sent.push(b.size); return send.call(this, b); }; window.open = (u, t, f) => { window.__opens.push([String(u), t, f]); return null; };
       const def = (k, v) => Object.defineProperty(navigator, k, { configurable: true, value: v });
-      /* a phone that can share files, or a laptop that cannot */
       if (phone) { def('canShare', (d) => !!(d && d.files && d.files.length)); def('share', (d) => { window.__shares.push({ files: (d.files || []).map((f) => f.name + ':' + f.size), text: d.text }); return Promise.resolve(); }); }
       else { def('canShare', undefined); def('share', undefined); } }, phone);
-    await seed(p, { nc_lang: lang }); await p.goto('https://novaclip.org/trends.html#/post');
-    await p.waitForSelector('#ncPost', { timeout: 60000 }).catch(() => {}); await p.waitForTimeout(1200);
-    return { c, p, errs, downloads };
+    await seed(p, { nc_lang: lang, ...(rules ? { nc_rules: rules } : {}) }); await p.goto('https://novaclip.org/trends.html#/post');
+    await p.waitForSelector('#peTitle', { timeout: 60000 }); await p.waitForTimeout(700);
+    await p.evaluate(() => { window.NC_YT._wait = 20; });
+    return { c, p, errs, downloads, yt };
   };
-  const caps = (p) => p.evaluate(() => [...document.querySelectorAll('#ncPost .pe-cap')].map((b) => ({ id: b.dataset.site, text: b.querySelector('textarea').value, count: b.querySelector('.pe-count').textContent.trim() })));
-  const done = (p) => p.evaluate(() => [...document.querySelectorAll('#ncPost .pe-place.is-done')].map((b) => b.dataset.site).join());
-  const kept = (p) => p.evaluate(() => { try { return JSON.parse(localStorage.getItem('nc_xpost') || '{}'); } catch (e) { return {}; } });
+  const pick = (p, id, on) => p.evaluate(([id, on]) => { const i = document.querySelector('.pe-pick[data-site=' + id + ']'); if (i.checked !== on) i.click(); }, [id, on]);
   const fillIn = async (p) => { await p.setInputFiles('#peFile', VIDEO); await p.fill('#peTitle', TITLE); await p.fill('#peDesc', DESC); await p.fill('#peTags', TAGS); };
+  const mode = (p, v) => p.click('input[name=peMode][value=' + v + ']');
+  const states = (p) => p.evaluate(() => [...document.querySelectorAll('.pe-post')].map((c) => [...c.querySelectorAll('li')].map((l) => l.dataset.site + ':' + l.dataset.s).join(' ')));
+  const until = (p, id, s) => p.waitForSelector('.pe-post li[data-site=' + id + '][data-s=' + s + ']', { timeout: 15000 }).then(() => true, () => false);
+  const at = (p, ms) => p.evaluate((ms) => { const d = new Date(Date.now() + ms), z = (n) => (n < 10 ? '0' : '') + n; const i = document.querySelector('#peAt'); i.value = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); i.dispatchEvent(new Event('change')); return new Date(i.value).getTime(); }, ms);
+  const text = (p, s) => p.evaluate((s) => (document.querySelector(s) || {}).textContent || '', s);
+  const fits = async (p, tag) => { const f = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    small: [...document.querySelectorAll('#ncPost input[type=text],#ncPost textarea,#ncPost select,#ncPost input[type=datetime-local],#ncPost input[type=time]')].filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).length,
+    low: [...document.querySelectorAll('#ncPost button,#ncPost .pe-btn,#ncPost .pe-face')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).map((e) => e.textContent),
+    wide: [...document.querySelectorAll('#ncPost *')].filter((e) => e.getClientRects().length && !e.closest('.pe-tabs') && (e.getBoundingClientRect().right > innerWidth + 0.5 || e.getBoundingClientRect().left < -0.5)).map((e) => e.className || e.tagName) }));
+    say(f.over <= 0 && !f.wide.length && !f.small && !f.low.length, tag + 'fits the screen, 16px boxes, 44px buttons', f); };
+  const part = async (n, f) => { if (ONLY && ONLY !== n) return; let o; try { o = await f(); } catch (e) { say(false, n + ' got to the end', String(e && e.message || e).slice(0, 400)); } if (o) { say(!o.errs.length, n + ': no page errors', o.errs.join(' | ')); await o.c.close(); } };
 
-  /* ---- a phone that can share files ---- */
-  for (const lang of ['en', 'id']) {
-    const { c, p, errs } = await open({ viewport: { width: 360, height: 740 } }, lang, true), tag = 'phone (' + lang + '): ', W = WORDS[lang];
-    try {
-      say(await p.locator('#ncPost').count() === 1, tag + 'the panel opens at #/post');
-      const quiet = c.log.length;
-      const picks = () => p.evaluate(() => [...document.querySelectorAll('#ncPost input.pe-pick')].map((i) => i.dataset.site + (i.checked ? '*' : '')).join());
-      say(await picks() === 'yt*,tt*,ig*,fb,x', tag + 'YouTube Shorts, TikTok and Instagram Reels start ticked; Facebook and X are there to tick', await picks());
-      const why = await p.evaluate(() => (document.querySelector('#ncPost .pe-why') || {}).textContent || '');
-      say(W.why.test(why) && why.length < 420, tag + 'it says, shortly, why there is one press for each app', why);
-      /* nothing to post yet */
-      await p.click('#peStart'); await p.waitForTimeout(300);
-      say(await p.evaluate(() => window.__shares.length) === 0 && W.none.test(await p.evaluate(() => document.querySelector('#peSay').textContent)), tag + 'Start posting with nothing chosen asks for the video and sends nothing', await p.evaluate(() => document.querySelector('#peSay').textContent));
-      await fillIn(p); await p.click('input.pe-pick[data-site=fb]'); await p.click('input.pe-pick[data-site=x]');
-      say((await p.evaluate(() => document.querySelector('#peFileName').textContent)).includes(name), tag + 'the chosen video is named', await p.evaluate(() => document.querySelector('#peFileName').textContent));
-      await p.click('#peWrite'); await p.waitForTimeout(400);
-      const sites = await p.evaluate(() => window.NC_XPOST.sites.map((s) => ({ id: s.id, cap: s.cap, tags: s.tags })));
-      let got = await caps(p);
-      say(got.map((x) => x.id).join() === 'yt,tt,ig,fb,x', tag + 'one caption for each ticked place, in order', got.map((x) => x.id).join());
-      say(got.length === 5 && got.every((x) => { const s = sites.find((y) => y.id === x.id); return x.text.length > 20 && x.text.length <= s.cap; }), tag + 'every caption is inside that place\'s limit (the description is 3,600 letters)', JSON.stringify(got.map((x) => [x.id, x.text.length])));
-      say(got.every((x) => { const s = sites.find((y) => y.id === x.id), n = (x.text.match(/#\w+/g) || []).length; return n === Math.min(8, s.tags); }), tag + 'the hashtag caps hold: eight typed, five on TikTok and Instagram, two on X', JSON.stringify(got.map((x) => [x.id, (x.text.match(/#\w+/g) || []).length])));
-      say(got.every((x) => { const s = sites.find((y) => y.id === x.id); return x.count.indexOf(x.text.length + ' / ' + s.cap) >= 0; }), tag + 'each caption shows its count against the limit', JSON.stringify(got.map((x) => x.count)));
-      say(got.find((x) => x.id === 'yt').text.indexOf(TITLE) === 0 && got.find((x) => x.id === 'tt').text.indexOf('I finished the whole tutorial') === 0, tag + 'YouTube leads with the title, TikTok with the first line', got.find((x) => x.id === 'yt').text.slice(0, 60));
-      /* a caption can be edited, and the count follows */
-      await p.fill('.pe-cap[data-site=tt] textarea', 'My own TikTok words #speedrun'); await p.waitForTimeout(150);
-      got = await caps(p); say(got.find((x) => x.id === 'tt').count.indexOf('29 / 2200') >= 0, tag + 'the count follows what is typed', got.find((x) => x.id === 'tt').count);
-      const fit = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        small: [...document.querySelectorAll('#ncPost input[type=text],#ncPost textarea')].filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).length,
-        low: [...document.querySelectorAll('#ncPost button,#ncPost label.pe-btn,#ncPost label.pe-place')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height < 44).map((e) => e.textContent.trim().slice(0, 20) + ' ' + Math.round(e.getBoundingClientRect().height)),
-        wide: [...document.querySelectorAll('#ncPost *')].filter((e) => e.getClientRects().length && (e.getBoundingClientRect().right > 360.5 || e.getBoundingClientRect().left < -0.5)).length }));
-      say(fit.over <= 0 && fit.wide === 0, tag + 'it fits a 360px screen with nothing off the side', JSON.stringify(fit));
-      say(fit.small === 0 && !fit.low.length, tag + 'text boxes are 16px so the phone does not zoom, and every button is at least 44px tall', JSON.stringify(fit));
-      await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path: SHOTS + '/post-everywhere-top-' + lang + '.png' });
-      await p.evaluate(() => document.querySelector('#peWrite').scrollIntoView({ block: 'start' })); await p.screenshot({ path: SHOTS + '/post-everywhere-captions-' + lang + '.png' });
-      /* three places: YouTube (yes), TikTok (not yet), Instagram (yes) */
-      await p.click('input.pe-pick[data-site=fb]'); await p.click('input.pe-pick[data-site=x]');
-      const want = (await caps(p)).filter((x) => /^(yt|tt|ig)$/.test(x.id));
-      await p.click('#peStart'); await p.waitForTimeout(300);
-      say(await p.evaluate(() => window.__shares.length) === 0, tag + 'Start posting does not send anything by itself: each app has its own press');
-      const step = () => p.evaluate(() => { const s = document.querySelector('#peStep'); return s ? { site: s.dataset.site, ask: !!(s.querySelector('.pe-yes') && s.querySelector('.pe-yes').getClientRects().length), text: s.textContent } : null; });
-      await p.click('#peStep .pe-send'); await p.waitForTimeout(400);
-      let st = await step();
-      say(await p.evaluate(() => window.__shares.length) === 1 && st.site === 'yt' && st.ask && st.text.indexOf(W.up) >= 0, tag + 'the first press shares to YouTube Shorts and then asks "' + W.up + '"', JSON.stringify(st));
-      say(await done(p) === '' && !Object.keys(await kept(p)).length, tag + 'nothing is marked as posted before the person answers', await done(p) + ' ' + JSON.stringify(await kept(p)));
-      await p.screenshot({ path: SHOTS + '/post-everywhere-ask-' + lang + '.png' });
-      await p.locator('#peStep .pe-yes', { hasText: W.yes }).click(); await p.waitForTimeout(300);
-      say(await done(p) === 'yt', tag + '"' + W.yes + '" marks YouTube Shorts (the control)', await done(p));
-      await p.click('#peStep .pe-send'); await p.waitForTimeout(400); st = await step();
-      say(st.site === 'tt' && st.ask, tag + 'the second press is TikTok', JSON.stringify(st));
-      await p.locator('#peStep .pe-no', { hasText: W.no }).click(); await p.waitForTimeout(300);
-      say(await done(p) === 'yt', tag + '"' + W.no + '" leaves TikTok unmarked', await done(p));
-      await p.click('#peStep .pe-send'); await p.waitForTimeout(400); await p.click('#peStep .pe-yes'); await p.waitForTimeout(300);
-      const shares = await p.evaluate(() => window.__shares);
-      say(shares.length === 3 && shares.map((s) => s.text).join('\u0001') === want.map((x) => x.text).join('\u0001'), tag + 'share was called once for each place, in order, each with that place\'s caption', JSON.stringify(shares.map((s) => s.text.slice(0, 30))));
-      say(shares.every((s) => s.files.join() === name + ':' + size), tag + 'and each time with the video file', JSON.stringify(shares.map((s) => s.files)));
-      say(shares[1] && shares[1].text === 'My own TikTok words #speedrun', tag + 'the caption sent is the edited one', shares[1] && shares[1].text);
-      say(await p.evaluate(() => navigator.clipboard.readText()) === want[2].text, tag + 'the caption is copied as well, because some apps drop shared text');
-      say(await done(p) === 'yt,ig' && W.sum.test(await p.evaluate(() => document.querySelector('#peSum').textContent)), tag + 'the record says posted to 2 of 3, and which', await done(p) + ' | ' + await p.evaluate(() => document.querySelector('#peSum').textContent));
-      const rec = await kept(p);
-      say(Object.keys(rec).join() === TITLE && Object.keys(rec[TITLE]).sort().join() === 'ig,yt', tag + 'it is kept on this device under the title', JSON.stringify(rec));
-      await p.evaluate(() => document.querySelector('#peSum').scrollIntoView({ block: 'center' })); await p.screenshot({ path: SHOTS + '/post-everywhere-done-' + lang + '.png' });
-      /* still there after a reload, with the words that were typed */
-      await p.reload(); await p.waitForSelector('#ncPost', { timeout: 60000 }); await p.waitForTimeout(1200);
-      say(await p.inputValue('#peTitle') === TITLE && await done(p) === 'yt,ig', tag + 'after a reload the words and the two ticks are still there, and TikTok is still unmarked', await p.inputValue('#peTitle') + ' | ' + await done(p));
-      say(await p.inputValue('.pe-cap[data-site=tt] textarea') === 'My own TikTok words #speedrun', tag + 'and so is the caption that was edited', await p.inputValue('.pe-cap[data-site=tt] textarea').catch(() => 'none'));
-      /* nothing left the page: no request to anywhere but the site's own files */
-      say(c.log.length === quiet, tag + 'the panel made no network request', JSON.stringify(c.log.slice(quiet).map((x) => x.u)));
-      /* to an address the page is allowed to call, or the browser stops it before the list could see it; the rig answers it here, on this machine */
-      await p.evaluate(() => fetch(window.NC_AI_WORKER_URL + '/ping').catch(() => 0)); await p.waitForTimeout(500);
-      say(c.log.length === quiet + 1, tag + '(a request made on purpose is seen by that list)', String(c.log.length - quiet));
-    } catch (e) { say(false, tag + 'the run got to the end', String(e && e.message || e).slice(0, 300)); }
-    say(!errs.length, tag + 'no page errors', errs.join(' | ')); await c.close();
-  }
+  for (const lang of ['en', 'id']) await part('phone-' + lang, async () => {
+    const o = await open({ viewport: { width: 360, height: 740 } }, lang, true), { c, p } = o, tag = 'phone ' + lang + ': ';
+    const quiet = c.log.length;
+    say(await p.evaluate(() => [...document.querySelectorAll('.pe-pick')].map((i) => i.dataset.site + (i.checked ? '*' : '')).join()) === 'yt*,tt*,ig*,fb,x', tag + 'YouTube, TikTok and Instagram start picked');
+    say(/TikTok/.test(await text(p, '#peChans details')) && /YouTube/.test(await text(p, '#peChans details')), tag + 'it says why only YouTube posts by itself');
+    await fits(p, tag + 'the composer '); await p.screenshot({ path: SHOTS + '/post-' + lang + '-1.png', fullPage: true });
+    await mode(p, 'now'); await p.click('#peGo'); say(await p.locator('.pe-post').count() === 0 && (await text(p, '#peSayW')).length > 5, tag + 'with no video it asks for one');
+    await fillIn(p); await pick(p, 'fb', true); await pick(p, 'x', true);
+    const sites = await p.evaluate(() => window.NC_XPOST.sites.map((s) => ({ id: s.id, cap: s.cap, tags: s.tags }))), caps = {};
+    for (const s of sites) { await p.click('[data-cap=' + s.id + ']'); caps[s.id] = await p.inputValue('#peCap'); }
+    say(sites.every((s) => caps[s.id].length > 20 && caps[s.id].length <= s.cap), tag + 'every caption is inside its limit', sites.map((s) => caps[s.id].length + '/' + s.cap));
+    say(sites.every((s) => (caps[s.id].match(/#\w+/g) || []).length === Math.min(8, s.tags)), tag + 'eight hashtags typed: five for TikTok and Instagram, two for X');
+    await p.click('[data-cap=tt]'); await p.fill('#peCap', 'My own TikTok words #speedrun');
+    await p.fill('#peTags', TAGS + ', extra'); say(await p.inputValue('#peCap') === 'My own TikTok words #speedrun', tag + 'a caption changed by hand is not written over');
+    await p.click('[data-cap=ig]'); say((await p.inputValue('#peCap')).startsWith('I finished the whole tutorial'), tag + 'and the others still follow the description');
+    await pick(p, 'fb', false); await pick(p, 'x', false);
+    await p.reload(); await p.waitForSelector('#peTitle'); await p.waitForTimeout(500);
+    say(await p.inputValue('#peTitle') === TITLE, tag + 'a half-written post survives a reload'); await p.setInputFiles('#peFile', VIDEO);
+    await mode(p, 'now'); await p.click('#peGo'); await p.waitForSelector('.pe-post');
+    say((await states(p)).join() === 'yt:wait tt:wait ig:wait' && await p.evaluate(() => window.__shares.length) === 0, tag + 'YouTube not connected: all three wait for a press', await states(p));
+    say(await p.locator('.pe-post h3').textContent() === TITLE, tag + 'a title with < in it is shown as typed');
+    await p.click('.pe-send'); await p.waitForSelector('.pe-yes'); say((await states(p)).join().includes('yt:wait'), tag + 'handed over is not yet called posted');
+    await fits(p, tag + 'the queue '); await p.screenshot({ path: SHOTS + '/post-' + lang + '-2.png', fullPage: true });
+    await p.click('.pe-yes'); await p.waitForTimeout(200); await p.click('.pe-send'); await p.waitForSelector('.pe-no'); await p.click('.pe-no'); await p.waitForTimeout(200);
+    say((await states(p)).join() === 'yt:done tt:wait ig:wait', tag + '"Yes" marks YouTube, "Not yet" leaves TikTok', await states(p));
+    await p.reload(); await p.waitForSelector('.pe-post'); await p.waitForTimeout(300);
+    say((await states(p)).join() === 'yt:done tt:wait ig:wait', tag + 'the queue and its video are still there after a reload', await states(p));
+    await p.click('.pe-send'); await p.waitForSelector('.pe-yes'); const sh = await p.evaluate(() => window.__shares);
+    say(sh.length === 1 && sh[0].files.join() === name + ':' + size && sh[0].text === 'My own TikTok words #speedrun', tag + 'the kept video goes to TikTok with TikTok\'s own caption', sh);
+    say(await p.evaluate(() => navigator.clipboard.readText()) === 'My own TikTok words #speedrun', tag + 'and it is copied too');
+    await p.click('.pe-yes'); await p.waitForTimeout(200); await p.click('.pe-send'); await p.waitForSelector('.pe-yes'); await p.click('.pe-yes'); await p.waitForTimeout(300);
+    say(await p.locator('.pe-post').count() === 0, tag + 'done everywhere: it leaves the queue'); await p.click('[data-v=done]');
+    say((await states(p)).join() === 'yt:done tt:done ig:done' && await p.evaluate(() => window.NC_POST._posts()[0].file === null), tag + 'it is under Posted, and the video is let go of', await states(p));
+    say(Object.keys(await p.evaluate(() => JSON.parse(localStorage.getItem('nc_xpost'))[Object.keys(JSON.parse(localStorage.getItem('nc_xpost')))[0]])).sort().join() === 'ig,tt,yt', tag + 'publish.html sees the same record');
+    for (const v of ['cal', 'times']) { await p.click('[data-v=' + v + ']'); await fits(p, tag + v + ' '); await p.screenshot({ path: SHOTS + '/post-' + lang + '-' + v + '.png', fullPage: true }); }
+    say(c.log.slice(quiet).every((x) => !/PUT|POST/.test(x.m)) , tag + 'nothing was sent anywhere by the page', c.log.slice(quiet).map((x) => x.m + x.u));
+    return o;
+  });
 
-  /* ---- a laptop: no share sheet ---- */
-  {
-    const { c, p, errs, downloads } = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), tag = 'laptop: ';
-    try {
-      const quiet = c.log.length; await fillIn(p); await p.click('#peWrite'); await p.waitForTimeout(400);
-      const want = (await caps(p)), urls = await p.evaluate(() => window.NC_XPOST.sites.map((s) => s.url));
-      say(want.map((x) => x.id).join() === 'yt,tt,ig', tag + 'three captions for the three ticked places', want.map((x) => x.id).join());
-      await p.click('#peStart'); await p.waitForTimeout(300); await p.click('#peStep .pe-send'); await p.waitForTimeout(900);
-      let opens = await p.evaluate(() => window.__opens);
-      say(await p.evaluate(() => navigator.clipboard.readText()) === want[0].text, tag + 'the press copies the YouTube caption', (await p.evaluate(() => navigator.clipboard.readText())).slice(0, 60));
-      say(opens.length === 1 && opens[0][0] === urls[0] && opens[0][1] === '_blank' && /noopener/.test(opens[0][2] || ''), tag + 'and opens YouTube\'s upload page in a new tab that cannot reach back', JSON.stringify(opens));
-      say(downloads.join() === name, tag + 'and downloads the video', downloads.join());
-      say(await done(p) === '', tag + 'nothing is marked until the person says so', await done(p));
-      await p.click('#peStep .pe-no'); await p.waitForTimeout(300); await p.click('#peStep .pe-send'); await p.waitForTimeout(900);
-      opens = await p.evaluate(() => window.__opens);
-      say(opens.length === 2 && opens[1][0] === urls[1] && await p.evaluate(() => navigator.clipboard.readText()) === want[1].text, tag + 'the second press copies the TikTok caption and opens TikTok\'s upload page', JSON.stringify(opens));
-      say(downloads.length === 1, tag + 'the video is downloaded once, not once for each app', downloads.join());
-      await p.click('#peStep .pe-yes'); await p.waitForTimeout(300);
-      say(await done(p) === 'tt', tag + 'only the place answered "Yes" is marked', await done(p));
-      say(c.log.length === quiet, tag + 'the panel made no network request', JSON.stringify(c.log.slice(quiet).map((x) => x.u)));
-      await p.screenshot({ path: SHOTS + '/post-everywhere-laptop.png' });
-    } catch (e) { say(false, tag + 'the run got to the end', String(e && e.message || e).slice(0, 300)); }
-    say(!errs.length, tag + 'no page errors', errs.join(' | ')); await c.close();
-  }
+  await part('laptop', async () => {
+    const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { p, downloads } = o, tag = 'laptop: ';
+    await fillIn(p); await mode(p, 'now'); await p.click('#peGo'); await p.click('.pe-send'); await p.waitForSelector('.pe-no');
+    const op = await p.evaluate(() => window.__opens);
+    say(op.length === 1 && /youtube\.com\/upload/.test(op[0][0]) && /noopener/.test(op[0][2]), tag + 'the press opens the upload page', op);
+    say((await p.evaluate(() => navigator.clipboard.readText())).startsWith(TITLE + '\n\nI finished'), tag + 'copies title and description');
+    await p.click('.pe-no'); await p.click('.pe-send'); await p.waitForTimeout(700); say(downloads.map((d) => d[0]).join() === name, tag + 'the video is saved once, not once for each app', downloads);
+    await p.screenshot({ path: SHOTS + '/post-laptop.png', fullPage: true }); return o;
+  });
+
+  await part('youtube', async () => {
+    const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { p, yt, downloads } = o, tag = 'youtube: ';
+    await p.evaluate(() => { window.__refuse = 'auth/popup-closed-by-user'; }); await p.click('#peConnect'); await p.waitForTimeout(300);
+    say(/closed/.test(await text(p, '#peSayC')), tag + 'a closed Google window is explained'); await p.evaluate(() => { window.__refuse = ''; });
+    await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on');
+    say(/My Channel/.test(await text(p, '.pe-chan.is-on')), tag + 'the channel is named');
+    say((await p.evaluate(() => window.__scopes)).map((s) => s.split('/').pop()).join() === 'youtube.upload,youtube.readonly', tag + 'it asks to upload and to see the channel, nothing more');
+    say(await p.evaluate(() => !Object.keys(localStorage).some((k) => localStorage.getItem(k).includes('pretend-pass'))), tag + 'the pass is not in long-lived storage');
+    await fillIn(p); await p.click('#peGo'); say(/children/.test(await text(p, '#peSayW')) && !yt.opens.length, tag + 'the made-for-children question has to be answered');
+    await p.click('input[name=peKids][value=n]'); await p.click('#peAi'); await mode(p, 'pick'); const when = await at(p, 3 * 3600e3);
+    yt.plan = [null, 'slow']; await p.screenshot({ path: SHOTS + '/post-yt-composer.png', fullPage: true }); await p.click('#peGo'); say(await until(p, 'yt', 'up'), tag + 'it shows that it is sending'); await p.screenshot({ path: SHOTS + '/post-yt-sending.png' });
+    say(await until(p, 'yt', 'sched'), tag + 'then set on YouTube', await states(p));
+    const b = yt.opens[0]; say(b.status.privacyStatus === 'private' && new Date(b.status.publishAt).getTime() === when && b.status.selfDeclaredMadeForKids === false && b.status.containsSyntheticMedia === true, tag + 'sent private with the exact time, the children answer and the AI answer', b.status);
+    say(b.snippet.title === 'My first speedrun' && !/[<>]/.test(b.snippet.description) && b.snippet.description.startsWith('I finished') && b.snippet.tags.length === 8, tag + 'the words are ones YouTube takes', b.snippet.title);
+    const sent = await p.evaluate(() => window.__sent); say(sent.join() === String(size), tag + 'the whole video went up, once', sent);
+    say((await states(p)).join() === 'yt:sched tt:wait ig:wait', tag + 'TikTok and Instagram wait for the same time', await states(p));
+    say(await p.locator('.pe-post button', { hasText: 'Change' }).count() === 0, tag + 'it cannot be changed here once YouTube has it');
+    await p.click('text=Remind me'); await p.waitForTimeout(500); const ics = fs.readFileSync(downloads[0][1], 'utf8');
+    say(downloads[0][0].endsWith('.ics') && ics.includes('DTSTART:' + new Date(when).toISOString().replace(/[-:]|\.\d+/g, '')) && ics.includes('BEGIN:VALARM') && ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75), tag + 'the reminder is a calendar file with the right time and an alarm');
+    /* now, and the channel makes it private */
+    yt.force = { privacyStatus: 'private' }; await p.click('#peNew'); await fillIn(p); await pick(p, 'tt', false); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'now'); await p.click('#peGo');
+    await p.waitForFunction(() => window.NC_POST._posts().some((x) => x.st.yt.s === 'priv'), null, { timeout: 9000 }).catch(() => {}); await p.click('[data-v=done]');
+    say((await states(p)).join() === 'yt:priv', tag + 'if YouTube made it private, it says so instead of "posted"', await states(p));
+    say(yt.opens[1].status.privacyStatus === 'public' && !yt.opens[1].status.publishAt, tag + 'post now asks for public, with no time');
+    await p.click('[data-v=cal]'); await p.screenshot({ path: SHOTS + '/post-yt-cal.png', fullPage: true }); say(await p.evaluate(() => [...document.querySelectorAll('.pe-cal i')].reduce((n, i) => n + +i.textContent, 0)) >= 1, tag + 'the calendar counts the posts');
+    await p.click('#peConnect'); await p.waitForTimeout(400); say(yt.revoked && await p.locator('.pe-chan.is-on').count() === 0, tag + 'disconnect ends the permission at Google'); return o;
+  });
+
+  await part('trouble', async () => {
+    const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { p, yt } = o, tag = 'trouble: ';
+    await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on');
+    const one = async (plan) => { yt.plan = plan; yt.opens = []; yt.puts = []; yt.made = []; yt.finished = 0; yt.got = 0; if (!await p.locator('#peTitle').count()) await p.click('#peNew'); await fillIn(p); await pick(p, 'tt', false); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'pick'); await at(p, 5 * 3600e3); await p.click('#peGo'); };
+    const wipe = async () => { await p.click('.pe-post .ghost'); await p.click('text=Yes, remove'); await p.waitForTimeout(200); };
+    await one([null, 'half']); say(await until(p, 'yt', 'sched') && yt.made.length === 1 && yt.puts.map((x) => x.split('|')[0]).join() === ',bytes */' + size + ',bytes 1000-' + (size - 1) + '/' + size && (await p.evaluate(() => window.__sent)).join() === size + ',' + (size - 1000), tag + 'the line drops half way: it asks how much arrived and sends only the rest', yt.puts); await wipe();
+    await one([null, 'lostanswer']); say(await until(p, 'yt', 'sched') && yt.made.length === 1 && yt.opens.length === 1, tag + 'all of it arrived but the answer was lost: not sent twice', [yt.made.length, yt.opens.length]); await wipe();
+    await one([{ status: 403, body: { error: { message: 'x', errors: [{ reason: 'quotaExceeded' }] } } }]); say(await until(p, 'yt', 'fail') && /for today/.test(await text(p, '.pe-post .say')) && !yt.made.length, tag + 'the daily limit is explained', await text(p, '.pe-post .say'));
+    await p.click('button:text-is("Try again")'); say(await until(p, 'yt', 'sched') && yt.made.length === 1, tag + 'and Try again sends it'); await wipe();
+    /* closed in the middle: the next page carries on with the same upload */
+    await one([null, 'slow']); await until(p, 'yt', 'up'); await p.waitForTimeout(500); p.on('dialog', (d) => d.accept()); await p.reload(); say(await until(p, 'yt', 'fail') && /closed before/.test(await text(p, '.pe-post .say')), tag + 'closed while sending: it does not say sent', await states(p));
+    await p.waitForTimeout(1500); await p.click('button:text-is("Try again")'); say(await until(p, 'yt', 'sched') && yt.made.length === 1 && yt.opens.length === 1, tag + 'and carrying on makes one video, not two', [yt.made.length, yt.opens.length]); await wipe();
+    /* the pass runs out */
+    await p.click('#peNew').catch(() => {}); await fillIn(p); await pick(p, 'tt', false); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await p.evaluate(() => { const k = JSON.parse(sessionStorage.nc_yt_up); k.t = 'old'; sessionStorage.nc_yt_up = JSON.stringify(k); }); await p.click('#peGo');
+    say(await until(p, 'yt', 'fail') && /ran out/.test(await text(p, '.pe-post .say')), tag + 'a pass Google no longer takes asks to connect again', await text(p, '.pe-post .say')); return o;
+  });
+
+  await part('rules', async () => {
+    const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false, JSON.stringify({ locks: { community: true } })), { p } = o, tag = 'rules: ';
+    const was = await p.evaluate(() => localStorage.getItem('nc_rules')); if (was) { await p.click('#peConnect'); say(/family settings/.test(await text(p, '#peSayC')) && await p.locator('.pe-chan.is-on').count() === 0, tag + 'a parent who switched Socials off: YouTube cannot be connected', await text(p, '#peSayC')); } else say(false, tag + 'the family rule was still there to test');
+    /* the next free time */
+    const n = await p.evaluate(() => { const P = window.NC_POST; localStorage.setItem('nc_post_slots', JSON.stringify({ days: [1, 3], times: ['17:00', '09:30'] })); const out = []; for (let i = 0; i < 5; i++) { const w = P._next(''); out.push(w); P._posts().push({ id: 't' + i, when: w, sites: [], st: {}, title: '' }); } P._posts().length = 0;
+      localStorage.setItem('nc_post_slots', JSON.stringify({ days: [], times: ['17:00'] })); return { out, none: P._next('') }; });
+    const ds = n.out.map((x) => new Date(x)); say(ds.every((d) => [1, 3].includes(d.getDay()) && ['17:00', '09:30'].includes(d.toTimeString().slice(0, 5))) && n.out.every((x, i) => x > Date.now() && (!i || x > n.out[i - 1])), tag + 'the queue fills the weekly times in order, never the same one twice', n.out.map((x) => new Date(x).toString().slice(0, 21)));
+    say(n.none === 0, tag + 'no days picked means no time, not a made-up one'); return o;
+  });
   await r.b.close(); try { fs.unlinkSync(VIDEO); } catch (e) {}
   console.log(fails ? fails + ' FAILED' : 'all ok'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

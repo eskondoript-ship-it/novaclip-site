@@ -209,7 +209,7 @@
        sits. */
     '/post':       { label: 'Post everywhere', key: 'st_postall_h',
                      icon: 'M12 15V4M8 8l4-4 4 4M5 14v5h14v-5',
-                     why: 'Send one video to YouTube, TikTok and Instagram, one after another',
+                     why: 'Post one video to YouTube, TikTok and Instagram, now or later',
                      whyKey: 'st_postall_why' },
     /* TEXT TO SPEECH WAS HERE AND IS GONE FROM THIS MENU.
        Asked for directly: "remove the voice to speech tool in the studio

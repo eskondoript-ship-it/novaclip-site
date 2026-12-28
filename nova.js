@@ -634,7 +634,7 @@ const T = {
   /* Two rows added to that menu. AI Editor takes its name from the key
      "publish" above, which already says it in every language. */
   st_postall_h: { en:"Post everywhere", id:"Posting ke semua" },
-  st_postall_why: { en:"Send one video to YouTube, TikTok and Instagram, one after another", id:"Kirim satu video ke YouTube, TikTok, dan Instagram, satu per satu" },
+  st_postall_why: { en:"Post one video to YouTube, TikTok and Instagram, now or later", id:"Posting satu video ke YouTube, TikTok, dan Instagram, sekarang atau nanti" },
   st_postall_missing: { en:"This tool did not load. Reload the page.", id:"Alat ini tidak termuat. Muat ulang halaman." },
   st_aied_why: { en:"Say what you want and the AI plans the edit", id:"Tulis yang kamu mau dan AI merencanakan editannya" },
   st_aied_p: { en:"Say what you want changed. The AI reads your timeline and plans the edit with NovaClip's own tools. Nothing changes until you press Apply.", id:"Tulis apa yang mau diubah. AI membaca linimasamu dan merencanakan editan dengan alat NovaClip sendiri. Tidak ada yang berubah sampai kamu menekan Terapkan." },
