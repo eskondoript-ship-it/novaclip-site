@@ -908,12 +908,13 @@ html[data-theme="light"] .tv-hero .g2       { background: rgba(176,0,155,.07); }
 .tv-thread .none { margin: 0; font-size: 13px; color: var(--tv-n400); }
 .tv-reply { background: var(--tv-n900); border: 1px solid var(--tv-n800); border-radius: 10px; padding: 10px 12px; min-width: 0; }
 .tv-reply .rh { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.tv-reply .rh b { font-size: 13px; color: #fff; }
+.tv-reply .rh { min-width: 0; }
+.tv-reply .rh b { font-size: 13px; color: #fff; min-width: 0; overflow-wrap: anywhere; }
 .tv-reply .rh .when { font-family: var(--tv-mono); font-size: 11px; color: var(--tv-n500); }
 .tv-reply p { margin: 6px 0 0; font-size: 14px; line-height: 1.55; color: var(--tv-n300); white-space: pre-line; overflow-wrap: anywhere; }
-.tv-reply .ra { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+.tv-reply .ra { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .tv-reply .ra button {
-  min-height: 36px; padding: 0 10px; border: 0; border-radius: 6px; cursor: pointer;
+  min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; cursor: pointer;
   background: transparent; color: var(--tv-n400); font-size: 12px; font-weight: 700;
 }
 .tv-reply .ra button:hover { color: #fff; background: var(--tv-n800); }
@@ -927,3 +928,15 @@ html[data-theme="light"] .tv-hero .g2       { background: rgba(176,0,155,.07); }
 .tv-replybox .left { font-family: var(--tv-mono); font-size: 12px; color: var(--tv-n400); }
 .tv-replybox .tv-btn { min-height: 44px; }
 .tv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* The post's own row of buttons: Reply and Report are the two a thumb goes for. */
+.tv-post .bar .r .tv-act { min-height: 44px; }
+/* LIGHT MODE. The reply's name, what is being typed and the hover on the two
+   small buttons were white, on a surface that is near-white there. */
+html[data-theme="light"] .tv-reply .rh b,
+html[data-theme="light"] .tv-replybox textarea,
+html[data-theme="light"] .tv-reply .ra button:hover { color: #0B0E16; }
+html[data-theme="light"] .tv-reply p { color: #2a3142; }
+html[data-theme="light"] .tv-reply .ra button,
+html[data-theme="light"] .tv-thread .none,
+html[data-theme="light"] .tv-replybox .left,
+html[data-theme="light"] .tv-reply .rh .when { color: #4a5266; }

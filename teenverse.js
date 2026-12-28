@@ -271,29 +271,51 @@
      one. What is typed is kept in S_.drafts, because every tap redraws the
      whole list and a half-written reply would otherwise vanish with it. */
   var REPLY_MAX = 300, REPLIES_MAX = 20;
+  /* The reply words in the reader's language. Said here, next to where they
+     are used, because part of them is made of a number ("Replies (3)",
+     "212 left") and a list of fixed sentences cannot hold those. */
+  function L(en, id) {
+    try { return localStorage.getItem('nc_lang') === 'id' ? id : en; } catch (e) { return en; }
+  }
+  /* What to tell somebody when the server said no. `why` is usually the
+     sentence; for the day's limit it is a one-word code and the sentence is
+     in `detail`, and showing a child the word "day" on its own explains
+     nothing. */
+  function whyOf(r) {
+    return (r && ((/\s/.test(r.why || '') && r.why) || r.detail || r.message || r.why || r.error)) || L('That did not go through.', 'Itu tidak terkirim.');
+  }
+  /* After the list is redrawn the button or box somebody was on is a new
+     element, and the keyboard would otherwise be dropped at the top of the
+     page. */
+  function refocus(sel) {
+    var el = sel && document.querySelector(sel);
+    if (el) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+  }
+  function left(n) { return L((REPLY_MAX - n) + ' left', 'sisa ' + (REPLY_MAX - n)); }
   function thread(p) {
     var list = p.replies || [], full = list.length >= REPLIES_MAX;
     var draft = (S_.drafts && S_.drafts[p.id]) || '';
     return (
       "<div class='tv-thread' data-th='" + esc(p.id) + "'>" +
         (list.length ? list.map(function (r) {
-          return "<div class='tv-reply'><div class='rh'><b>" + esc(r.name || 'Someone') + '</b>' +
-            (r.mine ? "<span class='tv-chip'>YOU</span>" : '') +
+          return "<div class='tv-reply'><div class='rh'><b>" + esc(r.name || L('Someone', 'Seseorang')) + '</b>' +
+            (r.mine ? "<span class='tv-chip'>" + L('YOU', 'KAMU') + '</span>' : '') +
             "<span class='when'>" + ago(r.at) + '</span></div>' +
             "<p>" + esc(r.text || '') + '</p>' +
             "<div class='ra'>" +
-              (r.mine ? "<button type='button' data-rdel='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>Delete</button>" : '') +
-              "<button type='button' data-rflag='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>Report</button>" +
+              (r.mine ? "<button type='button' data-rdel='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>" + L('Delete', 'Hapus') + '</button>' : '') +
+              "<button type='button' data-rflag='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>" + L('Report', 'Laporkan') + '</button>' +
             '</div></div>';
-        }).join('') : "<p class='none'>No replies yet. Say something kind or useful.</p>") +
+        }).join('') : "<p class='none'>" + L('No replies yet. Say something kind or useful.', 'Belum ada balasan. Tulis sesuatu yang baik atau berguna.') + '</p>') +
         (full
-          ? "<p class='none'>This post has " + REPLIES_MAX + " replies, which is as many as one post can hold. Start a new post to carry on.</p>"
+          ? "<p class='none'>" + L('This post has ' + REPLIES_MAX + ' replies, which is as many as one post can hold. Start a new post to carry on.',
+                                   'Postingan ini sudah punya ' + REPLIES_MAX + ' balasan, dan itu batasnya. Buat postingan baru untuk melanjutkan.') + '</p>'
           : "<div class='tv-replybox'>" +
-              "<label class='tv-sr' for='tvR" + esc(p.id) + "'>Write a reply</label>" +
+              "<label class='tv-sr' for='tvR" + esc(p.id) + "'>" + L('Write a reply', 'Tulis balasan') + '</label>' +
               "<textarea id='tvR" + esc(p.id) + "' rows='2' maxlength='" + REPLY_MAX + "' data-rt='" + esc(p.id) +
-                "' placeholder='Write a reply'>" + esc(draft) + '</textarea>' +
-              "<div class='row'><span class='left' data-rc='" + esc(p.id) + "'>" + (REPLY_MAX - draft.length) + ' left</span>' +
-              "<button class='tv-btn tv-btn-mag' type='button' data-rs='" + esc(p.id) + "'>Send reply</button></div>" +
+                "' placeholder='" + L('Write a reply', 'Tulis balasan') + "'>" + esc(draft) + '</textarea>' +
+              "<div class='row'><span class='left' data-rc='" + esc(p.id) + "'>" + left(draft.length) + '</span>' +
+              "<button class='tv-btn tv-btn-mag' type='button' data-rs='" + esc(p.id) + "'>" + L('Send reply', 'Kirim balasan') + '</button></div>' +
             '</div>') +
       '</div>'
     );
@@ -338,7 +360,7 @@
           '</div>' +
           "<div class='r'>" +
           "<button class='tv-act" + (open ? ' on' : '') + "' type='button' data-rp='" + esc(p.id) + "' aria-expanded='" + open + "'>" +
-            I.msg + '<span>' + (nReplies ? 'Replies (' + nReplies + ')' : 'Reply') + '</span></button>' +
+            I.msg + '<span>' + (nReplies ? L('Replies (', 'Balasan (') + nReplies + ')' : L('Reply', 'Balas')) + '</span></button>' +
           "<button class='tv-act' type='button' data-flag='" + esc(p.id) + "' title='Report'>" +
             I.flag + '<span>Report</span></button>' +
           '</div>' +
@@ -817,7 +839,7 @@
                      text: (title ? title + '\n\n' : '') + text, channel: ch, tags: tags })
         .then(function (r) {
           if (window.ncNotPosted && ncNotPosted(r)) return;
-          if (r.error) return toast(r.why || r.detail || r.error, 'error');
+          if (r.error) return toast(whyOf(r), 'error');
           toast('Posted.', 'success');
           $('tvCreateModal').hidden = true;
           load();
@@ -933,8 +955,9 @@
         S_.open = S_.open || {};
         S_.open[id] = !S_.open[id];
         render();
-        var box = S_.open[id] && document.getElementById('tvR' + id);
-        if (box) { try { box.focus({ preventScroll: true }); } catch (e) { box.focus(); } }
+        /* Back on the button that was pressed. Not into the box: opening a
+           thread is usually to read it, and the box is at the far end. */
+        refocus("[data-rp='" + id + "']");
       };
     });
     [].forEach.call(m.querySelectorAll('[data-rt]'), function (t) {
@@ -943,7 +966,7 @@
         S_.drafts = S_.drafts || {};
         S_.drafts[id] = t.value;
         var c = m.querySelector("[data-rc='" + id + "']");
-        if (c) c.textContent = (REPLY_MAX - t.value.length) + ' left';
+        if (c) c.textContent = left(t.value.length);
       };
     });
     [].forEach.call(m.querySelectorAll('[data-rs]'), function (b) {
@@ -1047,30 +1070,32 @@
   }
   function sendReply(id, btn) {
     var text = ((S_.drafts && S_.drafts[id]) || '').trim();
-    if (!text) return toast('Write a reply first.', 'error');
-    if (!myName()) return toast('Set a name on your profile first.', 'error');
-    if (!server()) return toast('Replies need the community server.', 'error');
+    if (!text) return toast(L('Write a reply first.', 'Tulis balasan dulu.'), 'error');
+    if (!myName()) return toast(L('Set a name on your profile first.', 'Isi nama di profilmu dulu.'), 'error');
+    if (!server()) return toast(L('Replies need the community server.', 'Balasan butuh server komunitas.'), 'error');
     if (btn) btn.disabled = true;
     api('/post/reply', { key: myKey(), code: myCode(), name: myName(), room: 'main', id: id, text: text })
       .then(function (r) {
         if (btn) btn.disabled = false;
         if (window.ncNotPosted && ncNotPosted(r)) return;
         /* The post went while the reply was being written: show what is there now. */
-        if (r.error) { toast(r.why || r.detail || r.message || r.error, 'error'); if (/not there/.test(r.error)) load(); return; }
+        if (r.error) { toast(whyOf(r), 'error'); if (/not there/.test(r.error)) load(); return; }
         S_.drafts[id] = '';
         takeReplies(r);
-        toast('Reply sent.', 'success');
+        toast(L('Reply sent.', 'Balasan terkirim.'), 'success');
         render();
-      }).catch(function () { if (btn) btn.disabled = false; toast('Could not reach the server.', 'error'); });
+        refocus('#tvR' + id);
+      }).catch(function () { if (btn) btn.disabled = false; toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
   }
   function deleteReply(id, rid) {
-    if (!confirm('Delete your reply?')) return;
+    if (!confirm(L('Delete your reply?', 'Hapus balasanmu?'))) return;
     api('/post/reply/delete', { key: myKey(), code: myCode(), room: 'main', id: id, reply: rid })
       .then(function (r) {
-        if (r.error) { toast(r.why || r.error, 'error'); return load(); }
+        if (r.error) { toast(whyOf(r), 'error'); return load(); }
         takeReplies(r);
         render();
-      }).catch(function () { toast('Could not reach the server.', 'error'); });
+        refocus("[data-rp='" + id + "']");
+      }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
   }
 
   function report(id, reply) {

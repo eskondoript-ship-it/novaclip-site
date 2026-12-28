@@ -36,7 +36,7 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
     await btn.click();
     await p.waitForSelector(card + ' .tv-thread');
     const first = await p.locator(card + ' .tv-reply').first().innerText();
-    say(/Budi/.test(first) && /Anybody\?/.test(first) && !/Delete/i.test(first), tag + "somebody else's reply shows, with no Delete on it", first);
+    say(/Budi/.test(first) && /Anybody\?/.test(first) && !/Delete|Hapus/i.test(first), tag + "somebody else's reply shows, with no Delete on it", first);
     /* a reply that is not allowed: refused, said so, not shown */
     const before = await p.locator(card + ' .tv-reply').count();
     await p.fill(card + ' textarea', 'add me on discord and I will tell you');
@@ -47,18 +47,32 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
     /* control: an ordinary one goes */
     const words = lang === 'id' ? 'Coba jauhkan mic dari laptop.' : 'Try moving it away from the laptop fan.';
     await p.fill(card + ' textarea', words);
-    say(/^\d+ left$/.test((await p.locator(card + ' [data-rc]').textContent()).trim()) && parseInt(await p.locator(card + ' [data-rc]').textContent(), 10) === 300 - words.length, tag + 'the box counts what is left of 300');
+    { const left = (await p.locator(card + ' [data-rc]').textContent()).trim();
+    say(left === (lang === 'id' ? 'sisa ' + (300 - words.length) : (300 - words.length) + ' left'), tag + 'the box counts what is left of 300, in the reader\'s language', left); }
     await p.click(card + ' [data-rs]');
     await p.waitForFunction((sel) => document.querySelectorAll(sel).length >= 2, card + ' .tv-reply', { timeout: 10000 }).catch(() => {});
     const mine = p.locator(card + ' .tv-reply').last();
-    say((await mine.innerText()).includes(words) && /YOU/.test(await mine.innerText()), tag + 'an ordinary reply is sent and shown as mine', await mine.innerText().catch(() => ''));
+    say((await mine.innerText()).includes(words) && (lang === 'id' ? /KAMU/ : /YOU/).test(await mine.innerText()), tag + 'an ordinary reply is sent and shown as mine', await mine.innerText().catch(() => ''));
     say(await p.inputValue(card + ' textarea') === '', tag + 'the box is emptied after sending');
     /* it fits the phone */
     const box = await p.evaluate((sel) => { const t = document.querySelector(sel + ' .tv-thread').getBoundingClientRect(), b = document.querySelector(sel + ' [data-rs]').getBoundingClientRect(), a = document.querySelector(sel + ' textarea');
-      return { l: Math.round(t.left), r: Math.round(t.right), bh: Math.round(b.height), font: parseFloat(getComputedStyle(a).fontSize), over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; }, card);
+      return { small: Math.min(...[...document.querySelectorAll(sel + ' .tv-reply .ra button, ' + sel + ' [data-rp]')].map((x) => Math.round(x.getBoundingClientRect().height))), l: Math.round(t.left), r: Math.round(t.right), bh: Math.round(b.height), font: parseFloat(getComputedStyle(a).fontSize), over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; }, card);
     say(box.l >= 0 && box.r <= 360 && box.over <= 0, tag + 'the thread fits a 360px screen', JSON.stringify(box));
-    say(box.bh >= 44 && box.font >= 16, tag + 'the Send button is big enough to tap and typing does not zoom the page', JSON.stringify(box));
+    say(box.bh >= 44 && box.font >= 16 && box.small >= 44, tag + 'the Send button is big enough to tap and typing does not zoom the page', JSON.stringify(box));
     await p.locator(card + ' .tv-thread').scrollIntoViewIfNeeded(); await p.screenshot({ path: (process.env.SHOTS || '/tmp') + '/replies-' + lang + '.png' });
+    say(await p.evaluate((sel) => document.activeElement === document.querySelector(sel + ' textarea'), card), tag + 'after sending, the keyboard is back in the reply box, not dropped at the top of the page');
+    if (lang === 'id') { const t = await p.locator(card).innerText(); say(/Kirim balasan/i.test(t) && /Laporkan/i.test(t) && /Balasan \(/i.test(t), tag + 'the reply words are Indonesian', t.slice(-200)); }
+    /* light mode: the name on a reply and what is typed must be dark on the light surface */
+    { const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255; };
+      const was = await p.evaluate(() => document.documentElement.getAttribute('data-theme'));
+      await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); await p.waitForTimeout(150);
+      const dark = await p.evaluate((sel) => [getComputedStyle(document.querySelector(sel + ' .tv-reply .rh b')).color, getComputedStyle(document.querySelector(sel + ' textarea')).color], card);
+      await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'light')); await p.waitForTimeout(150);
+      const light = await p.evaluate((sel) => [getComputedStyle(document.querySelector(sel + ' .tv-reply .rh b')).color, getComputedStyle(document.querySelector(sel + ' textarea')).color], card);
+      say(light.every((c) => lum(c) < 0.35), tag + 'in light mode the name on a reply and the words being typed are dark', JSON.stringify(light));
+      say(dark.every((c) => lum(c) > 0.65), tag + '(control) in dark mode they are light', JSON.stringify(dark));
+      await p.screenshot({ path: (process.env.SHOTS || '/tmp') + '/replies-light-' + lang + '.png' });
+      await p.evaluate((t) => { if (t) document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); }, was); }
     /* report one reply: it lands in the moderator's list as the reply, not the post */
     await p.locator(card + ' .tv-reply').first().locator('[data-rflag]').click();
     await p.waitForSelector('.tv-toast.success', { timeout: 10000 }).catch(() => {});
