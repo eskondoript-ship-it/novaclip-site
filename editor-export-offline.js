@@ -129,6 +129,29 @@
      Taken here, before anything has had a chance to replace it, and used by
      everything that needs to know how long something has really taken. */
   var REAL_NOW = performance.now.bind(performance);
+  /* THE CLOCK WAITS ARE MEASURED ON. Every limit in this file on "how long may
+     a frame wait for its video" used the wall clock, and on a slow phone one
+     drawing of a frame takes most of a second — during which nothing the
+     decoder has finished can even be handed over, because it arrives on this
+     same thread. So the drawing time was charged to the decoder: it was
+     written off as dead, and the pictures round every cut came out wrong.
+     This clock moves with the capture loop and counts at most a tenth of a
+     second for one turn of it, however long that turn really took. */
+  var waitMs = 1, waitLast = 0;
+  function tickWait() {
+    var n = REAL_NOW();
+    if (waitLast) waitMs += Math.min(100, Math.max(0, n - waitLast));
+    waitLast = n;
+  }
+  function WAIT_NOW() { return waitMs; }
+  /* fn after ms on that clock — or, should the loop have stopped, in the end anyway. */
+  function later(ms, fn) {
+    var a = waitMs, b = REAL_NOW(), id = setInterval(function () {
+      if (waitMs - a >= ms || REAL_NOW() - b >= ms * 12) { clearInterval(id); fn(); }
+    }, 40);
+    return id;
+  }
+  var drawN = 0;                /* real draws of the export's canvas begun so far */
   var KEY_EVERY_S = 2;          /* a keyframe at least this often */
   var AUDIO_RATE = 48000;
   var AUDIO_BPS = 128000;
@@ -1224,7 +1247,7 @@
     var idx = this.at(t);
     if (idx === this.cur) { this.target = -1; this.cb = null; this.pendingSince = 0; cb(); return; }
     this.target = idx; this.cb = cb;
-    if (!this.pendingSince) this.pendingSince = REAL_NOW();
+    if (!this.pendingSince) this.pendingSince = WAIT_NOW();
     if (this.buf.has(idx)) { this.show(idx); this.pump(); return; }
     var k = idx;
     while (k > 0 && !this.sync[k]) k--;
@@ -1349,7 +1372,7 @@
     decStats.seeked++;
     v.__ncDec = null; v.__ncNeedsPlace = false;
     v.__ncWant = at; v.__ncSought = at; v.__ncFrameReady = false;
-    v.__ncIssuedAt = 0; v.__ncSeekAt = REAL_NOW();
+    v.__ncIssuedAt = 0; v.__ncSeekAt = WAIT_NOW();
     try { if (isFinite(at)) v.currentTime = at; } catch (x) {}
   };
 
@@ -1424,8 +1447,8 @@
     try {
       if (v.seeking) {
         await new Promise(function (r) {
-          var t = setTimeout(r, 600);
-          v.addEventListener('seeked', function () { clearTimeout(t); r(); }, { once: true });
+          var t = later(600, r);
+          v.addEventListener('seeked', function () { clearInterval(t); r(); }, { once: true });
         });
       }
       if (v.readyState < 2 || !v.videoWidth) return;
@@ -1442,8 +1465,8 @@
       var base = d.cfg;
       var shot = function () {
         return new Promise(function (res) {
-          var t = setTimeout(function () { res(null); }, 2500);
-          d.request(at, function () { clearTimeout(t); res(new Uint8ClampedArray(thumb(d.canvas))); });
+          var t = later(2500, function () { res(null); });
+          d.request(at, function () { clearInterval(t); res(new Uint8ClampedArray(thumb(d.canvas))); });
         });
       };
       var first = await shot();
@@ -1542,7 +1565,7 @@
 
   function attachDecoder(v) {
     v.__ncDecTried = true;
-    v.__ncAttaching = true; v.__ncAttachAt = REAL_NOW();
+    v.__ncAttaching = true; v.__ncAttachAt = WAIT_NOW();
     openSession(v).then(function (d) {
       v.__ncAttaching = false;
       if (!d) { decStats.seeked++; return; }
@@ -1554,16 +1577,42 @@
     }, function () { v.__ncAttaching = false; decStats.seeked++; });
   }
 
+  /* HOW FAR INSIDE A FRAME TO AIM. A time that falls exactly on the edge between
+     two frames can come out as either, so every position is moved a little past
+     its edge. It used to be half of the distance to the next capture — and that
+     IS an edge as soon as the capture steps over two frames at once: a clip at
+     2x, or a 60fps film in a 30fps export, came out as 6, 7, 10, 12, 13, 16
+     instead of 5, 7, 9, 11. A quarter of one output frame is inside the frame
+     for both; a slowed clip needs less, and never less than the 2ms that keeps
+     clear of files whose times are rounded to a thousandth. */
+  function inside(step, rate) { return Math.max(0.002, step * 0.25 * Math.min(1, rate)); }
+  /* WHERE THE TIMELINE SAYS THIS CLIP IS, for the frame being drawn. editor.html
+     writes it down (__ncAt) each time it works it out for a clip on screen.
+     An element's own currentTime is not the same thing: it has been nudged half
+     a frame on by a seek, or not been moved yet, and starting from it put every
+     clip whose decoder opened late one picture ahead. null when the clip is not
+     being played, or the page is an older one that does not say. */
+  function dueAt(v) {
+    return v.__ncPlayed && typeof v.__ncAt === 'number' && isFinite(v.__ncAt) ? v.__ncAt : null;
+  }
+  /* Is a clip on screen somewhere other than where this file has wound it to?
+     True on the first frame of a clip, which nothing has wound yet. */
+  function misplaced(v) {
+    var at = dueAt(v);
+    return at !== null && !(Math.abs(at - v.__ncWant) < lastStep * (v.playbackRate || 1) * 0.25);
+  }
+
   /* Put a decoded element where the bundle has just said it belongs. A clip
-     being played is sampled half a step in, like every other frame of it; one
+     being played is sampled a little way in, like every other frame of it; one
      that is only being held (a freeze frame) is taken exactly where it was
      put. */
   function placeDec(v) {
-    var d = v.__ncDec, at = v.__ncVT, rate = v.playbackRate || 1;
+    var d = v.__ncDec, at = dueAt(v), rate = v.playbackRate || 1;
+    if (at === null) at = v.__ncVT; else v.__ncVT = at;
     v.__ncNeedsPlace = false;
     v.__ncWant = at;
     v.__ncFrameReady = false;
-    d.request(v.__ncPlayed ? at + lastStep * rate * 0.5 : at, function () { v.__ncFrameReady = true; });
+    d.request(v.__ncPlayed ? at + inside(lastStep, rate) : at, function () { v.__ncFrameReady = true; });
   }
 
   function closeDecoders() {
@@ -1698,6 +1747,101 @@
 
   function collectVideos() { drivenVideos = sources(); }
 
+  /* A seeked picture has arrived; __ncLandedAt says during which draw. */
+  function landed(v) { v.__ncFrameReady = true; v.__ncLandedAt = drawN; }
+
+  /* Seek a source to the middle of the frame at `want`, and note that the
+     export is waiting for it. */
+  function seekTo(v, want, step, now) {
+    var rate = v.playbackRate || 1, next = want + inside(step, rate);
+    if (Number.isFinite(v.duration) && v.duration > 0) next = Math.min(next, Math.max(0, v.duration - 0.001));
+    if (isFinite(next) && next >= 0) {
+      try {
+        /* ASK FOR THE FRAME, NOT FOR THE SEEK.
+           The version before this waited on `!v.seeking && readyState >= 2`
+           and it measured as doing nothing at all: forcedFrames came back
+           0 — the wait never once fired — while the export still kept only
+           15 distinct pictures out of 120, every eighth frame. Those two
+           properties answer "has the seek been processed", which a
+           <video> says yes to while it is still PRESENTING the previous
+           picture. drawImage then copies that previous picture, happily
+           and instantly, and nothing anywhere is in an error state.
+
+           requestVideoFrameCallback is the signal that actually means a
+           new frame has been presented and is there to be drawn. It is
+           registered before currentTime is set, because the seek can
+           finish before the next line runs. */
+        v.__ncFrameReady = false;
+        if (typeof v.requestVideoFrameCallback === 'function') {
+          try {
+            (function (video, target) {
+              video.requestVideoFrameCallback(function (_, metadata) {
+                if (video.__ncSought === target && !video.seeking &&
+                    Math.abs(metadata.mediaTime - target) <= Math.max(0.1, step * rate)) landed(video);
+              });
+            })(v, next);
+          } catch (e) { v.__ncFrameReady = true; }
+        } else {
+          /* No rVFC: `seeked` at least fires after the seek rather than
+             during it, which is still closer than polling a flag. */
+          var onSeeked = (function (video, target) { return function () {
+            if (video.__ncSought === target && !video.seeking) landed(video);
+          }; })(v, next);
+          try { v.addEventListener('seeked', onSeeked, { once: true }); } catch (e) { v.__ncFrameReady = true; }
+        }
+        if (!v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - next) < 0.002) {
+          landed(v);
+        } else {
+          v.currentTime = next;
+        }
+        /* What we asked for, kept so the next frame can tell our own
+           outstanding seek from the bundle moving this element to a
+           different clip. Written after the assignment, so that if the
+           seek throws, the old value stays and the element still reads
+           as ours. */
+        v.__ncSought = next;
+        /* ONLY WAIT FOR A CLIP THAT WAS ALREADY WORKING, and only while
+           it keeps working. Both halves close the same door the old
+           global test left open.
+
+           readyState >= 2 means this element has data right now, so
+           after a 33ms step it ought to again, and waiting for it is
+           reasonable. An element abandoned half-loaded by an earlier
+           export sits at readyState 1 for ever: it is never stamped, so
+           it is never waited for, and it cannot cost this export a
+           single millisecond however stuck it is.
+
+           __ncMisses is the second half. If a clip that did look healthy
+           times out again and again it is not going to start working, and
+           600ms a frame for the rest of the run would be worse than the
+           hang this file was written to prevent. After MAX_MISSES it is
+           written off — that one clip only, for the rest of the export,
+           with every other source still properly waited for. */
+        /* EVER ready, not ready RIGHT NOW — and this distinction is the
+           whole of the freeze that was left.
+
+           The guard exists to ignore elements that never loaded, so that
+           a half-dead one from an earlier export cannot hold anything
+           up. readyState looked like the way to ask. It is not: a live
+           element DROPS below 2 while it seeks, and a long seek is
+           precisely when it stays there. So the elements that most
+           needed waiting for were the only ones never waited for.
+
+           Measured on an edit that cuts between six points scattered
+           through a two-minute source: 360 frames, 36 distinct, one
+           freeze of 171 frames — five and a half seconds of one still
+           picture — and forcedFrames 0, because nothing ever waited at
+           all. A sticky flag asks the question that was meant: has this
+           element ever worked? */
+        v.__ncIssuedAt = now;   /* always: governs replacement, not waiting */
+        /* ...but only a clip that has not already proven slow is allowed
+           to hold frames up. A slow one is still seeked and still
+           advances; the export simply stops blocking on it. */
+        v.__ncSeekAt = now;
+      } catch (e) {}
+    }
+  }
+
   /* The export creates its sources as it goes, so the list is refreshed
      rather than taken once.
 
@@ -1710,13 +1854,13 @@
   function advanceSources(step) {
     try {
       if (step > 0) lastStep = step;
-      var now = REAL_NOW();
+      var now = WAIT_NOW();
       var all = sources();
       for (var i = 0; i < all.length; i++) {
         var v = all[i];
         if (!v.paused) { try { v.pause(); } catch (e) {} }
         var rate = v.playbackRate || 1;
-        var live = !!v.__ncPlayed; v.__ncPlayed = false;
+        var due = dueAt(v), live = !!v.__ncPlayed; v.__ncPlayed = false;
         if (v.__ncDec) {
           /* A DECODED SOURCE IS STEPPED, NOT SEEKED.
              Nothing below this block applies to it: there is no seek to
@@ -1733,12 +1877,12 @@
             continue;
           }
           v.__ncIdle = 0;
-          var dw = v.__ncWant;
+          var dw = due !== null ? due : v.__ncWant;
           if (typeof dw !== 'number' || !isFinite(dw)) dw = v.__ncVT;
           dw += step * rate;
           v.__ncWant = dw;
           v.__ncVT = dw;              /* where the bundle expects it next frame */
-          var dt = dw + step * rate * 0.5;
+          var dt = dw + inside(step, rate);
           if (Number.isFinite(v.duration) && v.duration > 0) dt = Math.min(dt, Math.max(0, v.duration - 0.001));
           v.__ncNeedsPlace = false;
           v.__ncFrameReady = false;
@@ -1757,7 +1901,7 @@
            at seven to nine a second rather than clustered.
 
            Counting in our own variable keeps the error from accumulating at
-           all, and the half-step nudge lands the seek inside the intended
+           all, and the nudge (see inside) lands the seek inside the intended
            frame instead of on its edge.
 
            Resynced if the element is moved somewhere far away by the bundle
@@ -1802,6 +1946,9 @@
            it is ours and still working on it, however far behind want has
            got. If it is somewhere else, somebody else put it there and our
            value really is stale. */
+        /* A clip that is not on screen is not wound on: it would only take
+           the machine's one seek from the clip that is. */
+        if (!live && typeof v.__ncAt === 'number') { v.__ncSeekAt = 0; v.__ncIssuedAt = 0; continue; }
         var want = v.__ncWant;
         var sought = v.__ncSought;
         var movedByBundle = typeof sought === 'number' && isFinite(sought) &&
@@ -1809,6 +1956,7 @@
         if (typeof want !== 'number' || !isFinite(want) ||
             typeof sought !== 'number' || !isFinite(sought) ||
             movedByBundle) want = v.currentTime;
+        if (due !== null) want = due;       /* said outright: nothing to work out */
         want += step * rate;
         v.__ncWant = want;
         /* A SEEK IN FLIGHT IS LEFT ALONE.
@@ -1870,106 +2018,7 @@
           v.__ncSeekAt = 0;
           v.__ncSlow = 1;
         }
-        /* HALF OF THE STEP THE SOURCE ACTUALLY TAKES, NOT HALF OF THE
-           OUTPUT STEP. The nudge exists to land the seek INSIDE the frame
-           meant for this capture rather than on its edge, because a seek to
-           a boundary can resolve to either side. The frame meant for this
-           capture spans `step * rate` of source time — the same quantity
-           `want` is advanced by just above — so half of it is step*rate*0.5.
-           Without the rate it is only right at normal speed:
-             rate 1     error 0      frames   (identical, this is a no-op)
-             rate 0.5   error +0.25  frames
-             rate 0.25  error +0.38  frames
-             rate 2     error -0.50  frames  <- exactly on the boundary
-           so a clip sped up to 2x aims at precisely the edge the nudge was
-           written to avoid, and a slowed one drifts a third of a frame late. */
-        var next = want + step * rate * 0.5;
-        if (Number.isFinite(v.duration) && v.duration > 0) next = Math.min(next, Math.max(0, v.duration - 0.001));
-        if (isFinite(next) && next >= 0) {
-          try {
-            /* ASK FOR THE FRAME, NOT FOR THE SEEK.
-               The version before this waited on `!v.seeking && readyState >= 2`
-               and it measured as doing nothing at all: forcedFrames came back
-               0 — the wait never once fired — while the export still kept only
-               15 distinct pictures out of 120, every eighth frame. Those two
-               properties answer "has the seek been processed", which a
-               <video> says yes to while it is still PRESENTING the previous
-               picture. drawImage then copies that previous picture, happily
-               and instantly, and nothing anywhere is in an error state.
-
-               requestVideoFrameCallback is the signal that actually means a
-               new frame has been presented and is there to be drawn. It is
-               registered before currentTime is set, because the seek can
-               finish before the next line runs. */
-            v.__ncFrameReady = false;
-            if (typeof v.requestVideoFrameCallback === 'function') {
-              try {
-                (function (video, target) {
-                  video.requestVideoFrameCallback(function (_, metadata) {
-                    if (video.__ncSought === target && !video.seeking &&
-                        Math.abs(metadata.mediaTime - target) <= Math.max(0.1, step * rate)) video.__ncFrameReady = true;
-                  });
-                })(v, next);
-              } catch (e) { v.__ncFrameReady = true; }
-            } else {
-              /* No rVFC: `seeked` at least fires after the seek rather than
-                 during it, which is still closer than polling a flag. */
-              var onSeeked = (function (video, target) { return function () {
-                if (video.__ncSought === target && !video.seeking) video.__ncFrameReady = true;
-              }; })(v, next);
-              try { v.addEventListener('seeked', onSeeked, { once: true }); } catch (e) { v.__ncFrameReady = true; }
-            }
-            if (!v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - next) < 0.002) {
-              v.__ncFrameReady = true;
-            } else {
-              v.currentTime = next;
-            }
-            /* What we asked for, kept so the next frame can tell our own
-               outstanding seek from the bundle moving this element to a
-               different clip. Written after the assignment, so that if the
-               seek throws, the old value stays and the element still reads
-               as ours. */
-            v.__ncSought = next;
-            /* ONLY WAIT FOR A CLIP THAT WAS ALREADY WORKING, and only while
-               it keeps working. Both halves close the same door the old
-               global test left open.
-
-               readyState >= 2 means this element has data right now, so
-               after a 33ms step it ought to again, and waiting for it is
-               reasonable. An element abandoned half-loaded by an earlier
-               export sits at readyState 1 for ever: it is never stamped, so
-               it is never waited for, and it cannot cost this export a
-               single millisecond however stuck it is.
-
-               __ncMisses is the second half. If a clip that did look healthy
-               times out again and again it is not going to start working, and
-               600ms a frame for the rest of the run would be worse than the
-               hang this file was written to prevent. After MAX_MISSES it is
-               written off — that one clip only, for the rest of the export,
-               with every other source still properly waited for. */
-            /* EVER ready, not ready RIGHT NOW — and this distinction is the
-               whole of the freeze that was left.
-
-               The guard exists to ignore elements that never loaded, so that
-               a half-dead one from an earlier export cannot hold anything
-               up. readyState looked like the way to ask. It is not: a live
-               element DROPS below 2 while it seeks, and a long seek is
-               precisely when it stays there. So the elements that most
-               needed waiting for were the only ones never waited for.
-
-               Measured on an edit that cuts between six points scattered
-               through a two-minute source: 360 frames, 36 distinct, one
-               freeze of 171 frames — five and a half seconds of one still
-               picture — and forcedFrames 0, because nothing ever waited at
-               all. A sticky flag asks the question that was meant: has this
-               element ever worked? */
-            v.__ncIssuedAt = now;   /* always: governs replacement, not waiting */
-            /* ...but only a clip that has not already proven slow is allowed
-               to hold frames up. A slow one is still seeked and still
-               advances; the export simply stops blocking on it. */
-            v.__ncSeekAt = now;
-          } catch (e) {}
-        }
+        seekTo(v, want, step, now);
       }
     } catch (e) {}
   }
@@ -2459,7 +2508,11 @@
        frame-time per captured frame makes that expression read "the timeline
        position of the frame being drawn", which is what it was always meant
        to be. */
-    function virtualNow() { return baseReal + (frames * 1000 / fps); }
+    /* A HAIR PAST THE FRAME, NOT A HAIR BEFORE IT. Adding a frame count to a
+       large start time and taking it off again leaves the timeline at
+       1.1666666666 where the cut is at 1.1666666667, and then the clip, look
+       and title from before the cut are still "on" for its first frame. */
+    function virtualNow() { return baseReal + (frames ? frames * 1000 / fps + 0.05 : 0); }
 
   /* A STALL CANNOT BE ALLOWED TO LAST FOR EVER, which the real-time path
      already knew: export-fix.js gives up on one after STALL_CAP and carries
@@ -2517,7 +2570,7 @@
        rest of the run, so the very next frame waits properly again.
        ---------------------------------------------------------------------- */
     function sourcesReady() {
-      var t = REAL_NOW();
+      var t = WAIT_NOW();
       var waiting = false;
       /* An animated GIF whose frames are still being decoded would go into
          the file as a still for as long as that took. Held, and capped like
@@ -2552,7 +2605,7 @@
                frame now, and hold this capture until it is the one drawn:
                the cut is then right on its first frame rather than its
                second. */
-            if (v.__ncNeedsPlace) placeDec(v);
+            if (v.__ncNeedsPlace || misplaced(v)) placeDec(v);
             if (v.__ncFrameReady) {
               /* DECODED IS NOT YET DRAWN, AND ONLY DRAWN CAN BE CAPTURED.
                  The frame being on the session's canvas says nothing about
@@ -2607,6 +2660,17 @@
              cost more than the wait does. Bounded, and then the seek path
              simply carries on with it. */
           if (v.__ncAttaching && t - v.__ncAttachAt < DEC_ATTACH_MS) { waiting = true; continue; }
+          /* THE FIRST FRAME OF A CLIP HAS TO BE FETCHED LIKE ANY OTHER. The
+             bundle only asks for it as it draws, so nothing here was waiting:
+             the capture took whatever the new clip was sitting on. */
+          if (misplaced(v)) {
+            v.__ncWant = v.__ncAt; v.__ncSlow = 0;
+            seekTo(v, v.__ncAt, lastStep, t);
+            waiting = true; continue;
+          }
+          /* Landed is not drawn: a picture that arrived after this turn's draw
+             began is on the element and not on the canvas. One more draw. */
+          if (v.__ncFrameReady && !v.seeking && drawN && v.__ncPlayed && v.__ncLandedAt >= drawN) { waiting = true; continue; }
           if (v.__ncFrameReady && !v.seeking && v.readyState >= 2) {
             /* It proved otherwise: it is worth waiting for again. */
             v.__ncSeekAt = 0; v.__ncCounted = 0; v.__ncSlow = 0; v.__ncHolds = 0; continue;
@@ -2614,7 +2678,7 @@
           if (!v.__ncSeekAt) continue;
           // Paused detached video can complete a seek without a compositor callback.
           if (!v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - v.__ncSought) < 0.002) {
-            v.__ncFrameReady = true; v.__ncSeekAt = 0; continue;
+            landed(v); waiting = true; continue;
           }              /* not waiting on this one */
           /* GIVING UP ON A FRAME IS NOT GIVING UP ON THE SEEK.
              __ncSeekAt is deliberately left where it is. It is already older
@@ -2704,6 +2768,7 @@
       rafId = requestAnimationFrame(function () {
         rafId = 0;
         if (stopped) return;
+        tickWait();
 
         if (!warm.done) {
           /* MEASURE THE WORK THE EXPORT ACTUALLY DOES, NOT A FRACTION OF IT.
@@ -2732,12 +2797,12 @@
              What the warm-up is for now is letting every source get ready —
              its decoder opened and its first frame in hand — before frame
              zero is taken. sourcesReady() does that work as it is asked. */
-          var warmFor = realNow.call(performance) - started;
+          var warmFor = WAIT_NOW() - warm.from;
           var warmReady = sourcesReady();
           warm.draws++;
           if (warmFor >= WARM_MAX_MS || (warmFor >= WARMUP_MS && warmReady)) {
             warm.done = true;
-            var rate = warm.draws * 1000 / Math.max(1, warmFor);
+            var rate = warm.draws * 1000 / Math.max(1, realNow.call(performance) - started);
             var picked = asked; // Rendering speed must never lower output FPS.
             if (picked !== fps) {
               fps = picked;
@@ -2773,7 +2838,7 @@
                Capture happens above the advanceSources call below, so frame
                zero is whatever the bundle last drew — and for a clip whose
                start has been trimmed that is sourceStart exactly. Every seek
-               this file issues is deliberately nudged half a step off a frame
+               this file issues is deliberately nudged off a frame
                boundary, because a seek landing on one may resolve either side;
                frame zero was the one frame that never got that nudge, so it
                resolved low and the file opened on the frame BEFORE the cut.
@@ -2818,7 +2883,7 @@
            browser), and that time is nobody's fault. */
         var tickAt = REAL_NOW();
         var turnMs = lastTick ? Math.min(1000, tickAt - lastTick) : 0;
-        if (lastTick && tickAt - lastTick < 1000 && !paused) idleMs += tickAt - lastTick;
+        if (lastTick && !paused) idleMs += Math.min(100, tickAt - lastTick);   /* as WAIT_NOW counts */
         lastTick = tickAt;
         if (idleMs > STALL_FAIL_MS) {
           failExport(new Error('no frame could be made for ' + Math.round(STALL_FAIL_MS / 1000) + ' seconds'));
@@ -2954,6 +3019,7 @@
         started = realNow.call(performance);
         baseReal = started;
         warm.until = started + WARMUP_MS;
+        waitLast = 0; warm.from = WAIT_NOW(); drawN = 0;
         markActive();
         window.__ncOfflineExport = true;
         /* The virtual clock is installed from the first moment, so the
@@ -3324,13 +3390,13 @@
         pvClips = st && st.clips; pvTracks = st && st.tracks; pvSet = st && st.settings;
         return false;
       }
-      if (forceDraw) { forceDraw = false; stale = false; skipCanvas = c; skipTime = time; skipSig = '!'; return false; }
+      if (forceDraw) { drawN++; forceDraw = false; stale = false; skipCanvas = c; skipTime = time; skipSig = '!'; return false; }
       if (encFull && c === skipCanvas) { stale = true; skipped++; return true; }
-      var all = sources(), sig = '', bySeek = false, seeking = false;
+      var all = sources(), sig = '', bySeek = false, seeking = false, now2 = WAIT_NOW();
       for (var i = 0; i < all.length; i++) {
         var v = all[i], d = v.__ncDec;
         if (!d) {
-          if (v.__ncPlayed || v.__ncActive || v.__ncSeekAt) { bySeek = true; if (v.seeking && v.__ncSeekAt) seeking = true; }
+          if (v.__ncPlayed || v.__ncActive || v.__ncSeekAt) { bySeek = true; if ((v.seeking && v.__ncSeekAt) || (v.__ncAttaching && now2 - v.__ncAttachAt < DEC_ATTACH_MS)) seeking = true; }
           continue;
         }
         if (d.dead) { bySeek = true; continue; }
@@ -3341,9 +3407,9 @@
            in the air, this frame cannot be taken and the picture cannot be
            the right one. Once it lands, every turn draws, as it always did. */
         if (seeking && c === skipCanvas && time === skipTime) { stale = true; skipped++; return true; }
-        skipCanvas = c; skipTime = time; skipSig = '!'; stale = false; return false;
+        drawN++; skipCanvas = c; skipTime = time; skipSig = '!'; stale = false; return false;
       }
-      if (stale || c !== skipCanvas || time !== skipTime || sig !== skipSig) { skipCanvas = c; skipTime = time; skipSig = sig; stale = false; return false; }
+      if (stale || c !== skipCanvas || time !== skipTime || sig !== skipSig) { drawN++; skipCanvas = c; skipTime = time; skipSig = sig; stale = false; return false; }
       skipped++;
       return true;
     } catch (e) { stale = false; forceDraw = false; return false; }
