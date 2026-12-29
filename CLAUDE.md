@@ -64,3 +64,26 @@ script is written, and show the answers in the reply with the video.
 
 Still true for every video: music, a title and a description, and only claims
 the site or game really delivers.
+
+### What the audience wants (ages 13 to 30, researched December 2026)
+
+The owner rejected feature-led ideas ("How to make...", "This is Hype Lab") and
+weak comment questions ("Which style is YOURS?"). Start from this instead.
+Mostly US surveys; no good data on what Indonesian teens like to watch was
+found, so redo the research when it is more than six months old.
+
+- **Funny first.** 67% enjoy comedy and memes, 44% how-to (Attest, 18-27).
+- **Friends, hope, lives like mine.** Top three topics for ages 10-24: beating
+  the odds, friendships, "people with lives like mine" (UCLA 2026).
+- **Stories with one strange rule or a POV** are what broke out in Roblox
+  Shorts ("POV: If I was the missing kid", about 130 million views). Use the
+  pattern, never the title, characters or plot.
+- **Horror is wanted:** 7th most searched word on Roblox, up 24% (Roblox 2026).
+- **They reject AI-made content:** 53% of ages 18-24 refuse it (Bain 2026), and
+  mind it most in the creative core. Prefer a real human voice and real
+  gameplay or screens; offer the owner a script to record. Never hide AI use.
+- **Shape:** the situation in the first sentence, spoken and on screen; a new
+  shot or line every couple of seconds; escalation; a twist; an ending that
+  loops into the start. The product is part of the story, never the subject.
+- **Comment question:** one people can argue about or answer with a story from
+  their own life, not a choice between our features.
