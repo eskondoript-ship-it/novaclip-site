@@ -2511,8 +2511,11 @@
     /* A HAIR PAST THE FRAME, NOT A HAIR BEFORE IT. Adding a frame count to a
        large start time and taking it off again leaves the timeline at
        1.1666666666 where the cut is at 1.1666666667, and then the clip, look
-       and title from before the cut are still "on" for its first frame. */
-    function virtualNow() { return baseReal + (frames ? frames * 1000 / fps + 0.05 : 0); }
+       and title from before the cut are still "on" for its first frame.
+       A whole millisecond, because cuts are often KEPT to the millisecond
+       (Beats, captions): frame 140 is at 4.6667 and its cut at 4.667. The
+       preview's draw in editor.html looks the same millisecond ahead. */
+    function virtualNow() { return baseReal + (frames ? frames * 1000 / fps + 1 : 0); }
 
   /* A STALL CANNOT BE ALLOWED TO LAST FOR EVER, which the real-time path
      already knew: export-fix.js gives up on one after STALL_CAP and carries
