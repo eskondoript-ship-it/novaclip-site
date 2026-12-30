@@ -3574,7 +3574,8 @@ async function handle(request, env, ctx, tally) {
       const pro0 = await env.DB.get('pro:' + code, 'json');
       for (const plan of (Array.isArray(body.plans) ? body.plans : []).slice(0, 20).map(String)) {
         const by = renewing(pro0, plan);
-        if (by) return json({ error: 'you already have that plan', detail: 'it renews by itself on this account, so nothing was charged. Buying it again would charge you twice every month', have: by }, 409);
+        if (by && COURSES.includes(by)) return json({ error: 'you already have that course', detail: 'it was paid for once and stays on this account, so nothing was charged', have: by }, 409);
+        if (by) return json({ error: by === plan ? 'you already have that plan' : 'you already pay for part of that', detail: 'it renews by itself on this account, so nothing was charged. Buying it again would charge you twice every month', have: by }, 409);
       }
       /* SIGNED, so the pay worker can tell a ticket this worker made from 32
          random characters without asking. It refuses to open a checkout
@@ -3698,6 +3699,12 @@ async function handle(request, env, ctx, tally) {
       pro.at[main] = at || Date.now();
       /* Cancelled, but paid up to a day: may be bought again. */
       pro.stops = (pro.stops || []).filter((x) => x !== main); if (m.stops) pro.stops.push(main);
+      /* STILL OPEN AT STRIPE, whether or not it has been paid lately. A card that
+         fails is tried again for weeks, and the plan must not be sold a second time
+         meanwhile. Only the subscription's own end closes it. */
+      pro.open = pro.open || {};
+      if (sub && m.kind === 'paid' && plans.some((x) => SUB_PLANS.includes(x))) pro.open[main] = { plans: plans.filter((x) => SUB_PLANS.includes(x)), at: Date.now() };
+      else if (sub && m.kind === 'end' && !m.open) delete pro.open[main];
       const live = new Set(Object.values(pro.by).flatMap((x) => Object.keys(x)));
       for (const k of Object.keys(pro.at)) if (!live.has(k) && pro.at[k] < Date.now() - 40 * 86400000) delete pro.at[k];
       delete pro.ai;
@@ -5109,7 +5116,10 @@ async function trialOf(env, code, key, hint) {
 async function showPro(env, code) {
   const pro = await env.DB.get('pro:' + code, 'json');
   if (!pro) return null;
-  return { plans: livePlans(pro), until: pro.until || {}, updated: pro.updated };
+  /* `renews`: a card is charged for it again by itself. Everything else that is
+     held ends on its day, or never. */
+  const plans = livePlans(pro);
+  return { plans, until: pro.until || {}, updated: pro.updated, renews: SUB_PLANS.filter((p) => plans.includes(p) && renewing(pro, p) === p) };
 }
 
 /* The plans an account holds right now: a plan paid in advance for a period
@@ -5138,15 +5148,19 @@ function payer(pro, plan, main, until) {
   if (by[best]) pro.until[plan] = by[best];
   if (best !== '?') pro.src[plan] = best;
 }
-const SUB_PLANS = ['family', 'tools', 'bundle'];
-/* The plan, when a card is being charged for it again and again. The bundle is
-   the other two together, so holding it is holding them. */
+const SUB_PLANS = ['family', 'tools', 'bundle'], COURSES = ['basic', 'advanced', 'master'];
+/* What makes buying this plan pay twice, or ''. A course is bought once. A
+   subscription counts from its first payment until Stripe says it has ended, and
+   not when it is cancelled. The bundle is the other two together, so either way
+   round one of them is in the other. */
 function renewing(pro, plan) {
-  if (!SUB_PLANS.includes(plan) || !pro) return '';
-  for (const p of [plan, 'bundle']) {
-    for (const [who, until] of Object.entries((pro.by || {})[p] || {})) {
-      if (/^sub_/.test(who) && until > Date.now() && !(pro.stops || []).includes(who)) return p;
-    }
+  if (!pro) return '';
+  if (COURSES.includes(plan)) return livePlans(pro).includes(plan) ? plan : '';
+  if (!SUB_PLANS.includes(plan)) return '';
+  const old = Date.now() - 400 * 86400000, on = (who) => !(pro.stops || []).includes(who);
+  for (const p of plan === 'bundle' ? ['bundle', 'tools', 'family'] : [plan, 'bundle']) {
+    for (const [who, x] of Object.entries(pro.open || {})) if (on(who) && x.at > old && x.plans.includes(p)) return p;
+    for (const [who, until] of Object.entries((pro.by || {})[p] || {})) if (/^sub_/.test(who) && on(who) && until > old) return p;
   }
   return '';
 }

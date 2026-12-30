@@ -254,6 +254,10 @@ const noAddOn = (body) => {
    charged for two. */
 const oneOfEach = (want) => { const got = new Set(); return want.filter((it) => { const id = String((it && it.plan) || ''); return got.has(id) ? false : got.add(id); }); };
 
+/* THE BUNDLE IS THE OTHER TWO. Beside one of them it would be paid for twice. */
+const overlap = (ids) => (ids.includes('bundle') && ids.some((x) => x === 'family' || x === 'tools')
+  ? json({ error: 'overlap', message: 'The Bundle already has the Family Dashboard and Creator Tools in it. Nothing was charged. Take the single plan out of the cart, or the Bundle.' }, 400) : null);
+
 /* Stripe will not take a subscription in every currency in every account, and
    zero-decimal currencies behave differently again. Keeping the list explicit
    means an unsupported one fails here with a sentence rather than at Stripe
@@ -496,6 +500,8 @@ async function checkout(request, env) {
     if (!p) return json({ error: 'unknown_plan', detail: String((it && it.plan) || '') }, 400);
     lines.push({ id: String(it.plan), plan: p });
   }
+  const twice = overlap(lines.map((l) => l.id));
+  if (twice) return twice;
   const modes = [...new Set(lines.map((l) => l.plan.mode))];
   if (modes.length > 1) {
     return json({
@@ -722,7 +728,10 @@ function meaningOf(event) {
   }
   if (event.type === 'customer.subscription.updated') {
     const src = { sub: o.id, cus: idOf(o.customer) };
-    if (['canceled', 'unpaid', 'incomplete_expired', 'paused'].includes(o.status)) return say('end', o.metadata, src);
+    if (['canceled', 'unpaid', 'incomplete_expired', 'paused'].includes(o.status)) {
+      /* Unpaid and paused are not over: the subscription is still there. */
+      return { ...say('end', o.metadata, src), open: o.status === 'unpaid' || o.status === 'paused' };
+    }
     /* ACTIVE IS NOT PAID. At renewal Stripe moves the subscription on to its new
        period first and takes the money afterwards, so "active until next month"
        arrives for a card that is about to fail. Only invoice.paid gives time. This
@@ -838,6 +847,8 @@ async function checkoutLocal(request, env) {
     if (!p.price.idr) return json({ error: 'no_price_for_currency', detail: String(it.plan) }, 400);
     lines.push({ id: String(it.plan), plan: p });
   }
+  const twice = overlap(lines.map((l) => l.id));
+  if (twice) return twice;
   /* One payment could carry both kinds, but the grant below names one plan,
      as the Stripe half does — so the same rule, the same sentence. */
   if (new Set(lines.map((l) => l.plan.mode)).size > 1) {
