@@ -28,37 +28,47 @@
 </style>
 
 <h1>NovaClip Family Shield</h1>
-<p class="sub">Settings come from the Family Dashboard. This window shows what the shield is doing.</p>
+<p class="sub" data-w>Settings come from the Family Dashboard. This window shows what the shield is doing.</p>
 
 <div class="card" id="pinCard">
-  <h2>Parent PIN</h2>
+  <h2 data-w>Parent PIN</h2>
   <p class="empty" id="pinWhy" style="margin-bottom:10px"></p>
   <form id="pinForm">
-    <label id="oldRow" hidden>Current PIN <input id="pinOld" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
-    <label>New PIN, 5 to 12 digits <input id="pinNew" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
-    <label>Type it again <input id="pinTwo" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
-    <button type="submit">Save the PIN</button>
+    <label id="oldRow" hidden><span data-w>Current PIN</span> <input id="pinOld" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+    <label><span data-w>New PIN, 5 to 12 digits</span> <input id="pinNew" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+    <label><span data-w>Type it again</span> <input id="pinTwo" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+    <button type="submit" data-w>Save the PIN</button>
   </form>
   <p class="empty" id="pinSay" role="status"></p>
 </div>
 
+<div class="card" id="touched" hidden>
+  <h2 data-w style="color:var(--bad)">The rules were changed without the PIN</h2>
+  <p class="empty" data-w>Something other than the dashboard changed the rules on this computer. Open the Family Dashboard and send your own again.</p>
+</div>
+
 <div class="card">
-  <h2>Status</h2>
+  <h2 data-w>Status</h2>
   <div id="status"></div>
 </div>
 
 <div class="card">
-  <h2>Blocked recently</h2>
+  <h2 data-w>Blocked recently</h2>
   <div id="log"></div>
-  <p class="empty" id="logNote" hidden>Counts only — the shield records the category, never what was on the screen.</p>
+  <p class="empty" id="logNote" hidden data-w>Counts only — the shield records the category, never what was on the screen.</p>
 </div>
 
 <div class="card">
-  <h2>Not set up?</h2>
-  <p class="empty">Open the <a href="https://novaclip.org/parent.html" target="_blank" rel="noopener">Family Dashboard</a>,
-  unlock it, and press <b>Save and send to the shield</b>. It asks for the PIN chosen here. Until then the shield runs the
-  default 10-to-13 settings.</p>
+  <h2 data-w>Not set up?</h2>
+  <p class="empty"><a href="https://novaclip.org/parent.html" target="_blank" rel="noopener" data-w>Open the Family Dashboard</a></p>
+  <p class="empty" data-w>Unlock it and press Save and send to the shield. It asks for the PIN chosen here. Until then the shield runs the default 10-to-13 settings.</p>
+</div>
+
+<div class="card">
+  <h2 data-w>What the PIN cannot do</h2>
+  <p class="empty" data-w>The PIN guards the rules sent from the dashboard. Somebody who has full control of this computer can still remove the shield, or change what it has stored. No extension can prevent that. Only a managed child account can: Google Family Link or Windows Family Safety.</p>
 </div>
 
 <script src="family-filter.js"></script>
+<script src="words.js"></script>
 <script src="options.js"></script>

@@ -212,6 +212,8 @@
     /* An account from before the server kept the two together: it knows the key
        and not the code. Asked for before anything here is touched. */
     if (out && out.key && !out.code) out.code = await window.ncCodeOf(out.key);
+    /* Another account than the one here, and a parent's rules are on this one. */
+    if (out && out.code && window.ncMayLeave && !(await window.ncMayLeave(out.code))) throw new Error('A parent has to agree first, so nothing was changed.');
     remember(out, username);
     return out;
   }

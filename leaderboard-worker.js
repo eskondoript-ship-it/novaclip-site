@@ -1768,8 +1768,8 @@ async function gate(env, body, own) {
    the person it is meant to keep out: 100,000 possibilities, tried in under a
    second, with the lockout counter in the same storage. Now the browser holds
    nothing. The PIN is sent over HTTPS, checked against a hash keyed with a
-   Worker secret, and five wrong ones close it for fifteen minutes, then an
-   hour, then a day.
+   Worker secret, and five wrong ones close it for fifteen minutes, then half
+   an hour, then an hour each time.
 
    A right one is answered with a pass, good for half an hour and only for this
    account, so a parent saving three settings types it once.
@@ -1779,7 +1779,10 @@ async function gate(env, body, own) {
    child can answer.
    ------------------------------------------------------------------------ */
 const PIN_TRIES = 5;
-const PIN_WAITS = [15 * 60000, 60 * 60000, 24 * 60 * 60000];
+/* An hour at the most. It grew to a day, and five wrong guesses each day kept a
+   parent out of their own dashboard for good. Five an hour is still more than
+   two years for a hundred thousand PINs. */
+const PIN_WAITS = [15 * 60000, 30 * 60000, 60 * 60000];
 const PIN_PASS_MS = 30 * 60000;
 const goodPin = (v) => /^\d{5}$/.test(String(v || ''));
 const pinSecret = (env) => env.PEPPER || env.GRANT_SECRET || 'novaclip-unpeppered';
@@ -1842,6 +1845,11 @@ async function pinCheckInner(env, code, pin) {
     t.step += 1; t.n = 0;
   }
   await env.DB.put('pintry:' + code, JSON.stringify(t), { expirationTtl: 7 * 86400 });
+  /* The parent hears of it once, not with every lock. */
+  if (t.step === 1 && t.n === 0) {
+    const to = await env.DB.get('pmailok:' + code, 'json');
+    if (to && to.email && mailReady(env)) { const m = pinTriedMail(); await sendMail(env, to.email, m.subject, m.text, m.html).catch(() => {}); }
+  }
   return t.until > Date.now()
     ? json({ error: 'too many wrong tries', locked: true, wait: Math.ceil((t.until - Date.now()) / 60000) }, 429)
     : json({ error: 'that PIN is not right', left: PIN_TRIES - t.n }, 403);
@@ -2355,6 +2363,15 @@ function parentCodeMail(code) {
     + 'code is typed in, and this address is not added to any list.</p>'
     + '<p style="color:#5a6478">NovaClip · novaclip.org</p></div>';
   return { subject: 'Your NovaClip parent code: ' + code, text, html };
+}
+
+/* Said once when a wrong PIN has closed the dashboard. */
+function pinTriedMail() {
+  const lines = ['Somebody typed a wrong Family Dashboard PIN five times on NovaClip, so the PIN is closed for a short while.',
+    'If that was you, choose "Forgot PIN?" on the dashboard. The code we email you opens it at once.',
+    'If it was not you, somebody may be guessing. You do not have to do anything: every five wrong tries close it again.'];
+  return { subject: 'Wrong PINs on your NovaClip Family Dashboard', text: lines.join('\n\n') + '\n\nNovaClip · novaclip.org',
+    html: '<div style="font:15px/1.6 -apple-system,Segoe UI,sans-serif;color:#12141c;max-width:520px"><p>' + lines.join('</p><p>') + '</p><p style="color:#5a6478">NovaClip · novaclip.org</p></div>' };
 }
 
 async function firstLessonOf(env, sellerCode) {
@@ -4089,6 +4106,7 @@ async function handle(request, env, ctx, tally) {
       if (!(await env.DB.get('k2c:' + key))) await env.DB.put('k2c:' + key, code).catch(() => {});
       return json({
         rotate: await mustRotate(env, code),
+        now: Date.now(),                   /* quiet hours do not go by the device's clock */
         blocked: !!(minor && minor.blocked),
         age: minor ? minor.age : 0,
         rules: rules || null,

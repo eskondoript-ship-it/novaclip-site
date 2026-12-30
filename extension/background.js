@@ -62,9 +62,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
        the one does not close the other to a parent standing at the computer.
      - with no PIN chosen yet, nothing is accepted at all.
 
-   It cannot stop somebody removing the extension from the browser. No
-   extension can; that takes a managed browser or Family Link, and shield.html
-   says so.
+   It cannot stop somebody removing the extension from the browser, or writing
+   into its storage from the shield's own page. No extension can; that takes a
+   managed child account, and shield.html and options.html say so. The second one
+   is noticed: see THE SEAL.
    --------------------------------------------------------------------------- */
 const VERSION = chrome.runtime.getManifest().version;
 const ORIGIN = 'https://novaclip.org';
@@ -107,6 +108,33 @@ function checkPin(pin, door) {
   return run;
 }
 
+/* THE SEAL. The PIN stands in front of the dashboard's door and not in front of
+   the store itself: somebody at this computer can open the shield's own page and
+   write other rules straight into it. That cannot be prevented here, so it is
+   noticed. Every save leaves two marks beside the rules: a plain sum, which any
+   ordinary edit breaks, and one made with the parent's PIN, which nobody can make
+   again without it. The sum is looked at whenever the dashboard asks; the other
+   one whenever the right PIN is there. */
+const enc = (s) => new TextEncoder().encode(s);
+/* chrome.storage gives an object back with its names in another order. */
+const flat = (v) => Array.isArray(v) ? '[' + v.map(flat) + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + flat(v[k])) + '}' : JSON.stringify(v === undefined ? null : v);
+const sum = async (s) => hex(await crypto.subtle.digest('SHA-256', enc(flat(s))));
+async function sealOf(settings, pin, rec) {
+  const seal = { sum: await sum(settings) };
+  if (pin && rec) { seal.pinAt = rec.at || 0; seal.mac = await pinHash(pin, rec.salt + ':seal:' + seal.sum); }
+  return seal;
+}
+/* Were the rules changed by anything but the dashboard? */
+async function touched(pin) {
+  const v = await chrome.storage.local.get(['nc_family_settings', 'nc_shield_pin', 'nc_shield_seal', 'nc_shield_sealed']);
+  const s = v.nc_family_settings, seal = v.nc_shield_seal, rec = v.nc_shield_pin;
+  if (!seal) return !!v.nc_shield_sealed;
+  if (seal.sum !== await sum(s)) return true;
+  if (!seal.mac) return false;
+  if (!rec || seal.pinAt !== (rec.at || 0)) return true;
+  return pin ? !same(seal.mac, await pinHash(pin, rec.salt + ':seal:' + seal.sum)) : false;
+}
+
 /* Only the fields the filter knows, in the shapes it knows. */
 function cleanSettings(s) {
   s = s && typeof s === 'object' ? s : {};
@@ -118,7 +146,9 @@ function cleanSettings(s) {
     block: words(s.block), platforms,
     /* A new field has to be added here too. Without this line every save
        switched the search check off: missing looked like "no". */
-    safeSearch: s.safeSearch !== false, hideComments: s.hideComments === true };
+    safeSearch: s.safeSearch !== false, hideComments: s.hideComments === true,
+    /* what the cover speaks */
+    lang: s.lang === 'id' ? 'id' : 'en' };
 }
 
 chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
@@ -126,16 +156,24 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
   /* How it stands, for the pages that tell a parent. No PIN: none of it is a
      secret from somebody sitting at this browser, who can open this page. */
   if (msg && msg.type === 'ncfs-status') {
-    chrome.storage.local.get(['nc_family_settings', 'nc_shield_pin'], (v) => {
+    chrome.storage.local.get(['nc_family_settings', 'nc_shield_pin']).then(async (v) => {
       const s = v.nc_family_settings;
-      reply({ ok: true, version: VERSION, hasPin: !!v.nc_shield_pin, fromParent: !!s, enabled: !s || s.enabled !== false, platforms: (s && s.platforms) || null });
-    });
+      /* The rules go along, so that the dashboard shows the ones in force and
+         not its own copy of them. */
+      reply({ ok: true, version: VERSION, hasPin: !!v.nc_shield_pin, fromParent: !!s, enabled: !s || s.enabled !== false, platforms: (s && s.platforms) || null,
+        settings: s ? cleanSettings(s) : null, touched: await touched() });
+    }).catch(() => reply({ ok: false, error: 'failed' }));
     return true;
   }
   if (!msg || msg.type !== 'ncfs-settings') { reply({ ok: false, error: 'unknown message' }); return; }
   checkPin(msg.pin, 'site').then(async (r) => {
-    if (r.ok) await chrome.storage.local.set({ nc_family_settings: cleanSettings(msg.settings) });
-    reply({ ...r, version: VERSION });
+    let changed = false;
+    if (r.ok) {
+      changed = await touched(msg.pin);
+      const s = cleanSettings(msg.settings), rec = (await chrome.storage.local.get(['nc_shield_pin'])).nc_shield_pin;
+      await chrome.storage.local.set({ nc_family_settings: s, nc_shield_seal: await sealOf(s, msg.pin, rec), nc_shield_sealed: true });
+    }
+    reply({ ...r, version: VERSION, touched: changed });
   }).catch(() => reply({ ok: false, error: 'failed' }));
   return true;
 });
@@ -149,17 +187,48 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (!/^\d{5,12}$/.test(String(msg.pin || ''))) return { ok: false, error: 'shape' };
     const v = await chrome.storage.local.get(['nc_shield_pin']);
     if (v.nc_shield_pin) { const r = await checkPin(msg.old, 'own'); if (!r.ok) return r; }
+    /* With the old PIN and rules nobody touched, the seal moves to the new one.
+       Otherwise it stays broken, and the dashboard says so. */
+    const whole = v.nc_shield_pin && !(await touched(msg.old)), s = (await chrome.storage.local.get(['nc_family_settings'])).nc_family_settings;
     const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-    await chrome.storage.local.set({ nc_shield_pin: { salt, hash: await pinHash(msg.pin, salt), at: Date.now() }, nc_shield_tries: { site: { n: 0, until: 0 }, own: { n: 0, until: 0 } } });
+    const rec = { salt, hash: await pinHash(msg.pin, salt), at: Date.now() };
+    if (whole && s) await chrome.storage.local.set({ nc_shield_seal: await sealOf(s, msg.pin, rec), nc_shield_sealed: true });
+    await chrome.storage.local.set({ nc_shield_pin: rec, nc_shield_tries: { site: { n: 0, until: 0 }, own: { n: 0, until: 0 } } });
     return { ok: true };
   })().then(reply, () => reply({ ok: false, error: 'failed' }));
   return true;
 });
 
+/* From the shield's own page: whether the rules were changed around the PIN. */
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || msg.type !== 'ncfs-touched') return;
+  touched().then(reply, () => reply(false));
+  return true;
+});
+
+/* TABS THAT ARE ALREADY OPEN. Chrome puts these scripts only into pages opened
+   after the install or the update, so an open YouTube tab was not filtered, and
+   the install page a parent had left open never heard that it had worked. */
+async function openTabs() {
+  for (const c of chrome.runtime.getManifest().content_scripts) {
+    const tabs = await chrome.tabs.query({ url: c.matches }).catch(() => []);
+    for (const t of tabs) {
+      try {
+        if (c.css) await chrome.scripting.insertCSS({ target: { tabId: t.id }, files: c.css });
+        await chrome.scripting.executeScript({ target: { tabId: t.id }, files: c.js });
+      } catch (e) {}                       /* a tab still loading, or one asleep */
+    }
+  }
+}
+
 /* No PIN means nobody can change the rules, so ask for one straight away:
    on a new install, and once after the update that brought this in. */
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.storage.local.get(['nc_shield_pin'], (v) => {
+chrome.runtime.onInstalled.addListener((d) => {
+  if (d.reason === 'chrome_update') return;
+  openTabs();
+  chrome.storage.local.get(['nc_shield_pin', 'nc_family_settings', 'nc_shield_seal', 'nc_shield_sealed']).then(async (v) => {
+    /* Rules from before there was a seal get the plain one, once. */
+    if (v.nc_family_settings && !v.nc_shield_seal && !v.nc_shield_sealed) await chrome.storage.local.set({ nc_shield_seal: await sealOf(v.nc_family_settings), nc_shield_sealed: true });
     if (!v.nc_shield_pin) chrome.runtime.openOptionsPage();
   });
 });

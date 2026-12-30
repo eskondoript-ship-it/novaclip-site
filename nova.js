@@ -1129,8 +1129,8 @@ const PR_T = {
   cta_master: { en:"Get Master", zh:"获取大师版", hi:"मास्टर लें", es:"Obtener Master", ar:"احصل على الخبير", fr:"Obtenir Master", bn:"মাস্টার নিন", pt:"Obter Master", ru:"Взять Master", ur:"ماسٹر حاصل کریں", id:"Ambil Master", de:"Master holen", ja:"Masterを購入", tr:"Master al", ko:"마스터 받기", fa:"استاد بگیرید", uk:"Взяти Master", it:"Ottieni Master", pl:"Weź Master", vi:"Lấy Master" },
   f1: { en:"Parental controls & PIN access", zh:"家长控制与PIN访问", hi:"पैरेंटल कंट्रोल और PIN एक्सेस", es:"Controles parentales y acceso PIN", ar:"رقابة الوالدين ورمز PIN", fr:"Contrôles parentaux et code PIN", bn:"অভিভাবক নিয়ন্ত্রণ ও PIN অ্যাক্সেস", pt:"Controlos parentais e PIN", ru:"Родительский контроль и PIN", ur:"پیرنٹل کنٹرول اور PIN رسائی", id:"Kontrol orang tua & akses PIN", de:"Kindersicherung & PIN-Zugang", ja:"ペアレンタルコントロールとPIN", tr:"Ebeveyn denetimi ve PIN erişimi", ko:"자녀 보호 및 PIN 접근", fa:"کنترل والدین و دسترسی PIN", uk:"Батьківський контроль і PIN-доступ", it:"Controlli parentali e accesso PIN", pl:"Kontrola rodzicielska i dostęp PIN", vi:"Kiểm soát phụ huynh & truy cập PIN" },
   f2: { en:"Activity overview of your kid's usage", zh:"查看孩子的使用情况", hi:"बच्चे की गतिविधि की झलक", es:"Resumen de la actividad de tu hijo", ar:"نظرة على نشاط طفلك", fr:"Aperçu de l'activité de votre enfant", bn:"সন্তানের ব্যবহারের সারাংশ", pt:"Resumo da atividade do teu filho", ru:"Обзор активности ребёнка", ur:"بچے کے استعمال کا جائزہ", id:"Ringkasan aktivitas anak", de:"Aktivitätsübersicht deines Kindes", ja:"子供の利用状況の概要", tr:"Çocuğunun kullanım özeti", ko:"자녀 사용 활동 요약", fa:"نمای فعالیت کودک", uk:"Огляд активності дитини", it:"Riepilogo dell'attività di tuo figlio", pl:"Przegląd aktywności dziecka", vi:"Tổng quan hoạt động của con bạn" },
-  f3: { en:"Harassment comment scanner + instant alerts", zh:"骚扰评论扫描+即时警报", hi:"उत्पीड़न टिप्पणी स्कैनर + तुरंत अलर्ट", es:"Escáner de comentarios de acoso + alertas al instante", ar:"ماسح تعليقات التحرش + تنبيهات فورية", fr:"Détecteur de harcèlement + alertes instantanées", bn:"হয়রানি কমেন্ট স্ক্যানার + তৎক্ষণাৎ সতর্কতা", pt:"Scanner de assédio + alertas instantâneos", ru:"Сканер токсичных комментариев + мгновенные оповещения", ur:"ہراسمنٹ کمنٹ اسکینر + فوری الرٹس", id:"Pemindai komentar pelecehan + peringatan instan", de:"Mobbing-Kommentar-Scanner + Sofort-Alerts", ja:"ハラスメントコメント検知＋即時アラート", tr:"Taciz yorum tarayıcısı + anında uyarı", ko:"괴롭힘 댓글 스캐너 + 즉시 알림", fa:"اسکنر کامنت آزار + هشدار فوری", uk:"Сканер образливих коментарів + миттєві сповіщення", it:"Scanner commenti offensivi + avvisi istantanei", pl:"Skaner obraźliwych komentarzy + natychmiastowe alerty", vi:"Quét bình luận quấy rối + cảnh báo tức thì" },
-  f4: { en:"One-tap report to YouTube's flow", zh:"一键上报给YouTube", hi:"वन-टैप रिपोर्ट YouTube को", es:"Denuncia en un toque al sistema de YouTube", ar:"إبلاغ بنقرة واحدة لمسار يوتيوب", fr:"Signalement en un tap vers YouTube", bn:"এক ট্যাপে YouTube-এ রিপোর্ট", pt:"Denúncia num toque para o YouTube", ru:"Репорт в YouTube в один тап", ur:"ایک ٹیپ میں YouTube کو رپورٹ", id:"Lapor sekali tap ke YouTube", de:"1-Tap-Meldung an YouTube", ja:"ワンタップでYouTubeへ報告", tr:"Tek dokunuşla YouTube raporu", ko:"한 번에 유튜브 신고", fa:"گزارش یک‌لمسه به یوتیوب", uk:"Поскаржитись на YouTube одним дотиком", it:"Segnala a YouTube con un tap", pl:"Zgłoszenie do YouTube jednym dotknięciem", vi:"Báo cáo YouTube một chạm" },
+  f3: { en:"Harassment comment scanner", zh:"骚扰评论扫描", hi:"उत्पीड़न टिप्पणी स्कैनर", es:"Escáner de comentarios de acoso", ar:"ماسح تعليقات التحرش", fr:"Détecteur de harcèlement", bn:"হয়রানি কমেন্ট স্ক্যানার", pt:"Scanner de assédio", ru:"Сканер токсичных комментариев", ur:"ہراسمنٹ کمنٹ اسکینر", id:"Pemindai komentar pelecehan", de:"Mobbing-Kommentar-Scanner", ja:"ハラスメントコメント検知", tr:"Taciz yorum tarayıcısı", ko:"괴롭힘 댓글 스캐너", fa:"اسکنر کامنت آزار", uk:"Сканер образливих коментарів", it:"Scanner commenti offensivi", pl:"Skaner obraźliwych komentarzy", vi:"Quét bình luận quấy rối" },
+  f4: { en:"Opens the comment on YouTube, so you can report it there", zh:"直接打开 YouTube 上的那条评论，方便您在那里举报", hi:"टिप्पणी को YouTube पर खोलता है, ताकि आप वहाँ रिपोर्ट कर सकें", es:"Abre el comentario en YouTube para que puedas denunciarlo allí", ar:"يفتح التعليق على يوتيوب لتتمكن من الإبلاغ عنه هناك", fr:"Ouvre le commentaire sur YouTube pour que vous puissiez le signaler", bn:"কমেন্টটি YouTube-এ খোলে, যাতে আপনি সেখানে রিপোর্ট করতে পারেন", pt:"Abre o comentário no YouTube, para o poderes denunciar lá", ru:"Открывает комментарий на YouTube, чтобы вы могли пожаловаться на него", ur:"کمنٹ کو یوٹیوب پر کھولتا ہے تاکہ آپ وہاں رپورٹ کر سکیں", id:"Membuka komentarnya di YouTube, supaya bisa kamu laporkan di sana", de:"Öffnet den Kommentar auf YouTube, damit Sie ihn dort melden können", ja:"YouTubeでそのコメントを開き、そこで報告できます", tr:"Yorumu YouTube'da açar, oradan bildirebilirsin", ko:"유튜브에서 해당 댓글을 열어 그곳에서 신고할 수 있습니다", fa:"کامنت را در یوتیوب باز می‌کند تا همان‌جا گزارش دهید", uk:"Відкриває коментар на YouTube, щоб ви могли поскаржитися там", it:"Apre il commento su YouTube, così puoi segnalarlo lì", pl:"Otwiera komentarz na YouTube, aby można go było tam zgłosić", vi:"Mở bình luận trên YouTube để bạn báo cáo tại đó" },
   f5: { en:"No adverts anywhere — not for your child, and not for you", zh:"任何地方都没有广告——孩子看不到，你也看不到", hi:"कहीं कोई विज्ञापन नहीं — न आपके बच्चे के लिए, न आपके लिए", es:"Sin anuncios en ninguna parte: ni para tu hijo, ni para ti", ar:"لا إعلانات في أي مكان — لا لطفلك ولا لك", fr:"Aucune publicité, nulle part : ni pour votre enfant, ni pour vous", bn:"কোথাও কোনো বিজ্ঞাপন নেই — আপনার সন্তানের জন্যও নয়, আপনার জন্যও নয়", pt:"Sem anúncios em lado nenhum — nem para o teu filho, nem para ti", ru:"Нигде никакой рекламы — ни ребёнку, ни вам", ur:"کہیں بھی کوئی اشتہار نہیں — نہ آپ کے بچے کے لیے، نہ آپ کے لیے", id:"Tidak ada iklan di mana pun — tidak untuk anak Anda, tidak untuk Anda", de:"Nirgends Werbung — weder für Ihr Kind noch für Sie", ja:"どこにも広告はありません — お子様にも、あなたにも", tr:"Hiçbir yerde reklam yok — ne çocuğunuza, ne size", ko:"어디에도 광고가 없습니다 — 아이에게도, 당신에게도", fa:"هیچ تبلیغی در هیچ کجا — نه برای فرزند شما، نه برای شما", uk:"Ніде жодної реклами — ні дитині, ні вам", it:"Nessuna pubblicità da nessuna parte: né per tuo figlio, né per te", pl:"Nigdzie żadnych reklam — ani dla dziecka, ani dla Ciebie", vi:"Không quảng cáo ở bất cứ đâu — không cho con bạn, cũng không cho bạn" },
   f6: { en:"Priority AI answers", zh:"优先AI回答", hi:"प्रायोरिटी AI उत्तर", es:"Respuestas de IA prioritarias", ar:"إجابات ذكاء اصطناعي ذات أولوية", fr:"Réponses IA prioritaires", bn:"অগ্রাধিকার AI উত্তর", pt:"Respostas de IA prioritárias", ru:"Приоритетные ответы ИИ", ur:"ترجیحی AI جوابات", id:"Jawaban AI prioritas", de:"Priorisierte KI-Antworten", ja:"優先AI回答", tr:"Öncelikli YZ yanıtları", ko:"우선 AI 답변", fa:"پاسخ‌های AI با اولویت", uk:"Пріоритетні відповіді ШІ", it:"Risposte AI prioritarie", pl:"Priorytetowe odpowiedzi AI", vi:"Trả lời AI ưu tiên" },
   f7: { en:"Longer editor exports", zh:"更长的编辑器导出", hi:"लंबे एडिटर एक्सपोर्ट", es:"Exportaciones más largas del editor", ar:"تصديرات أطول من المحرر", fr:"Exports plus longs de l'éditeur", bn:"দীর্ঘ এডিটর এক্সপোর্ট", pt:"Exportações mais longas", ru:"Более длинный экспорт из редактора", ur:"لمبے ایڈیٹر ایکسپورٹس", id:"Ekspor editor lebih panjang", de:"Längere Editor-Exports", ja:"より長いエディタ書き出し", tr:"Daha uzun editör çıktısı", ko:"더 긴 편집기 내보내기", fa:"خروجی طولانی‌تر از ادیتور", uk:"Довший експорт з редактора", it:"Export dell'editor più lunghi", pl:"Dłuższe eksporty z edytora", vi:"Xuất video dài hơn" },
@@ -1188,7 +1188,7 @@ Object.assign(T, PR_T);
 
 /* ===== PARENT DASHBOARD — visible chrome translated ===== */
 const PAR_T = {
-  par_sub: { en:"Parental controls for NovaClip. See what your kid is working on, and get alerts if harassment shows up in their YouTube comments. There are no adverts, for them or for you.", zh:"NovaClip 家长控制。看看孩子在做什么，如果他们的 YouTube 评论中出现骚扰就收到提醒。孩子和您都看不到广告。", hi:"NovaClip के लिए पैरेंटल कंट्रोल। देखें आपका बच्चा किस पर काम कर रहा है, और YouTube टिप्पणियों में उत्पीड़न दिखने पर अलर्ट पाएं। कोई विज्ञापन नहीं, न उनके लिए, न आपके लिए।", es:"Controles parentales de NovaClip. Mira en qué trabaja tu hijo y recibe alertas si aparece acoso en sus comentarios de YouTube. No hay anuncios, ni para ellos ni para ti.", ar:"رقابة أبوية لـ NovaClip. شاهد ما يعمل عليه طفلك، واحصل على تنبيهات إذا ظهر تحرش في تعليقات يوتيوب. لا توجد إعلانات، لا له ولا لك.", fr:"Contrôle parental NovaClip. Voyez sur quoi travaille votre enfant et recevez des alertes si du harcèlement apparaît dans ses commentaires YouTube. Il n'y a pas de publicité, ni pour lui ni pour vous.", bn:"NovaClip-এর জন্য অভিভাবক নিয়ন্ত্রণ। দেখুন আপনার সন্তান কী করছে, আর তাদের YouTube কমেন্টে হয়রানি দেখা গেলে সতর্কতা পান। কোনো বিজ্ঞাপন নেই, তাদের জন্যও না, আপনার জন্যও না।", pt:"Controlo parental para a NovaClip. Vê em que está o teu filho a trabalhar e recebe alertas se aparecer assédio nos comentários do YouTube. Não há publicidade, nem para ele nem para ti.", ru:"Родительский контроль NovaClip. Смотрите, над чем работает ребёнок, и получайте оповещения о травле в комментариях. Рекламы нет ни для ребёнка, ни для вас.", ur:"NovaClip کے لیے پیرنٹل کنٹرول۔ دیکھیں آپ کا بچہ کس چیز پر کام کر رہا ہے، اور یوٹیوب کمنٹس میں ہراسمنٹ نظر آئے تو الرٹ پائیں۔ کوئی اشتہار نہیں، نہ ان کے لیے، نہ آپ کے لیے۔", id:"Kontrol orang tua untuk NovaClip. Lihat apa yang sedang dikerjakan anak, dan dapatkan peringatan jika ada pelecehan di komentar YouTube mereka. Tidak ada iklan, baik untuk mereka maupun untuk Anda.", de:"Elternkontrolle für NovaClip. Sehen Sie, woran Ihr Kind arbeitet, und erhalten Sie Alerts, wenn in seinen YouTube-Kommentaren Mobbing auftaucht. Es gibt keine Werbung, weder für Ihr Kind noch für Sie.", ja:"NovaClipのペアレンタルコントロール。お子様の作業内容を確認し、YouTubeコメントにハラスメントが出たときはアラートを受け取れます。広告はお子様にも保護者にも表示されません。", tr:"NovaClip için ebeveyn denetimi. Çocuğunun üzerinde ne çalıştığını gör ve YouTube yorumlarında taciz çıkarsa uyarı al. Ne ona ne de sana reklam gösterilir.", ko:"NovaClip용 자녀 보호. 자녀가 무엇을 작업하는지 확인하고, 유튜브 댓글에 괴롭힘이 나오면 알림을 받으세요. 자녀에게도 부모님에게도 광고는 없습니다.", fa:"کنترل والدین برای NovaClip. ببینید فرزندتان روی چه چیزی کار می‌کند و اگر آزار در کامنت‌های یوتیوبش ظاهر شد هشدار بگیرید. هیچ تبلیغی نیست، نه برای او و نه برای شما.", uk:"Батьківський контроль NovaClip. Дивіться, над чим працює дитина, і отримуйте сповіщення про цькування в коментарях. Реклами немає ні для дитини, ні для вас.", it:"Controllo genitoriale NovaClip. Guarda su cosa lavora tuo figlio e ricevi avvisi se nei commenti YouTube appaiono molestie. Non c'è pubblicità, né per lui né per te.", pl:"Kontrola rodzicielska NovaClip. Sprawdź, nad czym pracuje Twoje dziecko, i dostawaj alerty, gdy w komentarzach na YouTube pojawi się nękanie. Nie ma reklam ani dla dziecka, ani dla Ciebie.", vi:"Kiểm soát phụ huynh cho NovaClip. Xem con bạn đang làm gì và nhận cảnh báo nếu có quấy rối trong bình luận YouTube. Không có quảng cáo, cho con hay cho bạn." },
+  par_sub: { en:"Parental controls for NovaClip. See what your kid is working on, and scan their YouTube comments for harassment when you want to. There are no adverts, for them or for you.", zh:"NovaClip 家长控制。看看孩子在做什么，并在需要时扫描他们 YouTube 评论中的骚扰内容。孩子和您都看不到广告。", hi:"NovaClip के लिए पैरेंटल कंट्रोल। देखें आपका बच्चा किस पर काम कर रहा है, और जब चाहें YouTube टिप्पणियों में उत्पीड़न की जाँच करें। कोई विज्ञापन नहीं, न उनके लिए, न आपके लिए।", es:"Controles parentales de NovaClip. Mira en qué trabaja tu hijo y busca acoso en sus comentarios de YouTube cuando quieras. No hay anuncios, ni para ellos ni para ti.", ar:"رقابة أبوية لـ NovaClip. شاهد ما يعمل عليه طفلك، وافحص تعليقاته على يوتيوب بحثًا عن التحرش متى شئت. لا توجد إعلانات، لا له ولا لك.", fr:"Contrôle parental NovaClip. Voyez sur quoi travaille votre enfant et analysez ses commentaires YouTube à la recherche de harcèlement quand vous le voulez. Il n'y a pas de publicité, ni pour lui ni pour vous.", bn:"NovaClip-এর জন্য অভিভাবক নিয়ন্ত্রণ। দেখুন আপনার সন্তান কী করছে, আর যখন চান তাদের YouTube কমেন্টে হয়রানি আছে কি না স্ক্যান করুন। কোনো বিজ্ঞাপন নেই, তাদের জন্যও না, আপনার জন্যও না।", pt:"Controlo parental para a NovaClip. Vê em que está o teu filho a trabalhar e procura assédio nos comentários do YouTube quando quiseres. Não há publicidade, nem para ele nem para ti.", ru:"Родительский контроль NovaClip. Смотрите, над чем работает ребёнок, и проверяйте комментарии на травлю, когда захотите. Рекламы нет ни для ребёнка, ни для вас.", ur:"NovaClip کے لیے پیرنٹل کنٹرول۔ دیکھیں آپ کا بچہ کس چیز پر کام کر رہا ہے، اور جب چاہیں یوٹیوب کمنٹس میں ہراسمنٹ تلاش کریں۔ کوئی اشتہار نہیں، نہ ان کے لیے، نہ آپ کے لیے۔", id:"Kontrol orang tua untuk NovaClip. Lihat apa yang sedang dikerjakan anak, dan pindai komentar YouTube mereka untuk mencari pelecehan kapan pun kamu mau. Tidak ada iklan, baik untuk mereka maupun untuk Anda.", de:"Elternkontrolle für NovaClip. Sehen Sie, woran Ihr Kind arbeitet, und durchsuchen Sie seine YouTube-Kommentare nach Mobbing, wann Sie möchten. Es gibt keine Werbung, weder für Ihr Kind noch für Sie.", ja:"NovaClipのペアレンタルコントロール。お子様の作業内容を確認し、YouTubeコメントのハラスメントをいつでもスキャンできます。広告はお子様にも保護者にも表示されません。", tr:"NovaClip için ebeveyn denetimi. Çocuğunun üzerinde ne çalıştığını gör ve istediğin zaman YouTube yorumlarını tacize karşı tara. Ne ona ne de sana reklam gösterilir.", ko:"NovaClip용 자녀 보호. 자녀가 무엇을 작업하는지 확인하고, 원할 때 유튜브 댓글에서 괴롭힘을 검사하세요. 자녀에게도 부모님에게도 광고는 없습니다.", fa:"کنترل والدین برای NovaClip. ببینید فرزندتان روی چه چیزی کار می‌کند و هر وقت خواستید کامنت‌های یوتیوبش را برای آزار اسکن کنید. هیچ تبلیغی نیست، نه برای او و نه برای شما.", uk:"Батьківський контроль NovaClip. Дивіться, над чим працює дитина, і перевіряйте коментарі на цькування, коли захочете. Реклами немає ні для дитини, ні для вас.", it:"Controllo genitoriale NovaClip. Guarda su cosa lavora tuo figlio e cerca molestie nei suoi commenti YouTube quando vuoi. Non c'è pubblicità, né per lui né per te.", pl:"Kontrola rodzicielska NovaClip. Sprawdź, nad czym pracuje Twoje dziecko, i sprawdzaj komentarze na YouTube pod kątem nękania, kiedy chcesz. Nie ma reklam ani dla dziecka, ani dla Ciebie.", vi:"Kiểm soát phụ huynh cho NovaClip. Xem con bạn đang làm gì và quét bình luận YouTube để tìm quấy rối khi bạn muốn. Không có quảng cáo, cho con hay cho bạn." },
   par_access: { en:"Parent access", zh:"家长访问", hi:"पैरेंट एक्सेस", es:"Acceso de padres", ar:"دخول الأهل", fr:"Accès parental", bn:"অভিভাবক অ্যাক্সেস", pt:"Acesso parental", ru:"Доступ родителя", ur:"پیرنٹ رسائی", id:"Akses orang tua", de:"Elternzugang", ja:"保護者アクセス", tr:"Veli erişimi", ko:"부모 접근", fa:"دسترسی والدین", uk:"Доступ батька", it:"Accesso genitore", pl:"Dostęp rodzica", vi:"Truy cập phụ huynh" },
   par_access_s: { en:"First time: confirm your email and set a 5-digit PIN. You need the PIN every visit; if you forget it, a code is emailed to you.", pt:"Na primeira vez: confirma o teu email e define um PIN de 5 dígitos. O PIN é pedido em cada visita; se o esqueceres, enviamos-te um código por email.", id:"Pertama kali: konfirmasi email Anda dan buat PIN 5 digit. PIN diminta setiap kunjungan; kalau lupa, kodenya dikirim ke email Anda." },
   par_only: { en:"Parents only.", zh:"仅限家长。", hi:"सिर्फ पैरेंट्स।", es:"Solo padres.", ar:"للأهل فقط.", fr:"Parents uniquement.", bn:"শুধু অভিভাবক।", pt:"Só pais.", ru:"Только родители.", ur:"صرف والدین۔", id:"Khusus orang tua.", de:"Nur für Eltern.", ja:"保護者のみ。", tr:"Sadece veliler.", ko:"부모 전용.", fa:"فقط والدین.", uk:"Лише батьки.", it:"Solo genitori.", pl:"Tylko rodzice.", vi:"Chỉ phụ huynh." },
@@ -5596,13 +5596,13 @@ async function ncParentPin(pin) {
 function ncPinSays(e) {
   const b = (e && e.body) || {};
   if (lang() === 'id') {
-    if (b.locked) return 'Terlalu banyak percobaan yang salah. Coba lagi dalam ' + (b.wait > 90 ? Math.ceil(b.wait / 60) + ' jam' : (b.wait || 15) + ' menit') + '.';
+    if (b.locked) return 'Terlalu banyak percobaan yang salah. Coba lagi dalam ' + (b.wait > 90 ? Math.ceil(b.wait / 60) + ' jam' : (b.wait || 15) + ' menit') + '. Orang tua tidak perlu menunggu: "Lupa PIN?" di Dasbor Keluarga mengirim kode lewat email yang langsung membukanya.';
     if (typeof b.left === 'number') return 'PIN salah. Sisa ' + b.left + ' percobaan.';
     if (b.oldpin) return 'Itu PIN lamamu. PIN sekarang disimpan di server kami, jadi konfirmasi emailmu sekali untuk memindahkannya.';
     if (b.nopin) return 'Belum ada PIN orang tua di akun ini.';
     if (!(e && e.status)) return 'PIN diperiksa secara online, dan servernya tidak bisa dihubungi. Periksa koneksi lalu coba lagi.';
   }
-  if (b.locked) return 'Too many wrong tries. Try again in ' + (b.wait > 90 ? Math.ceil(b.wait / 60) + ' hours' : (b.wait || 15) + ' minutes') + '.';
+  if (b.locked) return 'Too many wrong tries. Try again in ' + (b.wait > 90 ? Math.ceil(b.wait / 60) + ' hours' : (b.wait || 15) + ' minutes') + '. A parent does not have to wait: "Forgot PIN?" on the Family Dashboard emails a code that opens it now.';
   if (typeof b.left === 'number') return 'Wrong PIN. ' + b.left + (b.left === 1 ? ' try' : ' tries') + ' left.';
   if (b.oldpin) return e.message;
   if (b.nopin) return 'No parent PIN is set on this account yet.';
@@ -5675,10 +5675,35 @@ function ncSwitchTo(code) {
 }
 window.ncSwitchTo = ncSwitchTo;
 
+/* THE PARENT'S RULES DO NOT LEAVE WITH THE SIGN OUT BUTTON. They belong to the
+   account, so signing out took the locks, the daily limit and the quiet hours
+   off this device, and one press was enough. Where there are any, a parent
+   agrees first. Resolves to false when nobody did. (Clearing the browser does
+   the same, and no page can prevent that.) */
+function ncRulesHold() {
+  let r = null;
+  try { r = JSON.parse(localStorage.getItem('nc_rules') || 'null'); } catch (e) {}
+  if (!r) r = window.ncRulesNow ? ncRulesNow() : null;
+  return !!(r && (r.dailyMinutes > 0 || (r.quietFrom !== null && r.quietFrom !== undefined) || Object.keys(r.locks || {}).some(function (k) { return r.locks[k]; })));
+}
+window.ncMayLeave = async function (next) {
+  if (!ncRulesHold() || !ncKey()) return true;
+  /* the same account again takes nothing off */
+  if (next && ncOwnTag(next) === ncOwnTag(ncCode() || '')) return true;
+  const pin = prompt('A parent set rules on this account, and leaving it takes them off this device, so a parent has to agree. Family Dashboard PIN:');
+  if (!pin) return false;
+  try { await ncParentPin(pin.trim()); } catch (e) {
+    if (e.body && e.body.nopin) return true;          /* no PIN on the account: nobody to ask */
+    throw new Error(ncPinSays(e));
+  }
+  return true;
+};
+
 /* Signing in with a recovery code, NOVA- and sixteen characters. */
 async function ncSignIn(recovery) {
   const out = await ncApi('/account/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ recovery: String(recovery || '') }) });
+  if (out.code && !(await ncMayLeave(out.code))) throw new Error('A parent has to agree first, so nothing was changed.');
   if (out.code) ncSwitchTo(out.code);
   localStorage.setItem('nc_key', out.key);
   if (out.code) localStorage.setItem('nc_code', out.code);
@@ -6685,6 +6710,13 @@ function ncScreenLog(days) {
   return out;
 }
 window.ncScreenLog = ncScreenLog;
+/* Today's minutes as the daily limit counts them: see ncScreenTimeReset. */
+function ncStToday() {
+  const day = ncStDay(), all = (ncStRead()[day] || { ms: 0 }).ms || 0;
+  let spared = null;
+  try { spared = JSON.parse(localStorage.getItem('nc_st_spared') || 'null'); } catch (e) {}
+  return Math.max(0, all - (spared && spared.day === day && spared.ms > 0 ? spared.ms : 0));
+}
 
 function ncScreenTime() {
   const get = (k, d) => { let v = 0; try { v = +localStorage.getItem(k); } catch (e) {} return isFinite(v) && v ? v : d; };
@@ -6767,6 +6799,11 @@ function ncScreenTime() {
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   };
 
+  /* THE PARENT'S PAGES ARE NOT THE CHILD'S TIME. The break screen covered the
+     PIN box, with the button that ends it behind it, and a parent's own minutes
+     were counted as the child's. The help pages are never closed either. */
+  const FREE = /(^|\/)(parent|shield|report|privacy|terms|privacy-id|privacy-pt|terms-id|pricing|verify|offline|404)\.html$/i.test(ncPagePath());
+
   let last = Date.now();
   function tick() {
     const now = Date.now();
@@ -6782,6 +6819,7 @@ function ncScreenTime() {
       last = now;
       return;
     }
+    if (FREE) { unlockScreen(); badge.style.display = 'none'; last = now; return; }
 
     /* OWNER MODE HAS NO 1 h 30 m BREAK. Asked for in so many words. The
        minutes are still banked (the streak and the parent charts read them),
@@ -6867,6 +6905,10 @@ function ncScreenTime() {
   window.ncScreenTimeReset = function () {   // for the parent page
     preview = false;
     set('nc_st_used', 0); set('nc_st_lock', 0); unlockScreen();
+    /* The daily limit reads the day's log, and the log stays as it was: it is
+       what a parent looks at. What was used until now is set aside instead. */
+    const day = ncStDay();
+    set('nc_st_spared', JSON.stringify({ day: day, ms: (ncStRead()[day] || { ms: 0 }).ms || 0 }));
   };
   /* Same screen, from the console or from a button on the Family Dashboard,
      for anybody who would rather not edit the address. */
@@ -10010,6 +10052,7 @@ window.addEventListener('DOMContentLoaded', () => {
      to end them until the next page asked the server again. */
   let ncRulesMem = null;
   function ncRulesNow() { return ncRules() || ncRulesMem; }
+  window.ncRulesNow = ncRulesNow;
 
   /* The things a parent can switch off that are not a page: the AI is asked
      from the editor, the trends page, the assistant and a dozen buttons. */
@@ -10017,6 +10060,17 @@ window.addEventListener('DOMContentLoaded', () => {
     const r = ncRulesNow();
     return !!(r && r.locks && r.locks[what]);
   };
+
+  /* The hour where the parent set the rules, on the server's clock. The device's
+     own clock and time zone can be changed by whoever holds it. */
+  function ncRuleHour(tz) {
+    let off = 0;
+    try { off = Number(localStorage.getItem('nc_clock_off')) || 0; } catch (e) {}
+    const at = new Date(Date.now() + off);
+    try { if (tz) return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: tz }).format(at)); } catch (e) {}
+    return at.getHours();
+  }
+  window.ncRuleHour = ncRuleHour;
 
   /* Why this page is closed right now, or ''. */
   function ncWhyClosed() {
@@ -10026,10 +10080,10 @@ window.addEventListener('DOMContentLoaded', () => {
     /* Quiet hours, which may run through midnight — 22 to 7 is the normal
        case and is the one a naive from<now<to gets wrong every night. */
     if (r.quietFrom !== null && r.quietTo !== null && r.quietFrom !== undefined) {
-      const h = new Date().getHours();
+      const h = ncRuleHour(r.tz);
       if (r.quietFrom <= r.quietTo ? (h >= r.quietFrom && h < r.quietTo) : (h >= r.quietFrom || h < r.quietTo)) return 'quiet';
     }
-    if (r.dailyMinutes > 0 && ((ncStRead()[ncStDay()] || { ms: 0 }).ms || 0) >= r.dailyMinutes * 60000) return 'capped';
+    if (r.dailyMinutes > 0 && ncStToday() >= r.dailyMinutes * 60000) return 'capped';
     return '';
   }
   /* ON THE CLOCK, NOT ONLY WHEN A PAGE OPENS. A page left open went straight
@@ -10073,6 +10127,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     post('/account/state', { trial: (window.ncOldTrial && ncOldTrial()) || undefined }).then((st) => {
       if (st.rotate) ncRotateKey(key);
+      if (st.now) { try { localStorage.setItem('nc_clock_off', String(Math.abs(st.now - Date.now()) > 60000 ? st.now - Date.now() : 0)); } catch (e) {} }
       if (st.blocked) {
         /* The account is barred, so this browser is too — including a browser
            that has just been cleared, which is the whole reason this exists. */
@@ -11504,7 +11559,7 @@ window.ncSlang = function () {
     monthly:'monthly', yearly:'yearly', twomonths:'2 months free', onetime:'one-time',
     price_sub:'everything a teen needs to make videos is free, n stays free. ur parent pays for the part that looks after u — n no video ever leaves the device it was made on. first four weeks everything is unlocked, no card. a plan u buy here charges right away.',
     f1:'parent controls + PIN', f2:'see what ur kid is actually up to',
-    f3:'harassment comment scanner + instant alerts', f4:'one-tap report to YouTube',
+    f3:'harassment comment scanner', f4:'opens the comment on YouTube so u can report it',
     f5:'no ads anywhere — not for ur kid, not for u',
     f_shield:'blocks content on YouTube, TikTok, Insta n Twitch — nine categories, ur own allow n block lists, n a log of what it stopped',
     f_screen:'screen time day by day — n the breaks it already made them take',

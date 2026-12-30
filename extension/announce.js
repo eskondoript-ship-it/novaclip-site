@@ -42,6 +42,9 @@
 
   function announce() {
     try {
+      /* Removed or replaced since this page opened: the one that is here now
+         speaks for itself. */
+      if (chrome.runtime.id !== id) return;
       window.postMessage({ source: 'novaclip-family-shield', id: id, version: version }, location.origin);
     } catch (e) {}
   }

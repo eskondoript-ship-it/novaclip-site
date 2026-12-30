@@ -656,9 +656,11 @@ a { color:var(--pt-text); }
     } catch (e) { say('inSay', 'no', 'Not deleted', (window.ncPinSays && e.body && (e.body.locked || e.body.left !== undefined)) ? ncPinSays(e) : (e.message || String(e))); }
   };
 
-  $('outBtn').onclick = function () {
+  $('outBtn').onclick = async function () {
     if (!confirm('Sign out on this device?\n\nYour things are put aside in this browser and come back when you sign in here again. ' +
                  'You will need your username and password, or your recovery code.')) return;
+    try { if (window.ncMayLeave && !(await ncMayLeave())) return; }
+    catch (e) { say('inSay', 'no', 'Not signed out', e.message || String(e)); return; }
     NC_ACCOUNT.signOut();
     /* And out of Google, if that module has loaded. Without this the Firebase
        session outlives the local one and signs you back in on the next
