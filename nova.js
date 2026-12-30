@@ -8372,9 +8372,18 @@ function ncCareShow(said, text) {
       '<button type="button" style="flex:1 1 90px;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer"></button></div></div>';
     el.querySelector('h2').textContent = w[0]; el.querySelector('p').textContent = text;
     el.querySelector('a').textContent = w[1]; el.querySelector('button').textContent = w[2];
-    el.querySelector('button').onclick = function () { el.remove(); };
+    /* The page behind is out of reach while this is open, for the keyboard too:
+       Tab goes round the two buttons, Escape closes, and whoever was typing is
+       back where they were. */
+    const link = el.querySelector('a'), shut = el.querySelector('button'), before = document.activeElement;
+    const done = function () { el.remove(); try { if (before && before.isConnected) before.focus(); } catch (e) {} };
+    shut.onclick = done;
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); }
+      else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === link ? shut : link).focus(); }
+    });
     document.body.appendChild(el);
-    el.querySelector('a').focus();
+    link.focus();
     return true;
   } catch (e) { return false; }
 }
