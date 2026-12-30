@@ -291,9 +291,11 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
 #connectrow{margin:0 0 18px}
 #connectrow .gbtn{min-height:44px}
 #uname{display:none;margin:10px 0 0;font-weight:700}
-#authmsg{display:none;margin:10px 0 0;padding:12px 14px;border-radius:12px;line-height:1.65;
+#ytask:empty{display:none}
+#authmsg,#ytask{margin:10px 0 0;padding:12px 14px;border-radius:12px;line-height:1.65;
   font-size:.92rem;background:var(--nc-bg2,rgba(255,255,255,.04));
   border:1px solid var(--nc-line,rgba(255,255,255,.12));max-width:70ch}
+#authmsg{display:none;}
 #authmsg.working{opacity:.75}
 #authmsg code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em}
 
@@ -359,12 +361,14 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
        row's innerHTML would throw that button away and leave a dead one. -->
   <div id='connectrow'>
     <button id='gbtn' class='gbtn' data-t='signin'>Sign in with Google</button>
-    <p style='font-size:.82rem;line-height:1.6;opacity:.8;margin:10px 0 0;max-width:60ch'>NovaClip asks to <b>see</b> your channel and its statistics. It cannot change, post or delete anything with that.
+    <p style='font-size:.82rem;line-height:1.6;opacity:.8;margin:10px 0 0;max-width:60ch'>NovaClip asks to <b>see your channel</b> and its statistics. It cannot change, post or delete anything with that.
       This uses YouTube API Services: see the <a style='color:inherit;text-decoration:underline' href='https://www.youtube.com/t/terms' target='_blank' rel='noopener'>YouTube Terms of Service</a> and the
       <a style='color:inherit;text-decoration:underline' href='https://policies.google.com/privacy' target='_blank' rel='noopener'>Google Privacy Policy</a>. You can take the permission back at any time by signing out here, or on
       <a style='color:inherit;text-decoration:underline' href='https://myaccount.google.com/permissions' target='_blank' rel='noopener'>Google's permissions page</a>.</p>
     <p id='uname'></p>
     <div id='authmsg'></div>
+    <!-- The comment scanner's request has a box of its own: #authmsg is emptied by every sign-in message. -->
+    <div id='ytask'></div>
     <p class='hint' id='connecthint' data-t='analytics_hint'>Connect your channel to load your analytics.</p>
   </div>
 
@@ -527,6 +531,7 @@ function studioFill(o) {
 function connectRow(label, hint) {
   const b = document.getElementById('gbtn');
   const h = document.getElementById('connecthint');
+  window.ncWantsPress = label !== null;      /* signedInUI must not hide a button that is needed */
   if (b) {
     b.style.display = label === null ? 'none' : 'inline-block';
     if (label) b.textContent = label;
@@ -666,16 +671,16 @@ function perfRange(days) {
   return { start: ymd(start), end: ymd(end) };
 }
 
-async function yta(opts) {
-  const r = perfRange(perfDays);
-  const q = new URLSearchParams(Object.assign({
-    ids: 'channel==MINE', startDate: r.start, endDate: r.end
-  }, opts));
 /* The pass Google gives lasts about an hour. After that every question is
    answered 401, in a sentence written for programmers. */
 const YT_GONE = 'Your YouTube connection has run out. Google only gives it for about an hour at a time.';
 function ncYtGone(e) { return !!e && (e.code === 401 || /invalid authentication|invalid credentials|UNAUTHENTICATED/i.test(e.message || '')); }
 
+async function yta(opts) {
+  const r = perfRange(perfDays);
+  const q = new URLSearchParams(Object.assign({
+    ids: 'channel==MINE', startDate: r.start, endDate: r.end
+  }, opts));
   const res = await fetch(YTA + '?' + q.toString(), { headers: { Authorization: 'Bearer ' + ytToken } });
   const j = await res.json();
   if (j.error) { const e = new Error(j.error.message || 'Analytics request failed'); e.code = j.error.code; throw e; }
@@ -829,12 +834,12 @@ async function renderYearChart() {
     yearSay(ncYtGone(e) ? YT_GONE : 'Could not load the year: ' + (e.message || 'the Analytics request failed') + '.', true);
     return;
   }
+  if (run !== yearRun) return;
 
   const rows = (j.rows || []).map(row => ({
     label: monthLabel(row[0]), ym: row[0],
     views: +row[1] || 0, mins: +row[2] || 0, subs: +row[3] || 0
   }));
-  if (run !== yearRun) return;
 
   if (!rows.length) {
     wrap.classList.add('is-empty');
@@ -933,36 +938,36 @@ function perfSay(msg, warn) {
   n.innerHTML = msg;
 }
 
-async function renderPerformance() {
-  const box = document.getElementById('perfbox');
-  if (!box || typeof Chart === 'undefined') return;
-  document.getElementById('perfRange').textContent = 'last ' + perfDays + ' days';
-  killPerfCharts();
 /* Each drawing has a number. An answer that comes back after another period was
    pressed belongs to a drawing nobody is looking at, and is dropped. */
 let perfRun = 0;
-  perfSay('Loading your performance…');
-
-  /* ---- the headline numbers ---- */
+async function renderPerformance() {
+  const box = document.getElementById('perfbox');
+  if (!box || typeof Chart === 'undefined') return;
   const run = ++perfRun, late = () => run !== perfRun;
-  let totals = null;
+  document.getElementById('perfRange').textContent = 'last ' + perfDays + ' days';
   document.getElementById('perfKpis').innerHTML = '';
   document.getElementById('moneyBox').className = 'moneybox';
   document.getElementById('moneyBox').innerHTML = '';
   if (window.NX) NX.refresh({ days: perfDays });
+  killPerfCharts();
+  perfSay('Loading your performance…');
+
+  /* ---- the headline numbers ---- */
+  let totals = null;
   try {
     const j = await yta({ metrics: 'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost' });
+    if (late()) return;
     totals = (j.rows && j.rows[0]) || null;
   } catch (e) {
+    if (late()) return;
     /* 403 here is almost always the scope: the account connected before this
        page asked for yt-analytics.readonly, so the old token cannot see any of
        it. Telling them to reconnect is the fix; "an error occurred" is not. */
-    if (late()) return;
     const scope = e.code === 403 || /scope|permission|insufficient/i.test(e.message || '');
     perfSay(ncYtGone(e)
       ? YT_GONE + ' Press <a href="#" onclick="ncReconnect();return false;" style="color:#00F0FF">reconnect</a>' + ' and it carries on.'
       : scope
-    if (late()) return;
       ? '<b>This section needs one more permission.</b> Your connection was made before NovaClip asked for analytics access. ' +
         'Press <a href="#" onclick="ncReconnect();return false;" style="color:#00F0FF">reconnect</a> — the Google screen will ask for ' +
         '“View YouTube Analytics reports”. Everything above still works without it.'
@@ -1005,17 +1010,18 @@ let perfRun = 0;
   /* ---- day by day ---- */
   try {
     const j = await yta({ metrics: 'views,estimatedMinutesWatched', dimensions: 'day', sort: 'day' });
+    if (late()) return;
     const rows = j.rows || [];
     perfChart('p_daily', 'line', rows.map(r => r[0].slice(5)), [
       { label: 'Views', data: rows.map(r => r[1]), borderColor: '#00F0FF', backgroundColor: 'rgba(0,240,255,0.12)', fill: true, tension: 0.35, pointRadius: 0, borderWidth: 2 },
       { label: 'Watch time (min)', data: rows.map(r => r[2]), borderColor: '#FF2E97', backgroundColor: 'rgba(255,46,151,0.10)', fill: true, tension: 0.35, pointRadius: 0, borderWidth: 2 }
     ]);
-    if (late()) return;
   } catch (e) { console.warn('daily series', e); }
 
   /* ---- traffic sources ---- */
   try {
     const j = await yta({ metrics: 'views', dimensions: 'insightTrafficSourceType', sort: '-views', maxResults: 8 });
+    if (late()) return;
     const rows = j.rows || [];
     /* the names YouTube's own documentation lists for this report */
     const pretty = { YT_SEARCH: 'YouTube search', RELATED_VIDEO: 'Suggested', SUBSCRIBER: 'Home and subscriptions',
@@ -1027,29 +1033,28 @@ let perfRun = 0;
                      SOUND_PAGE: 'Sound pages', LIVE_REDIRECT: 'Live redirects', PRODUCT_PAGE: 'Product pages',
                      IMMERSIVE_LIVE: 'Live in the Shorts feed', VIDEO_REMIXES: 'Remixes' };
     perfChart('p_traffic', 'bar', rows.map(r => pretty[r[0]] || r[0]),
-    if (late()) return;
       [{ data: rows.map(r => r[1]), backgroundColor: '#00F0FF', borderRadius: 5 }], { indexAxis: 'y' });
   } catch (e) { console.warn('traffic', e); }
 
   /* ---- geography ---- */
   try {
     const j = await yta({ metrics: 'views', dimensions: 'country', sort: '-views', maxResults: 8 });
+    if (late()) return;
     const rows = j.rows || [];
     const names = (typeof Intl !== 'undefined' && Intl.DisplayNames) ? new Intl.DisplayNames([lang ? lang() : 'en'], { type: 'region' }) : null;
     perfChart('p_geo', 'bar', rows.map(r => { try { return (names && names.of(r[0])) || r[0]; } catch (x) { return r[0]; } }),
       [{ data: rows.map(r => r[1]), backgroundColor: '#B6FF3C', borderRadius: 5 }], { indexAxis: 'y' });
   } catch (e) { console.warn('geo', e); }
-    if (late()) return;
 
   /* ---- who is watching ---- */
   try {
     const j = await yta({ metrics: 'viewerPercentage', dimensions: 'ageGroup,gender', sort: 'ageGroup' });
+    if (late()) return;
     const rows = j.rows || [];
     const ages = [...new Set(rows.map(r => r[0]))].sort();
     const pick = g => ages.map(a => { const hit = rows.find(r => r[0] === a && r[1] === g); return hit ? hit[2] : 0; });
     perfChart('p_demo', 'bar', ages.map(a => a.replace('age', '')), [
       { label: 'Female', data: pick('female'), backgroundColor: '#FF2E97', borderRadius: 4 },
-    if (late()) return;
       { label: 'Male', data: pick('male'), backgroundColor: '#00F0FF', borderRadius: 4 }
     ], { scales: { x: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 } }, grid: { display: false } },
                    y: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.05)' } } } });
@@ -1058,20 +1063,20 @@ let perfRun = 0;
   /* ---- subscribers in and out ---- */
   try {
     const j = await yta({ metrics: 'subscribersGained,subscribersLost', dimensions: 'day', sort: 'day' });
+    if (late()) return;
     const rows = j.rows || [];
     perfChart('p_subs', 'bar', rows.map(r => r[0].slice(5)), [
       { label: 'Gained', data: rows.map(r => r[1]), backgroundColor: '#B6FF3C', borderRadius: 3 },
       { label: 'Lost', data: rows.map(r => -r[2]), backgroundColor: '#ff6b6b', borderRadius: 3 }
     ], { scales: { x: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 }, maxRotation: 0, autoSkip: true }, grid: { display: false } },
-    if (late()) return;
                    y: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.05)' } } } });
   } catch (e) { console.warn('subs series', e); }
+  if (late()) return;
   drawMoney();
 }
 
 /* Its own function because a channel with no views in the window stops above,
    and that used to take the earnings button away with the charts. */
-  if (late()) return;
 async function drawMoney() {
   /* ---- money ----
      The one number a fabricated dashboard is most tempting to invent, so it is
@@ -1080,24 +1085,24 @@ async function drawMoney() {
   const money = document.getElementById('moneyBox'), run = perfRun;
   try {
     const j = await yta({ metrics: 'estimatedRevenue,estimatedAdRevenue,cpm' });
+    if (run !== perfRun) return;
     const r = (j.rows && j.rows[0]) || [0, 0, 0];
     money.className = 'moneybox';
     money.innerHTML = r[0] > 0
       ? 'Estimated revenue over these ' + perfDays + ' days: <b>$' + r[0].toFixed(2) + '</b>' +
         (r[2] ? ' &nbsp;·&nbsp; CPM $' + r[2].toFixed(2) : '') +
-    if (run !== perfRun) return;
         '<br><span style="color:#7E8AA6;font-size:0.8rem">YouTube\'s own estimate of what you earn: after its share, before tax.</span>'
       : 'No revenue in this period. That is normal until a channel is in the YouTube Partner Programme — ' +
         'you need 1,000 subscribers and 4,000 watch hours (or 10M Shorts views) to apply.';
   } catch (e) {
+    if (run !== perfRun) return;
     money.className = 'moneybox off';
+    if (ncYtGone(e)) { money.innerHTML = YT_GONE + ' Press <a href="#" onclick="ncReconnect();return false;" style="color:#00F0FF">reconnect</a>' + ' and it carries on.'; return; }
     /* Allowed a moment ago and still refused: asking for the same thing again would go round in circles. */
     let asked = false;
     try { asked = !!(JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null') || {}).money; } catch (e2) {}
     const refused = e.code === 403 || /scope|permission|insufficient|forbidden/i.test(e.message || '');
-    if (run !== perfRun) return;
     money.innerHTML = asked && refused
-    if (ncYtGone(e)) { money.innerHTML = YT_GONE + ' Press <a href="#" onclick="ncReconnect();return false;" style="color:#00F0FF">reconnect</a>' + ' and it carries on.'; return; }
       ? 'YouTube did not give any earnings for this channel. That is normal until a channel is in the YouTube Partner Programme. ' +
         'If you left the earnings box unticked on Google\'s screen, <a href="#" onclick="ncReconnect(\'money\');return false;" style="color:#00F0FF">ask again</a>.'
       : /scope|permission|insufficient|forbidden/i.test(e.message || '') || e.code === 403
@@ -1127,14 +1132,14 @@ async function fetchUploads(channel, max) {
   if (!items.items || !items.items.length) return [];
   const ids = items.items.map(i => i.contentDetails.videoId).join(',');
   const vs = await yt('videos?part=statistics,snippet&id=' + ids);
+  if (vs.error) { const e = new Error(vs.error.message || ''); e.code = vs.error.code; throw e; }
+  /* a channel can hide its likes, or switch comments off: then there is no number, and that is not 0 */
+  const n = x => x === undefined ? null : parseInt(x, 10) || 0;
   return (vs.items || []).map(v => {
     /* The snippet is already in this response — it is what the title and the
        date come from — so the thumbnail costs nothing extra. The Videos tab
        needs it; medium is 320x180 and is plenty at card size, with high as the
        fallback for the few videos that have no medium. */
-  if (vs.error) { const e = new Error(vs.error.message || ''); e.code = vs.error.code; throw e; }
-  /* a channel can hide its likes, or switch comments off: then there is no number, and that is not 0 */
-  const n = x => x === undefined ? null : parseInt(x, 10) || 0;
     const th = (v.snippet.thumbnails) || {};
     return {
       id: v.id,
@@ -1216,9 +1221,9 @@ const auth = getAuth(initializeApp(firebaseConfig));
 let tok = null;
 
 /* Ended at Google, not just forgotten here. */
+function heldToken() { try { return (JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null') || {}).t || ''; } catch (e) { return ''; } }
 function dropToken() {
-  let t = '';
-  try { t = (JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null') || {}).t || ''; } catch (e) {}
+  const t = heldToken();
   try { sessionStorage.removeItem('nc_yt_t'); localStorage.removeItem('nc_yt'); } catch (e) {}
   tok = null;
   if (window.ncYtRevoke) return ncYtRevoke(t);
@@ -1226,6 +1231,16 @@ function dropToken() {
 }
 /* Which extra permission was asked for: '', 'money' or 'comments'. */
 let ytExtra = '';
+/* What was asked for, kept over the trip to Google and back when the whole page
+   has to go there (no window allowed). Read once. */
+function keepWay() { try { sessionStorage.setItem('nc_yt_way', JSON.stringify({ extra: ytExtra, want: window.__ncWantChannel || null, was: whoAmI() })); } catch (e) {} }
+function takeWay() {
+  let w = null;
+  try { w = JSON.parse(sessionStorage.getItem('nc_yt_way') || 'null'); sessionStorage.removeItem('nc_yt_way'); } catch (e) {}
+  if (w) { ytExtra = w.extra === 'money' || w.extra === 'comments' ? w.extra : ''; window.__ncWantChannel = w.want || null; }
+  return w;
+}
+function whoAmI() { return (auth.currentUser && auth.currentUser.uid) || ''; }
 function saveToken(t, channel) {
   tok = t;
   let prev = {};
@@ -1259,73 +1274,40 @@ function note(html, working) {
   b.style.display = html ? 'block' : 'none';
 }
 
-/* Google hands back an error code and a sentence written for developers. A
-   fourteen-year-old reading "auth/unauthorized-domain" learns nothing, so each
-   one is translated into the thing that actually has to be clicked. */
+/* Google hands back an error code and a sentence written for developers. What is
+   shown is for the person signing in: what happened, and what they can do. What
+   the owner has to switch on in Google's consoles goes to the browser's own log. */
+const OWNER_STEPS = 'Sign-in needs, for the Firebase project in this page: 1) Authentication > Sign-in method > Google on; ' +
+  '2) Authentication > Settings > Authorized domains lists this address; 3) YouTube Data API v3 and YouTube Analytics API on; ' +
+  '4) the OAuth consent screen published, or the account on its test-user list.';
 function explainAuth(e) {
-  const code = (e && e.code) || '';
-  const host = location.hostname || 'this site';
-  if (code === 'auth/unauthorized-domain')
-    return '<b>Google will not sign anyone in from this address yet.</b><br>' +
-      'Open the Firebase console for <code>novaclip-eaf8c</code>, go to <b>Authentication -> Settings -> ' +
-      'Authorized domains</b>, press <b>Add domain</b> and type <code>' + host + '</code>. Sign-in starts ' +
-      'working within a minute — no code change needed.';
-  if (code === 'auth/operation-not-allowed')
-    return '<b>Google sign-in is switched off for this project.</b><br>' +
-      'Firebase console -> <b>Authentication -> Sign-in method -> Google -> Enable</b>, then save.';
+  const code = (e && e.code) || '', ours = () => { console.warn(OWNER_STEPS, code); };
+  const host = ncEsc(location.hostname || 'this site');
   if (code === 'auth/popup-blocked')
-    return 'Your browser blocked the Google window. Allow pop-ups for <code>' + host + '</code>, or press ' +
-      'the button again — it will use a full-page redirect instead.';
-  /* Two very different things arrive as the same code, and telling someone to
-     just press the button again is only right for one of them. The other is
-     "Access blocked … Error 403: access_denied" — a hard stop shown inside the
-     popup while the consent screen is in Testing and the account is not on the
-     test-user list. Pressing again gets the identical screen, for ever. */
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request')
-    return 'The Google window closed before sign-in finished. Press the button again when you are ready.' +
-      '<br><br>If the window showed <b>"Access blocked"</b> or <b>Error 403: access_denied</b>, pressing it ' +
-      'again will do the same thing — that Google account is not on the app\'s test-user list. Google Cloud ' +
-      'console -> <b>Google Auth Platform -> Audience -> Test users -> Add users</b> for project ' +
-      '<code>novaclip-eaf8c</code>, add the address the window named, and try once more.' + authSetup();
+    return 'Your browser blocked the Google window. Allow pop-ups for <code>' + host + '</code>, then press the button again.';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    ours();
+    return 'The Google window closed before sign-in finished. Press the button again when you are ready.<br>' +
+      'If the window said <b>"Access blocked"</b>, Google does not let that account in yet. That is not something you did wrong: ' +
+      '<a href="report.html" style="color:inherit">tell us</a> and we will look at it.';
+  }
   if (code === 'auth/network-request-failed')
     return 'No connection to Google. Check the network and try again.';
-  if (code === 'auth/invalid-api-key' || code === 'auth/api-key-not-valid')
-    return '<b>The Firebase key in this page is not valid.</b> Copy the current config from Firebase ' +
-      'console -> Project settings -> Your apps, and replace <code>firebaseConfig</code> in analytics.html.';
   if (code === 'auth/admin-restricted-operation')
-    return '<b>The Google account\'s administrator blocked this.</b> School and work accounts are often ' +
-      'locked to approved apps. Use a personal Google account, or ask the administrator to allow NovaClip.';
-  /* The one that looks like a bug and is not. While the consent screen is in
-     Testing, only listed test users get through — everybody else is refused
-     after the account picker, which arrives here as an internal error. It is
-     the single most common reason sign-in "works for me and nobody else". */
-  if (code === 'auth/internal-error' || code === 'auth/user-cancelled')
-    return '<b>Google refused the permission, not the password.</b><br>' +
-      'Nearly always the consent screen is still in <b>Testing</b>, which only lets accounts on the ' +
-      'test-user list through. Google Cloud console -> <b>APIs &amp; Services -> OAuth consent screen</b> ' +
-      'for project <code>novaclip-eaf8c</code>: either add this Google account under <b>Test users</b>, ' +
-      'or <b>Publish</b> the app so anyone can use it.' + authSetup();
-  return 'Sign-in failed: ' + ((e && e.message) || 'unknown error') +
-    (code ? ' <code>' + code + '</code>' : '') + authSetup();
+    return '<b>This Google account is not allowed to do that.</b> School and work accounts are often locked to approved apps. ' +
+      'Use a personal Google account, or ask the person who runs the account.';
+  ours();
+  return '<b>Google sign-in is not working here right now.</b> The fault is on our side, not yours. Try again later, or ' +
+    '<a href="report.html" style="color:inherit">tell us</a>.' + (code ? ' <code>' + ncEsc(code) + '</code>' : '');
 }
 
-/* Printed under any failure with no single obvious cause. Four consoles, in
-   the order they break — worth having on the page rather than in a document
-   nobody has open at the moment it fails. */
-function authSetup() {
-  return '<details style="margin-top:10px"><summary style="cursor:pointer">' +
-    'What real sign-in needs switched on</summary>' +
-    '<ol style="margin:8px 0 0 18px;line-height:1.75;font-size:.92rem">' +
-    '<li>Firebase -> Authentication -> <b>Sign-in method</b> -> Google -> Enable.</li>' +
-    '<li>Firebase -> Authentication -> <b>Settings -> Authorized domains</b> -> add <code>' +
-      (location.hostname || 'this site') + '</code>.</li>' +
-    '<li>Google Cloud -> APIs &amp; Services -> <b>Enable</b> both <b>YouTube Data API v3</b> and ' +
-      '<b>YouTube Analytics API</b>. The second is the one people forget, and without it sign-in ' +
-      'succeeds and this page stays empty.</li>' +
-    '<li>Google Cloud -> <b>OAuth consent screen</b>: the three YouTube scopes this asks for are ' +
-      'sensitive, so while the app is in Testing only listed test users can sign in.</li>' +
-    '</ol></details>';
-}
+/* Also in the channel menu: the link beside the name is hidden with the rest of
+   the connect row once the dashboard is up. */
+window.ncYtSignOut = function () {
+  const ended = dropToken();
+  try { localStorage.removeItem('nc_channels'); } catch (e) {}
+  return Promise.all([ended, auth.signOut()]).then(() => location.reload(), () => location.reload());
+};
 
 function signedInUI(name) {
   const b = document.getElementById('gbtn');
@@ -1337,13 +1319,14 @@ function signedInUI(name) {
     p.innerHTML = ncEsc(name || '') +
       ' &nbsp; <a href="#" class="signoutlink" style="color:#7E8AA6;font-size:0.85rem;">Sign out</a>';
     const so = p.querySelector('.signoutlink');
-    if (so) so.onclick = (e) => {
-      e.preventDefault();
-      const ended = dropToken();
-      try { localStorage.removeItem('nc_channels'); } catch (e) {}
-      Promise.all([ended, auth.signOut()]).then(() => location.reload(), () => location.reload());
-    };
+    if (so) so.onclick = (e) => { e.preventDefault(); window.ncYtSignOut(); };
   }
+  /* The Google session outlives the pass, which is for one tab and one hour. The
+     button may only go when there is a pass: hidden without one, somebody who
+     came back the next day had no way to connect. */
+  const pass = loadToken();
+  if (b && (!pass || window.ncWantsPress)) b.style.display = 'inline-block';
+  if (b && !pass) { b.textContent = 'Connect YouTube'; b.removeAttribute('data-t'); }
   /* The channel switcher sits in the dashboard header, which survives
      connectrow being hidden. Redraw it whenever the signed-in state changes. */
   if (window.NC_CH) NC_CH.render();
@@ -1370,19 +1353,23 @@ function ytProvider() {
 
 /* Turn a sign-in result into a working session, or say why not. Split out
    because the popup and the redirect both land here. */
-async function afterSignIn(result) {
+async function afterSignIn(result, was) {
   const cred = GoogleAuthProvider.credentialFromResult(result);
   if (!cred || !cred.accessToken) {
     note('Signed in to Google, but it did not hand over permission to read your YouTube channel. ' +
          'Press the button again and tick the YouTube box on the consent screen.');
     return;
   }
+  /* The old pass goes only now that there is a new one. It is ended at Google when
+     it belonged to a different account. For the same account it is not: ending one
+     pass there ends every pass that account gave, the new one with it. */
+  const old = heldToken(), uid = (result.user && result.user.uid) || '';
+  if (old && old !== cred.accessToken && was && uid && was !== uid && window.ncYtRevoke) ncYtRevoke(old);
   saveToken(cred.accessToken);
+  if (ytExtra === 'comments') { try { sessionStorage.removeItem('nc_yt_ask'); } catch (e) {} }
   const data = await api('channels?part=statistics,snippet,contentDetails&mine=true');
   if (data.error) {
-    note('Google signed you in, but YouTube refused the request: ' + data.error.message +
-         '<br>If it mentions the API being disabled, enable <b>YouTube Data API v3</b> for project ' +
-         '<code>novaclip-eaf8c</code> in the Google Cloud console.');
+    note('Google signed you in, but YouTube refused the request: ' + ncEsc(data.error.message) + '<br>Try again later.');
     return;
   }
   if (data.items && data.items.length) {
@@ -1421,49 +1408,65 @@ async function afterSignIn(result) {
   }
 }
 
-async function connect() {
-  note('Opening Google…', true);
+/* One way to Google for the first connection, for "reconnect" and for changing
+   channel. What is connected stays connected until something new arrives, so
+   closing Google's window changes nothing. */
+async function goGoogle(prompt, saying) {
+  note(saying, true);
+  const provider = ytProvider(), was = whoAmI();
+  if (prompt) provider.setCustomParameters({ prompt: prompt });
   try {
-    await afterSignIn(await signInWithPopup(auth, ytProvider()));
+    await afterSignIn(await signInWithPopup(auth, provider), was);
   } catch (e) {
     /* Pop-ups are blocked by default on plenty of phones and school-managed
        browsers. Rather than dead-ending, hand the whole page to Google and pick
        the result back up on the way in — that path cannot be blocked. */
     if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
       note('Pop-up blocked — sending you to Google instead…', true);
-      try { await signInWithRedirect(auth, ytProvider()); return; } catch (e2) { note(explainAuth(e2)); return; }
+      keepWay();
+      try { await signInWithRedirect(auth, provider); return; } catch (e2) { e = e2; }
     }
-    note(explainAuth(e));
+    window.__ncWantChannel = null;
+    const still = !!loadToken();
+    note((still ? 'Nothing was changed: you are still connected.<br>' : '') + explainAuth(e));
+    const b = document.getElementById('gbtn');
+    if (b && !still) b.style.display = 'inline-block';      /* "press the button again" needs a button */
     console.warn('sign-in failed', e);
   }
 }
+function connect() { return goGoogle('', 'Opening Google…'); }
 
 const btn = document.getElementById('gbtn');
 if (btn) btn.onclick = connect;
 window.ncAuthReady = true;   // tells the holding script above to stand down
 
-/* Asking for a scope the current token does not have means starting over: drop
-   the token so the Google screen shows the consent list again rather than
-   waving the existing grant through. Called from the two panels that can be
+/* Asking for a scope the current token does not have: prompt=consent, so the
+   Google screen shows the list again rather than waving the existing grant
+   through. Called from the two panels that can be
    refused a permission on their own. */
 window.ncReconnect = function (extra) {
   ytExtra = extra === 'money' || extra === 'comments' ? extra : '';
-  dropToken();
   const row = document.getElementById('connectrow');
   if (row) { row.style.display = 'block'; row.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-  connect();
+  goGoogle('consent', 'Opening Google…');
 };
 /* The Family Dashboard sends a parent here for the comment permission. Google's
    window only opens from a press, so this is a button and not an automatic. */
 (function () {
   let want = '';
   try { const u = new URL(location.href); want = u.searchParams.get('allow') || ''; if (want) { u.searchParams.delete('allow'); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch (e) {}
+  /* This page may reload itself once while it finds out who is signed in, and the
+     address no longer says it by then. Kept for a few minutes, or until allowed. */
+  try {
+    if (want === 'comments') sessionStorage.setItem('nc_yt_ask', String(Date.now()));
+    else if (Date.now() - (+sessionStorage.getItem('nc_yt_ask') || 0) < 6e5) want = 'comments';
+  } catch (e) {}
   if (want !== 'comments') return;
   const row = document.getElementById('connectrow');
   if (!row) return;
   window.ncAskingComments = true;
   row.style.display = 'block';
-  note('The comment scanner needs one more permission. Google calls it "Manage your YouTube account", because it has no smaller one for comments. ' +
+  document.getElementById('ytask').innerHTML = ('The comment scanner needs one more permission. Google calls it "Manage your YouTube account", because it has no smaller one for comments. ' +
     'NovaClip only reads with it and gives it back after the scan. <br><button type="button" id="ytallow" class="gbtn" style="margin-top:10px">Allow reading comments</button>');
   const b = document.getElementById('ytallow');
   if (b) b.onclick = function () { ncReconnect('comments'); };
@@ -1484,28 +1487,16 @@ window.ncReconnect = function (extra) {
      prompt=consent         — and show the permission screen, which is where
        a brand channel is actually chosen for a YouTube scope.
 
-   The stored token is dropped first so nothing on the page keeps drawing the
-   old channel's numbers while Google is open. auth.signOut() is deliberately
-   NOT called: the onAuthStateChanged handler below reloads the page on a null
-   user, which would close the popup flow before it finished. */
+   The stored token stays until a new one arrives, so closing the window leaves
+   everything as it was. auth.signOut() is deliberately NOT called: the
+   onAuthStateChanged handler below reloads the page on a null user, which would
+   close the popup flow before it finished. */
 window.ncSwitchChannel = async function (wantId) {
   window.__ncWantChannel = wantId || null;
   ytExtra = '';
-  dropToken();
   const row = document.getElementById('connectrow');
   if (row) row.style.display = 'block';
-  note('Opening Google so you can pick the channel…', true);
-  const p = ytProvider();
-  p.setCustomParameters({ prompt: 'select_account consent' });
-  try {
-    await afterSignIn(await signInWithPopup(auth, p));
-  } catch (e) {
-    if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
-      note('Pop-up blocked — sending you to Google instead…', true);
-      try { await signInWithRedirect(auth, p); return; } catch (e2) { note(explainAuth(e2)); return; }
-    }
-    note(explainAuth(e));
-  }
+  await goGoogle('select_account consent', 'Opening Google so you can pick the channel…');
 };
 
 /* Arrived from the switcher on another Studio page, which cannot do the auth
@@ -1550,7 +1541,7 @@ onAuthStateChanged(auth, (user) => {
   try { location.reload(); } catch (e) {}
 });
 // coming back from the redirect fallback
-getRedirectResult(auth).then(r => { if (r) afterSignIn(r); }).catch(e => note(explainAuth(e)));
+getRedirectResult(auth).then(r => { const w = takeWay(); if (r) return afterSignIn(r, w && w.was); }).catch(e => { takeWay(); note(explainAuth(e)); });
 </script>
 
 <!-- The creator level ladder, and the channel snapshot it and the parent
