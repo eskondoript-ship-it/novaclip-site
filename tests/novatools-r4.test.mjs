@@ -18,3 +18,6 @@ test('R4TOOL-17 the search finds tools by the normal words', () => {
   for (const [q, want] of [['cm to inches', 'cm to inch'], ['kg to lbs', 'kg to lb'], ['feet to meters', 'foot to m'], ['grams to ounces', 'g to oz'], ['kg to lb', 'kg to lb'], ['MB to GB', 'MB to GB'], ['megabytes to gigabytes', 'MB to GB'], ['square feet to square meters', 'sq foot to sq metre']]) assert.equal(P.T.typed(q)[0], want, q);
   assert.ok(P.T.typed('ounces').length); assert.ok(P.T.typed('color').some((n) => /colour/i.test(n))); assert.ok(P.T.typed('resize image').some((n) => /resize/i.test(n))); assert.equal(P.T.typed('qqzzx').length, 0); assert.match(P.$('sugg').innerHTML, /^$/); P.T.typed('cm to inches'); assert.match(P.$('sugg').innerHTML, /cm to inch</); P.T.typed('');
 });
+test('R4TOOL-18 an address with ?q= searches', () => {
+  const p = nt({ search: '?q=json' }); assert.equal(p.$('q').value, 'json'); assert.match(p.$('grid').innerHTML, /JSON formatter/); assert.doesNotMatch(p.$('grid').innerHTML, /Word counter/); assert.match(P.$('grid').innerHTML, /Word counter/);
+});

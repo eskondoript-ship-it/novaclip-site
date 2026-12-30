@@ -4177,6 +4177,8 @@ const UNIT_POP = {
 })();
 
 
+/* ?q=... is the address search engines are given for the search box (the JSON-LD above). */
+q = $('q').value = (new URLSearchParams(location.search).get('q') || '').slice(0, 80);
 render();
 
 /* Deep link on arrival: /tools.html?t=sz-youtube-thumbnail opens that tool with

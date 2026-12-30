@@ -36,7 +36,7 @@
   var LONG = { m: 'metre', km: 'kilometre', cm: 'centimetre', mm: 'millimetre', kg: 'kilogram', g: 'gram', mg: 'milligram', lb: 'pound', oz: 'ounce', ml: 'millilitre', 'fl oz': 'fluid ounce',
     MB: 'megabyte', KB: 'kilobyte', GB: 'gigabyte', TB: 'terabyte', PB: 'petabyte', 'km/h': 'kilometre per hour', 'm/s': 'metre per second', mph: 'mile per hour', kJ: 'kilojoule', kcal: 'kilocalorie', kWh: 'kilowatt hour', px: 'pixel', pt: 'point' };
   function short(u) {
-    var l = LONG[u] || u.replace(/^sq /, 'square ').replace(/metre$/, 'metre');
+    var l = LONG[u] || u.replace(/^sq /, 'square ');
     return bag([u, l, l.replace(/foot/, 'feet'), /(?:ch|x|s)$/.test(l) ? l + 'es' : l.replace(/y$/, 'ie').replace(/( per .*)?$/, 's$1'), ALSO[l] || ''].join(' '));
   }
   /* Words that say nothing about which tool is meant. */
