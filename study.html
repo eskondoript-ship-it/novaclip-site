@@ -94,13 +94,13 @@ h1 .g{background:linear-gradient(90deg,#7C5CFF,#00E5FF);-webkit-background-clip:
 .clock{font-size:clamp(2rem,7vw,2.7rem);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .phase{font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--nc-dim,#8B97B0)}
 .modes{display:flex;gap:6px;justify-content:center;margin-bottom:14px;flex-wrap:wrap}
-.mode{min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer;font:700 .82rem/1 inherit;
+.mode{min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer;font-weight:700;font-size:.82rem;line-height:1;font-family:inherit;
   border:1px solid var(--nc-line,rgba(255,255,255,.12));background:transparent;color:var(--nc-dim,#8B97B0)}
 .mode.on{background:linear-gradient(90deg,rgba(124,92,255,.28),rgba(0,229,255,.16));
   border-color:rgba(124,92,255,.5);color:var(--nc-text,#EAF2FF)}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 button.go{min-height:44px;padding:0 24px;border:0;border-radius:999px;cursor:pointer;
-  background:linear-gradient(90deg,#7C5CFF,#00E5FF);color:#04121a;font:800 .95rem/1 inherit}
+  background:linear-gradient(90deg,#7C5CFF,#00E5FF);color:#04121a;font-weight:800;font-size:.95rem;line-height:1;font-family:inherit}
 button.alt{background:transparent;color:var(--nc-text,#EAF2FF);
   border:1px solid var(--nc-line,rgba(255,255,255,.16))}
 .done{margin-top:14px;text-align:center;color:var(--nc-dim,#8B97B0);font-size:.86rem}
@@ -109,7 +109,7 @@ button.alt{background:transparent;color:var(--nc-text,#EAF2FF);
 .add{display:flex;gap:8px;margin-bottom:12px}
 .add input{flex:1;min-width:0;min-height:44px;padding:0 14px;border-radius:12px;font:inherit;
   background:var(--nc-bg,rgba(0,0,0,.25));color:inherit;border:1px solid var(--nc-line,rgba(255,255,255,.14))}
-.add button{min-height:44px;min-width:44px;border-radius:12px;cursor:pointer;font:800 1.1rem/1 inherit;
+.add button{min-height:44px;min-width:44px;border-radius:12px;cursor:pointer;font-weight:800;font-size:1.1rem;line-height:1;font-family:inherit;
   border:1px solid var(--nc-line,rgba(255,255,255,.16));background:transparent;color:inherit}
 ul.goals{list-style:none;display:flex;flex-direction:column;gap:7px}
 ul.goals li{display:flex;align-items:center;gap:11px;padding:11px 13px;border-radius:12px;
@@ -128,7 +128,7 @@ ul.goals .del:hover{color:#FF8A9B}
 /* ---- sound ---- */
 .sounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-bottom:14px}
 .snd{min-height:64px;border-radius:14px;cursor:pointer;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:5px;font:700 .8rem/1 inherit;
+  align-items:center;justify-content:center;gap:5px;font-weight:700;font-size:.8rem;line-height:1;font-family:inherit;
   border:1px solid var(--nc-line,rgba(255,255,255,.12));background:transparent;color:var(--nc-dim,#8B97B0)}
 .snd svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
 .snd.on{background:linear-gradient(135deg,rgba(124,92,255,.22),rgba(0,229,255,.12));

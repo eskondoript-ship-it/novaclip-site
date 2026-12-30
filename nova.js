@@ -12250,7 +12250,7 @@ window.ncSlang = function () {
     go.type = 'button';
     go.textContent = 'Reload';
     go.style.cssText = 'min-height:36px;padding:0 14px;border-radius:999px;cursor:pointer;border:0;' +
-      'background:linear-gradient(90deg,#7C5CFF,#00E5FF);color:#04121a;font:800 13px/1 inherit';
+      'background:linear-gradient(90deg,#7C5CFF,#00E5FF);color:#04121a;font-weight:800;font-size:13px;line-height:1;font-family:inherit';
     go.onclick = function () { asked = true; worker.postMessage({ type: 'SKIP_WAITING' }); };
     var no = document.createElement('button');
     no.type = 'button';

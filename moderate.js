@@ -644,7 +644,7 @@
         'border-top:1px solid var(--nc-line,rgba(255,255,255,.1))}',
       '.ncmod-b{min-height:92px}',
       '.ncmod-ai button{width:100%;min-height:40px;padding:10px 13px;border-radius:10px;cursor:pointer;',
-        'font:700 12.5px/1.3 inherit;color:inherit;background:var(--nc-bg3,rgba(255,255,255,.06));',
+        'font-weight:700;font-size:12.5px;line-height:1.3;font-family:inherit;color:inherit;background:var(--nc-bg3,rgba(255,255,255,.06));',
         'border:1px solid var(--nc-line2,rgba(255,255,255,.14))}',
       '.ncmod-ai button:hover{border-color:var(--nc-cyan,#00F0FF)}',
       '.ncmod-ai button[disabled]{opacity:.55;cursor:default}',

@@ -334,7 +334,7 @@
         'background:var(--nc-bg3,rgba(255,255,255,.06));color:inherit;border:1px solid var(--nc-line2,rgba(255,255,255,.14))}',
       '.ncph-chips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}',
       '.ncph-chips::-webkit-scrollbar{display:none}',
-      '.ncph-chip{flex:0 0 auto;min-height:38px;padding:8px 14px;border-radius:999px;cursor:pointer;font:600 13px/1 inherit;',
+      '.ncph-chip{flex:0 0 auto;min-height:38px;padding:8px 14px;border-radius:999px;cursor:pointer;font-weight:600;font-size:13px;line-height:1;font-family:inherit;',
         'background:var(--nc-bg3,rgba(255,255,255,.06));color:inherit;border:1px solid var(--nc-line2,rgba(255,255,255,.14))}',
       '.ncph-chip.on{background:var(--nc-cyan,#00F0FF);color:#04121a;border-color:transparent}',
       /* align-content and grid-auto-rows both say "a row is as tall as what
@@ -417,7 +417,7 @@
     var crBtn = el('button', null, 'Credits');
     crBtn.type = 'button';
     crBtn.style.cssText = 'flex:0 0 auto;min-height:36px;padding:8px 13px;border-radius:10px;' +
-      'cursor:pointer;font:700 12px inherit;background:transparent;color:inherit;' +
+      'cursor:pointer;font-weight:700;font-size:12px;font-family:inherit;background:transparent;color:inherit;' +
       'border:1px solid var(--nc-line2,rgba(255,255,255,.16))';
     crBtn.onclick = function () { if (window.NC_MEDIA) NC_MEDIA.credit.open(); };
     foot.appendChild(why);

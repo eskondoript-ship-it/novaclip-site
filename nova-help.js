@@ -347,7 +347,7 @@
        any question somebody could phrase. It reads the screen and explains it. */
     '#nchq-explain{width:100%;margin-bottom:9px;padding:11px 12px;border-radius:11px;cursor:pointer;' +
       'border:1px solid rgba(56,189,248,.4);background:rgba(56,189,248,.14);color:#dff1ff;' +
-      'font:700 13px/1.3 inherit;text-align:left}' +
+      'font-weight:700;font-size:13px;line-height:1.3;font-family:inherit;text-align:left}' +
     '#nchq-explain:hover{background:rgba(56,189,248,.26);color:#fff}' +
     '#nchq-explain:before{content:"\\1F50D  "}' +
     '#nchq-explain[disabled]{opacity:.6;cursor:default}' +
@@ -358,7 +358,7 @@
     '#nchq-ask input:focus{outline:none;border-color:rgba(167,139,250,.7)}' +
     '#nchq-ask input::placeholder{color:#7f8db0}' +
     '#nchq-ask .row button{padding:10px 15px;border-radius:10px;border:0;background:#7c5cff;color:#fff;' +
-      'font:700 13.5px/1 inherit;cursor:pointer}' +
+      'font-weight:700;font-size:13.5px;line-height:1;font-family:inherit;cursor:pointer}' +
     '#nchq-ask .row button[disabled]{opacity:.55;cursor:default}' +
     '#nchq-out{margin-top:10px;white-space:pre-wrap;color:#dbe4f7;line-height:1.6;unicode-bidi:plaintext}' +
     '#nchq-out:empty{margin:0}' +
@@ -366,7 +366,7 @@
     '#nchq-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}' +
     '#nchq-chips button{padding:7px 12px;border-radius:999px;cursor:pointer;text-align:left;' +
       'border:1px solid rgba(167,139,250,.35);background:rgba(167,139,250,.12);' +
-      'color:#d9d2ff;font:500 12.5px/1.35 inherit}' +
+      'color:#d9d2ff;font-weight:500;font-size:12.5px;line-height:1.35;font-family:inherit}' +
     '#nchq-chips button:hover{background:rgba(167,139,250,.26);color:#fff}' +
 
     /* The written steps, folded away. */

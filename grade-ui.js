@@ -100,7 +100,7 @@
       '.ncgr-x{width:40px;height:40px;flex:0 0 auto;border-radius:11px;cursor:pointer;font-size:20px;line-height:1;',
         'background:transparent;border:1px solid var(--nc-line2,rgba(255,255,255,.14));color:inherit}',
       '.ncgr-tabs{display:flex;gap:6px;padding:10px 16px 0}',
-      '.ncgr-tab{flex:1 1 0;min-height:40px;border-radius:11px;cursor:pointer;font:700 13px/1 inherit;',
+      '.ncgr-tab{flex:1 1 0;min-height:40px;border-radius:11px;cursor:pointer;font-weight:700;font-size:13px;line-height:1;font-family:inherit;',
         'background:var(--nc-bg3,rgba(255,255,255,.06));color:inherit;border:1px solid var(--nc-line2,rgba(255,255,255,.14))}',
       '.ncgr-tab.on{background:var(--nc-cyan,#00F0FF);color:#04121a;border-color:transparent}',
       '.ncgr-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:16px}',
@@ -109,7 +109,7 @@
       '.ncgr-row input[type=range]{flex:1 1 auto;min-width:0;min-height:32px}',
       '.ncgr-row .v{flex:0 0 46px;text-align:right;font:600 12px/1 ui-monospace,monospace}',
       '.ncgr-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}',
-      '.ncgr-chip{min-height:38px;padding:8px 13px;border-radius:999px;cursor:pointer;font:600 13px/1 inherit;',
+      '.ncgr-chip{min-height:38px;padding:8px 13px;border-radius:999px;cursor:pointer;font-weight:600;font-size:13px;line-height:1;font-family:inherit;',
         'background:var(--nc-bg3,rgba(255,255,255,.06));color:inherit;border:1px solid var(--nc-line2,rgba(255,255,255,.14))}',
       '.ncgr-chip.on{background:var(--nc-cyan,#00F0FF);color:#04121a;border-color:transparent}',
       '.ncgr-canvas{width:100%;max-width:340px;aspect-ratio:1;display:block;margin:0 auto 14px;',
@@ -123,7 +123,7 @@
       '.ncgr-foot{display:flex;gap:8px;align-items:center;padding:11px 16px;',
         'border-top:1px solid var(--nc-line,rgba(255,255,255,.1))}',
       '.ncgr-foot .note{flex:1 1 auto;font-size:11.5px;color:var(--nc-dim,#8c96ad)}',
-      '.ncgr-foot button{min-height:40px;padding:9px 15px;border-radius:11px;cursor:pointer;font:700 13px/1 inherit;',
+      '.ncgr-foot button{min-height:40px;padding:9px 15px;border-radius:11px;cursor:pointer;font-weight:700;font-size:13px;line-height:1;font-family:inherit;',
         'background:var(--nc-bg3,rgba(255,255,255,.06));color:inherit;border:1px solid var(--nc-line2,rgba(255,255,255,.14))}',
       '@media (max-width:760px){.ncgr-veil{padding:0}',
         '.ncgr{width:100%;height:100%;max-height:none;border-radius:0;border:0}}'
@@ -322,7 +322,7 @@
       var box = el('div');
       box.style.cssText = 'margin-bottom:18px';
       var h = el('div', null, range[1]);
-      h.style.cssText = 'font:800 11px/1 inherit;letter-spacing:.09em;text-transform:uppercase;' +
+      h.style.cssText = 'font-weight:800;font-size:11px;line-height:1;font-family:inherit;letter-spacing:.09em;text-transform:uppercase;' +
         'color:var(--nc-dim,#8c96ad);margin-bottom:9px';
       box.appendChild(h);
       [['r', 'Red', '#f87171'], ['g', 'Green', '#4ade80'], ['b', 'Blue', '#60a5fa']].forEach(function (ch) {

@@ -75,3 +75,7 @@ test('R4SITE-18 a sale is counted at its own price, also in a currency without c
   const s = read('pay-return.html'), sale = async (amount, currency) => { const got = [], ls = { getItem: () => null, setItem() {} }, f = s.slice(s.indexOf('  function count(j) {'), s.indexOf('\n})();', s.indexOf('  function money('))); const window = { gtag: (...a) => got.push(a[2]) }; const api = new Function('localStorage', 'window', 'crypto', 'sid', f + '; return { count: count, money: money };')(ls, window, crypto, 'x'); api.count({ amount, currency, plan: 'p' }); await new Promise((ok) => setTimeout(ok, 30)); return [got[0].value, api.money(amount, currency)]; };
   const digits = (x) => x.replace(/[^\d]/g, ''); let r = await sale(1800, 'jpy'); assert.equal(r[0], 1800); assert.equal(digits(r[1]), '1800'); r = await sale(499, 'eur'); assert.equal(r[0], 4.99); assert.equal(digits(r[1]), '499'); r = await sale(8490000, 'idr'); assert.equal(r[0], 84900);
 });
+test('R4SITE-19 no font rule that the browser throws away', () => {
+  const bad = []; for (const f of readdirSync(dir).filter((f) => /\.(html|js|jsx|css)$/.test(f))) for (const m of read(f).matchAll(/[^-\w]font:\s*[^;'"}{]*\S\s+inherit\s*(?=[;'"}!])/g)) bad.push(f + ' ' + m[0].trim());
+  assert.deepEqual(bad, [], 'inherit cannot be the family inside the short form'); assert.match(read('game.html'), /font-weight:600;font-size:14px;line-height:1;font-family:inherit/);
+});
