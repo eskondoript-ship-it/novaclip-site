@@ -2329,8 +2329,10 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   var spaceHeld = false, prevTool = null;
   addEventListener('keydown', function (e) {
     if (working) { if (e.key === 'Escape') working.stop(); return; }
-    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || ''));
-    if (e.code === 'Space' && !typing && !spaceHeld) {
+    var tag = e.target.tagName || '', slider = tag === 'INPUT' && /^(range|checkbox|color)$/.test(e.target.type);
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag) && !(slider && (e.ctrlKey || e.metaKey));
+    /* Space belongs to the button that has the focus, for everybody without a mouse. */
+    if (e.code === 'Space' && !typing && !spaceHeld && !(e.target.closest && e.target.closest('button,a,summary,label,[role=button]'))) {
       spaceHeld = true; prevTool = tool; setTool('pan'); e.preventDefault(); return;
     }
     if (typing) return;
