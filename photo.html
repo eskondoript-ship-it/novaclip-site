@@ -781,14 +781,65 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
      Under the account that made it, so signing out and handing the computer on
      does not open the next person's editor on this person's photo.
+
+     And under the tab: two open tabs wrote over each other, and the one saved
+     last came back in both. A tab holds its name with a lock for as long as it is
+     open. A new visit takes over the newest picture that no open tab holds.
      ========================================================================== */
   var saveTimer = null, saving = null, again = false;
   var MAX_PX = 50e6;                   /* past this a save would freeze the tab */
   try { localStorage.removeItem('ncphoto_session'); } catch (e) {}
 
-  function saveKey() {
+  function mine() {
     var t = ''; try { t = localStorage.getItem('nc_data_of') || ''; } catch (e) {}
     return 'doc:' + t;
+  }
+  var tab = null;                        /* '' is the one from before there were several */
+  function saveKey() { return mine() + (tab ? '|' + tab : ''); }
+  function setTab(id) { tab = id; try { sessionStorage.setItem('ncphoto_tab', id); } catch (e) {} }
+  /* true when no other tab has it, and then it is ours until this page closes */
+  function hold(id) {
+    if (!navigator.locks) return Promise.resolve(true);
+    return new Promise(function (yes) {
+      navigator.locks.request('ncphoto|' + id, { ifAvailable: true }, function (got) {
+        yes(!!got);
+        return got ? new Promise(function () {}) : null;
+      }).catch(function () { yes(true); });
+    });
+  }
+  function fresh() {
+    var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    return hold(id).then(function () { setTab(id); });
+  }
+  /* The record this tab goes on with: its own after a reload, else the newest
+     that is free. Five are kept. */
+  function pick() {
+    var was = null; try { was = sessionStorage.getItem('ncphoto_tab'); } catch (e) {}
+    var pre = mine(), keys, all;
+    return store('readonly', function (d) { return d.getAllKeys(); }).then(function (k) {
+      keys = k; return store('readonly', function (d) { return d.getAll(); });
+    }).then(function (v) {
+      all = keys.map(function (k, i) { return { k: k, v: v[i] || {} }; }).filter(function (o) { return o.k === pre || String(o.k).indexOf(pre + '|') === 0; });
+      all.forEach(function (o) { o.id = o.k.slice(pre.length + 1); });
+      all.sort(function (a, b) { return (b.v.at || 0) - (a.v.at || 0); });
+      var own = was === null ? [] : all.filter(function (o) { return o.id === was; });
+      var line = own.concat(all.filter(function (o) { return own.indexOf(o) < 0; }));
+      return (function next(i) {
+        if (i >= line.length) return fresh().then(function () { return null; });
+        return hold(line[i].id).then(function (free) {
+          if (!free) return next(i + 1);
+          setTab(line[i].id);
+          tidy(all.slice(5));
+          return line[i].v;
+        });
+      })(0);
+    });
+  }
+  function tidy(old) {
+    old.forEach(function (o) {
+      if (o.id === tab) return;
+      hold(o.id).then(function (free) { if (free) store('readwrite', function (d) { return d.delete(o.k); }).catch(function () {}); });
+    });
   }
   function store(mode, act) {
     return new Promise(function (yes, no) {
@@ -804,17 +855,24 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   }
   function png(c) { return new Promise(function (yes) { c.toBlob(yes, 'image/png'); }); }
 
-  var warned = false;
+  var warned = false, warnedBig = false;
   function saveNow() {
     clearTimeout(saveTimer); saveTimer = null;
     if (!loaded) return;
+    if (tab === null) { saveDoc(); return; }     /* still looking for the last one */
     if (saving) { again = true; return; }        /* one at a time, newest last */
     if (doc.w * doc.h > MAX_PX) {
-      if (!warned) { warned = true; toast('This photo is too large to keep between visits. Export it before you leave.'); }
+      if (!warnedBig) {
+        warnedBig = true; toast('This photo is too large to keep between visits. Export it before you leave.');
+        /* and the picture it replaced does not come back in its place */
+        var none = { at: Date.now(), tooLarge: true }, at = saveKey();
+        store('readwrite', function (d) { return d.put(none, at); }).catch(function () {});
+      }
       return;
     }
+    warnedBig = false;
     var key = saveKey();
-    var data = { w: doc.w, h: doc.h, active: doc.active, nextId: nextId };
+    var data = { at: Date.now(), w: doc.w, h: doc.h, active: doc.active, nextId: nextId };
     saving = Promise.all(doc.layers.map(function (l) {
       var o = { name: l.name, visible: l.visible, opacity: l.opacity, blend: l.blend,
                 locked: l.locked, adj: Object.assign({}, l.adj), maskOn: l.maskOn };
@@ -835,7 +893,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   function saveDoc() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
 
   function loadDoc() {
-    return store('readonly', function (d) { return d.get(saveKey()); }).then(function (data) {
+    return pick().then(function (data) {
       if (!data || !data.layers || !data.layers.length) return;
       return Promise.all(data.layers.map(function (l) {
         return Promise.all([createImageBitmap(l.canvas), l.mask ? createImageBitmap(l.mask) : null]);
@@ -864,7 +922,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         fitZoom(); render(); paintDock(); syncBar();
         toast('Your last photo is back');
       });
-    }).catch(function () {});
+    }).catch(function () { if (tab === null) setTab(Date.now().toString(36)); });
   }
 
   /* After every push and every brush stroke; and at once when the tab goes away,
