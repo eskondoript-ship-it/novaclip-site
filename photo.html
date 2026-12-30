@@ -163,7 +163,7 @@ button.danger:hover{border-color:var(--pink);color:var(--pink)}
 .rail hr{width:24px;border:0;border-top:1px solid var(--line);margin:6px 0}
 
 /* ---- stage ---- */
-.stage{position:relative;overflow:hidden;background:
+.stage{position:relative;overflow:hidden;touch-action:none;background:
   linear-gradient(45deg,rgba(255,255,255,.03) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.03) 75%),
   linear-gradient(45deg,rgba(255,255,255,.03) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.03) 75%);
   background-size:22px 22px;background-position:0 0,11px 11px;
@@ -999,11 +999,40 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     };
   }
 
-  view.addEventListener('pointerdown', function (e) {
-    if (!loaded) return;
+  /* ONE FINGER WORKS, TWO FINGERS ZOOM. A second finger used to be taken for the
+     first one having jumped, and drew a line across the picture. What the first
+     finger had just begun when the second came down is taken back; once it has
+     been at it for a moment, a second one is a hand resting on the glass. */
+  var fingers = {}, first = null;
+  function pinch() {
+    var k = Object.keys(fingers), a = fingers[k[0]], b = fingers[k[1]];
+    return { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+  function takeBack() {
+    drag = null; shapePreview = null;
+    if (!first || first.outside) return;
+    if (undoStack.length && undoStack[undoStack.length - 1] !== first.top) restore(undoStack.pop());
+    sel = first.sel; cropBox = first.crop; cloneSrc = first.clone;
+    paintDock(); syncBar(); drawOverlay();
+  }
+
+  $('stage').addEventListener('pointerdown', function (e) {
+    if (!loaded || working || e.button > 0) return;          /* only the left button paints */
+    var inside = e.target === view;
+    fingers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    try { (inside ? view : this).setPointerCapture(e.pointerId); } catch (x) {}
+    var down = Object.keys(fingers).length;
+    if (down > 1) {
+      if (down === 2 && (first.outside || !first.moved || tool === 'pan' || performance.now() - first.t < 400)) {
+        takeBack(); drag = { mode: 'pinch', at: pinch() };
+      }
+      return;
+    }
+    first = { id: e.pointerId, t: performance.now(), x: e.clientX, y: e.clientY, outside: !inside, moved: false,
+              top: undoStack[undoStack.length - 1], sel: sel, crop: cropBox, clone: cloneSrc };
+    if (!inside) return;
     var p = atImage(e);
     var l = active();
-    view.setPointerCapture(e.pointerId);
 
     /* A tool registered by photo-fx.js gets first refusal. Its handler owns the
        whole gesture — returning a drag object here routes the matching move and
@@ -1042,8 +1071,18 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     }
   });
 
-  view.addEventListener('pointermove', function (e) {
+  $('stage').addEventListener('pointermove', function (e) {
+    if (fingers[e.pointerId]) fingers[e.pointerId] = { x: e.clientX, y: e.clientY };
     if (!drag || !loaded) return;
+    if (drag.mode === 'pinch') {
+      if (Object.keys(fingers).length < 2) return;
+      var n = pinch(), o = drag.at;
+      panX += n.x - o.x; panY += n.y - o.y; drag.at = n;
+      zoomTo(zoom * n.d / o.d, n.x, n.y);
+      return;
+    }
+    if (first && e.pointerId !== first.id) return;
+    if (first && Math.hypot(e.clientX - first.x, e.clientY - first.y) > 8) first.moved = true;
     var p = atImage(e);
 
     if (drag.ext && EXT.tools[drag.ext] && EXT.tools[drag.ext].move) {
@@ -1094,8 +1133,18 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     }
   });
 
-  view.addEventListener('pointerup', function (e) {
+  $('stage').addEventListener('pointercancel', function (e) {
+    var mine = first && e.pointerId === first.id;
+    delete fingers[e.pointerId];
+    if (!drag || !mine || drag.mode === 'pinch') { if (!Object.keys(fingers).length) drag = null; return; }
+    if (drag.mode === 'paint' || drag.mode === 'clone' || drag.mode === 'pan') { scheduleSave(); drag = null; paintDock(); }
+    else takeBack();                     /* where it would have ended is not known */
+  });
+  $('stage').addEventListener('pointerup', function (e) {
+    delete fingers[e.pointerId];
     if (!drag) return;
+    if (drag.mode === 'pinch') { if (!Object.keys(fingers).length) drag = null; return; }
+    if (first && e.pointerId !== first.id) return;
     if (drag.ext && EXT.tools[drag.ext] && EXT.tools[drag.ext].up) {
       EXT.tools[drag.ext].up(atImage(e), e, drag);
       scheduleSave();                    /* not only when it began: that save ran before the gradient was there */
