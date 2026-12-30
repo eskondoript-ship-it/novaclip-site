@@ -41,6 +41,9 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
   const last = p.locator('#lastrow button'); say(await last.count() === 4, 'after a reload the last pages are there', String(await last.count()));
   if (await last.count()) { await last.last().click(); await p.waitForTimeout(400); }
   say(/Goal: 1000/.test(await inside('document.body.innerText')), 'and open again', await inside('document.body.innerText'));
+  const as = async (of) => { await p.evaluate((of) => of ? localStorage.setItem('nc_data_of', of) : localStorage.removeItem('nc_data_of'), of); await p.reload(); await p.waitForTimeout(700); return last.count(); };
+  const own = await p.evaluate(() => localStorage.getItem('nc_data_of') || ''); say(await as(own || 'ana') === 4, 'the account they were made under has them');
+  say(await as('budi') === 0, 'the next person to sign in on this computer does not get them'); say(await as(own || 'ana') === 4, 'and they are back when the first one returns');
   say(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'fits 360 pixels');
   await r.b.close(); console.log(fails ? fails + ' FAILED' : 'all ok'); process.exit(fails ? 1 : 0);
 })();

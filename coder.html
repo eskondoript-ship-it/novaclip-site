@@ -423,6 +423,10 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
      A page used to live in one variable, so a reload or the next request lost
      it. The last five are kept in this browser. */
   const KEEP = 5;
+  /* Under the account that made them, like the projects: the next person to sign in
+     on a shared computer does not get them. One from before there was an account
+     goes to the first. */
+  const mine = () => { try { return localStorage.getItem('nc_data_of') || ''; } catch (e) { return ''; } };
   let bench = null;
   function shelf() {
     return bench || (bench = new Promise((ok, no) => {
@@ -433,19 +437,23 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
   }
   async function kept() {
     const db = await shelf();
-    return new Promise((ok, no) => { const q = db.transaction('pages').objectStore('pages').getAll(); q.onsuccess = () => ok(q.result.reverse()); q.onerror = () => no(q.error); });
+    return new Promise((ok, no) => { const q = db.transaction('pages').objectStore('pages').getAll(); q.onsuccess = () => { const me = mine(); ok(q.result.filter(p => !p.of || p.of === me).reverse()); }; q.onerror = () => no(q.error); });
   }
   async function keep() {
     try {
       const old = await kept(), st = (await shelf()).transaction('pages', 'readwrite').objectStore('pages');
-      st.put({ at: Date.now(), wish, said, notes, file });
+      st.put({ at: Date.now(), of: mine(), wish, said, notes, file });
+      if (mine()) old.slice(0, KEEP - 1).forEach(p => { if (!p.of) st.put({ ...p, of: mine() }); });
       old.slice(KEEP - 1).forEach(p => st.delete(p.at));
       st.transaction.oncomplete = lastOnes;
     } catch (e) {}
   }
   async function lastOnes() {
     let all = [];
-    try { all = await kept(); } catch (e) {}
+    try {
+      all = await kept();
+      if (mine() && all.some(p => !p.of)) { const st = (await shelf()).transaction('pages', 'readwrite').objectStore('pages'); all.forEach(p => { if (!p.of) st.put({ ...p, of: mine() }); }); }
+    } catch (e) {}
     $('last').style.display = all.length ? 'block' : 'none';
     $('lastrow').textContent = '';
     all.forEach(p => {
