@@ -413,7 +413,7 @@
       anchors.sort(function (x, y) { return x - y; }).forEach(function (t) {
         if (t - last < 1.2 || t > a.duration - 0.3) return;
         last = t;
-        fx.push({ kind: 'punch', at: t, len: 0.22, amount: 0.055 });
+        fx.push({ kind: 'punch', at: t, len: 0.22, amount: 0.055, cut: nearest(a.cuts, t, 0.2) !== null });
       });
     }
 
@@ -786,8 +786,16 @@
     }
     var m = text.match(/\{[\s\S]*\}/);
     if (!m) throw new Error('The AI answered in a shape this page could not read.');
-    var o = JSON.parse(m[0]);
-    return { hook: String(o.hook || ''), middle: String(o.middle || ''), end: String(o.end || '') };
+    var o = null;
+    try { o = JSON.parse(m[0]); }
+    catch (e) { try { o = JSON.parse(m[0].replace(/,(\s*[}\]])/g, '$1')); } catch (e2) {} }
+    if (!o) throw new Error('The AI answered in a shape this page could not read. Try again.');
+    return { hook: short(o.hook), middle: short(o.middle), end: short(o.end) };
+  }
+  /* What the box on the page takes, cut between words. */
+  function short(t) {
+    t = String(t || '').trim();
+    return t.length <= 60 ? t : t.slice(0, 61).replace(/\s+\S*$/, '').slice(0, 60);
   }
 
   /* ======================================================================

@@ -233,6 +233,7 @@ html[data-embed] .step:first-of-type{margin-top:0}
           <button class='btn go' id='play'>Play preview</button>
           <button class='btn' id='export'>Export the hyped version</button>
         </div>
+        <p class='sub' id='esize' style='margin:8px 0 0'></p>
         <div class='bar' id='ebar' hidden><i></i></div>
         <div id='say4'></div>
       </div>
@@ -311,14 +312,17 @@ html[data-embed] .step:first-of-type{margin-top:0}
       return say('say1', 'no', 'That is not a video', 'Drop an MP4, WebM or MOV.');
     }
     if (srcURL) URL.revokeObjectURL(srcURL);
-    srcURL = URL.createObjectURL(f);
+    var mine = srcURL = URL.createObjectURL(f);     /* two dropped quickly: only the last one is wanted */
     say('say1', '', '');
     bar('bar', 0);
     try {
-      analysis = await window.NC_HYPE.analyse(srcURL, function (label, p) {
+      var read = await window.NC_HYPE.analyse(mine, function (label, p) {
+        if (srcURL !== mine) return;
         bar('bar', p);
         say('say1', 'ok', label, '');
       });
+      if (srcURL !== mine) return;
+      analysis = read; fx = null;              /* nor the words typed for the clip before */
       bar('bar', null);
       say('say1', 'ok', 'Read ' + f.name,
         analysis.dense
@@ -328,6 +332,7 @@ html[data-embed] .step:first-of-type{margin-top:0}
       showAnalysis();
       rebuild();
     } catch (err) {
+      if (srcURL !== mine) return;
       bar('bar', null);
       say('say1', 'no', 'Could not read that clip', err && err.message ? err.message : String(err));
     }
@@ -422,6 +427,7 @@ html[data-embed] .step:first-of-type{margin-top:0}
 
   var WHY = {
     punch: 'On a beat that lands on a cut you already made — it reinforces your edit instead of fighting it.',
+    beat: 'On a beat of the music. There is no cut of yours close to it.',
     wash: 'Over a stretch where motion and loudness both sit below this clip\'s own median.',
     music: 'Generated here at your clip\'s tempo. Nothing is downloaded and nothing is licensed.'
   };
@@ -440,7 +446,7 @@ html[data-embed] .step:first-of-type{margin-top:0}
       d.innerHTML =
         '<div class="top"><span class="tag ' + e.kind + '">' + label + '</span>' +
         '<span class="at">' + fmt(e.at) + (e.kind === 'music' ? '' : ' → ' + fmt(e.at + e.len)) + '</span></div>' +
-        '<div class="why">' + (e.hint || WHY[e.kind] || '') + '</div>';
+        '<div class="why">' + (e.hint || WHY[e.kind === 'punch' && !e.cut ? 'beat' : e.kind] || '') + '</div>';
       if (e.kind === 'words') {
         var inp = document.createElement('input');
         inp.type = 'text';
@@ -477,23 +483,29 @@ html[data-embed] .step:first-of-type{margin-top:0}
     if (!srcURL) return;
     var b = $('ai');
     b.disabled = true;
+    /* The words are about this clip. Another one may be open when they come. */
+    var asked = srcURL;
     try {
-      var w = await window.NC_HYPE.askWords(srcURL, function (m) { say('sayAI', 'ok', m, ''); });
-      if (!w.hook && !w.middle && !w.end) {
+      var w = await window.NC_HYPE.askWords(asked, function (m) { if (srcURL === asked) say('sayAI', 'ok', m, ''); });
+      if (srcURL !== asked) say('sayAI', '', '');
+      else if (!w.hook && !w.middle && !w.end) {
         say('sayAI', 'no', 'The AI would not guess',
           'It could not tell what the clip is about from four frames, and said so instead of ' +
           'inventing a caption for the wrong video. Write them yourself.');
       } else {
+        var put = 0;
         fx.forEach(function (e) {
           if (e.kind !== 'words') return;
-          if (w[e.slot]) e.text = w[e.slot];
+          if (w[e.slot]) { e.text = w[e.slot]; put++; }
         });
         drawList();
         drawAt(0.6);
-        say('sayAI', 'ok', 'Three captions written', 'Edit any of them — they are only a starting point.');
+        if (!put) say('sayAI', 'no', 'There was nowhere to put the words', 'This plan has no captions in it. Tick the words above and ask again.');
+        else say('sayAI', 'ok', ['One caption written', 'Two captions written', 'Three captions written'][Math.min(3, put) - 1], 'Edit any of them — they are only a starting point.');
       }
     } catch (err) {
-      say('sayAI', 'no', 'The AI could not answer', err && err.message ? err.message : String(err));
+      if (srcURL !== asked) say('sayAI', '', '');
+      else say('sayAI', 'no', 'The AI could not answer', err && err.message ? err.message : String(err));
     }
     b.disabled = false;
   });
@@ -507,8 +519,19 @@ html[data-embed] .step:first-of-type{margin-top:0}
     stage.width = Math.min(1280, w);
     stage.height = Math.round(stage.width * (h / w));
     stage.style.aspectRatio = w + '/' + h;
+    var out = exportSize();
+    $('esize').textContent = out.smaller ? 'The file will be ' + out.width + ' × ' + out.height + ', smaller than your video.' : '';
   }
 
+  /* THE FILE IS THE SIZE OF THE CLIP. It was the size of the preview, so a
+     1920x1080 video came out as 1280x720 and nothing said so. Past 1920 on the
+     long side it is made smaller, because it is recorded as it plays and a
+     phone cannot draw 4K that fast; then the line under the button says it. */
+  function exportSize() {
+    var w = (analysis && analysis.width) || stage.width, h = (analysis && analysis.height) || stage.height;
+    var k = Math.min(1, 1920 / Math.max(w, h)), even = function (n) { return Math.max(2, Math.round(n * k / 2) * 2); };
+    return { width: k < 1 ? even(w) : w, height: k < 1 ? even(h) : h, smaller: k < 1 };
+  }
   function drawAt(t) {
     if (!srcURL || !fx) return;
     if (vid.src !== srcURL) { vid.src = srcURL; }
@@ -553,13 +576,14 @@ html[data-embed] .step:first-of-type{margin-top:0}
   $('export').addEventListener('click', async function () {
     if (!srcURL || !fx) return;
     var b = $('export');
+    var size = exportSize();
     b.disabled = true;
     bar('ebar', 0);
     say('say4', 'ok', 'Recording in real time',
       'A browser encodes a stream at the speed of the clock, so this takes about as long as the clip. Keep this tab in front.');
     try {
       var out = await window.NC_HYPE.exportVideo(srcURL, fx, {
-        width: stage.width, height: stage.height,
+        width: size.width, height: size.height,
         music: $('t_music').checked,
         onHold: function (on) {
           if (on) say('say4', 'ok', 'Waiting for you', 'The recording stopped when you left this tab. It goes on from the same place when you are back.');
@@ -576,7 +600,7 @@ html[data-embed] .step:first-of-type{margin-top:0}
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
       say('say4', 'ok', 'Saved',
-        Math.round(out.blob.size / 1024) + ' KB. Take it to Publish when you want the title and the thumbnail.');
+        size.width + ' × ' + size.height + ', ' + Math.round(out.blob.size / 1024) + ' KB. Take it to Publish when you want the title and the thumbnail.');
     } catch (err) {
       bar('ebar', null);
       say('say4', 'no', 'Export failed', err && err.message ? err.message : String(err));
