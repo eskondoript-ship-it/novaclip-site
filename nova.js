@@ -634,7 +634,7 @@ const T = {
      "publish" above, which already says it in every language. */
   st_postall_h: { en:"Post everywhere", id:"Posting ke semua" },
   st_postall_why: { en:"Post one video to YouTube, TikTok and Instagram, now or later", id:"Posting satu video ke YouTube, TikTok, dan Instagram, sekarang atau nanti" },
-  st_clear: { en:"Clear", id:"Kosongkan" },
+  st_clear: { en:"Clear", pt:"Limpar", id:"Kosongkan" },
   st_clear_sure: { en:"Clear what is written here? This cannot be undone.", id:"Kosongkan tulisan di sini? Ini tidak bisa dibatalkan." },
   st_ed_saving: { en:"Saving your project…", id:"Menyimpan proyekmu…" },
   st_ed_unsaved: { en:"Your newest edits could not be saved. Leave the editor and lose them?", id:"Editan terbarumu tidak bisa disimpan. Tetap keluar dari editor dan kehilangan editan itu?" },
