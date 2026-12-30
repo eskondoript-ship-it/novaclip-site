@@ -713,7 +713,7 @@
  "Ink bleed": "Tinta meluber",
  "Install the Family Shield": "Pasang Family Shield",
  "Irregular blots spread and merge until the frame is gone.": "Noda tak beraturan menyebar dan menyatu sampai frame hilang.",
- "It does": "Ia bisa",
+ "It does": "Ini",
  "It does not watch the video, so a clean title on a bad video can still get through. It is a filter, not a guarantee, and it is not a substitute for knowing what your kid watches.": "Ia tidak menonton videonya, jadi judul yang bersih pada video yang buruk masih bisa lolos. Ini filter, bukan jaminan, dan bukan pengganti untuk tahu apa yang ditonton anakmu.",
  "It is generated here, in your browser, at your clip's tempo — no track is downloaded and none is licensed. That is deliberate: a bed taken from somewhere else is somebody's copyright sitting on your upload, and a claim on your channel is a real cost to you.": "Musik ini dibuat di sini, di browser-mu, sesuai tempo klipmu — tidak ada lagu yang diunduh atau dilisensikan. Itu disengaja: musik latar yang diambil dari tempat lain adalah hak cipta orang lain di unggahanmu, dan klaim di channel-mu adalah kerugian nyata bagimu.",
  "It is told not to invent statistics and it mostly does not, but \"mostly\" is not \"never\", and a made-up figure looks exactly like a real one.": "Ia diminta untuk tidak mengarang statistik dan biasanya memang tidak, tapi \"biasanya\" bukan \"tidak pernah\", dan angka karangan terlihat persis seperti angka asli.",
