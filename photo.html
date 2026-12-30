@@ -1059,21 +1059,17 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     if (drag.mode === 'select' || drag.mode === 'crop') {
       var box = norm(drag.x0, drag.y0, p.x, p.y);
       if (drag.mode === 'crop' && cropRatio) {
-        /* lock the crop box to the selected aspect ratio: the first axis
-           the user drags past 10 px decides which edge is the master */
-        if (!drag.ratioAxis) {
-          if (Math.abs(p.x - drag.x0) > 10 || Math.abs(p.y - drag.y0) > 10)
-            drag.ratioAxis = Math.abs(p.x - drag.x0) >= Math.abs(p.y - drag.y0) ? 'w' : 'h';
-        }
-        /* the shape is kept, and so is the picture's edge: whichever side runs out
-           first decides the size */
-        if (drag.ratioAxis) {
-          var rw = drag.ratioAxis === 'w' ? box.w : box.h * cropRatio;
-          rw = Math.min(rw, doc.w, doc.h * cropRatio);
-          box.w = Math.max(1, Math.round(rw)); box.h = Math.max(1, Math.min(doc.h, Math.round(rw / cropRatio)));
-          box.x = Math.max(0, Math.min(doc.w - box.w, drag.ratioAxis === 'w' ? box.x : Math.round(drag.x0 - box.w / 2)));
-          box.y = Math.max(0, Math.min(doc.h - box.h, drag.ratioAxis === 'w' ? Math.round(drag.y0 - box.h / 2) : box.y));
-        }
+        /* The corner where the drag began stays, and the box grows towards the
+           pointer in its shape, until the picture's edge on that side. It was
+           hung around the height of the first corner before, so what came out was
+           not what had been dragged over. */
+        var sx = Math.max(0, Math.min(doc.w, drag.x0)), sy = Math.max(0, Math.min(doc.h, drag.y0));
+        var left = p.x < sx, up = p.y < sy;
+        var rw = Math.max(Math.abs(p.x - sx), Math.abs(p.y - sy) * cropRatio);
+        rw = Math.min(rw, left ? sx : doc.w - sx, (up ? sy : doc.h - sy) * cropRatio);
+        box.w = Math.max(1, Math.round(rw)); box.h = Math.max(1, Math.round(rw / cropRatio));
+        box.x = Math.max(0, Math.min(doc.w - box.w, left ? sx - box.w : sx));
+        box.y = Math.max(0, Math.min(doc.h - box.h, up ? sy - box.h : sy));
       }
       if (drag.mode === 'crop') cropBox = box; else sel = box.w > 2 && box.h > 2 ? box : null;
       drawOverlay();
