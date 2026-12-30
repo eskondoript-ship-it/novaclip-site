@@ -1986,189 +1986,308 @@ IMPL['cleanup'] = {
     'The picture never leaves this tab.</p>',
   wire() {
     const cv = $('cuC'), ctx = cv.getContext('2d', { willReadFrequently: true });
-    let img = null, mask = null, painting = false, history = [];
+    let img = null, mask = null, last = null, finger = null, history = [], work = null;
+    /* The picture in its own size is kept beside the one on the screen, and what
+       is repaired is repaired in both. Each step back holds the piece it changed. */
+    let full = null, fctx = null, steps = [];
     const brush = () => +$('cuBrush').value;
     $('cuBrush').oninput = () => { $('cuBs').textContent = brush(); };
 
     onImg(i => {
+      if (work) work.stop();
       img = i;
-      /* Capped at 1400px on the long edge. The search is O(hole x window) and
-         a 6000px phone photo would take minutes for no visible gain. */
-      const s = Math.min(1, 1400 / Math.max(i.naturalWidth, i.naturalHeight));
-      cv.width = Math.round(i.naturalWidth * s);
-      cv.height = Math.round(i.naturalHeight * s);
-      ctx.drawImage(i, 0, 0, cv.width, cv.height);
+      const NW = i.naturalWidth, NH = i.naturalHeight;
+      /* A browser that cannot hold a canvas this large gives an empty one. */
+      const sheet = most => {
+        const k = Math.min(1, Math.sqrt(most / (NW * NH)));
+        full = document.createElement('canvas');
+        full.width = Math.max(1, Math.round(NW * k)); full.height = Math.max(1, Math.round(NH * k));
+        fctx = full.getContext('2d', { willReadFrequently: true });
+        if (!fctx) return false;
+        fctx.fillRect(0, 0, 1, 1);
+        let ok = false; try { ok = fctx.getImageData(0, 0, 1, 1).data[3] === 255; } catch (e) {}
+        fctx.clearRect(0, 0, 1, 1);
+        return ok;
+      };
+      if (!sheet(50e6)) sheet(12e6);
+      fctx.imageSmoothingQuality = 'high';
+      fctx.drawImage(i, 0, 0, full.width, full.height);
+      /* 1400 px on the long edge is enough to paint on and to look for texture in. */
+      const s = Math.min(1, 1400 / Math.max(full.width, full.height));
+      cv.width = Math.max(1, Math.round(full.width * s));
+      cv.height = Math.max(1, Math.round(full.height * s));
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(full, 0, 0, cv.width, cv.height);
       mask = new Uint8Array(cv.width * cv.height);
-      history = [ctx.getImageData(0, 0, cv.width, cv.height)];
-      setOut('Loaded ' + cv.width + ' × ' + cv.height + '. Paint over what you want removed.');
+      history = [ctx.getImageData(0, 0, cv.width, cv.height)]; steps = [];
+      setOut('Loaded ' + full.width + ' × ' + full.height + '. Paint over what you want removed.');
     });
 
     function at(e) {
       const r = cv.getBoundingClientRect();
-      return [Math.round((e.clientX - r.left) * cv.width / r.width),
-              Math.round((e.clientY - r.top) * cv.height / r.height)];
+      return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height];
     }
-    function paint(x, y) {
-      const rad = brush() / 2;
+    /* From one point to the next, not only on them: a quick stroke left gaps,
+       and what showed through them was copied back into the holes. */
+    function paint(a, b) {
+      const rad = brush() / 2, dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy || 1;
       ctx.save();
-      ctx.globalAlpha = 0.55; ctx.fillStyle = '#ff2e97';
-      ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fill();
+      ctx.globalAlpha = 0.55; ctx.strokeStyle = '#ff2e97'; ctx.lineWidth = rad * 2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0] + 0.01, b[1]); ctx.stroke();
       ctx.restore();
-      for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) {
-        if (dx * dx + dy * dy > rad * rad) continue;
-        const px = x + dx | 0, py = y + dy | 0;
-        if (px < 0 || py < 0 || px >= cv.width || py >= cv.height) continue;
-        mask[py * cv.width + px] = 1;
-      }
+      const x1 = Math.min(cv.width - 1, Math.ceil(Math.max(a[0], b[0]) + rad)), y1 = Math.min(cv.height - 1, Math.ceil(Math.max(a[1], b[1]) + rad));
+      for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1]) - rad)); y <= y1; y++)
+        for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0]) - rad)); x <= x1; x++) {
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len));
+          if (Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) <= rad) mask[y * cv.width + x] = 1;
+        }
     }
     cv.addEventListener('pointerdown', e => {
-      if (!img) return;
-      painting = true; cv.setPointerCapture(e.pointerId);
-      const [x, y] = at(e); paint(x, y); e.preventDefault();
+      if (!img || work || finger !== null || e.button > 0) return;
+      finger = e.pointerId; try { cv.setPointerCapture(finger); } catch (x) {}
+      last = at(e); paint(last, last); e.preventDefault();
     });
     cv.addEventListener('pointermove', e => {
-      if (!painting) return;
-      const [x, y] = at(e); paint(x, y); e.preventDefault();
+      if (e.pointerId !== finger || work) return;
+      const p = at(e); paint(last, p); last = p; e.preventDefault();
     });
-    ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { painting = false; }));
+    ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, e => { if (e.pointerId === finger) finger = null; }));
 
-    $('cuClear').onclick = () => {
-      if (!history.length) return;
+    const show = () => {
       ctx.putImageData(history[history.length - 1], 0, 0);
       mask = new Uint8Array(cv.width * cv.height);
-      setOut('Paint cleared.');
+    };
+    $('cuClear').onclick = () => {
+      if (!history.length || work) return;
+      show(); setOut('Paint cleared.');
     };
     $('cuUndo').onclick = () => {
+      if (work) return;
       if (history.length < 2) return setOut('Nothing to undo.', true);
-      history.pop();
-      ctx.putImageData(history[history.length - 1], 0, 0);
-      mask = new Uint8Array(cv.width * cv.height);
-      setOut('Undone.');
+      history.pop(); const was = steps.pop(); fctx.putImageData(was.data, was.x, was.y);
+      show(); setOut('Undone.');
     };
     $('cuSave').onclick = () => {
       if (!img) return setOut('Open a picture first.', true);
-      cv.toBlob(b => { dl(URL.createObjectURL(b), 'cleaned.png'); setOut('Saved  ·  ' + kb(b.size)); }, 'image/png');
+      full.toBlob(b => {
+        if (!b) return setOut('The browser refused to encode that.', true);
+        dl(URL.createObjectURL(b), 'cleaned.png');
+        setOut('Saved  ·  ' + full.width + ' × ' + full.height + '  ·  ' + kb(b.size));
+      }, 'image/png');
     };
 
     $('cuGo').onclick = () => {
+      if (work) { work.stop(); setOut('Stopped. Nothing was changed.'); return; }
       if (!img) return setOut('Open a picture first.', true);
       if (!mask.some(v => v)) return setOut('Paint over something first.', true);
+      const go = $('cuGo'), W = cv.width, H = cv.height, t0 = performance.now(), src = history[history.length - 1];
+      let w = null;
+      const end = () => { if (w) w.terminate(); work = null; go.textContent = 'Remove it'; };
+      const say = (t, bad) => { if (cv.isConnected) setOut(t, bad); };
+      work = { stop: end };
+      go.textContent = 'Cancel';
       setOut('Working…');
-      /* Yielded to the browser first so the message actually paints — this is
-         a synchronous pass and it can take a couple of seconds. */
-      setTimeout(() => {
-        const t0 = performance.now();
-        ctx.putImageData(history[history.length - 1], 0, 0);
-        const src = ctx.getImageData(0, 0, cv.width, cv.height);
-        const filled = inpaint(src, mask, cv.width, cv.height);
-        ctx.putImageData(filled, 0, 0);
-        history.push(filled);
-        if (history.length > 6) history.shift();
-        mask = new Uint8Array(cv.width * cv.height);
-        setOut('Done in ' + ((performance.now() - t0) / 1000).toFixed(1) + 's. ' +
+      const done = map => {
+        end();
+        if (!cv.isConnected) return;
+        if (!map) return say('There is nothing left around it to copy from. Paint a smaller part.', true);
+        apply(map, src, W, H);
+        say('Done in ' + ((performance.now() - t0) / 1000).toFixed(1) + 's. ' +
           'Not right? Undo, then paint a little wider — the fill needs texture around it to copy from.');
-      }, 30);
+      };
+      /* Without a worker: here, once the message has been painted. */
+      const here = () => setTimeout(() => { if (work) done(inpaint(new Uint8ClampedArray(src.data), mask.slice(), W, H, () => {})); }, 30);
+      try {
+        const url = URL.createObjectURL(new Blob(['onmessage=function(e){var m=e.data;postMessage({map:(' + inpaint +
+          ')(m.d,m.hole,m.W,m.H,function(p){postMessage({p:p})})})}'], { type: 'text/javascript' }));
+        w = new Worker(url); setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } catch (e) { w = null; return here(); }
+      w.onerror = e => { if (e.preventDefault) e.preventDefault(); w.terminate(); w = null; here(); };
+      w.onmessage = e => {
+        if (!cv.isConnected) return end();
+        if ('p' in e.data) return setOut('Working… ' + e.data.p + '%');
+        done(e.data.map);
+      };
+      w.postMessage({ d: new Uint8ClampedArray(src.data), hole: mask.slice(), W, H });
     };
 
-    /* --- exemplar-based inpainting, filled from the boundary inward --- */
-    function inpaint(image, hole, W, H) {
-      const d = new Uint8ClampedArray(image.data);
-      const unknown = Uint8Array.from(hole);
+    /* map says for each pixel where its texture comes from; the same step is
+       taken in the full-size picture, so what is saved is as sharp as the photo. */
+    function apply(map, src, W, H) {
+      const out = new ImageData(new Uint8ClampedArray(src.data), W, H), d = out.data, s = src.data;
+      let x0 = W, y0 = H, x1 = 0, y1 = 0, top = H, low = 0;      /* top to low: the rows it copies from */
+      for (let i = 0; i < map.length; i++) {
+        if (map[i] < 0) continue;
+        const x = i % W, y = (i - x) / W, a = i * 4, b = map[i] * 4, from = map[i] / W | 0;
+        top = Math.min(top, from); low = Math.max(low, from);
+        d[a] = s[b]; d[a + 1] = s[b + 1]; d[a + 2] = s[b + 2]; d[a + 3] = s[b + 3];
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      history.push(out); if (history.length > 6) { history.shift(); }
+      const FW = full.width, FH = full.height, kx = FW / W, ky = FH / H;
+      const X0 = Math.floor(x0 * kx), Y0 = Math.floor(y0 * ky), w = Math.min(FW, Math.ceil((x1 + 1) * kx)) - X0, h = Math.min(FH, Math.ceil((y1 + 1) * ky)) - Y0;
+      const T = Math.max(0, Math.floor((top - 1) * ky)), B = Math.min(FH, Math.ceil((low + 2) * ky));
+      const all = fctx.getImageData(0, T, FW, B - T).data, piece = fctx.getImageData(X0, Y0, w, h), p = piece.data;
+      steps.push({ x: X0, y: Y0, data: fctx.getImageData(X0, Y0, w, h) }); if (steps.length > 5) steps.shift();
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const px = Math.min(W - 1, (X0 + x) / kx | 0), py = Math.min(H - 1, (Y0 + y) / ky | 0), m = map[py * W + px];
+        if (m < 0) continue;
+        const mx = m % W, my = (m - mx) / W;
+        const fx = Math.max(0, Math.min(FW - 1, X0 + x + Math.round((mx - px) * kx))), fy = Math.max(T, Math.min(B - 1, Y0 + y + Math.round((my - py) * ky)));
+        const a = (y * w + x) * 4, b = ((fy - T) * FW + fx) * 4;
+        p[a] = all[b]; p[a + 1] = all[b + 1]; p[a + 2] = all[b + 2]; p[a + 3] = all[b + 3];
+      }
+      fctx.putImageData(piece, X0, Y0);
+      show();
+    }
+
+    /* --- exemplar-based inpainting, filled from the boundary inward ---
+
+       In two steps. First on a small copy, where looking everywhere around the
+       hole is cheap: that finds which part of the photo fits. Then in the size
+       on the screen, where each pixel only compares the few places the small
+       copy and its neighbours point to. Looking everywhere at full size took a
+       minute and a half for a person in the background.
+
+       It returns, for each pixel of the hole, the pixel to copy; -1 outside, and
+       null when the photo has nothing to copy from. It runs in a worker as text,
+       so it may use nothing from outside itself. */
+    function inpaint(d, hole, W, H, tell) {
       const P = 4;                       // patch half-width: 9x9 window
-      const SEARCH = 90;                 // how far to look for a donor patch
-      const idx = (x, y) => (y * W + x) * 4;
-
-      let remaining = 0;
-      for (let i = 0; i < unknown.length; i++) if (unknown[i]) remaining++;
-
-      let guard = 0;
-      while (remaining > 0 && guard++ < 4000) {
-        /* The boundary: unknown pixels with at least one known neighbour.
-           Filling only these, then recomputing, is the onion peel. */
-        const edge = [];
-        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-          if (!unknown[y * W + x]) continue;
-          if ((x > 0 && !unknown[y * W + x - 1]) || (x < W - 1 && !unknown[y * W + x + 1]) ||
-              (y > 0 && !unknown[(y - 1) * W + x]) || (y < H - 1 && !unknown[(y + 1) * W + x])) {
-            edge.push([x, y]);
-          }
-        }
-        if (!edge.length) break;
-
-        /* Highest confidence first: the boundary pixel with the most known
-           neighbours has the most context to match against, so it is the one
-           whose guess is most likely to be right. */
-        edge.sort((a, b) => known(b[0], b[1]) - known(a[0], a[1]));
-
-        const wrote = [];
-        for (let e = 0; e < edge.length; e++) {
-          const [x, y] = edge[e];
-          const best = findPatch(x, y);
-          if (best) {
-            const s = idx(best[0], best[1]), t = idx(x, y);
-            d[t] = d[s]; d[t + 1] = d[s + 1]; d[t + 2] = d[s + 2]; d[t + 3] = 255;
-            wrote.push(y * W + x);
-          }
-        }
-        if (!wrote.length) break;
-        wrote.forEach(i => { unknown[i] = 0; remaining--; });
-      }
-
-      /* Anything the search could never place — a hole larger than the search
-         window, or one touching an edge with no texture near it — is closed by
-         averaging its known neighbours so no magenta paint survives. */
-      for (let pass = 0; pass < 40 && remaining > 0; pass++) {
-        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-          if (!unknown[y * W + x]) continue;
-          let r = 0, g = 0, b = 0, n = 0;
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            const px = x + dx, py = y + dy;
-            if (px < 0 || py < 0 || px >= W || py >= H || unknown[py * W + px]) continue;
-            const s = idx(px, py); r += d[s]; g += d[s + 1]; b += d[s + 2]; n++;
-          }
-          if (n < 2) continue;
-          const t = idx(x, y);
-          d[t] = r / n; d[t + 1] = g / n; d[t + 2] = b / n; d[t + 3] = 255;
-          unknown[y * W + x] = 0; remaining--;
-        }
-      }
-      return new ImageData(d, W, H);
-
-      function known(x, y) {
-        let n = 0;
-        for (let dy = -P; dy <= P; dy++) for (let dx = -P; dx <= P; dx++) {
+      let holes = 0;
+      /* one pixel wider: the edge of what was painted over has some of its colour */
+      const wide = Uint8Array.from(hole);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (!hole[y * W + x]) continue;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
           const px = x + dx, py = y + dy;
-          if (px >= 0 && py >= 0 && px < W && py < H && !unknown[py * W + px]) n++;
+          if (px >= 0 && py >= 0 && px < W && py < H) wide[py * W + px] = 1;
         }
-        return n;
+      }
+      for (let i = 0; i < wide.length; i++) holes += wide[i];
+      if (holes === W * H) return null;
+
+      /* the small copy */
+      const f = Math.max(1, Math.min(8, Math.ceil(Math.sqrt(holes / 1500)))), w = Math.ceil(W / f), h = Math.ceil(H / f);
+      const sd = new Uint8ClampedArray(w * h * 4), sh = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let r = 0, g = 0, b = 0, n = 0, bad = 0;
+        for (let j = y * f; j < Math.min(H, y * f + f); j++) for (let i = x * f; i < Math.min(W, x * f + f); i++) {
+          if (wide[j * W + i]) { bad = 1; continue; }
+          const k = (j * W + i) * 4; r += d[k]; g += d[k + 1]; b += d[k + 2]; n++;
+        }
+        const o = (y * w + x) * 4;
+        if (n) { sd[o] = r / n; sd[o + 1] = g / n; sd[o + 2] = b / n; }
+        sd[o + 3] = 255; sh[y * w + x] = bad;
       }
 
-      /* Sum of squared differences over the known pixels of the patch. The
-           donor must itself be fully known, or the hole copies its own hole. */
-      function findPatch(x, y) {
-        let bx = -1, by = -1, bestErr = Infinity;
-        const x0 = Math.max(P, x - SEARCH), x1 = Math.min(W - P - 1, x + SEARCH);
-        const y0 = Math.max(P, y - SEARCH), y1 = Math.min(H - P - 1, y + SEARCH);
-        const step = (x1 - x0) * (y1 - y0) > 40000 ? 2 : 1;   // thin the search on big windows
-        for (let cy = y0; cy <= y1; cy += step) for (let cx = x0; cx <= x1; cx += step) {
-          if (unknown[cy * W + cx]) continue;
-          let err = 0, n = 0, bad = false;
-          for (let dy = -P; dy <= P && !bad; dy += 2) for (let dx = -P; dx <= P; dx += 2) {
-            const sx = cx + dx, sy = cy + dy, tx = x + dx, ty = y + dy;
-            if (sx < 0 || sy < 0 || sx >= W || sy >= H) { bad = true; break; }
-            if (unknown[sy * W + sx]) { bad = true; break; }
-            if (tx < 0 || ty < 0 || tx >= W || ty >= H || unknown[ty * W + tx]) continue;
-            const a = idx(sx, sy), b = idx(tx, ty);
-            const dr = d[a] - d[b], dg = d[a + 1] - d[b + 1], db = d[a + 2] - d[b + 2];
-            err += dr * dr + dg * dg + db * db; n++;
-            if (err > bestErr * n) { bad = true; break; }        // early out
+      /* Rings from the outside in, each best-known pixel first: every ring is
+         context for the next, so texture grows into the hole. */
+      function rings(unknown, W, H, fill) {
+        const wait = new Uint8Array(unknown), todo = [];
+        let ring = [];
+        const near = i => {
+          const x = i % W;
+          return (x > 0 && !unknown[i - 1]) || (x < W - 1 && !unknown[i + 1]) || (i >= W && !unknown[i - W]) || (i < W * (H - 1) && !unknown[i + W]);
+        };
+        for (let i = 0; i < unknown.length; i++) if (unknown[i] && near(i)) { ring.push(i); wait[i] = 0; }
+        while (ring.length) {
+          const known = new Map();
+          for (const i of ring) {
+            const x = i % W, y = (i - x) / W; let n = 0;
+            for (let dy = -P; dy <= P; dy++) for (let dx = -P; dx <= P; dx++) {
+              const px = x + dx, py = y + dy;
+              if (px >= 0 && py >= 0 && px < W && py < H && !unknown[py * W + px]) n++;
+            }
+            known.set(i, n);
           }
-          if (bad || n < 4) continue;
-          const e = err / n;
-          if (e < bestErr) { bestErr = e; bx = cx; by = cy; }
+          ring.sort((a, b) => known.get(b) - known.get(a));
+          const next = [];
+          for (const i of ring) { fill(i, i % W, (i / W) | 0); unknown[i] = 0; }
+          for (const i of ring) {
+            const x = i % W;
+            if (x > 0 && wait[i - 1]) { wait[i - 1] = 0; next.push(i - 1); }
+            if (x < W - 1 && wait[i + 1]) { wait[i + 1] = 0; next.push(i + 1); }
+            if (i >= W && wait[i - W]) { wait[i - W] = 0; next.push(i - W); }
+            if (i < W * (H - 1) && wait[i + W]) { wait[i + W] = 0; next.push(i + W); }
+          }
+          ring = next;
         }
-        return bx < 0 ? null : [bx, by];
       }
+      /* How well the patch around (cx, cy) fits what is known around (x, y).
+         A donor's whole patch lies in the photo itself (never in the hole), or
+         the hole copies its own hole. */
+      function fits(d, orig, unknown, W, H, x, y, cx, cy, best) {
+        let err = 0, n = 0;
+        for (let dy = -P; dy <= P; dy += 2) for (let dx = -P; dx <= P; dx += 2) {
+          const sx = cx + dx, sy = cy + dy, tx = x + dx, ty = y + dy;
+          if (sx < 0 || sy < 0 || sx >= W || sy >= H || orig[sy * W + sx]) return Infinity;
+          if (tx < 0 || ty < 0 || tx >= W || ty >= H || unknown[ty * W + tx]) continue;
+          const a = (sy * W + sx) * 4, b = (ty * W + tx) * 4;
+          const dr = d[a] - d[b], dg = d[a + 1] - d[b + 1], db = d[a + 2] - d[b + 2];
+          err += dr * dr + dg * dg + db * db; n++;
+          if (err > best * 25) return Infinity;
+        }
+        return n ? err / n : Infinity;
+      }
+      /* the nearest pixel of the photo, for a spot where no whole patch fits */
+      function nearest(orig, W, H, x, y) {
+        for (let r = 1; r < Math.max(W, H); r++) for (let k = -r; k <= r; k++)
+          for (const [px, py] of [[x + k, y - r], [x + k, y + r], [x - r, y + k], [x + r, y + k]])
+            if (px >= 0 && py >= 0 && px < W && py < H && !orig[py * W + px]) return py * W + px;
+        return -1;
+      }
+      const put = (d, t, s) => { t *= 4; s *= 4; d[t] = d[s]; d[t + 1] = d[s + 1]; d[t + 2] = d[s + 2]; d[t + 3] = d[s + 3]; };
+
+      let total = 0, count = 0, told = 0;
+      for (let i = 0; i < sh.length; i++) total += sh[i];
+      const small = new Int32Array(w * h).fill(-1), so = Uint8Array.from(sh), R = Math.max(24, Math.ceil(90 / f));
+      let known = 0; for (let i = 0; i < so.length; i++) if (!so[i]) known++;
+      if (known) rings(sh, w, h, (i, x, y) => {
+        let best = Infinity, at = -1;
+        for (let reach = R; at < 0 && reach < 2 * Math.max(w, h); reach *= 2) {
+          for (let cy = Math.max(P, y - reach); cy <= Math.min(h - P - 1, y + reach); cy++)
+            for (let cx = Math.max(P, x - reach); cx <= Math.min(w - P - 1, x + reach); cx++) {
+              if (so[cy * w + cx]) continue;
+              const e = fits(sd, so, sh, w, h, x, y, cx, cy, best);
+              if (e < best) { best = e; at = cy * w + cx; }
+            }
+        }
+        if (at < 0) at = nearest(so, w, h, x, y);
+        small[i] = at; put(sd, i, at);
+        const p = Math.round(++count / total * 80); if (p > told + 4) { told = p; tell(p); }
+      });
+
+      const map = new Int32Array(W * H).fill(-1), unknown = Uint8Array.from(wide), out = new Uint8ClampedArray(d);
+      let seed = 1; const rnd = n => { seed = (seed * 16807) % 2147483647; return seed % (2 * n + 1) - n; };
+      count = 0;
+      rings(unknown, W, H, (i, x, y) => {
+        let best = Infinity, bx = -1, by = -1;
+        /* Whole pieces look like the photo, single pixels from here and there
+           like dust: another place has to be clearly better than going on. */
+        const tryAt = (cx, cy, cost) => {
+          if (cx < P || cy < P || cx >= W - P || cy >= H - P || wide[cy * W + cx]) return;
+          const e = fits(out, wide, unknown, W, H, x, y, cx, cy, best / cost) * cost;
+          if (e < best) { best = e; bx = cx; by = cy; }
+        };
+        /* carry on with the piece a neighbour is copying */
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const px = x + dx, py = y + dy;
+          if (px < 0 || py < 0 || px >= W || py >= H) continue;
+          const m = map[py * W + px]; if (m >= 0) tryAt(m % W - dx, ((m / W) | 0) - dy, 1);
+        }
+        const c = small[((y / f) | 0) * w + ((x / f) | 0)];
+        if (c >= 0) {
+          const cx = c % w * f + x % f, cy = ((c / w) | 0) * f + y % f;
+          tryAt(cx, cy, 1.6);
+          for (let k = 0; k < 12; k++) tryAt(cx + rnd(f + 1), cy + rnd(f + 1), 1.6);
+        }
+        for (let r = 16; r >= 1 && bx >= 0; r >>= 1) tryAt(bx + rnd(r), by + rnd(r), 1.6);
+        let m = bx < 0 ? nearest(wide, W, H, x, y) : by * W + bx;
+        map[i] = m; if (m >= 0) put(out, i, m);
+        const p = 80 + Math.round(++count / holes * 19); if (p > told + 4) { told = p; tell(p); }
+      });
+      return map;
     }
   }
 };
@@ -2201,6 +2320,7 @@ IMPL['cleanup'] = {
    replaying them has to reproduce every brush exactly, and a bitmap cannot
    drift from what is on screen. Twenty deep, which is about 25MB at this
    canvas size and is the trade being made on purpose. */
+let dwKept = null;      /* the drawing and its steps back, while another tool is open */
 IMPL['draw'] = {
   html:
     '<div class="field"><label>Brush</label>' +
@@ -2232,8 +2352,8 @@ IMPL['draw'] = {
     'paper, a pen and a camera to try that one.</p>',
   wire() {
     const cv = $('dwC'), ctx = cv.getContext('2d', { willReadFrequently: true });
-    let tool = 'pen', size = 6, col = '#111827', drawing = false, last = null;
-    const undo = [];
+    let tool = 'pen', size = 6, col = '#111827', finger = null, last = null;
+    const undo = dwKept ? dwKept.undo : [];
 
     /* White, not transparent. A PNG with an alpha background looks right here
        and then appears as a black rectangle wherever it is pasted. */
@@ -2241,7 +2361,15 @@ IMPL['draw'] = {
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, cv.width, cv.height);
     }
-    blank();
+    if (dwKept) ctx.drawImage(dwKept.cv, 0, 0); else blank();
+    dwKept = { cv: cv, undo: undo };
+
+    /* One stroke is one sheet of ink, laid over the drawing once. Each small
+       movement used to be laid over the one before, so a marker drawn slowly
+       was not see-through at all. */
+    const ink = document.createElement('canvas'), ix = ink.getContext('2d');
+    const base = document.createElement('canvas'), bx = base.getContext('2d');
+    ink.width = base.width = cv.width; ink.height = base.height = cv.height;
 
     function push() {
       try {
@@ -2275,42 +2403,44 @@ IMPL['draw'] = {
               (e.clientY - r.top) * (cv.height / r.height)];
     }
 
+    /* colour, width, and how much of it is seen */
     function styleFor() {
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-      if (tool === 'eraser') { ctx.strokeStyle = '#fff'; ctx.lineWidth = size * 2.2; return; }
-      ctx.strokeStyle = col;
-      if (tool === 'marker') { ctx.globalAlpha = 0.35; ctx.lineWidth = size * 2.6; return; }
-      if (tool === 'pencil') { ctx.globalAlpha = 0.75; ctx.lineWidth = Math.max(1, size * 0.6); return; }
-      ctx.lineWidth = size;                                     // pen
+      if (tool === 'eraser') return ['#fff', size * 2.2, 1];
+      if (tool === 'marker') return [col, size * 2.6, 0.35];
+      if (tool === 'pencil') return [col, Math.max(1, size * 0.6), 0.75];
+      return [col, size, 1];                                    // pen
+    }
+    function line(a, b) {
+      const [colour, width, seen] = styleFor();
+      ix.lineCap = ix.lineJoin = 'round'; ix.strokeStyle = colour; ix.lineWidth = width;
+      ix.beginPath(); ix.moveTo(a[0], a[1]); ix.lineTo(b[0], b[1]); ix.stroke();
+      const x = Math.floor(Math.min(a[0], b[0]) - width), y = Math.floor(Math.min(a[1], b[1]) - width);
+      const w = Math.ceil(Math.abs(a[0] - b[0]) + width * 2) + 2, h = Math.ceil(Math.abs(a[1] - b[1]) + width * 2) + 2;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+      ctx.drawImage(base, 0, 0);
+      ctx.globalAlpha = seen; ctx.drawImage(ink, 0, 0);
+      ctx.restore();
     }
 
     cv.addEventListener('pointerdown', e => {
-      cv.setPointerCapture(e.pointerId);
+      if (finger !== null || e.button > 0) return;
+      finger = e.pointerId;
+      try { cv.setPointerCapture(finger); } catch (x) {}
       push();
-      drawing = true;
+      ix.clearRect(0, 0, ink.width, ink.height); bx.drawImage(cv, 0, 0);
       last = at(e);
       /* A tap with no drag should still leave a mark. */
-      styleFor();
-      ctx.beginPath();
-      ctx.moveTo(last[0], last[1]);
-      ctx.lineTo(last[0] + 0.01, last[1]);
-      ctx.stroke();
+      line(last, [last[0] + 0.01, last[1]]);
     });
     cv.addEventListener('pointermove', e => {
-      if (!drawing) return;
+      if (e.pointerId !== finger) return;
       const p = at(e);
-      styleFor();
-      ctx.beginPath();
-      ctx.moveTo(last[0], last[1]);
-      ctx.lineTo(p[0], p[1]);
-      ctx.stroke();
+      line(last, p);
       last = p;
     });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev =>
-      cv.addEventListener(ev, () => { drawing = false; ctx.globalAlpha = 1; }));
+      cv.addEventListener(ev, e => { if (e.pointerId === finger) finger = null; }));
 
     $('dwUndo').onclick = () => {
       const d = undo.pop();
@@ -2353,7 +2483,10 @@ IMPL['animate-drawing'] = {
     'Draw on white paper with a dark pen and it lifts off the page cleanly. Nothing is uploaded.</p>',
   wire() {
     const cv = $('adC'), ctx = cv.getContext('2d', { willReadFrequently: true });
-    let img = null, cut = null, playing = false, raf = 0, t0 = 0, drag = -1, rec = null;
+    let img = null, cut = null, playing = false, raf = 0, t0 = 0, drag = -1, rec = null, paper = '#fff';
+    const move = $('adMove');
+    /* false once the tool has been closed, or another one opened in its place */
+    const here = () => cv.isConnected && $('sheet').classList.contains('show');
 
     /* Nine joints. Elbows and knees are derived rather than placed: asking for
        thirteen taps to animate a doodle is how a toy stops being a toy. */
@@ -2406,17 +2539,28 @@ IMPL['animate-drawing'] = {
       const x = c.getContext('2d', { willReadFrequently: true });
       x.drawImage(image, 0, 0, w, h);
       const im = x.getImageData(0, 0, w, h), d = im.data;
-      let r = 0, g = 0, b = 0, n = 0;
+      let r = 0, g = 0, b = 0, n = 0, all = 0, ink = 0, much = 0;
       const edge = (px, py) => px < 3 || py < 3 || px > w - 4 || py > h - 4;
       for (let py = 0; py < h; py += 2) for (let px = 0; px < w; px += 2) {
         if (!edge(px, py)) continue;
-        const i = (py * w + px) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+        const i = (py * w + px) * 4; all++;
+        if (d[i + 3] < 128) continue;
+        r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
       }
-      r /= n; g /= n; b /= n;
+      /* Nothing around it at all: it has been lifted already. See-through reads
+         as black, and black lines were cleared away with it. */
+      const cutOut = n < all / 2;
+      if (!cutOut) { r /= n; g /= n; b /= n; }
       for (let i = 0; i < d.length; i += 4) {
-        const dist = Math.hypot(d[i] - r, d[i + 1] - g, d[i + 2] - b);
-        d[i + 3] = dist < 46 ? 0 : Math.min(255, dist * 4);
+        if (!cutOut) {
+          const dist = Math.hypot(d[i] - r, d[i + 1] - g, d[i + 2] - b);
+          d[i + 3] = Math.min(d[i + 3], dist < 46 ? 0 : Math.min(255, dist * 4));
+        }
+        ink += (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) * d[i + 3]; much += d[i + 3];
       }
+      /* What is behind the figure in a clip: a video has no see-through, and
+         players showed a dark pen on black. */
+      paper = much && ink / much > 170 ? '#111827' : '#fff';
       x.putImageData(im, 0, 0);
       return c;
     }
@@ -2457,7 +2601,8 @@ IMPL['animate-drawing'] = {
     function draw(t) {
       ctx.clearRect(0, 0, cv.width, cv.height);
       if (!cut) return;
-      const m = playing ? MOVES[$('adMove').value](t) : MOVES.idle(0);
+      if (rec) { ctx.fillStyle = paper; ctx.fillRect(0, 0, cv.width, cv.height); }
+      const m = playing ? MOVES[move.value](t) : MOVES.idle(0);
       const rot = { 'neck>shoulderL': m.armL, 'shoulderL>handL': m.armL * 0.6,
                     'neck>shoulderR': m.armR, 'shoulderR>handR': m.armR * 0.6,
                     'hip>footL': m.legL, 'hip>footR': m.legR,
@@ -2523,6 +2668,12 @@ IMPL['animate-drawing'] = {
 
     function loop(now) {
       if (!playing) return;
+      if (!here()) {
+        playing = false;
+        if (rec) { if (rec.state !== 'inactive') rec.stop(); }
+        else if (cv.isConnected) { $('adPlay').textContent = 'Play'; draw(0); }
+        return;
+      }
       if (!t0) t0 = now;
       draw((now - t0) / 1000);
       raf = requestAnimationFrame(loop);
@@ -2550,20 +2701,24 @@ IMPL['animate-drawing'] = {
         .find(t => MediaRecorder.isTypeSupported(t));
       if (!type) return setOut('This browser has no video encoder available.', true);
       const chunks = [];
+      let limit = 0;
       rec = new MediaRecorder(cv.captureStream(30), { mimeType: type, videoBitsPerSecond: 4000000 });
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
         const blob = new Blob(chunks, { type: 'video/webm' });
         dl(URL.createObjectURL(blob), 'animation.webm');
+        clearTimeout(limit); rec = null; playing = false; cancelAnimationFrame(raf);
+        if (!cv.isConnected) return;
         setOut('Saved animation.webm  ·  ' + kb(blob.size));
-        rec = null; $('adRec').textContent = 'Record a clip';
-        playing = false; $('adPlay').textContent = 'Play'; cancelAnimationFrame(raf); draw(0);
+        $('adRec').textContent = 'Record a clip';
+        $('adPlay').textContent = 'Play'; draw(0);
       };
       if (!playing) { playing = true; t0 = 0; raf = requestAnimationFrame(loop); $('adPlay').textContent = 'Stop'; }
+      draw(0);
       rec.start();
       $('adRec').textContent = 'Stop recording';
       setOut('Recording… it stops on its own after six seconds.');
-      setTimeout(() => { if (rec) rec.stop(); }, 6000);
+      limit = setTimeout(() => { if (rec && rec.state !== 'inactive') rec.stop(); }, 6000);
     };
   }
 };

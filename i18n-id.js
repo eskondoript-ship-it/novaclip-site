@@ -964,6 +964,10 @@
  "Tap inside the selection to fill it": "Ketuk di dalam seleksi untuk mengisinya",
  "That is too large. The most is 50 million pixels, for example 7000 × 7000.": "Itu terlalu besar. Paling banyak 50 juta piksel, misalnya 7000 × 7000.",
  "That file cannot be opened here. Choose a picture: JPG, PNG, WebP or GIF.": "File itu tidak bisa dibuka di sini. Pilih gambar: JPG, PNG, WebP atau GIF.",
+ "This photo is too large to keep between visits. Export it before you leave.": "Foto ini terlalu besar untuk disimpan antar kunjungan. Ekspor dulu sebelum pergi.",
+ "This browser is not keeping your work. Export it before you leave.": "Browser ini tidak menyimpan pekerjaanmu. Ekspor dulu sebelum pergi.",
+ "Your last photo is back": "Foto terakhirmu sudah kembali",
+ "There is nothing left around it to copy from. Paint a smaller part.": "Tidak ada lagi bagian di sekitarnya yang bisa disalin. Cat bagian yang lebih kecil.",
  "Pixelate size": "Ukuran piksel",
  "Blur strength": "Kekuatan blur",
  "To hide a face, draw a selection around it and use Pixelate.": "Untuk menyembunyikan wajah, buat kotak seleksi di sekelilingnya lalu pakai Pixelate.",
@@ -1893,6 +1897,7 @@
     { re: new RegExp("^(YouTube|TikTok|Instagram|X|Facebook|LinkedIn|Pinterest|Twitch|Discord|Reddit|Threads|Meta description|Page title)( .+)? counter$"), id: "Penghitung $1$2" },
     { re: new RegExp("^Crop and export at exactly (\\d+) × (\\d+)\\. Never leaves your device\\.$"), id: "Potong dan ekspor tepat $1 × $2. Tidak pernah keluar dari perangkatmu." },
     { re: new RegExp("^Live count against the real ([\\d.,]+)-character cap\\.$"), id: "Hitungan langsung dengan batas asli $1 karakter." },
+    { re: new RegExp("^Working\u2026 (\\d+)%$"), id: "Sedang diproses\u2026 $1%" },
     { re: new RegExp("^([\\s\\S]+?)\\s+Click: set at the end \u00b7 Shift-click: set at the start$"), id: "$1\n\nKlik: pasang di akhir · Shift-klik: pasang di awal" },
     { re: new RegExp("^([\\s\\S]+?)\\s+Click: 70% \u00b7 Shift-click: full \u00b7 Alt-click: subtle \u00b7 Point at it to see it move$"), id: "$1\n\nKlik: 70% · Shift-klik: penuh · Alt-klik: halus · Arahkan kursor untuk melihat gerakannya" },
     { re: new RegExp("^(\\d{4}-\\d\\d-\\d\\d) \u2014 (\\d+) min$"), id: "$1 — $2 mnt" }

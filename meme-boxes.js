@@ -227,10 +227,20 @@
      good at finding. */
   /* The wrap, at one size. Gives back the lines, or null if the words cannot be
      broken to this width at this size — which is the only failure a wrap has. */
+  /* The words, with '\n' standing for a line break that was typed. */
+  function split(text) {
+    var out = [];
+    text.toUpperCase().trim().split(/\r?\n/).forEach(function (line, i) {
+      if (i) out.push('\n');
+      out.push.apply(out, line.split(/\s+/).filter(Boolean));
+    });
+    return out;
+  }
   function wrap(ctx, words, size, bw) {
     ctx.font = 'bold ' + size + 'px Impact, "Arial Black", sans-serif';
     var lines = [], cur = '';
     for (var i = 0; i < words.length; i++) {
+      if (words[i] === '\n') { lines.push(cur); cur = ''; continue; }
       var next = cur ? cur + ' ' + words[i] : words[i];
       /* THE OUTLINE IS PART OF THE WIDTH. measureText returns the width
          of the letters; the stroke is drawn centred on their edge and adds
@@ -266,7 +276,7 @@
 
   function fit(ctx, text, box, W, H) {
     var bw = inset(box, W).w, bh = box.h * H;
-    var words = text.toUpperCase().split(/\s+/).filter(Boolean);
+    var words = split(text);
     if (!words.length) return null;
     for (var size = Math.min(bh * 0.92, H * 0.14); size > 7; size *= 0.94) {
       var lines = wrap(ctx, words, size, bw);
@@ -285,13 +295,25 @@
     var f = fit(ctx, text, box, W, H);
     if (f) return f;
     var bw = inset(box, W).w;
-    var words = text.toUpperCase().split(/\s+/).filter(Boolean);
+    var words = split(text);
     if (!words.length) return null;
     for (var size = Math.min(box.h * H * 0.92, H * 0.14); size > 5; size *= 0.94) {
       var lines = wrap(ctx, words, size, bw);
       if (lines) return { size: size, lines: lines };
     }
-    return { size: 6, lines: [words.join(' ')] };
+    return { size: 6, lines: words.join(' ').split(/ ?\n ?/) };
+  }
+
+  /* Where paint() puts the words, for the caption editor's own preview: the
+     baseline of the first line, and the sides the lines were wrapped between. */
+  function layout(f, box, W, H) {
+    var ins = inset(box, W), blockH = f.lines.length * f.size * 1.08;
+    /* A squeezed caption can be taller than its frame, and centring it then
+       starts it above the top of the picture. The first line stays on the
+       canvas whatever happens. */
+    var top = Math.max(f.size * 0.86, (box.y * H) + (box.h * H - blockH) / 2 + f.size * 0.86);
+    var spare = ins.w * 0.01 + f.size * 0.09;      /* what wrap() leaves at each side */
+    return { top: top, cx: (ins.x0 + ins.x1) / 2 * W, left: ins.x0 * W + spare, right: ins.x1 * W - spare };
   }
 
   /* One caption, centred in its box, in the house style: white Impact with a
@@ -302,13 +324,7 @@
     var pale = box.lum > 150;
     ctx.strokeStyle = pale ? '#fff' : '#000';
     ctx.fillStyle = pale ? '#111' : '#fff';
-    var blockH = f.lines.length * f.size * 1.08;
-    var ins = inset(box, W);
-    var cx = (ins.x0 + ins.x1) / 2 * W;   /* the same inset box fit() measured */
-    /* A squeezed caption can be taller than its frame, and centring it then
-       starts it above the top of the picture. The first line stays on the
-       canvas whatever happens. */
-    var top = Math.max(f.size * 0.86, (box.y * H) + (box.h * H - blockH) / 2 + f.size * 0.86);
+    var at = layout(f, box, W, H), cx = at.cx, top = at.top;
     for (var li = 0; li < f.lines.length; li++) {
       var yy = top + li * f.size * 1.08;
       ctx.strokeText(f.lines[li], cx, yy);
@@ -434,6 +450,7 @@
     /* fit() that never says no — what drawAt uses, and what the editor's live
        preview has to use if the preview is to be the picture. */
     squeeze: squeeze,
+    layout: layout,
     /* The brightness under a box, for a caption that has been moved. */
     lumAt: lumAt,
     /* Exposed one by one rather than as one call, so the editor can ask where

@@ -131,17 +131,26 @@
 
   /* The ramp the file header promises. Runs off the wall clock rather than a
      fixed number of steps so it takes the same time on a slow phone. */
+  var raising = 0, lightWas = null;      /* where the slider stood before the take */
+  function setLight(v) { $('ncSsBright').value = v; $('ncSsBrightN').textContent = v; }
+  function lightBack() {
+    raising++;
+    if (lightWas === null) return;
+    setLight(lightWas); lightWas = null; paintLight();
+  }
   function raiseLight(ms, to) {
-    var glow = $('ncSsGlow');
+    var glow = $('ncSsGlow'), mine = ++raising;
+    if (lightWas === null) lightWas = $('ncSsBright').value;
     var from = parseFloat(glow.style.opacity || '0');
     var t0 = performance.now();
     (function step() {
+      if (mine !== raising) return;
       var k = Math.min(1, (performance.now() - t0) / ms);
       /* Eased, because a linear ramp in opacity does not look linear —
          brightness perception is closer to a curve than a line. */
       glow.style.opacity = from + (to - from) * (k * k);
+      setLight(Math.round((from + (to - from) * (k * k)) * 100));
       if (k < 1) requestAnimationFrame(step);
-      else { $('ncSsBright').value = Math.round(to * 100); }
     })();
   }
 
@@ -236,6 +245,9 @@
       videoEl.srcObject = s;
       videoEl.play().catch(function () {});
       canvas.width = size.w; canvas.height = size.h;
+      var box = canvas.parentNode.style;
+      box.aspectRatio = size.w + '/' + size.h;
+      box.width = 'min(100%,' + (46 * size.w / size.h).toFixed(2) + 'vh)';
       painting = true; paintLoop();
       holdScreenAwake();
 
@@ -329,6 +341,7 @@
     rec = null;
     $('ncSsGo').textContent = 'Record';
     $('ncSsGo').classList.remove('rec');
+    lightBack();
 
     var blob = new Blob(chunks, { type: chunks[0] ? chunks[0].type : 'video/webm' });
     if (!blob.size) { say('no', '<b>Nothing was recorded.</b> Try once more.'); return; }
@@ -395,9 +408,13 @@
     '#ncss h2{margin:0 0 4px;font-size:20px;color:#fff}',
     '#ncss .lede{margin:0 0 12px;color:#93b4cc;font-size:13px}',
     '#ncss .stage{position:relative;border-radius:12px;overflow:hidden;background:#000;',
-    'aspect-ratio:9/16;max-height:46vh;margin:0 auto 12px;width:max-content;max-width:100%}',
-    '#ncss .stage video{height:100%;width:100%;object-fit:cover;display:block;transform:scaleX(-1)}',
-    '#ncss .stage video.nomirror{transform:none}',
+    'aspect-ratio:9/16;margin:0 auto 12px;width:min(100%,25.88vh)}',
+    /* The canvas that is recorded is the one that is shown, so nothing beside
+       the frame is recorded unseen. The camera itself stays on the page, because
+       some browsers stop a video that is not. */
+    '#ncss .stage canvas{height:100%;width:100%;display:block}',
+    '#ncss .stage canvas.flip{transform:scaleX(-1)}',
+    '#ncss .stage video{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}',
     '#ncSsCount{position:absolute;inset:0;display:none;place-items:center;font-size:88px;',
     'font-weight:800;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.8);background:rgba(0,0,0,.15)}',
     '#ncss button{font:inherit;border-radius:9px;padding:9px 13px;cursor:pointer;',
@@ -470,6 +487,11 @@
     videoEl = $('ncSsVid');
     canvas = document.createElement('canvas');
     ctx = canvas.getContext('2d');
+    $('ncSsCount').parentNode.insertBefore(canvas, $('ncSsCount'));
+    /* You see yourself as in a mirror; the recording is only turned round when
+       asked, and then it already is. */
+    var flip = function () { canvas.classList.toggle('flip', facing === 'user' && !mirrorRec); };
+    flip();
 
     $('ncSsBright').oninput = function () {
       $('ncSsBrightN').textContent = this.value; paintLight();
@@ -480,13 +502,14 @@
     };
     $('ncSsFlip').onclick = function () {
       facing = facing === 'user' ? 'environment' : 'user';
-      videoEl.classList.toggle('nomirror', facing !== 'user');
+      flip();
       openCamera();
     };
     $('ncSsMirror').onclick = function () {
       mirrorRec = !mirrorRec;
       this.textContent = 'Mirror: ' + (mirrorRec ? 'on' : 'off');
       this.classList.toggle('on', mirrorRec);
+      flip();
     };
     $('ncSsTorch').onclick = function () {
       var b = this;
@@ -514,6 +537,7 @@
     if (rec) stopRecording();
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
     $('ncSsCount').style.display = 'none';
+    lightBack();
     stop();
     if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
     ui.classList.remove('on');

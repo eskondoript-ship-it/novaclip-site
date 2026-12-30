@@ -446,17 +446,19 @@
 
     /* A star turning in a tab nobody is looking at is a battery being spent on
        nothing. */
-    document.addEventListener('visibilitychange', function () {
-      visible = !document.hidden;
+    var onScreen = true;                 /* what the observer said last */
+    function look() {
+      visible = onScreen && !document.hidden;
       if (visible) start(); else stop();
-    });
+    }
+    document.addEventListener('visibilitychange', look);
 
     /* Off screen once the reader has scrolled past the hero, for the same
        reason. */
     try {
       new IntersectionObserver(function (rows) {
-        visible = rows[0].isIntersecting && !document.hidden;
-        if (visible) start(); else stop();
+        onScreen = rows[rows.length - 1].isIntersecting;
+        look();
       }, { threshold: 0.01 }).observe(layer);
     } catch (e) {}
 
