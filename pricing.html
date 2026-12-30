@@ -180,6 +180,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 #cartbtn { position: fixed; top: calc(52px + 10px); right: 16px; z-index: 996; background: rgba(0,0,0,0.5);
   border: 1px solid rgba(0,240,255,0.4); color: var(--nc-cyan,#00F0FF); padding: 9px 18px; border-radius: 30px;
   font-weight: 800; cursor: pointer; font-family: inherit; backdrop-filter: blur(8px); transition: .2s; font-size: .9rem; }
+html[data-theme="light"] #cartbtn { background: rgba(255,255,255,.92); }
 #cartbtn:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,240,255,0.28); }
 /* top:16 right:120 is a gap in nova.js's bar on a desktop. On a phone the bar
    runs the full width of the screen at a z-index four orders of magnitude
@@ -383,7 +384,7 @@ html.nc-co-open #cartbtn { display: none; }
     </select>
   </div>
 
-  <button id='cartbtn' onclick='openCart()'><span id='cartcount'>0</span></button>
+  <button id='cartbtn' onclick='openCart()' title='Your cart' aria-label='Your cart'><svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' style='vertical-align:-3px;margin-right:6px'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.6 12h11l2.4-8.5H6'/></svg><span id='cartcount'>0</span></button>
 
   <!-- shown only once you are enrolled in a certificate -->
   <div id='myTraining' style='display:none'></div>
