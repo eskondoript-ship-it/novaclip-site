@@ -7,14 +7,14 @@ const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const els = {};
 const doc = { getElementById: (i) => els[i] || null };
 const win = {};
-for (const f of ['tools-data.js', 'tools-extra.js']) new Function('window', 'document', 'crypto', read(f))(win, doc, globalThis.crypto);
+for (const f of ['tools-text.js', 'tools-data.js', 'tools-extra.js']) new Function('window', 'document', 'crypto', read(f))(win, doc, globalThis.crypto);
 function use(impl, set) {
   for (const k in els) delete els[k];
-  for (const m of impl.html.matchAll(/id=['"](\w+)['"]/g)) els[m[1]] = { value: '', textContent: '', checked: false };
+  for (const m of impl.html.matchAll(/id=['"](\w+)['"]/g)) { assert.ok(!els[m[1]], 'the id ' + m[1] + ' twice in one tool'); els[m[1]] = { value: '', textContent: '', checked: false }; }
   for (const k in set) els[k].value = set[k];
   impl.wire(); for (const k in set) els[k].value = set[k];
   const first = Object.keys(set)[0]; if (first) (els[first].oninput || els.go.onclick)();
-  return { out: els.o.textContent, note: (els.wk || els.n || {}).textContent };
+  return { out: els.o.textContent, note: (els.wk || els.nt || {}).textContent };
 }
 const gen = (id) => win.NC_TOOLS_IMPL(win.NC_TOOLS.find((t) => t.id === id));
 const extra = (id) => win.NC_TOOLS_EXTRA_IMPL[id];

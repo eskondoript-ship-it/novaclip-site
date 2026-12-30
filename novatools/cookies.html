@@ -4,7 +4,7 @@
 <meta charset='UTF-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
 <title>Cookie Policy — NovaTools</title>
-<meta name='description' content='Exactly what NovaTools stores in your browser: two local-storage keys, no cookies of its own, and what changes if advertising or analytics is enabled.'>
+<meta name='description' content='Exactly what NovaTools stores in your browser: four local-storage keys, the Google Analytics cookie, and what changes if advertising is enabled.'>
 <link rel='canonical' href='https://mynovatools.com/cookies.html'>
 <link rel='icon' href='favicon.svg' type='image/svg+xml'>
 <link rel='apple-touch-icon' href='logo.svg'>
@@ -15,11 +15,15 @@
 <meta property='og:site_name' content='NovaTools'>
 <meta property='og:url' content='https://mynovatools.com/cookies.html'>
 <meta property='og:title' content='Cookie Policy — NovaTools'>
-<meta property='og:description' content='Exactly what NovaTools stores in your browser: two local-storage keys, no cookies of its own, and what changes if advertising or analytics is enabled.'>
+<meta property='og:description' content='Exactly what NovaTools stores in your browser: four local-storage keys, the Google Analytics cookie, and what changes if advertising is enabled.'>
 <meta property='og:locale' content='en_GB'>
+<meta property='og:image' content='https://mynovatools.com/social-card.png'>
+<meta property='og:image:width' content='1200'>
+<meta property='og:image:height' content='630'>
 <meta name='twitter:card' content='summary_large_image'>
+<meta name='twitter:image' content='https://mynovatools.com/social-card.png'>
 <meta name='twitter:title' content='Cookie Policy — NovaTools'>
-<meta name='twitter:description' content='Exactly what NovaTools stores in your browser: two local-storage keys, no cookies of its own, and what changes if advertising or analytics is enabled.'>
+<meta name='twitter:description' content='Exactly what NovaTools stores in your browser: four local-storage keys, the Google Analytics cookie, and what changes if advertising is enabled.'>
 
 <!-- The theme is read before first paint. Doing this from the deferred script
      instead would show a white flash to anyone who chose dark. -->
@@ -80,8 +84,8 @@
 <span class='eyebrow'>Legal</span>
 <h1>Cookie Policy</h1>
 <p class='lede'>What this site stores in your browser, why, and how to get rid of
-it. Right now the tools themselves set no cookies at all &mdash; two entries in
-local storage is the whole of it.</p>
+it. The tools themselves set no cookies: they keep up to four entries in local
+storage. Google Analytics, which counts visits, sets two cookies.</p>
 
 <div class='prose'>
 
@@ -101,19 +105,25 @@ third-party service that needs them is switched on.</p>
 <tr><td><code>nt_theme</code></td><td>Local storage</td>
     <td>Remembers whether you chose the light or dark palette</td>
     <td>When you clear site data</td></tr>
+<tr><td><code>nt_fav</code></td><td>Local storage</td>
+    <td>The tools you starred</td>
+    <td>When you remove the star or clear site data</td></tr>
+<tr><td><code>nt_recent</code></td><td>Local storage</td>
+    <td>Your last six searches, offered again under the search box</td>
+    <td>When newer ones replace them or you clear site data</td></tr>
 <tr><td><code>nt_consent</code></td><td>Local storage</td>
     <td>Remembers that you dismissed the cookie notice, so it is not shown again.
         Written only if advertising or analytics is enabled.</td>
     <td>When you clear site data</td></tr>
 </tbody></table></div>
-<p>Neither identifies you, neither is shared, and neither leaves your device.
-If you use the site without ever changing the theme, nothing is written at all.</p>
+<p>None of them identifies you, is shared, or leaves your device.</p>
 
 <div class='adslot' data-ad='betweenSections'></div>
 
 <h2>Third-party cookies, if and when they are on</h2>
 <p>Each service below is independent and each is off until an ID is configured
-for it. Where one is running, it is described here.</p>
+for it. Where one is running, it is described here. <strong>Google Analytics is running
+now.</strong> The others are off.</p>
 
 <h3>Google AdSense</h3>
 <p>Serves the advertising that funds the site. Google and its partners may set
@@ -146,7 +156,7 @@ Facebook's <code>fr</code> cookie for advertising measurement.</p>
 <ul>
 <li><strong>Clear everything this site stored:</strong> your browser's
 &ldquo;Clear site data&rdquo; or &ldquo;Cookies and site data&rdquo; option for
-this domain. The site keeps working; it just forgets your theme.</li>
+this domain. The site keeps working; it just forgets your theme, your stars and your searches.</li>
 <li><strong>Block third-party cookies:</strong> every major browser can do this
 in settings, and it stops advertising cookies without affecting any tool here.</li>
 <li><strong>Turn off personalised advertising:</strong>
@@ -161,7 +171,7 @@ on this site breaks if you do. No tool is gated behind an ad.</li>
 <h2>Do Not Track</h2>
 <p>Browsers can send a Do Not Track header. There is no agreed standard for what
 a site must do about it, so most ignore it. This site sets no tracking cookie of
-its own in any case; where third-party advertising is enabled, its behaviour is
+its own; Google Analytics sets the two described above. Where third-party advertising is enabled, its behaviour is
 governed by that provider's settings rather than by this header.</p>
 
 <h2>Changes</h2>

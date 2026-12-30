@@ -15,6 +15,7 @@ exclude:
   - CLAUDE.md
   - INVESTOR_PITCH.md
   - MICROSOFT-STORE.md
+  - UCA.md
   - ai-worker.js
   - leaderboard-worker.js
   - pay-worker.js

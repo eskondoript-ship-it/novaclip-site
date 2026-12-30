@@ -11,7 +11,7 @@
    Nothing that needs a key, a server or a model download. Everything runs in
    the tab, on the visitor's own data. That is not a limitation being
    worked around, it is the whole promise of the page: "nothing uploads" is
-   only true if it is true of every tool on it.
+   true of every tool in this file. The three marked Assistant are in tools.html.
 
    Which is why the AI category here is small and does what it says. Tools that
    would need a model are not listed as "coming soon" — they are not listed.
@@ -39,11 +39,11 @@
       opts.map(function (o) { return '<option>' + o + '</option>'; }).join('') + '</select>';
   }
   var OUT = "<div class='out' id='o'></div>";
-  var NOTE = "<p class='note' id='n'></p>";
+  var NOTE = "<p class='note' id='nt'></p>";
   var $ = function (id) { return document.getElementById(id); };
   function say(v, note) {
     var o = $('o'); if (o) o.textContent = v;
-    var n = $('n'); if (n && note != null) n.textContent = note;
+    var n = $('nt'); if (n && note != null) n.textContent = note;
   }
   function esc(t) { return window.ncEscape(t); }
   /* Wire every input in the panel to one handler. Almost every tool here is
@@ -102,7 +102,13 @@
       live(['t'], function () {
         var v = ($('t').value || '').trim();
         var words = (v.match(/[A-Za-z']+/g) || []);
-        var sents = (v.match(/[^.!?]+[.!?]+/g) || []).length || (words.length ? 1 : 0);
+        var sents = window.ncText.sentences(v);
+        /* The formula counts English syllables. It called easy Indonesian "hard". */
+        var every = v.match(/[\p{L}\p{M}']+/gu) || [], ours = every.filter(function (w) { return /^(yang|dan|di|ini|itu|dengan|untuk|tidak|aku|kamu|saya|juga|bisa|dari|ada|nggak|gak|buat|bikin|ke|sudah|akan)$/i.test(w); });
+        if (every.length && (ours.length / every.length > 0.1 || words.length < every.length / 2)) {
+          return say('Words           ' + every.length + '\nSentences       ' + sents + '\nWords/sentence  ' + (every.length / (sents || 1)).toFixed(1),
+            'No score: the Flesch formula is made for English, and this text is not. Under about 15 words a sentence is easy to read in most languages.');
+        }
         if (!words.length || !sents) return say('—', 'Needs at least one sentence.');
         /* Syllables by vowel groups. It is the standard approximation and it
            is wrong on words like "queue" — the score is a guide, not a grade. */
@@ -167,22 +173,12 @@
   add('text-stats-adv', 'text', 'Keyword density', 'The words a piece of writing actually repeats.',
     ta('t', 'Paste an article…') + OUT + NOTE,
     function () {
-      var STOP = ('the a an and or but if then than that this these those of to in on at for with ' +
-        'is are was were be been being it its as by from we you they he she i not no do does did ' +
-        'have has had will would can could should our your their my me him her them what which who')
-        .split(' ');
       live(['t'], function () {
-        var words = (($('t').value || '').toLowerCase().match(/[\p{L}']{2,}/gu) || []);
-        var f = Object.create(null), total = 0;
-        words.forEach(function (w) {
-          if (STOP.indexOf(w) >= 0) return;
-          f[w] = (f[w] || 0) + 1; total++;
-        });
-        if (!total) return say('—', '');
-        var top = Object.keys(f).sort(function (a, b) { return f[b] - f[a]; }).slice(0, 20);
-        say(top.map(function (w) {
-          return f[w] + '  ' + (f[w] / total * 100).toFixed(1) + '%  ' + w;
-        }).join('\n'), total + ' words counted, common filler words excluded.');
+        var d = window.ncText.density($('t').value || '');
+        if (!d.total) return say('—', '');
+        say(d.top.slice(0, 20).map(function (w) {
+          return w[1] + '  ' + (w[1] / d.total * 100).toFixed(1) + '%  ' + w[0];
+        }).join('\n'), d.total + ' words counted, common filler words excluded.');
       });
     });
 
@@ -191,9 +187,9 @@
     function () {
       live(['t', 'm'], function () {
         var v = $('t').value || '', m = $('m').value;
-        /* Array.from, not split(''): split breaks surrogate pairs and turns an
-           emoji into two broken halves. */
-        say(m === 'Characters' ? Array.from(v).reverse().join('')
+        /* What a person sees as one character: a flag is two codes and a family
+           emoji seven, and turned round code by code they become something else. */
+        say(m === 'Characters' ? window.ncText.graphemes(v).reverse().join('')
           : m === 'Words' ? v.split(/\s+/).reverse().join(' ')
           : v.split('\n').reverse().join('\n'), '');
       });
@@ -208,37 +204,36 @@
       var DOW = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
       var MON = ['','January','February','March','April','May','June','July','August',
                  'September','October','November','December'];
+      var SHORT = { '@hourly': '0 * * * *', '@daily': '0 0 * * *', '@midnight': '0 0 * * *', '@weekly': '0 0 * * 0', '@monthly': '0 0 1 * *', '@yearly': '0 0 1 1 *', '@annually': '0 0 1 1 *' };
+      /* One field: numbers, names, ranges, steps and lists of those. Throws what is wrong. */
+      function part(v, name, lo, hi, names) {
+        function one(x) {
+          var n = /^\d+$/.test(x) ? +x : names ? names.map(function (q) { return q.slice(0, 3).toLowerCase(); }).indexOf(x.toLowerCase()) : -1;
+          if (!x || n < lo || n > hi) throw new Error('"' + x + '" cannot be a ' + name + ': it runs from ' + lo + ' to ' + hi + '.');
+          return names ? names[names === DOW ? n % 7 : n] : String(n);
+        }
+        var all = v.split(',').map(function (item) {
+          var m = /^([^\/]*)(?:\/(\d+))?$/.exec(item), step = m && m[2] ? +m[2] : 0; if (!m || (m[2] && !step)) throw new Error('"' + item + '" is not something a ' + name + ' can be.');
+          var each = 'every ' + (step > 1 ? step + ' ' + name.replace(/^day/, 'days').replace(/(hour|minute|month|weekday)$/, function (w) { return name.indexOf('day of') === 0 ? w : w + 's'; }) : name);
+          if (m[1] === '*') return each;
+          var g = m[1].split('-'); if (g.length > 2) throw new Error('"' + item + '" is not something a ' + name + ' can be.');
+          var what = g.length === 2 ? one(g[0]) + ' to ' + one(g[1]) : one(g[0]);
+          return step ? each + ' from ' + what : what;
+        });
+        return all.length === 1 && /^every/.test(all[0]) ? all[0] : name + ' ' + all.join(', ');
+      }
       live(['t'], function () {
-        var p = ($('t').value || '').trim().split(/\s+/);
+        var v = ($('t').value || '').trim(); if (v.toLowerCase() === '@reboot') return say('When the computer starts.', '');
+        var p = (SHORT[v.toLowerCase()] || v).split(/\s+/);
         if (p.length !== 5) return say('—', 'A cron line has five fields: minute hour day month weekday.');
-        /* MON and 7 (Sunday, for most crons) are as good as 1 and 0. */
-        function nm(x, names) {
-          if (/^[a-z]{3}$/i.test(x)) {
-            var f = names.filter(function (q) { return q.slice(0, 3).toLowerCase() === x.toLowerCase(); })[0];
-            return f || x;
-          }
-          return names[names === DOW && +x === 7 ? 0 : +x] || x;
-        }
-        function part(v, name, names) {
-          if (v === '*') return 'every ' + name;
-          if (/^\*\/(\d+)$/.test(v)) return 'every ' + RegExp.$1 + ' ' + name + 's';
-          var g = /^(\w+)-(\w+)$/.exec(v);
-          if (g) {
-            return name + ' ' + (names ? nm(g[1], names) + ' to ' + nm(g[2], names) : g[1] + ' to ' + g[2]);
-          }
-          if (v.indexOf(',') >= 0) {
-            return name + ' ' + v.split(',').map(function (x) {
-              return names ? nm(x, names) : x;
-            }).join(', ');
-          }
-          return name + ' ' + (names ? nm(v, names) : v);
-        }
-        say(['At ' + part(p[0], 'minute'), part(p[1], 'hour'),
-             'on ' + part(p[2], 'day of the month'),
-             'in ' + part(p[3], 'month', MON),
-             'on ' + part(p[4], 'weekday', DOW)].join(', ') + '.',
-            'Read literally. Cron treats day-of-month and day-of-week as OR when both are set, ' +
-            'which is the classic surprise.');
+        try {
+          say(['At ' + part(p[0], 'minute', 0, 59), part(p[1], 'hour', 0, 23),
+               'on ' + part(p[2], 'day of the month', 1, 31),
+               'in ' + part(p[3], 'month', 1, 12, MON),
+               'on ' + part(p[4], 'weekday', 0, 7, DOW)].join(', ') + '.',
+              'Read literally. Cron treats day-of-month and day-of-week as OR when both are set, ' +
+              'which is the classic surprise.');
+        } catch (e) { say('—', e.message); }
       });
     });
 
@@ -250,16 +245,17 @@
         var p = $('re').value, f = $('fl').value, v = $('t').value || '';
         if (!p) return say('—', '');
         var rx;
-        try { rx = new RegExp(p, f.indexOf('g') < 0 ? f + 'g' : f); }
+        try { rx = new RegExp(p, f); }
         catch (e) { return say('—', 'Not a valid pattern: ' + e.message); }
         var out = [], m, guard = 0;
         while ((m = rx.exec(v)) !== null) {
           out.push(m.index + ': ' + m[0] + (m.length > 1 ? '   groups: ' + m.slice(1).join(' | ') : ''));
           /* A pattern that can match empty stops the engine advancing. */
+          if (!rx.global) break;                 // one match, as without g everywhere else
           if (m.index === rx.lastIndex) rx.lastIndex++;
           if (++guard > 5000) break;
         }
-        say(out.length ? out.join('\n') : 'no matches', out.length + ' matches.');
+        say(out.length ? out.join('\n') : 'no matches', out.length + (out.length === 1 ? ' match.' : ' matches.'));
       });
     });
 
@@ -273,20 +269,8 @@
         try { data = JSON.parse(v); } catch (e) { return say('—', 'Not valid JSON: ' + e.message); }
         if (!Array.isArray(data)) return say('—', 'Needs an array of objects at the top level.');
         if (!data.length) return say('', 'Empty array.');
-        var cols = [];
-        data.forEach(function (r) {
-          Object.keys(r || {}).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); });
-        });
-        function cell(x) {
-          if (x == null) return '';
-          var s = typeof x === 'object' ? JSON.stringify(x) : String(x);
-          /* Quote if it contains a comma, a quote or a newline — and double
-             any quote inside. This is the whole of RFC 4180 that matters. */
-          return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-        }
-        say([cols.join(',')].concat(data.map(function (r) {
-          return cols.map(function (c) { return cell((r || {})[c]); }).join(',');
-        })).join('\n'), data.length + ' rows, ' + cols.length + ' columns.');
+        var r = window.ncText.toCsv(data);
+        say(r.text, r.rows + ' rows, ' + r.cols + ' columns.');
       });
     });
 
@@ -296,33 +280,13 @@
       live(['t'], function () {
         var v = ($('t').value || '').trim();
         if (!v) return say('—', '');
-        /* A real parser, not split(','): a quoted field can contain commas and
-           newlines, and splitting mangles every export from a spreadsheet. */
-        var rows = [], row = [], cur = '', q = false;
-        for (var i = 0; i < v.length; i++) {
-          var c = v.charAt(i);
-          if (q) {
-            if (c === '"') { if (v.charAt(i + 1) === '"') { cur += '"'; i++; } else q = false; }
-            else cur += c;
-          } else if (c === '"') q = true;
-          else if (c === ',') { row.push(cur); cur = ''; }
-          else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
-          else if (c !== '\r') cur += c;
-        }
-        row.push(cur); rows.push(row);
-        var head = rows.shift() || [];
-        say(JSON.stringify(rows.filter(function (r) {
-          return r.length > 1 || r[0] !== '';
-        }).map(function (r) {
-          var o = {};
-          head.forEach(function (h, j) { o[h] = r[j] == null ? '' : r[j]; });
-          return o;
-        }), null, 2), rows.length + ' rows.');
+        var r = window.ncText.objects(v), n = r.list.length;
+        say(JSON.stringify(r.list, null, 2), n + (n === 1 ? ' row.' : ' rows.') + (r.sep === ',' ? '' : ' Read with ' + (r.sep === ';' ? 'a semicolon' : 'a tab') + ' between the columns.'));
       });
     });
 
   add('escape-string', 'developer', 'String escaper', 'Escape text for JSON, JS, SQL or a shell.',
-    ta('t', "it's a \"test\"") + field('For', sel('m', ['JSON', 'JavaScript', 'SQL', 'Shell'])) + OUT + NOTE,
+    ta('t', 'it&#39;s a "test"') + field('For', sel('m', ['JSON', 'JavaScript', 'SQL', 'Shell'])) + OUT + NOTE,
     function () {
       live(['t', 'm'], function () {
         var v = $('t').value || '', m = $('m').value;
@@ -381,7 +345,7 @@
         } else if (d === 0) {
           say('x = ' + (-b / (2 * a)), 'Discriminant zero — one repeated root.');
         } else {
-          var re = -b / (2 * a), im = Math.sqrt(-d) / (2 * a);
+          var re = -b / (2 * a), im = Math.abs(Math.sqrt(-d) / (2 * a));
           say('x₁ = ' + re + ' + ' + im + 'i\nx₂ = ' + re + ' − ' + im + 'i',
               'Discriminant ' + d + ' — no real roots, so the pair is complex.');
         }
@@ -516,7 +480,7 @@
     function () {
       live(['t', 'p'], function () {
         var w = ($('t').value || '').toLowerCase().split(/[\s,]+/)
-          .map(function (x) { return x.replace(/[^\p{L}\p{N}_]/gu, ''); }).filter(Boolean);
+          .map(function (x) { return window.ncText.tagWord(x); }).filter(Boolean);
         if (!w.length) return say('—', '');
         var caps = { 'Instagram (30)': 30, 'TikTok (5)': 5, 'YouTube (15)': 15, 'X (2)': 2 };
         var cap = caps[$('p').value];
@@ -527,7 +491,7 @@
         }
         out.push('#' + w.join(''));
         var seen = {}, list = out.filter(function (t) {
-          if (seen[t] || t.length < 4) return false; seen[t] = 1; return true;
+          if (seen[t] || t.length < 3) return false; seen[t] = 1; return true;
         }).slice(0, cap);
         say(list.join(' '), list.length + ' of a ' + cap + ' limit. Tags built from your own words — ' +
             'a generator that invents trending tags is guessing, and the wrong tag is worse than none.');
@@ -722,10 +686,14 @@
 
   add('random-picker', 'generators', 'Random picker', 'Pick names, split into teams, or roll dice.',
     ta('t', 'One name per line') +
-    field('Mode', sel('m', ['Pick one', 'Pick three', 'Shuffle all', 'Two teams', 'Three teams'])) +
+    field('Mode', sel('m', ['Pick one', 'Pick three', 'Shuffle all', 'Two teams', 'Three teams', 'Roll a die', 'Roll two dice'])) +
     "<div class='btns'><button class='go' id='go'>Go again</button></div>" + OUT + NOTE,
     function () {
       var draw = function () {
+        if (/^Roll/.test($('m').value)) {
+          var die = function () { var u = new Uint32Array(1); do crypto.getRandomValues(u); while (u[0] >= 4294967292); return u[0] % 6 + 1; }, a1 = die(), a2 = die();
+          return $('m').value === 'Roll a die' ? say(String(a1), 'One die with six sides. The Dice roller has the others.') : say((a1 + a2) + '\n\n' + a1 + ' + ' + a2, 'Two dice with six sides.');
+        }
         var a = ($('t').value || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
         if (!a.length) return say('—', '');
         for (var i = a.length - 1; i > 0; i--) {
@@ -922,22 +890,29 @@
 
   add('srt-shift', 'video', 'Subtitle timing shifter', 'Move every subtitle earlier or later by a set amount.',
     ta('t', 'Paste an .srt file') +
-    field('Shift by (seconds, may be negative)', inp('s', '', '-1.5', 'number')) + OUT + NOTE,
+    field('Shift by (seconds, may be negative)', inp('s', '', '-1.5', 'number')) + OUT +
+    "<div class='btns'><button class='go' id='save'>Save as a file</button><button class='alt' id='copy'>Copy</button></div>" + NOTE,
     function () {
+      $('copy').onclick = function () { window.copyOut(); };
+      $('save').onclick = function () {
+        var v = $('o').textContent; if (!v || v === '—') return;
+        window.dl(URL.createObjectURL(new Blob([v], { type: 'text/plain' })), 'subtitles.' + (/^\uFEFF?WEBVTT/.test(v) ? 'vtt' : 'srt'));
+      };
       live(['t', 's'], function () {
         var v = $('t').value || '', off = parseFloat($('s').value) || 0;
         if (!v.trim()) return say('—', '');
         var n = 0;
-        var out = v.replace(/(\d{2}):(\d{2}):(\d{2})([,.])(\d{3})/g, function (_, h, m, sec, dot, ms) {
+        var out = v.replace(/(?:(\d{2,}):)?(\d{2}):(\d{2})([,.])(\d{3})/g, function (_, h, m, sec, dot, ms) {
           n++;
-          var t = (+h) * 3600000 + (+m) * 60000 + (+sec) * 1000 + (+ms) + off * 1000;
+          var t = (+h || 0) * 3600000 + (+m) * 60000 + (+sec) * 1000 + (+ms) + off * 1000;
           /* Clamp at zero: a negative timestamp is not a valid cue, and every
              player handles it differently — usually by refusing the file. */
           if (t < 0) t = 0;
           t = Math.round(t);
           var hh = Math.floor(t / 3600000), mm = Math.floor(t % 3600000 / 60000);
           var ss = Math.floor(t % 60000 / 1000), mss = t % 1000;
-          return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':' +
+          /* VTT may leave the hours out: they stay out until there is one. */
+          return (h || hh ? String(hh).padStart(2, '0') + ':' : '') + String(mm).padStart(2, '0') + ':' +
                  String(ss).padStart(2, '0') + dot + String(mss).padStart(3, '0');
         });
         say(out, n + ' timestamps shifted by ' + off + 's' +
@@ -1000,8 +975,8 @@
         var m = String($('t').value || '').trim().toLowerCase()
           .match(/^(\d*)d(\d+)\s*([+-]\s*\d+)?$/);
         if (!m) return say('—', 'Write it like 3d6, 1d20 or 2d8+1.');
-        var n = Math.min(100, parseInt(m[1] || '1', 10));
-        var sides = Math.min(1000, parseInt(m[2], 10));
+        var n = parseInt(m[1] || '1', 10), sides = parseInt(m[2], 10);
+        if (n > 100 || sides > 1000) return say('—', 'Up to 100 dice at a time, with up to 1,000 sides.');
         var mod = m[3] ? parseInt(m[3].replace(/\s+/g, ''), 10) : 0;
         if (!n || !sides) return say('—', '');
         var buf = new Uint32Array(n);
@@ -1078,9 +1053,10 @@
         try { n = Array.from(new Intl.Segmenter().segment(v)).length; } catch (e) { n = Array.from(v).length; }
         if (!n) return say('—', '');
         say(P.map(function (p) {
-          var left = p[1] - n;
+          /* X counts a link as 23 and an emoji as 2, whatever they look like. */
+          var c = p[0] === 'X / Twitter' ? window.ncText.xLength(v) : n, left = p[1] - c;
           return (left >= 0 ? '  ok  ' : ' over ') + p[0].padEnd(22) +
-                 n + '/' + p[1] + (left < 0 ? '   ' + (-left) + ' over' : '');
+                 c + '/' + p[1] + (left < 0 ? '   ' + (-left) + ' over' : '');
         }).join('\n'), n + ' characters. Counted as characters, not bytes — an emoji is one here ' +
            'and may be two or more to the platform.');
       });
@@ -1133,8 +1109,8 @@
         if ($('l').value !== '(none)') p.push('Answer as ' + $('l').value.toLowerCase() + '.');
         p.push('If something important is missing, ask before answering.');
         say(p.join(' '),
-            'This arranges what you typed. It does not talk to a model — nothing on this page does, ' +
-            'which is why nothing on this page uploads.');
+            'This arranges what you typed. It does not talk to a model, so nothing you ' +
+            'type here is sent anywhere.');
       });
     });
 

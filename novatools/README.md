@@ -10,7 +10,8 @@ the folder to any static host and it works.
 
 | file | what it is |
 |---|---|
-| `index.html` | The application. Self-contained: styling, code and all 2,119 tools. |
+| `index.html` | The application: styling, code and all 2,119 tools. |
+| `tools-text.js` `tools-search.js` | What the text tools and the search box share with the main site. `index.html` needs both. |
 | `nt-config.js` | **The only file you have to edit.** IDs, endpoints, your domain. |
 | `nt.css` | Shared stylesheet for the content pages. |
 | `nt.js` | Shared runtime: navbar, footer, ad slots, measurement, forms. |
@@ -42,7 +43,7 @@ because it is what non-rendering crawlers see.
 `owner`, `jurisdiction` and `email` appear in the legal pages.
 
 Those pages describe this site as it is actually built rather than being a
-generic template — the privacy policy names the two local-storage keys, the
+generic template — the privacy policy names the four local-storage keys, the
 cookie policy lists the specific services, the disclaimer says where each kind
 of tool can be wrong. Read them before publishing. They are not legal advice,
 and if your situation is unusual, have them reviewed.

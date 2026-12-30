@@ -15,7 +15,7 @@
    a service hands you something it calls "secret", it does not belong in a
    static site at all.
 
-   Every value below is empty on purpose. An empty value means the feature is
+   Some values below are empty on purpose. An empty value means the feature is
    off: no script is loaded, no slot is rendered, no request is made. Fill in
    what you have and leave the rest alone.
    ============================================================================ */

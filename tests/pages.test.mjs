@@ -24,3 +24,8 @@ test('Google is asked for less, and its pass is not kept', () => {
   assert.deepEqual([...f.matchAll(/^  provider\.addScope\('([^']+)/gm)].map((m) => m[1].split('/').pop()), ['youtube.readonly', 'yt-analytics.readonly']);
   for (const p of ['analytics.html', 'parent.html', 'studio-channels.js']) assert.ok(!/localStorage\.setItem\('nc_yt', JSON\.stringify\(\{\s*t:/.test(read(p)), p);
 });
+test('R5-29 the notes about how the site is made are not on the site', () => {
+  const list = readFileSync(new URL('_config.yml', dir), 'utf8').split('\n').map((l) => l.trim());
+  for (const f of readdirSync(dir).filter((f) => /\.(md|toml|sh|mjs|jsx)$/.test(f) || /worker\.js$/.test(f))) assert.ok(list.includes('- ' + f), f + ' is served to everybody');
+  assert.ok(!list.includes('- index.html'));
+});

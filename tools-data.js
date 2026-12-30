@@ -431,7 +431,7 @@
     ['CET','Paris / Berlin / Madrid','Europe/Paris'], ['CAT','Cairo','Africa/Cairo'], ['EET','Athens / Helsinki','Europe/Athens'],
     ['MSK','Moscow','Europe/Moscow'], ['AST','Riyadh','Asia/Riyadh'], ['GST','Dubai','Asia/Dubai'], ['PKT','Karachi','Asia/Karachi'],
     ['IST','Delhi / Mumbai','Asia/Kolkata'], ['NPT','Kathmandu','Asia/Kathmandu'], ['BST_D','Dhaka','Asia/Dhaka'],
-    ['MMT','Yangon','Asia/Yangon'], ['ICT','Bangkok / Jakarta','Asia/Jakarta'], ['CST_C','Beijing / Shanghai','Asia/Shanghai'],
+    ['MMT','Yangon','Asia/Yangon'], ['ICT','Bangkok / Jakarta','Asia/Jakarta'], ['WITA','Makassar / Bali','Asia/Makassar'], ['WIT','Jayapura','Asia/Jayapura'], ['CST_C','Beijing / Shanghai','Asia/Shanghai'],
     ['SGT','Singapore','Asia/Singapore'], ['HKT','Hong Kong','Asia/Hong_Kong'], ['AWST','Perth','Australia/Perth'],
     ['JST','Tokyo','Asia/Tokyo'], ['KST','Seoul','Asia/Seoul'], ['ACST','Adelaide','Australia/Adelaide'],
     ['AEST','Sydney / Melbourne','Australia/Sydney'], ['ChST','Guam','Pacific/Guam'], ['SBT','Honiara','Pacific/Guadalcanal'],
@@ -583,7 +583,7 @@
       return {
         html:
           "<div class='field'><label>Base-" + fb + " number</label>" +
-          "<input id='v' value='" + (fb === 2 ? '1010' : fb === 16 ? 'ff' : '255') + "'></div>" +
+          "<input id='v' value='" + (fb === 2 ? '1010' : fb === 16 ? 'ff' : fb < 6 ? '102' : '255') + "'></div>" +
           "<div class='out' id='o'></div><p class='note' id='wk'></p>",
         wire: function () {
           var v = document.getElementById('v'), o = document.getElementById('o'),
