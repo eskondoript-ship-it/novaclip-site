@@ -2674,10 +2674,10 @@ const SOCIAL_CALC = [
 
 /* ---- one-input text utilities ---- */
 const SOCIAL_TEXT = [
-  ['Hashtag extractor','Pull every #tag out of a caption.', v=>(v.match(/#[\p{L}\p{N}_]+/gu)||[]).join('\n')||'No hashtags found.'],
+  ['Hashtag extractor','Pull every #tag out of a caption.', v=>ncText.tags(v).join('\n')||'No hashtags found.'],
   ['Mention extractor','Pull every @handle out of a caption.', v=>(v.match(/@[\w.]+/g)||[]).join('\n')||'No mentions found.'],
-  ['Hashtag formatter','Turn a list of words into clean hashtags.', v=>v.split(/[\s,\n]+/).filter(Boolean).map(w=>w.replace(/[^\p{L}\p{N}_]/gu,'').toLowerCase()).filter(Boolean).map(w=>'#'+w).join(' ')],
-  ['Hashtag counter','Count tags against the platform caps.', v=>{const n=(v.match(/#[\p{L}\p{N}_]+/gu)||[]).length;
+  ['Hashtag formatter','Turn a list of words into clean hashtags.', v=>v.split(/[\s,\n]+/).filter(Boolean).map(w=>ncText.tagWord(w).toLowerCase()).filter(Boolean).map(w=>'#'+w).join(' ')],
+  ['Hashtag counter','Count tags against the platform caps.', v=>{const n=ncText.tags(v).length;
     return n+' hashtags\n\nInstagram   max 30'+(n>30?'  OVER':'')+'\nTikTok      no hard cap, 3-5 works best'+
     '\nYouTube     max 15 (more and they are all ignored)'+(n>15?'  OVER':'')+'\nLinkedIn    3-5 recommended';}],
   ['Emoji remover','Strip every emoji from text.', v=>v.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu,'').replace(/ {2,}/g,' ').trim()],
@@ -2693,8 +2693,8 @@ const SOCIAL_TEXT = [
     if(cur.trim()) parts.push(cur.trim());
     return parts.map((p,i)=>(i+1)+'/'+parts.length+' '+p).join('\n\n');}],
   ['First comment builder','Move the hashtags out of the caption into a first comment.', v=>{
-    const tags=(v.match(/#[\p{L}\p{N}_]+/gu)||[]);
-    return 'CAPTION\n'+v.replace(/#[\p{L}\p{N}_]+/gu,'').replace(/ {2,}/g,' ').trim()+
+    const tags=ncText.tags(v);
+    return 'CAPTION\n'+ncText.noTags(v).replace(/ {2,}/g,' ').trim()+
       '\n\nFIRST COMMENT\n'+(tags.length?tags.join(' '):'(no hashtags found to move)');}],
   ['Title case for titles','Proper title case, small words kept lowercase.', v=>{
     const small=new Set(['a','an','the','and','but','or','for','nor','on','at','to','from','by','of','in','with','as','is']);
@@ -2720,7 +2720,7 @@ const SOCIAL_TEXT = [
       .replace(/\bfinal\b|\bv\d+\b|\bcopy\b/gi,'').replace(/\s+/g,' ').trim()
       .replace(/^\w/,c=>c.toUpperCase())).join('\n')],
   ['Duplicate hashtag finder','Repeated tags are wasted slots.', v=>{
-    const t=(v.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.toLowerCase()), seen=Object.create(null), dup=[];
+    const t=ncText.tags(v).map(x=>x.toLowerCase()), seen=Object.create(null), dup=[];
     t.forEach(x=>{ seen[x]=(seen[x]||0)+1; });
     for(const k in seen) if(seen[k]>1) dup.push(k+'  ×'+seen[k]);
     return dup.length?'Repeated:\n'+dup.join('\n'):'No repeats — every tag is a different one.';}],

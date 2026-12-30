@@ -516,7 +516,7 @@
     function () {
       live(['t', 'p'], function () {
         var w = ($('t').value || '').toLowerCase().split(/[\s,]+/)
-          .map(function (x) { return x.replace(/[^\p{L}\p{N}_]/gu, ''); }).filter(Boolean);
+          .map(function (x) { return window.ncText.tagWord(x); }).filter(Boolean);
         if (!w.length) return say('—', '');
         var caps = { 'Instagram (30)': 30, 'TikTok (5)': 5, 'YouTube (15)': 15, 'X (2)': 2 };
         var cap = caps[$('p').value];
@@ -527,7 +527,7 @@
         }
         out.push('#' + w.join(''));
         var seen = {}, list = out.filter(function (t) {
-          if (seen[t] || t.length < 4) return false; seen[t] = 1; return true;
+          if (seen[t] || t.length < 3) return false; seen[t] = 1; return true;
         }).slice(0, cap);
         say(list.join(' '), list.length + ' of a ' + cap + ' limit. Tags built from your own words — ' +
             'a generator that invents trending tags is guessing, and the wrong tag is worse than none.');

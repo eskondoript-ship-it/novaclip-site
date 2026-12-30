@@ -49,3 +49,9 @@ test('R4TOOL-04 CPM is before the cut of YouTube, and small money is not nothing
   EN.T.open('calc-cost-per-click', true); EN.$('i0').value = '1'; EN.$('i1').value = '1000'; EN.$('i0').oninput(); assert.match(EN.$('st').textContent, /\$0\.001per click/);
   EN.$('i0').value = '50'; EN.$('i0').oninput(); assert.match(EN.$('st').textContent, /\$0\.05per click/);
 });
+test('R4TOOL-06 hashtags in Hindi, Bengali and Thai stay whole', () => {
+  assert.equal(EN.use('tx-hashtag-formatter', { t: 'हिन्दी বাংলা ไทยแลนด์ Café! أهلاً' }), '#हिन्दी #বাংলা #ไทยแลนด์ #café #أهلاً');
+  assert.equal(EN.use('tx-hashtag-extractor', { t: 'a #हिन्दी, #ไทยแลนด์ #日本. #ok' }), '#हिन्दी\n#ไทยแลนด์\n#日本\n#ok');
+  assert.match(EN.use('tx-duplicate-hashtag-finder', { t: '#हिन्दी #हिन्दू #हिन्दी' }), /#हिन्दी {2}×2/); assert.doesNotMatch(EN.use('tx-first-comment-builder', { t: 'नमस्ते #हिन्दी' }).split('FIRST')[0], /ी/);
+  assert.match(EN.use('hashtags', { t: 'AI' }), /^#ai$/); assert.match(EN.use('hashtags', { t: 'हिन्दी वीडियो' }), /#हिन्दी #वीडियो/); assert.match(EN.use('hashtags', { t: 'video editing' }), /#video #editing #videoediting/);
+});
