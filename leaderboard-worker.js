@@ -1279,8 +1279,13 @@ const CARE_SAYS = {
       'Si estás en peligro ahora, llama al número de emergencias de tu país. En findahelpline.com hay líneas gratuitas de cada país.'
 };
 
+/* The model says what it heard, not in which language. */
+const careLang = (t) => /\b(aku|ku|gue|gua|gw|saya|kamu|lagi|mau|gak|ga|nggak|enggak|tidak|udah|sudah|yang|yg|banget|hidup|capek|semua|sama)\b/i.test(t) ? 'id'
+  : /\b(não|nao|eu|quero|estou|minha|meu|vida|mais|ninguém)\b/i.test(t) ? 'pt' : /\b(yo|quiero|estoy|mi|más|nadie|vivir|ya)\b/i.test(t) ? 'es' : 'en';
+/* '' when it may go out, 'care' when the model hears somebody hurting themselves
+   (its category S11, suicide and self-harm), 'held' for anything else unsafe. */
 async function guardSays(env, text) {
-  if (!env.AI) return true;
+  if (!env.AI) return '';
   try {
     const r = await Promise.race([
       env.AI.run('@cf/meta/llama-guard-3-8b', { messages: [{ role: 'user', content: text }], max_tokens: 20, temperature: 0 }),
@@ -1288,10 +1293,11 @@ async function guardSays(env, text) {
     ]);
     const said = r && typeof r.response === 'object' ? (r.response.safe === false ? 'unsafe' : 'safe') : String((r && r.response) || '');
     /* Its own list of kinds. The ones about advice and elections are not ours. */
-    if (!/unsafe/i.test(said)) return true;
+    if (!/unsafe/i.test(said)) return '';
     const kinds = r.response && r.response.categories ? r.response.categories.join() : said;
-    return /S(5|6|7|8|13|14)\b/.test(kinds) && !/S(1|2|3|4|9|10|11|12)\b/.test(kinds);
-  } catch (e) { return true; }            /* down or out of units: the words stand alone */
+    if (/S11\b/.test(kinds)) return 'care';
+    return /S(5|6|7|8|13|14)\b/.test(kinds) && !/S(1|2|3|4|9|10|12)\b/.test(kinds) ? '' : 'held';
+  } catch (e) { return ''; }            /* down or out of units: the words stand alone */
 }
 
 /* Two kinds of room exist: the one everybody shares, and a group. Any other
@@ -1386,10 +1392,14 @@ async function modRow(env, row) {
    themselves (the words with their tags). */
 async function judge(env, code, text, name, room, face, more) {
   let r = screen(text);
-  if (r.ok && !(await guardSays(env, (more && more.read) || text))) r = { ok: false, kind: 'held' };
+  const model = r.ok ? await guardSays(env, (more && more.read) || text) : '';
+  if (model) r = { ok: false, kind: model, lang: model === 'care' ? careLang(text) : '' };
   if (r.ok) return null;
-  if (r.kind === 'care') return json({ error: 'care', lang: r.lang, text: CARE_SAYS[r.lang] || CARE_SAYS.en }, 403);
   const row = { room: room || 'main', kind: 'stopped', reason: r.kind, text: String(text).slice(0, POST_MAX), name, code, face, ...((more && more.row) || {}) };
+  /* The model can be wrong where the words are not, so what IT heard also waits
+     for a person, the way it always did. No warning is counted. */
+  if (model === 'care') await modRow(env, { ...row, kind: 'held' });
+  if (r.kind === 'care') return json({ error: 'care', lang: r.lang, text: CARE_SAYS[r.lang] || CARE_SAYS.en }, 403);
   if (!r.serious) {
     if (r.kind === 'held') await modRow(env, { ...row, kind: 'held' });
     return json({ error: 'not_sent', kind: r.kind, why: STOP_SAYS[r.kind] }, 400);
