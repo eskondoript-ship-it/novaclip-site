@@ -51,3 +51,13 @@ test('R4TOOL-22 the same tools give the same answers as on the main site', () =>
   for (const r of ['IIII', 'IC', 'MMMM']) assert.doesNotMatch(P.use('roman', { t: r }), /^\d+$/, r); assert.equal(P.use('roman', { t: 'mmxxvi' }), '2026'); assert.equal(P.use('roman', { t: '2026' }), 'MMXXVI');
   assert.equal(P.use('tx-hashtag-extractor', { t: 'a #हिन्दी #日本 #café' }), '#हिन्दी\n#日本\n#café');
 });
+test('R4TOOL-23 the numbers on the pages are the numbers of the catalogue', () => {
+  const all = P.T.ALL(), n = all.length.toLocaleString('en'), units = all.filter((t) => t.kind).length.toLocaleString('en'), social = String(all.filter((t) => t.cat === 'social').length);
+  assert.equal(new Set(all.map((t) => t.name)).size, all.length, 'no name twice');
+  for (const f of HTML.concat('README.md')) { const s = read('novatools/' + f).replace(/data:[^'"]+/g, ''); for (const m of s.matchAll(/([\d,]+)(?:<\/b>|<\/span>)?(?:&nbsp;|\s)+(?:hand-written |single-purpose |small |browser |free |online )*tools\b/g)) assert.equal(m[1], n, f + ': ' + m[0]); assert.doesNotMatch(s, /All 498|\b498 (of|distinct|hand|cards|entries)|\b109\b/, f); for (const m of s.matchAll(/([\d,]+) unit (?:conversions|pairs)/g)) assert.equal(m[1], units, f); }
+  const s = read('novatools/index.html'); assert.ok(s.includes("data-count='" + all.length + "'")); assert.ok(s.includes('<b>' + social + ' of them are for social</b>')); assert.ok(text('about.html').includes(social + ' of them are for social media'));
+});
+test('R4TOOL-23 what the pages claim is so', () => {
+  const s = text('index.html') + read('novatools/index.html').slice(0, 12000); for (const bad of ['None of them is a shared box', 'It is one HTML file', 'nothing further is fetched', 'No cookies', 'no cookies', 'The only thing stored', 'The only thing kept', 'Nothing is tracked between visits', "rel='preconnect'"]) assert.ok(!s.includes(bad) && !read('novatools/index.html').includes(bad), bad);
+  const a = text('about.html') + text('blog/build-a-tool-site.html'); for (const bad of ['load and then nothing further', 'is one HTML file', 'a single HTML file', 'There is also no inflated tool count']) assert.ok(!a.includes(bad), bad); assert.doesNotMatch(read('novatools/nt-config.js'), /Every value below is empty/);
+});

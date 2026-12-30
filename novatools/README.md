@@ -10,7 +10,8 @@ the folder to any static host and it works.
 
 | file | what it is |
 |---|---|
-| `index.html` | The application. Self-contained: styling, code and all 2,119 tools. |
+| `index.html` | The application: styling, code and all 2,119 tools. |
+| `tools-text.js` `tools-search.js` | What the text tools and the search box share with the main site. `index.html` needs both. |
 | `nt-config.js` | **The only file you have to edit.** IDs, endpoints, your domain. |
 | `nt.css` | Shared stylesheet for the content pages. |
 | `nt.js` | Shared runtime: navbar, footer, ad slots, measurement, forms. |

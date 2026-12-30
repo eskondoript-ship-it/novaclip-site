@@ -3,7 +3,7 @@
 <head>
 <meta charset='UTF-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
-<title>How one HTML file serves 498 browser tools</title>
+<title>How one page serves 2,119 browser tools</title>
 <meta name='description' content='Generating tools from tables, giving each one its own URL, and why this site has no framework, no build step and no server.'>
 <link rel='canonical' href='https://mynovatools.com/blog/build-a-tool-site.html'>
 <link rel='icon' href='../favicon.svg' type='image/svg+xml'>
@@ -14,11 +14,11 @@
 <meta property='og:type' content='article'>
 <meta property='og:site_name' content='NovaTools'>
 <meta property='og:url' content='https://mynovatools.com/blog/build-a-tool-site.html'>
-<meta property='og:title' content='How this site serves 2,119 tools from one file — NovaTools'>
+<meta property='og:title' content='How this site serves 2,119 tools from one page — NovaTools'>
 <meta property='og:description' content='Generating tools from tables, giving each one its own URL, and why this site has no framework, no build step and no server.'>
 <meta property='og:locale' content='en_GB'>
 <meta name='twitter:card' content='summary_large_image'>
-<meta name='twitter:title' content='How this site serves 2,119 tools from one file — NovaTools'>
+<meta name='twitter:title' content='How this site serves 2,119 tools from one page — NovaTools'>
 <meta name='twitter:description' content='Generating tools from tables, giving each one its own URL, and why this site has no framework, no build step and no server.'>
 
 <!-- The theme is read before first paint. Doing this from the deferred script
@@ -37,8 +37,8 @@
   },
   {
    "@type": "BlogPosting",
-   "headline": "How this site serves 2,119 tools from one file",
-   "description": "A walkthrough of how NovaTools runs 498 browser tools from a single HTML file: generating tools from tables, one URL per tool, and why there is no build step.",
+   "headline": "How this site serves 2,119 tools from one page",
+   "description": "A walkthrough of how NovaTools runs 2,119 browser tools from a single page: generating tools from tables, one URL per tool, and why there is no build step.",
    "url": "https://mynovatools.com/blog/build-a-tool-site.html",
    "datePublished": "2026-08-06",
    "dateModified": "2026-08-06",
@@ -97,7 +97,7 @@
 
 <article id='article'>
 <span class='eyebrow'>Tutorials</span>
-<h1>How this site serves 2,119 tools from one file</h1>
+<h1>How this site serves 2,119 tools from one page</h1>
 <p class='lede'>No framework, no build step, no server. What that buys, what it costs, and the three techniques that make it hold together.</p>
 <div class='postmeta'>
   <span class='avatar' aria-hidden='true'>N</span>
@@ -115,27 +115,26 @@
 <div class='prose'>
 
 <h2>The constraint</h2>
-<p>This whole site is one HTML file. The styling is in it, the code is in it, all
-2,119 tools are in it. There is no framework, no bundler, no package manager and no
-server. You can save the page to a USB stick and every tool still works.</p>
+<p>All 2,119 tools are one HTML page with a few small scripts beside it. There is no framework, no bundler, no package manager and no
+server. You can copy the folder to a USB stick and every tool still works.</p>
 <p>That was a decision rather than an accident, and it is worth setting out what
 it buys before explaining how it works.</p>
 <ul>
-<li><strong>Nothing loads after the page does.</strong> Once it is open,
-everything is already there.</li>
+<li><strong>No tool loads anything after the page does.</strong> Once it is open,
+every tool is already there. Only the visit counter talks to a server.</li>
 <li><strong>It cannot rot.</strong> There is no dependency to go unmaintained, no
 build that stops reproducing in two years, no lockfile to resolve.</li>
 <li><strong>The privacy claim is structural.</strong> With no server there is
 nowhere to send your data, so &ldquo;nothing is uploaded&rdquo; is a fact about
 the architecture rather than a promise about conduct.</li>
-<li><strong>It deploys by copying a file.</strong> Any static host will do.</li>
+<li><strong>It deploys by copying a folder.</strong> Any static host will do.</li>
 </ul>
 <p>The costs are real too: no server means no AI features, no accounts and no
-saved work, and one file means the browser parses all of it up front.</p>
+saved work, and one page means the browser parses all of it up front.</p>
 
 <h2>1. Generate tools from tables, not from copies</h2>
-<p>498 hand-written tools would be unmaintainable. But most of the catalogue is
-not 498 distinct ideas &mdash; it is a handful of shapes with a lot of
+<p>Writing 2,119 of them by hand would be unmaintainable. But most of the catalogue is
+not 2,119 distinct ideas &mdash; it is a handful of shapes with a lot of
 parameters. &ldquo;Resize to a YouTube thumbnail&rdquo; and &ldquo;resize to a
 TikTok cover&rdquo; are the same twenty lines with different numbers.</p>
 <p>So the sizes live in a table, and one loop turns each row into a registered
@@ -165,9 +164,9 @@ distinct entry in the sitemap &mdash; which is itself generated from the same
 catalogue, so it can never list a tool that does not exist.</p>
 
 <h2>3. Sort by usefulness, and cap what you render</h2>
-<p>Rendering 498 cards at once is 498 hover-shadow layers and a visibly janky
+<p>Rendering 2,119 cards at once is 2,119 hover-shadow layers and a visibly janky
 scroll on a phone, so the grid stops at 120 and search reaches the rest. That cap
-creates a second problem: in a category of 343 unit conversions, whatever sorts
+creates a second problem: in a category of 1,632 unit conversions, whatever sorts
 last is unreachable by browsing.</p>
 <p>The answer is to rank rather than to raise the cap. Unit pairs are scored by
 how everyday both units are, so &ldquo;kg to lb&rdquo; and &ldquo;MB to GB&rdquo;
@@ -184,7 +183,7 @@ file without uploading it. Reaching for a library is often reaching past
 something already in the platform.</p>
 
 <h2>Would I do it this way again?</h2>
-<p>For this, yes. The single-file constraint is a good fit for a catalogue of
+<p>For this, yes. The one-page constraint is a good fit for a catalogue of
 small independent tools that share a shell, and it makes the honest privacy
 position possible.</p>
 <p>It would be the wrong choice for anything with accounts, persistence or
