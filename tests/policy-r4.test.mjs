@@ -45,3 +45,7 @@ test('R4SITE-17 a handled report leaves the moderators\' list after 90 days, an 
   assert.equal(live([{ id: 'x', state: 'open', done: 5 }], now)[0].done, undefined, 'opened again'); assert.equal(live([{ id: 'l', state: 'hidden', lesson: 'a', done: 5 }], now).length, 1, 'a hidden lesson can still be put back');
   assert.equal(w.match(/await env\.DB\.get\('mod:queue', 'json'\)/g).length, w.match(/liveQueue\(await env\.DB\.get\('mod:queue', 'json'\)\)|\(\(await env\.DB\.get\('mod:queue', 'json'\)\) \|\| \[\]\)\.filter/g).length);
 });
+test('the mark kept after an account is deleted is in the policy, with the days the worker uses', () => {
+  const days = /'gone:'[^\n]*expirationTtl: (\d+) \* 86400/.exec(read('leaderboard-worker.js'))[1];
+  for (const f of PRIV) assert.match(read(f), new RegExp(days + ' (days|hari|dias)'), f);
+});
