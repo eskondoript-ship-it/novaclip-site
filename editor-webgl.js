@@ -154,7 +154,11 @@
     'VHS Glitch': [['rand(vec3(x, y, xTime))', '(autoScan ? rand(vec3(isf_FragNormCoord, ' + SIX + ')) : rand(vec3(x, y, xTime)))']]
   };
   /* A slider of a transition that must not go as far as its author let it. */
-  var CAPS = { FilmStrip: { frames: 3 }, Curtains: { folds: 3, shading: .5 }, Accordion: { pleats: 7 } };
+  var CAPS = { FilmStrip: { frames: 3 }, Curtains: { folds: 3, shading: .5 }, Accordion: { pleats: 5 }, VhsTracking: { bands: 3 }, CrazyParametricFun: { amplitude: 25 }, TvRoll: { rolls: 5 } };
+  /* Glitch Flicker went back to the old picture three times; twice now. The snow of
+     TV Static changes four times while it passes, not on every frame. */
+  var CALM_TR = { TvStatic: [['co.xy * progress', 'co.xy * ((floor(progress * 4.0) + 1.0) / 5.0)']],
+    GlitchFlicker: [[/(f < 18\.5\) return )0\.34;/, '$10.88;'], [/(f < 19\.5\) return )0\.48;/, '$10.90;'], [/(f < 20\.5\) return )0\.56;/, '$10.90;'], [/(f < 21\.5\) return )0\.76;/, '$10.92;']] };
   function capped(name, k, v) { var c = CAPS[name]; return c && c[k] < v ? c[k] : v; }
 
   /* Every uniform the shader declares, as a GLSL declaration block. Needed
@@ -560,6 +564,7 @@
          so registering them would put two tiles in the panel that cannot
          work. Left out, and counted, rather than shipped broken. */
       if (def.needsTexture) { bad.push(name); return; }
+      var glsl = (CALM_TR[name] || []).reduce(function (g, r) { return g.replace(r[0], r[1]); }, def.glsl);
       fx.TPAINT[id] = function (g, w, h, p, dir) {
         /* The frame handed in is the shot being left; the other is already
            underneath on the compositor. So `from` is this frame and `to` is
@@ -573,7 +578,7 @@
           var c = window.NC_FX_EDIT && window.NC_FX_EDIT.cfgNow(id);
           if (c && c.params) ps = c.params;
         } catch (e) {}
-        var drawn = R.draw(name, def.glsl, g.canvas, blank, prog, w, h, ps);
+        var drawn = R.draw(name, glsl, g.canvas, blank, prog, w, h, ps);
         g.save();
         g.setTransform(1, 0, 0, 1, 0, 0);
         if (!drawn) {                        /* no chip just now: a plain fade, not a jump */
