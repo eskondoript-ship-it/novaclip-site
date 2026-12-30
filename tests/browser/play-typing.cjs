@@ -30,6 +30,7 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
 
   t = await start('zen'); await p.keyboard.type(t.split(' ').slice(0, 14).join(' ') + ' '); await p.waitForTimeout(250); await shot('zen');
   const fin = p.locator('button', { hasText: /^(Finish|Selesai)$/ }); say(await fin.count() === 1, 'Zen has a Finish button');
+  if (process.env.L === 'id') say(await fin.innerText() === 'Selesai', 'and it is in Indonesian', await fin.innerText());
   if (await fin.count()) { await fin.click(); await p.waitForTimeout(500); }
   say(((await store('profile')) || { achievements: [] }).achievements.includes('zen-master'), 'and finishing counts');
   t = await start('hardcore'); say(t.split(' ').length === 50, 'Hardcore is fifty words', String(t.split(' ').length));

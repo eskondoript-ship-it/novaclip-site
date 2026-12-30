@@ -2411,6 +2411,7 @@
  "Five goes, the middle one counts. A single lucky press is not a reflex.": "Lima kali coba, yang tengah dihitung. Satu tekanan yang kebetulan pas bukan refleks.",
  "Thirty seconds. Misses count against you, so flailing does not work.": "Tiga puluh detik. Yang meleset mengurangi nilaimu, jadi asal tekan tidak berhasil.",
  "Press Enter where you see ⏎": "Tekan Enter di tempat ada tanda ⏎",
+ "Errors": "Kesalahan",
  "Finish": "Selesai",
  "Finish after 10 words": "Selesai setelah 10 kata",
  "Accuracy": "Akurasi",
