@@ -141,3 +141,9 @@ test('R4TOOL-14 a tool is a dialog, and the keyboard is in it', () => {
   const p = page({ esc: true }), card = p.$('toolcount'); card.focus(); const s = p.$('sheet').querySelector('.sbox') || p.$('sheet'); assert.equal(p.$('sheet').kids.length >= 0 && (s.getAttribute('role') || p.all().find((e) => e.attrs.role === 'dialog')?.attrs.role), 'dialog');
   p.T.open('uuid', true); assert.equal(p.document.activeElement, p.$('sTitle')); p.T.close(true); assert.equal(p.document.activeElement, card);
 });
+test('R4TOOL-15 the category page tells nobody to drop a file into a folder', () => {
+  const s = readFileSync(new URL('../categories.html', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, ''); assert.doesNotMatch(s, /Drop an image|backgrounds\/|Background photo|by filename/); assert.match(s, /id='catNow'/);
+});
+test('R4TOOL-14 the new answers of the tools are in Indonesian too', () => {
+  const I = indonesian(); for (const k of ['Use numbers that are not below zero.', 'At that rate you never get there: it has to be more than zero.', 'Roll a die', 'Roll two dice', 'Two dice with six sides.', 'One die with six sides. The Dice roller has the others.', 'Up to 100 dice at a time, with up to 1,000 sides.', 'One name per line, or a range of numbers such as 1-100', 'That is not a colour CSS understands.', 'Add some options first.']) assert.ok(I[k] && I[k].id, k);
+});
