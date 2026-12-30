@@ -72,6 +72,8 @@ h1 .g { background: linear-gradient(90deg,var(--nc-cyan,#00F0FF),var(--nc-pink,#
 .plan li::before { content: ''; color: var(--nc-lime,#B6FF3C); font-weight: 800; }
 .cta { width: 100%; padding: 12px; border-radius: 30px; border: none; font-weight: 800; cursor: pointer; background: rgba(255,255,255,0.08); color: var(--nc-text,#EAF2FF); border: 1px solid rgba(255,255,255,0.2); transition: .25s; }
 .plan.best .cta { background: linear-gradient(90deg,var(--nc-pink,#FF2E97),var(--nc-violet2,#7209B7)); border: none; }
+.plan.held .cta { display: none; }
+.heldnote { margin: 0; padding: 12px; text-align: center; font-weight: 700; color: #B6FF4A; }
 .cta:hover { transform: translateY(-2px); box-shadow: 0 0 24px rgba(0,240,255,0.35); }
 /* THE BUTTON HAS TO LOOK LIKE IT ADDS TO A CART, because it does and nobody
    could tell. "Start free trial" and "Get Master" read as "this begins now",
@@ -161,7 +163,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 .coerr { color: var(--nc-pink,#FF2E97); font-size: .82rem; margin-top: 10px; min-height: 18px; text-align: center; }
 .cotick { font-size: 3rem; text-align: center; margin-bottom: 6px; }
 .cosub { color: var(--nc-dim,#9fb0cc); font-size: .9rem; margin-bottom: 14px; text-align: center; }
-.cosummary { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 14px; font-size: .86rem; color: var(--nc-dim,#b8bccb); margin-bottom: 16px; line-height: 1.9; }
+
 
 /* BELOW THE BAR, NOT ON IT. This floated in the top-right corner, which is
    the corner the site's own bar already uses for the coins pill, the trial
@@ -212,7 +214,8 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 .carttotal { display: flex; justify-content: space-between; align-items: center; padding: 16px 0 6px; font-size: 1.05rem; }
 .carttotal b { font-size: 1.5rem; color: var(--nc-cyan,#00F0FF); }
 .cempty { color: var(--nc-dim,#7E8AA6); text-align: center; padding: 26px 0; font-size: .9rem; }
-.cobtn.alt { background: transparent; border: 1px solid rgba(255,255,255,0.2); color: #fff; margin-top: 8px; }
+.cobtn.alt { background: transparent; border: 1px solid var(--nc-line2,rgba(255,255,255,0.2)); color: var(--nc-text,#EAF2FF); margin-top: 8px; }
+html.nc-co-open #cartbtn { display: none; }
 
 .cardwrap { position: relative; display: flex; align-items: center; }
 .cardwrap input { padding-right: 48px !important; }
@@ -259,7 +262,8 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 .pinsteps b { background: rgba(255,210,74,.16); color: #ffd24a; width: 22px; height: 22px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; font-size: .76rem; flex-shrink: 0; }
 
-.certmini { --ac:var(--nc-cyan,#00F0FF); background:linear-gradient(150deg,#0d1420,#131c2e); border:2px solid var(--ac);
+/* A dark document in either theme, so its words keep their own light colours. */
+.certmini { --nc-text:#EAF2FF; --nc-dim:#A3B0C8; color:#EAF2FF; --ac:#00F0FF; background:linear-gradient(150deg,#0d1420,#131c2e); border:2px solid var(--ac);
   border-radius:14px; padding:24px 22px; position:relative; overflow:hidden; text-align:left; margin:16px 0 10px; }
 .certmini::after { content:''; position:absolute; top:-40%; right:-18%; width:60%; height:180%;
   background:radial-gradient(circle, var(--ac) 0%, transparent 62%); opacity:.10; pointer-events:none; }
@@ -289,6 +293,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
 .mtrow { padding:12px 0; border-top:1px solid rgba(255,255,255,.08); font-size:.9rem; }
 .mtrow.done { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .mtok { color:#4ade80; font-weight:700; font-size:.82rem; }
+.mtsee { min-height:44px; padding:0 18px; border-radius:22px; cursor:pointer; font:700 .86rem/1 inherit; font-family:inherit; background:transparent; color:var(--nc-text,#EAF2FF); border:1px solid rgba(255,255,255,.3); }
 .mtpct { float:right; font-size:.8rem; color:var(--nc-dim,#7E8AA6); }
 .mtleft { font-size:.78rem; color:var(--nc-dim,#7E8AA6); line-height:1.7; margin-top:8px; }
 .mtleft b { color:var(--nc-text,#EAF2FF); }
@@ -310,12 +315,17 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
   font-size:.82rem; background:rgba(255,255,255,.07); color:var(--nc-text,#EAF2FF); border:1px solid rgba(255,255,255,.16); }
 .certacts button:hover { border-color:var(--cyan,var(--nc-cyan,#00F0FF)); }
 @media print {
-  body > *:not(#checkout) { display:none !important; }
+  html body > *:not(#checkout), html body > #ncpts:not(#checkout) { display:none !important; }
+  html::before, body::before { display:none !important; }
+  html, body { background:#fff !important; }
+  .cobox { background:#fff !important; margin:0 auto !important; }
+  .certmini::after { display:none !important; }
   #checkout { position:static !important; background:#fff !important; backdrop-filter:none !important; }
   .cobox { border:none !important; box-shadow:none !important; }
-  .cobox > .costep > *:not(#certIssued), .coclose, .certacts, .cotick, .cosub, .certprogress { display:none !important; }
+  .cobox > .costep > *:not(#certIssued), .coclose, .certacts, .cotick, .cosub { display:none !important; }
   .certmini { border-color:#333 !important; background:#fff !important; }
   .certmini .ctitle, .certmini .cname { color:#000 !important; -webkit-text-fill-color:#000 !important; }
+  .certmini .cfoot b { color:#000 !important; }
   .certmini .cfoot div, .certmini .clevel, .certmini .cissuer { color:#333 !important; }
   .certmini .cskills span { color:#333 !important; border-color:#999 !important; }
 }
@@ -354,7 +364,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
   <!-- Filled in by the script at the foot of this page when a trial is running.
        Somebody deciding whether to pay should be told what they already have. -->
   <p id='trialline' class='sub' style='display:none;font-weight:700;color:#B6FF3C'></p>
-  <p class='sub' id='manageLine' style='display:none'><button type='button' id='manageGo' style='background:none;border:0;padding:0;font:inherit;color:#00F0FF;text-decoration:underline;cursor:pointer'>Change the card or cancel your plan</button> <span id='manageSay' role='status'></span></p>
+  <p class='sub' id='manageLine'><button type='button' id='manageGo' style='background:none;border:0;padding:0;font:inherit;color:#00F0FF;text-decoration:underline;cursor:pointer'>Change the card or cancel your plan</button> <span id='manageSay' role='status'></span></p>
 
   <div style='margin-bottom:30px'>
     <label style='font-size:0.85rem; color:#7E8AA6; margin-right:8px' data-t='currency'>Currency</label>
@@ -524,6 +534,8 @@ const CUR = {
      site are there, and until now the nearest thing offered was euros. */
   idr: { sym: 'Rp ', dec: 0, group: '.' }
 };
+/* English, or Indonesian, which most of the buyers read. */
+function L(en, id) { return payLang() === 'id' ? id : en; }
 function grouped(n, sep) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, sep); }
 function fmt(cur, val) {
   const c = CUR[cur];
@@ -571,13 +583,13 @@ function renderPrices(cur) {
        twenty-five euro certificate as "EUR 249.90 /year". The `.once` marker is
        what separates a price from a rate, and a price is never multiplied. */
     if (!per || per.classList.contains('once')) {
-      p.innerHTML = fmt(cur, p.dataset[cur]) + '<small class="per once"> one-time</small>';
+      p.innerHTML = fmt(cur, p.dataset[cur]) + '<small class="per once"> ' + L('one-time', 'sekali bayar') + '</small>';
       return;
     }
     let val = parseFloat(p.dataset[cur]);
     // yearly = 10x the monthly price, so two months are free
     if (yearly) val = Math.round(val * 10 * 100) / 100;
-    const label = yearly ? '/year' : '/month';
+    const label = yearly ? L('/year', '/tahun') : L('/month', '/bulan');
     p.innerHTML = fmt(cur, val) + '<small class="per">' + label + '</small>';
   });
 
@@ -591,14 +603,19 @@ function renderPrices(cur) {
   });
   const bl = document.getElementById('billnote');
   if (bl) bl.textContent = billCycle === 'once'
-    ? 'Certificates are a single payment. There is nothing to renew and nothing to cancel — and they only issue once you have earned them.'
-    : 'Subscriptions renew ' + (yearly ? 'every year' : 'every month') + ' and can be cancelled any time.';
+    ? L('Certificates are a single payment. There is nothing to renew and nothing to cancel — and they only issue once you have earned them.',
+        'Sertifikat cukup dibayar sekali. Tidak ada perpanjangan dan tidak ada yang perlu dibatalkan, dan sertifikat baru terbit setelah kamu menyelesaikan syaratnya.')
+    : (yearly ? L('Subscriptions paid by card renew every year and can be cancelled any time.', 'Langganan dengan kartu diperpanjang otomatis setiap tahun dan bisa dibatalkan kapan saja.')
+              : L('Subscriptions paid by card renew every month and can be cancelled any time.', 'Langganan dengan kartu diperpanjang otomatis setiap bulan dan bisa dibatalkan kapan saja.')) +
+      /* In rupiah the wallets are offered too, and those are one payment. */
+      (cur !== 'idr' ? '' : ' ' + (yearly ? L('Paid by e-wallet or bank transfer it is one payment for one year, and it does not renew.', 'Dengan e-wallet atau transfer bank, kamu membayar sekali untuk satu tahun dan tidak diperpanjang otomatis.')
+                                          : L('Paid by e-wallet or bank transfer it is one payment for one month, and it does not renew.', 'Dengan e-wallet atau transfer bank, kamu membayar sekali untuk satu bulan dan tidak diperpanjang otomatis.')));
   const sv = document.getElementById('saveline');
   if (sv) {
     const base = parseFloat(sv.dataset[cur]);
-    sv.textContent = yearly
-      ? 'Save ' + fmt(cur, Math.round(base * 10 * 100) / 100) + ' every year'
-      : 'Save ' + fmt(cur, base) + ' every month';
+    const less = fmt(cur, yearly ? Math.round(base * 10 * 100) / 100 : base);
+    sv.textContent = yearly ? L('Save ' + less + ' every year', 'Hemat ' + less + ' setiap tahun')
+      : L('Save ' + less + ' every month', 'Hemat ' + less + ' setiap bulan');
   }
   document.getElementById('curpick').value = cur;
   try { cartFollowsPage(); } catch (e) {}      /* the cart is read further down, on the first run */
@@ -615,6 +632,8 @@ document.querySelectorAll('.bt').forEach(btn => {
 const startCur = guessCurrency();
 renderPrices(startCur);
 document.getElementById('curpick').onchange = (e) => renderPrices(e.target.value);
+/* The lines built here with a price in them are not in any dictionary. */
+window.addEventListener('nc-lang', () => renderPrices(guessCurrency()));
 
 
 // ============================================================
@@ -654,6 +673,39 @@ function esc(t) { return window.ncEscape(t); }
 let CART = [];
 try { CART = JSON.parse(localStorage.getItem('nc_cart') || '[]') || []; CART.forEach((i) => { i.qty = 1; }); } catch (e) { CART = []; }
 setTimeout(cartFollowsPage, 0);
+
+/* THE BUNDLE IS THE OTHER TWO, so it takes their place in the cart, and a cart
+   from before this rule is put right when the page opens. */
+let cartSaid = '';
+function noOverlap() {
+  const idOf = (i) => i.id || planIdFor(i.name);
+  if (!CART.some((i) => idOf(i) === 'bundle')) return false;
+  const was = CART.length;
+  CART = CART.filter((i) => { const id = idOf(i); return id !== 'family' && id !== 'tools'; });
+  return CART.length < was;
+}
+if (noOverlap()) { try { localStorage.setItem('nc_cart', JSON.stringify(CART)); } catch (e) {} }
+/* WHAT THIS ACCOUNT HAS ALREADY, as its server said it last: a course bought, or
+   a plan a card keeps paying for. The server is asked again before any payment. */
+function holds(id) {
+  try {
+    if ((JSON.parse(localStorage.getItem('nc_courses') || '[]') || []).includes(id)) return 'course';
+    const pro = JSON.parse(localStorage.getItem('nc_pro') || 'null'), on = (pro && !pro.trial && pro.renews) || [];
+    if (on.includes(id) || (on.includes('bundle') && (id === 'family' || id === 'tools'))) return 'plan';
+  } catch (e) {}
+  return '';
+}
+function paintHeld() {
+  document.querySelectorAll('.plan[data-plan]').forEach((card) => {
+    const h = holds(card.dataset.plan);
+    let p = card.querySelector('.heldnote');
+    card.classList.toggle('held', !!h);
+    if (!h) { if (p) p.remove(); return; }
+    if (!p) { p = document.createElement('p'); p.className = 'heldnote'; card.appendChild(p); }
+    p.textContent = h === 'course' ? L('You have this course.', 'Kamu sudah punya kursus ini.')
+      : L('You have this. It renews by itself.', 'Kamu sudah punya ini. Diperpanjang otomatis.');
+  });
+}
 function saveCart() { localStorage.setItem('nc_cart', JSON.stringify(CART)); updateCartCount(); }
 function updateCartCount() {
   const n = CART.reduce((s, i) => s + i.qty, 0);
@@ -694,6 +746,8 @@ function addToCart(card) {
   const isSub = card.dataset.kind === 'sub';
   const cycle = isSub ? billCycle : 'once';
   const id = card.dataset.plan || '';
+  if (holds(id)) return;
+  cartSaid = '';
   /* ONE OF EACH. Pressing the button twice used to put two of the plan in the
      cart, and Stripe charged for two. There is no such thing as two of a plan. */
   const found = CART.find(i => (i.id || planIdFor(i.name)) === id);
@@ -706,20 +760,23 @@ function addToCart(card) {
      out which plan this is" on a cart they filled correctly. Reproduced by
      adding in English and returning in Portuguese. data-plan never moves. */
   else CART.push({ id: id, name: name, cycle: cycle, qty: 1, sub: isSub });
+  if (noOverlap()) cartSaid = L('The Family Bundle already has the Family Dashboard and Creator Tools in it, so only the Bundle is in your cart.',
+    'Paket keluarga sudah berisi Dasbor keluarga dan Alat kreator, jadi hanya paket itu yang ada di keranjangmu.');
   saveCart();
   openCart();
 }
 
 window.openCart = function () { renderCart(); document.getElementById('cart').classList.add('show'); };
-window.closeCart = function () { document.getElementById('cart').classList.remove('show'); };
+window.closeCart = function () { cartSaid = ''; document.getElementById('cart').classList.remove('show'); };
 
 function renderCart() {
   const cur = localStorage.getItem('nc_currency') || 'eur';
   const box = document.getElementById('cartitems');
+  const said = cartSaid;
   if (!CART.length) {
-    box.innerHTML = '<div class="cempty">Your cart is empty.</div>';
+    box.innerHTML = '<div class="cempty">' + L('Your cart is empty.', 'Keranjangmu kosong.') + '</div>';
     document.getElementById('carttotal').textContent = fmt(cur, 0);
-    document.getElementById('cartnote').innerHTML = '';
+    document.getElementById('cartnote').innerHTML = esc(said);
     document.getElementById('cartpay').style.display = 'none';
     return;
   }
@@ -732,14 +789,14 @@ function renderCart() {
              person, and there is no second copy of it to buy — the server
              records one order per lesson per account — so it carries no
              quantity buttons. */
-          ? 'Academy lesson' + (it.lesson && it.lesson.by ? ' · ' + esc(it.lesson.by) : '') +
+          ? L('Academy lesson', 'Pelajaran Akademi') + (it.lesson && it.lesson.by ? ' · ' + esc(it.lesson.by) : '') +
             (it.lesson && it.lesson.useCoins
-              ? ' · ' + it.lesson.useCoins + ' NovaCoins off' : '')
-          : (it.sub ? (it.cycle === 'year' ? 'Billed yearly' : 'Billed monthly') : 'One-time payment')) +
+              ? ' · ' + L(it.lesson.useCoins + ' NovaCoins off', 'potongan ' + it.lesson.useCoins + ' NovaCoins') : '')
+          : cycleName(it)) +
         '</small></div>' +
       '<div class="cqty"></div>' +
       '<div class="cprice">' + itemPrice(it, cur, unitPrice(it)) + '</div>' +
-      '<button class="crm" aria-label="Remove ' + esc(it.name) + ' from the cart" ' +
+      '<button class="crm" aria-label="' + esc(L('Remove ' + it.name + ' from the cart', 'Keluarkan ' + it.name + ' dari keranjang')) + '" ' +
         'onclick="cartRemove(' + i + ')"></button>' +
     '</div>').join('');
   const total = cartTotal();
@@ -760,20 +817,19 @@ function renderCart() {
        requireParent(), which meant a parent typed their PIN and only then was
        told the cart could not be bought at all. A cart that cannot go through
        is a thing to say while it is being looked at. */
-    note.innerHTML = '<b>One at a time.</b> An Academy lesson is bought on its own &mdash; it is sold ' +
-      'by another creator, not by NovaClip, and the money goes somewhere else. Take the rest out of ' +
-      'the cart and check out again.';
+    note.innerHTML = oneLesson();
   } else if (lessons.length) {
     /* A LESSON IS NOT A PLAN AND DOES NOT GO THROUGH THE SAME TILL. A plan is
        sold by NovaClip; a lesson is sold by another teenager, and the money
        has to reach their parent's account rather than ours. That payout does
        not exist yet and the worker refuses the sale in so many words, so the
        cart says so here rather than at the end of a flow. */
-    note.innerHTML = 'This is an Academy lesson, written by another NovaClip creator. A parent approves it the same ' +
+    const off = Number(lessons[0].lesson && lessons[0].lesson.useCoins) || 0;
+    note.innerHTML = L('This is an Academy lesson, written by another NovaClip creator. A parent approves it the same ' +
         'way they approve everything else here, and the money goes to the creator&rsquo;s parent — ' +
-        'NovaClip keeps 20%.' +
-        (lessons[0].lesson && lessons[0].lesson.useCoins
-          ? ' Your ' + lessons[0].lesson.useCoins + ' NovaCoins come off it.' : '');
+        'NovaClip keeps 20%.' + (off ? ' Your ' + off + ' NovaCoins come off it.' : ''),
+        'Ini pelajaran Akademi yang ditulis kreator NovaClip lain. Orang tua menyetujuinya seperti pembelian lain di sini, ' +
+        'dan uangnya untuk orang tua kreator itu. NovaClip mengambil 20%.' + (off ? ' ' + off + ' NovaCoins milikmu dipotong dari harganya.' : ''));
   } else if (!NC_PAY && !paid.length) {
     /* ONLY WHEN IT IS ACTUALLY TRUE. This said "Demo mode. No Stripe links are
        configured yet" whenever the Payment Links table was empty — and that
@@ -782,23 +838,41 @@ function renderCart() {
        told every buyer their real payment was a simulation. It is kept rather
        than deleted for the case it describes: no worker AND no links, which is
        genuinely a demo and should say so. */
-    note.innerHTML = '<b>Demo mode.</b> Payments are not switched on for this site yet, so checkout is a simulation.';
+    note.innerHTML = L('<b>Demo mode.</b> Payments are not switched on for this site yet, so checkout is a simulation.',
+      '<b>Mode demo.</b> Pembayaran di situs ini belum aktif, jadi ini hanya simulasi.');
   } else if (mixedCart()) {
     /* A Stripe Checkout Session is one mode: subscription or one-off, never
        both. So a cart holding a plan and a certificate is two checkouts, and
        the page used to discover that at the very end and say "Could not work
        out which plan this is" — which blames the cart for a rule of Stripe's.
        Said here instead, before the buyer commits to anything. */
-    note.innerHTML = '<b>Two checkouts.</b> A subscription and a one-time purchase cannot go ' +
-      'through the same Stripe checkout. Take one out, buy the other, then put it back — ' +
-      'the cart remembers.';
+    note.innerHTML = L('<b>Two checkouts.</b> A subscription and a one-time purchase cannot go ' +
+      'through the same Stripe checkout. Take one out, buy the other, then put it back.',
+      '<b>Dua pembayaran.</b> Langganan dan pembelian sekali bayar tidak bisa dibayar bersamaan. ' +
+      'Keluarkan satu, bayar yang lain, lalu masukkan lagi.');
   } else if (CART.length === 1) {
-    note.innerHTML = 'Secure payment handled by <b>Stripe</b>. You will be redirected to complete it.';
+    note.innerHTML = L('Secure payment handled by <b>Stripe</b>. You will be redirected to complete it.',
+      'Pembayaran aman lewat <b>Stripe</b>. Kamu akan dibawa ke halaman mereka untuk membayar.');
   } else {
-    note.innerHTML = 'Secure payment handled by <b>Stripe</b>. All ' + CART.length +
-      ' items are paid for in one checkout.';
+    note.innerHTML = L('Secure payment handled by <b>Stripe</b>. All ' + CART.length + ' items are paid for in one checkout.',
+      'Pembayaran aman lewat <b>Stripe</b>. Semua ' + CART.length + ' barang dibayar sekaligus.');
+    if (CART.some((i) => i.id === 'family') && CART.some((i) => i.id === 'tools'))
+      note.innerHTML += '<br>' + L('The Family Bundle has both of these for less.', 'Paket keluarga berisi keduanya dengan harga lebih murah.');
   }
+  if (said) note.innerHTML = esc(said) + '<br>' + note.innerHTML;
 }
+
+function cycleName(it) {
+  return it.sub ? (it.cycle === 'year' ? L('Billed yearly', 'Ditagih per tahun') : L('Billed monthly', 'Ditagih per bulan')) : L('One-time payment', 'Sekali bayar');
+}
+function oneLesson() {
+  return L('<b>One at a time.</b> An Academy lesson is bought on its own &mdash; it is sold ' +
+    'by another creator, not by NovaClip, and the money goes somewhere else. Take the rest out of ' +
+    'the cart and check out again.',
+    '<b>Satu per satu.</b> Pelajaran Akademi dibeli sendiri, karena dijual oleh kreator lain, bukan oleh NovaClip. ' +
+    'Keluarkan yang lain dari keranjang, lalu bayar lagi.');
+}
+window.addEventListener('nc-lang', () => { if (document.getElementById('cart').classList.contains('show')) renderCart(); });
 
 /* A LESSON IS PRICED IN EUROS AND ONLY IN EUROS, so it is never run through
    fmt(). The plan cards carry a figure per currency and fmt picks one; a
@@ -823,7 +897,7 @@ function stripeLinkFor(item) {
   return entry[key] || '';
 }
 
-window.cartRemove = function (i) { CART.splice(i, 1); saveCart(); renderCart(); };
+window.cartRemove = function (i) { cartSaid = ''; CART.splice(i, 1); saveCart(); renderCart(); };
 
 /* WHO IS BUYING THIS.
    Asked for: somebody who is not signed in should have to sign in before they
@@ -841,14 +915,10 @@ window.cartRemove = function (i) { CART.splice(i, 1); saveCart(); renderCart(); 
    Read straight out of localStorage rather than through NC_ACCOUNT, because
    account.js is not one of this page's scripts and adding it here to ask one
    question would be a whole auth module loaded on the pricing page for a
-   boolean. Two ways to be signed in and either counts: a NovaClip username,
-   or a Google sign-in from profile.html. */
+   boolean. A NovaClip username and nothing else: Google alone knows the person and
+   not the account, and a plan is kept by the account. */
 function signedIn() {
-  try {
-    if ((localStorage.getItem('nc_username') || '').trim()) return true;
-    const g = JSON.parse(localStorage.getItem('nc_google') || 'null');
-    return !!(g && (g.uid || g.email));
-  } catch (e) { return false; }
+  try { return !!(localStorage.getItem('nc_username') || '').trim() && !localStorage.getItem('nc_signed_out'); } catch (e) { return false; }
 }
 
 /* The cart is in localStorage, so it is still there when they come back —
@@ -858,11 +928,12 @@ function askSignIn() {
   const note = document.getElementById('cartnote');
   if (!note) return;
   note.innerHTML =
-    '<b>Sign in first.</b> Without an account a plan is only remembered in this browser &mdash; ' +
-    'clear your history or open NovaClip on your phone and it is gone, with no way to get it ' +
-    'back. Signing in gives it somewhere to live. Your cart is saved on this device and will ' +
-    'still be here when you return. <button type="button" id="cartsignin" class="cobtn" ' +
-    'style="margin-top:10px">Sign in or make an account</button>';
+    L('<b>Sign in first.</b> What you buy goes onto your NovaClip account, so that you have it on your other ' +
+    'devices too. Your cart is saved on this device and will still be here when you return.',
+    '<b>Masuk dulu.</b> Yang kamu beli disimpan di akun NovaClip-mu, supaya ada juga di perangkatmu yang lain. ' +
+    'Keranjangmu tersimpan di perangkat ini dan masih ada saat kamu kembali.') +
+    ' <button type="button" id="cartsignin" class="cobtn" ' +
+    'style="margin-top:10px">' + L('Sign in or make an account', 'Masuk atau buat akun') + '</button>';
   const b = document.getElementById('cartsignin');
   if (b) b.onclick = function () {
     /* Where to come back to. profile.html does not read this today, so it is
@@ -899,9 +970,7 @@ function wireCartPay() {
   const lessons = CART.filter(it => it.kind === 'lesson');
   if (lessons.length) {
     if (CART.length > lessons.length || lessons.length > 1) {
-      document.getElementById('cartnote').innerHTML =
-        '<b>One at a time.</b> An Academy lesson is bought on its own — it is sold by another creator, ' +
-        'not by NovaClip. Take everything else out of the cart and check out again.';
+      document.getElementById('cartnote').innerHTML = oneLesson();
       return;
     }
     closeCart();
@@ -929,7 +998,7 @@ function wireCartPay() {
   const total = cartTotal();
   closeCart();
   openCheckout(
-    CART.length === 1 ? CART[0].name : CART.length + ' items',
+    CART.length === 1 ? CART[0].name : L(CART.length + ' items', CART.length + ' barang'),
     fmt(cur, Math.round(total * 100) / 100),
     CART.some(i => i.sub) ? (CART.some(i => i.sub && i.cycle === 'year') ? 'Yearly' : 'Monthly') : 'One-time payment',
     CART.length === 1 ? (CART[0].id || '') : ''
@@ -985,7 +1054,7 @@ function wirePinGate() {
   document.getElementById('pinGo').onclick = async () => {
     const err = document.getElementById('pinErr');
     const v = inp.value;
-    if (v.length !== 5) { err.textContent = 'Enter all 5 digits.'; return; }
+    if (v.length !== 5) { err.textContent = L('Enter all 5 digits.', 'Masukkan kelima angkanya.'); return; }
 
     /* Checked on the server, which also counts the wrong ones. */
     const go = document.getElementById('pinGo');
@@ -1136,7 +1205,9 @@ function signEarned() {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ key: ncKey(), code: ncCode(), tier: tier, name: rec.name })
         });
-        if (out && out.serial) { rec.serial = out.serial; rec.signedOn = out.issued; changed = true; }
+        /* The paper says what the server's record says, name and day included, or
+           somebody checking the number is told it is a different document. */
+        if (out && out.serial) { rec.serial = out.serial; rec.signedOn = out.issued; if (out.name) rec.name = out.name; if (out.issued) rec.iso = out.issued; changed = true; }
       } catch (e) {
         /* Not an error worth a dialog: the certificate is already issued and
            already shown. It is the verifiable number that is missing, and the
@@ -1147,8 +1218,7 @@ function signEarned() {
     if (changed) {
       localStorage.setItem('nc_certs', JSON.stringify(owned));
       try { if (typeof ncSyncSoon === 'function') ncSyncSoon(); } catch (e) {}
-      const open = document.getElementById('certIssued');
-      if (open && open.style.display !== 'none') renderCertState();
+      renderMyTraining();
     }
     signing = false;
   })();
@@ -1170,13 +1240,13 @@ function renderCert(tier, rec) {
     '<div class="cname">' + esc(name) + '</div>' +
     '<div class="cskills">' + c.skills.map(s => '<span>' + s + '</span>').join('') + '</div>' +
     '<div class="cfoot">' +
-      '<div><b>' + d.toLocaleDateString(undefined, { day:'numeric', month:'long', year:'numeric' }) + '</b>Date of issue</div>' +
+      '<div><b>' + d.toLocaleDateString(payLang(), { day:'numeric', month:'long', year:'numeric', ...(rec.serial ? { timeZone:'UTC' } : {}) }) + '</b><span>Date of issue</span></div>' +
       /* The signed number when the worker has given us one, the local
          reference when it has not — and labelled differently, because one of
          them can be checked by a stranger and the other cannot. */
       '<div><b class="ccode">' + esc(rec.serial || code) + '</b>' +
-        (rec.serial ? 'Verify at novaclip.org/verify.html' : 'Reference (not yet verifiable)') + '</div>' +
-      '<div class="cseal">' + c.icon + '</div>' +
+        '<span>' + (rec.serial ? 'Verify at novaclip.org/verify.html' : 'Reference (not yet verifiable)') + '</span></div>' +
+      (c.icon ? '<div class="cseal">' + c.icon + '</div>' : '') +
     '</div>' +
     /* It says "certifies" and "credential", so it also says by whom, on the
        screen and on the paper that is printed from it. */
@@ -1184,53 +1254,19 @@ function renderCert(tier, rec) {
   box.style.display = 'block';
 }
 
-/* Shows the highest enrolled tier: the certificate if it is earned, otherwise a
-   checklist of exactly what is left to do to earn it. */
-function renderCertState() {
-  const box = document.getElementById('certIssued');
-  if (!box) return;
-  const order = ['Basic Certificate','Advanced Certificate','Master Certificate'];
-  const mine = enrolled().slice().sort((a,b) => order.indexOf(b) - order.indexOf(a));
-  if (!mine.length) { box.style.display = 'none'; return; }
-
-  const owned = issueEarned();
-  const prog = document.getElementById('certProgress');
-
-  // prefer showing an earned certificate; otherwise show progress on the top tier
-  const issuedTier = mine.find(t => owned.some(x => x.tier === (CERTS[t] || {}).tier));
-  if (issuedTier) {
-    const rec = owned.find(x => x.tier === CERTS[issuedTier].tier);
-    renderCert(issuedTier, rec);
-    if (prog) prog.style.display = 'none';
-    // still working towards a higher tier? show that underneath
-    const next = mine.find(t => t !== issuedTier && !owned.some(x => x.tier === (CERTS[t] || {}).tier));
-    if (next) renderCertProgress(next);
-    return;
-  }
-
-  const mini = document.getElementById('certMini');
-  if (mini) mini.innerHTML = '';
-  box.style.display = 'block';
-  renderCertProgress(mine[0]);
-}
-
-function renderCertProgress(tier) {
-  const prog = document.getElementById('certProgress');
-  if (!prog || typeof certProgress !== 'function') return;
-  const p = certProgress(tier);
-  if (!p) return;
-  const c = CERTS[tier] || { icon:'', accent:'#00F0FF' };
-  prog.style.setProperty('--ac', c.accent);
-  prog.style.display = 'block';
-  prog.innerHTML =
-    '<div class="cpgtitle">' + c.icon + ' ' + tier + ' — training in progress</div>' +
-    '<div class="cpgsub">You are enrolled. The certificate is issued the moment you finish the work below — nothing else to pay.</div>' +
-    '<div class="cpgbar"><i style="width:' + p.pct + '%"></i></div>' +
-    '<div class="cpgpct">' + p.done + ' of ' + p.total + ' requirements complete</div>' +
-    '<div class="cpglist">' + p.missing.map(m =>
-      '<div class="cpgrow"><span>' + m.icon + ' ' + m.label + '</span><b>' + m.have + ' / ' + m.need + '</b></div>'
-    ).join('') + '</div>';
-}
+/* THE CERTIFICATE ITSELF, from "My training". It used to be drawn only in a
+   dialog the old in-page checkout opened, and that checkout is gone: somebody
+   who had paid and done all the work had no way to see it or print it. */
+window.openCert = function (tier) {
+  const rec = CERTS[tier] && ownedCerts().find((x) => x && x.tier === CERTS[tier].tier);
+  if (!rec) return;
+  ['coStep1', 'coStep3'].forEach((id) => { document.getElementById(id).style.display = 'none'; });
+  document.getElementById('coStep2').style.display = 'block';
+  renderCert(tier, rec);
+  document.getElementById('checkout').classList.add('show');
+  document.documentElement.classList.add('nc-co-open');
+  document.body.classList.add('nc-co-open');
+};
 
 window.printCert = function () { window.print(); };
 
@@ -1250,21 +1286,27 @@ function renderMyTraining() {
     const rec = owned.find(x => x.tier === (CERTS[tier] || {}).tier);
     if (rec) {
       return '<div class="mtrow done"><span>' + c.icon + ' <b>' + tier + '</b></span>' +
-             '<span class="mtok">Issued · ' + rec.code + '</span></div>';
+             '<span class="mtok">' + (rec.serial ? L('Issued', 'Terbit') + ' · ' + esc(rec.serial)
+               : L('Issued', 'Terbit') + ' · ' + L('reference', 'referensi') + ' ' + esc(rec.code) + ' <small>' + L('(not yet verifiable; the number that can be checked comes when this page reaches our server)', '(belum bisa diperiksa; nomor resminya muncul setelah halaman ini terhubung ke server kami)') + '</small>') + '</span>' +
+             '<button type="button" class="mtsee" data-cert="' + tier + '">' + L('See and print', 'Lihat dan cetak') + '</button></div>';
     }
     const p = certProgress(tier);
     const left = p.missing.map(m => m.icon + ' ' + m.label + ' <b>' + m.have + '/' + m.need + '</b>').join(' · ');
     return '<div class="mtrow"><span>' + c.icon + ' <b>' + tier + '</b></span>' +
-           '<span class="mtpct">' + p.done + '/' + p.total + ' done</span>' +
+           '<span class="mtpct">' + p.done + '/' + p.total + ' ' + L('done', 'selesai') + '</span>' +
            '<div class="cpgbar" style="--ac:' + c.accent + '"><i style="width:' + p.pct + '%"></i></div>' +
-           '<div class="mtleft">Still to do: ' + left + '</div></div>';
+           '<div class="mtleft">' + L('Still to do: ', 'Yang masih harus dilakukan: ') + left + '</div></div>';
   }).join('');
 
   host.style.display = 'block';
-  host.innerHTML = '<div class="mtbox"><div class="mthead">My training</div>' +
-    '<div class="mtsub">You are enrolled. Certificates issue automatically the moment you meet the requirements — there is nothing more to pay.</div>' +
+  host.innerHTML = '<div class="mtbox"><div class="mthead">' + L('My training', 'Pelatihanku') + '</div>' +
+    '<div class="mtsub">' + L('You are enrolled. Certificates issue automatically the moment you meet the requirements — there is nothing more to pay.',
+      'Kamu sudah terdaftar. Sertifikat terbit otomatis begitu semua syarat terpenuhi. Tidak ada lagi yang harus dibayar.') + '</div>' +
     rows + '</div>';
+  host.querySelectorAll('[data-cert]').forEach((b) => { b.onclick = () => openCert(b.dataset.cert); });
 }
+window.addEventListener('nc-lang', renderMyTraining);
+window.addEventListener('nc-pro-changed', renderMyTraining);
 
 window.addEventListener('DOMContentLoaded', () => { issueEarned(); renderMyTraining(); });
 
@@ -1285,7 +1327,7 @@ function openCheckout(planName, priceText, cycle, planId) {
   if (payBtn) { payBtn.onclick = startStripeCheckout; payBtn.disabled = false;
                 payBtn.textContent = payBtn.dataset.was || payBtn.textContent; }
   document.getElementById('coName').textContent = planName;
-  document.getElementById('coCycle').textContent = cycle;
+  document.getElementById('coCycle').textContent = cycle === 'Yearly' ? L('Yearly', 'Per tahun') : cycle === 'Monthly' ? L('Monthly', 'Per bulan') : cycle === 'One-time payment' ? L(cycle, 'Sekali bayar') : cycle;
   document.getElementById('coPrice').textContent = priceText;
   document.getElementById('coStep1').style.display = 'block';
   document.getElementById('coStep2').style.display = 'none';
@@ -1339,7 +1381,7 @@ function openLessonCheckout(item) {
   coCurrent = { plan: item.name, price: shown, cycle: 'Academy lesson' };
   document.getElementById('coName').textContent = item.name;
   document.getElementById('coCycle').textContent =
-    'Academy lesson' + (item.lesson && item.lesson.by ? ' · ' + item.lesson.by : '');
+    L('Academy lesson', 'Pelajaran Akademi') + (item.lesson && item.lesson.by ? ' · ' + item.lesson.by : '');
   document.getElementById('coPrice').textContent = shown;
   document.getElementById('coStep1').style.display = 'block';
   document.getElementById('coStep2').style.display = 'none';
@@ -1351,16 +1393,14 @@ function openLessonCheckout(item) {
     if (!payBtn.dataset.was) payBtn.dataset.was = payBtn.textContent;
     payBtn.onclick = payForLesson;
     payBtn.disabled = false;
-    payBtn.textContent = 'Buy the lesson';
+    payBtn.textContent = L('Buy the lesson', 'Beli pelajaran ini');
   }
   const err = document.getElementById('coErr');
   err.textContent = '';
   if (item.lesson && item.lesson.useCoins) {
-    err.innerHTML = '<span style="opacity:.75">Sticker price €' +
-      Number(item.lesson.price || 0).toFixed(2) + '. Your ' + item.lesson.useCoins +
-      ' NovaCoins take off €' +
-      (item.lesson.useCoins / (item.lesson.coinsPerEur || 100)).toFixed(2) +
-      ' — coins cover 40% of a lesson and no more.</span>';
+    const full = '€' + Number(item.lesson.price || 0).toFixed(2), n = Number(item.lesson.useCoins) || 0, off = '€' + (n / (item.lesson.coinsPerEur || 100)).toFixed(2);
+    err.innerHTML = '<span style="opacity:.75">' + L('Sticker price ' + full + '. Your ' + n + ' NovaCoins take off ' + off + ' — coins cover 40% of a lesson and no more.',
+      'Harga asli ' + full + '. ' + n + ' NovaCoins milikmu memotong ' + off + '. Koin menutup paling banyak 40% harga pelajaran.') + '</span>';
   }
   document.getElementById('checkout').classList.add('show');
   document.documentElement.classList.add('nc-co-open');
@@ -1468,6 +1508,13 @@ function initCheckout() {
     btn.onclick = (e) => { e.preventDefault(); addToCart(card); };
   });
 
+  /* BACK FROM THE PAYMENT PAGE WITHOUT PAYING. It used to say nothing at all. */
+  if (new URLSearchParams(location.search).get('checkout') === 'cancelled') {
+    cartSaid = L('Nothing was paid. You closed the payment page before it finished, and your cart is as you left it.',
+      'Tidak ada yang dibayar. Halaman pembayaran ditutup sebelum selesai, dan keranjangmu masih sama.');
+    openCart();
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  }
   /* ARRIVING FROM THE ACADEMY. academy.js puts the lesson in the cart and
      comes here with #lesson on the address, which is the whole of "clicking
      buy takes you to the checkout". The cart opens rather than the card step,
@@ -1487,7 +1534,7 @@ function needsParent(e) {
   if (!(e && e.body && e.body.needpin)) return false;
   pinApproved = false; pinPassed = '';
   requireParent(function () {});
-  document.getElementById('coErr').textContent = 'A parent has to approve this first. Enter the PIN, then press pay again.';
+  document.getElementById('coErr').textContent = L('A parent has to approve this first. Enter the PIN, then press pay again.', 'Orang tua harus menyetujui ini dulu. Masukkan PIN, lalu tekan bayar lagi.');
   return true;
 }
 /* ONE CHECKOUT AT A TIME, whichever button. */
@@ -1499,9 +1546,36 @@ const cartPlans = () => CART.map((i) => i.id || planIdFor(i.name)).filter(Boolea
 /* Held already and renewing: the server says so before anything is opened. */
 function haveIt(e, err) {
   if (!(e && e.status === 409)) return false;
-  err.textContent = payLang() === 'id' ? 'Akunmu sudah punya paket ini dan diperpanjang otomatis, jadi tidak ada yang ditagih. Membeli lagi berarti membayar dua kali.'
-    : 'This account already has that plan and it renews by itself, so nothing was charged. Buying it again would charge you twice.';
+  const have = String((e.body && e.body.have) || ''), card = document.querySelector('.plan[data-plan="' + have.replace(/\W/g, '') + '"] h3'), name = card ? card.textContent.trim() : have;
+  if (['basic', 'advanced', 'master'].includes(have)) err.textContent = L('This account already has the ' + name + '. It is paid for once and stays yours, so nothing was charged. Take it out of the cart.',
+    'Akunmu sudah punya ' + name + '. Kursus ini cukup dibayar sekali, jadi tidak ada yang ditagih. Keluarkan dari keranjang.');
+  else if (have && have !== 'bundle' && cartPlans().includes('bundle')) err.textContent = L('You already pay for ' + name + ', which is part of the Bundle, so nothing was charged. Cancel ' + name + ' first with "Change the card or cancel your plan" on this page. You keep it until the end of the time you paid for. Then take the Bundle.',
+    'Kamu sudah berlangganan ' + name + ', yang termasuk dalam paket lengkap, jadi tidak ada yang ditagih. Batalkan ' + name + ' dulu lewat "Ganti kartu atau batalkan paketmu" di halaman ini. Paket itu tetap aktif sampai akhir masa yang sudah dibayar. Setelah itu ambil paket lengkapnya.');
+  else err.textContent = L('This account already has that plan and it renews by itself, so nothing was charged. Buying it again would charge you twice. If the last payment failed, change the card with "Change the card or cancel your plan" on this page.',
+    'Akunmu sudah punya paket ini dan diperpanjang otomatis, jadi tidak ada yang ditagih. Membeli lagi berarti membayar dua kali. Kalau pembayaran terakhir gagal, ganti kartunya lewat "Ganti kartu atau batalkan paketmu" di halaman ini.');
   return true;
+}
+/* WHY IT DID NOT OPEN, IN WORDS. Every refusal used to read "check the
+   connection", also when the connection was fine and the server had said why. */
+function payFailed(e, err) {
+  if (needsParent(e) || haveIt(e, err)) return;
+  const st = (e && e.status) || 0, no = L(' Nothing was charged.', ' Tidak ada yang ditagih.');
+  err.textContent = !st ? L('Could not reach the payment service. Check the connection and try again.', 'Tidak bisa menghubungi layanan pembayaran. Periksa koneksi lalu coba lagi.')
+    : st === 429 ? L('Too many tries in a short time. Wait a few minutes, then press pay again.', 'Terlalu banyak percobaan dalam waktu singkat. Tunggu beberapa menit, lalu tekan bayar lagi.') + no
+    : st === 401 || st === 403 ? L('NovaClip could not confirm that this is your account. Sign in again on the Profile page, then come back: your cart stays here.', 'NovaClip tidak bisa memastikan ini akunmu. Masuk lagi di halaman Profil, lalu kembali ke sini: keranjangmu tetap ada.') + no
+    : st >= 500 ? L('The server has a problem just now. Try again in a few minutes.', 'Server sedang bermasalah. Coba lagi beberapa menit lagi.') + no
+    : (payLang() === 'id' ? 'Permintaan ini ditolak: ' : '') + String(e.message || '') + (e.detail ? ' — ' + e.detail : '') + '.' + no;
+}
+/* The same for what the payment worker answers, which it writes in English. */
+function payRefusal(out) {
+  const id = { slow_down: 'Terlalu banyak percobaan. Tidak ada yang ditagih. Tunggu beberapa saat, lalu coba lagi.',
+    sign_in_first: 'Kami tidak tahu ini untuk akun NovaClip yang mana, jadi tidak ada yang ditagih. Muat ulang halaman ini lalu coba lagi.',
+    not_configured: 'Pembayaran sedang dihentikan sementara. Tidak ada yang ditagih.',
+    mixed_cart: 'Langganan dan pembelian sekali bayar harus dibayar terpisah. Tidak ada yang ditagih.',
+    mixed_interval: 'Paket bulanan dan tahunan harus dibayar terpisah. Tidak ada yang ditagih.',
+    overlap: 'Paket keluarga sudah berisi Dasbor keluarga dan Alat kreator. Tidak ada yang ditagih. Keluarkan salah satunya dari keranjang.' }[out.error];
+  if (payLang() !== 'id') return out.message || 'The payment service refused the request. Nothing was charged.';
+  return id || 'Layanan pembayaran menolak permintaan ini. Tidak ada yang ditagih.' + (out.message ? ' (' + out.message + ')' : '');
 }
 async function payTicket(plans) {
   const a = await window.ncNeedAccount(true);
@@ -1523,7 +1597,7 @@ async function openStripeCheckout() {
   err.textContent = '';
 
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-    err.textContent = 'That email does not look right. Leave it blank and Stripe will ask.';
+    err.textContent = L('That email does not look right. Leave it blank and Stripe will ask.', 'Alamat email itu sepertinya salah. Kosongkan saja, nanti Stripe yang menanyakan.');
     return;
   }
 
@@ -1541,12 +1615,13 @@ async function openStripeCheckout() {
                planIdFor(coCurrent && coCurrent.plan) ||
                (CART.length ? planIdFor(CART[0].name) : null);
   if (mixedCart()) {
-    err.textContent = 'A subscription and a one-time purchase cannot go through the same Stripe '
-      + 'checkout. Take one out of the cart, buy the other, then put it back.';
+    err.textContent = L('A subscription and a one-time purchase cannot go through the same Stripe '
+      + 'checkout. Take one out of the cart, buy the other, then put it back.',
+      'Langganan dan pembelian sekali bayar tidak bisa dibayar bersamaan. Keluarkan satu dari keranjang, bayar yang lain, lalu masukkan lagi.');
     return;
   }
   if (!plan) {
-    err.textContent = 'Could not work out which plan this is. Pick one plan at a time for now.';
+    err.textContent = L('Could not work out which plan this is. Pick one plan at a time for now.', 'Paket ini tidak dikenali. Pilih satu paket dulu.');
     return;
   }
   /* WHICH CYCLE WAS CHOSEN. This was never sent, so the worker made every
@@ -1555,8 +1630,9 @@ async function openStripeCheckout() {
      with a monthly plan and a yearly one in it is two checkouts. */
   const subCycles = CART.filter(function (i) { return i.sub; }).map(function (i) { return i.cycle === 'year' ? 'year' : 'month'; });
   if (subCycles.indexOf('year') >= 0 && subCycles.indexOf('month') >= 0) {
-    err.textContent = 'A monthly plan and a yearly plan cannot go through the same checkout. '
-      + 'Take one out of the cart, buy the other, then put it back.';
+    err.textContent = L('A monthly plan and a yearly plan cannot go through the same checkout. '
+      + 'Take one out of the cart, buy the other, then put it back.',
+      'Paket bulanan dan tahunan tidak bisa dibayar bersamaan. Keluarkan satu dari keranjang, bayar yang lain, lalu masukkan lagi.');
     return;
   }
   const payCycle = subCycles.length ? subCycles[0]
@@ -1564,7 +1640,7 @@ async function openStripeCheckout() {
 
   btn.disabled = true;
   const was = btn.textContent;
-  btn.textContent = 'Opening Stripe…';
+  btn.textContent = L('Opening Stripe…', 'Membuka Stripe…');
   try {
     /* A TICKET SAYS WHICH ACCOUNT THIS IS FOR. The payment worker will not
        open a checkout without one: a purchase with nowhere to go is money
@@ -1596,7 +1672,7 @@ async function openStripeCheckout() {
     });
     const out = await res.json();
     if (!res.ok || !out.url) {
-      err.textContent = out.message || out.error || 'The payment service refused the request.';
+      err.textContent = payRefusal(out);
       btn.disabled = false; btn.textContent = was;
       return;
     }
@@ -1623,7 +1699,7 @@ async function openStripeCheckout() {
     location.href = out.url;
     return 'opening';
   } catch (e) {
-    if (!needsParent(e) && !haveIt(e, err)) err.textContent = 'Could not reach the payment service. Check the connection and try again.';
+    payFailed(e, err);
     btn.disabled = false; btn.textContent = was;
   }
 }
@@ -1718,7 +1794,7 @@ async function openLocalCheckout() {
     });
     const out = await res.json();
     if (!res.ok || !out.url) {
-      err.textContent = out.message || out.error || (id ? 'Layanan pembayaran menolak permintaan ini.' : 'The payment service refused the request.');
+      err.textContent = payRefusal(out);
       btn.disabled = false; btn.textContent = was;
       return;
     }
@@ -1738,33 +1814,32 @@ async function openLocalCheckout() {
     location.href = out.url;
     return 'opening';
   } catch (e) {
-    if (!needsParent(e) && !haveIt(e, err)) err.textContent = id ? 'Tidak bisa menghubungi layanan pembayaran. Periksa koneksi lalu coba lagi.'
-                         : 'Could not reach the payment service. Check the connection and try again.';
+    payFailed(e, err);
     btn.disabled = false; btn.textContent = was;
   }
 }
 
 /* CANCELLING IS ON THE SAME PAGE AS BUYING. Stripe's own page, where the payer
-   signs in with the email address they paid with. Shown to anybody holding a
-   plan that was paid for; the wallets do not renew, so there is nothing there
-   to cancel and Stripe says so. */
+   signs in with the email address they paid with. SHOWN TO EVERYBODY. It used to
+   go away with the plan, and the plan goes away when a card fails: just when
+   somebody has to change the card or stop it. The same for a plan from before the
+   accounts kept them. The wallets do not renew, and Stripe says so. */
 function wireManage() {
-  let rec = null;
-  try { rec = JSON.parse(localStorage.getItem('nc_pro') || 'null'); } catch (e) {}
-  const line = document.getElementById('manageLine');
-  if (!line || !rec || rec.trial) return;
-  line.style.display = '';
+  if (!document.getElementById('manageLine')) return;
   document.getElementById('manageGo').onclick = async function () {
     const say = document.getElementById('manageSay');
-    say.textContent = 'Opening…';
+    say.textContent = L('Opening…', 'Membuka…');
+    const write = L('Write to novacliptools@gmail.com and it will be cancelled for you.', 'Tulis ke novacliptools@gmail.com dan paketmu akan dibatalkan.');
     try {
       const r = await fetch(NC_PAY.replace(/\/$/, '') + '/portal'), j = await r.json();
       if (j.url) { location.href = j.url; return; }
-      say.textContent = j.message || 'Write to novacliptools@gmail.com and it will be cancelled for you.';
-    } catch (e) { say.textContent = 'Could not open it just now. Write to novacliptools@gmail.com and it will be cancelled for you.'; }
+      say.textContent = L('The page for managing a plan is not set up yet. ', 'Halaman untuk mengatur paket belum tersedia. ') + write;
+    } catch (e) { say.textContent = L('Could not open it just now. ', 'Halaman itu tidak bisa dibuka sekarang. ') + write; }
   };
 }
-window.addEventListener('nc-pro-changed', wireManage);
+window.addEventListener('nc-pro-changed', paintHeld);
+window.addEventListener('nc-lang', paintHeld);
+paintHeld();
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { initCheckout(); wireManage(); });
 else { initCheckout(); wireManage(); }
@@ -1886,13 +1961,9 @@ else { initCheckout(); wireManage(); }
     </div>
 
     <div class='costep' id='coStep2' style='display:none'>
-      <div class='cotick'></div>
-      <h2>Payment confirmed</h2>
-      <p class='cosub'>A confirmation has been sent to <b id='coSentTo'>—</b>.</p>
-      <div class='cosummary' id='coSummary'></div>
+      <h2>Your certificate</h2>
       <div id='certIssued' style='display:none'>
         <div class='certmini' id='certMini'></div>
-        <div class='certprogress' id='certProgress' style='display:none'></div>
         <div class='certacts'>
           <button onclick='printCert()'>Print / save PDF</button>
         </div>
@@ -1939,7 +2010,9 @@ else { initCheckout(); wireManage(); }
         '</div>' +
         '<div class="ct-bar"><i style="width:' + p.pct + '%"></i></div>' +
         (rows ? '<ul class="ct-list">' + rows + '</ul>'
-              : '<p class="ct-done">Everything on the list is done. Buying it issues it.</p>');
+              : '<p class="ct-done">' + (holds(host.closest('.plan').dataset.plan)
+                  ? L('Everything on the list is done. Your certificate is at the top of this page.', 'Semua di daftar ini sudah selesai. Sertifikatmu ada di bagian atas halaman ini.')
+                  : L('Everything on the list is done. Buying it issues it.', 'Semua di daftar ini sudah selesai. Sertifikat terbit setelah dibeli.')) + '</p>');
     });
   }
   function esc(t) { return window.ncEscape(t); }
@@ -1951,6 +2024,7 @@ else { initCheckout(); wireManage(); }
     else if (++tries > 40) clearInterval(t);
   }, 120);
   window.onSkillLogged = paint;
+  window.addEventListener('nc-pro-changed', paint);
 })();
 </script>
 <style>

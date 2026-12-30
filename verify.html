@@ -154,38 +154,46 @@ button.go { padding:14px 26px; border-radius:12px; border:0; cursor:pointer; fon
      the wire, and nova.js loads at the end of the page — a helper that is not
      there yet is a helper that is not escaping anything. */
   function esc(s) { return window.ncEscape(s); }
+  /* Whoever checks a certificate reads the answer in the language of the page. */
+  function id() { try { return String(localStorage.getItem('nc_lang') || '').slice(0, 2) === 'id'; } catch (e) { return false; } }
+  function L(en, ind) { return id() ? ind : en; }
+  var WHY = { 'that is not a NovaClip certificate number': 'Itu bukan nomor sertifikat NovaClip.',
+    'no certificate with that number has been issued': 'Belum pernah ada sertifikat dengan nomor itu.',
+    'the details do not match the number': 'Datanya tidak cocok dengan nomor itu.' };
 
   function pretty(iso) {
     try {
       var d = new Date(iso + 'T00:00:00Z');
-      return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+      return d.toLocaleDateString(id() ? 'id-ID' : undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     } catch (e) { return iso; }
   }
 
   function check() {
     var c = (inp.value || '').trim();
-    if (!c) { show('Type the number from the certificate.', 'bad'); return; }
-    show('Checking\u2026');
+    if (!c) { show(L('Type the number from the certificate.', 'Ketik nomor yang ada di sertifikat.'), 'bad'); return; }
+    show(L('Checking\u2026', 'Memeriksa\u2026'));
     /* ncApi is nova.js's wrapper round the same worker the rest of the site
        uses, so this page cannot drift to a different address. */
     if (typeof ncApi !== 'function') {
-      show('This page could not reach the NovaClip server. Reload and try again.', 'bad');
+      show(L('This page could not reach the NovaClip server. Reload and try again.', 'Halaman ini tidak bisa menghubungi server NovaClip. Muat ulang lalu coba lagi.'), 'bad');
       return;
     }
     ncApi('/cert/verify?c=' + encodeURIComponent(c)).then(function (r) {
       if (!r || !r.valid) {
-        show('<div class="k">Not valid</div><div class="big">No match</div>' +
-             esc((r && r.reason) || 'That number is not one of ours.') +
-             '<br><br>If this number is printed on a document somebody has given you, that ' +
-             'document was not issued by NovaClip.', 'bad');
+        var why = (r && r.reason) || L('That number is not one of ours.', 'Nomor itu bukan dari kami.');
+        show('<div class="k">' + L('Not valid', 'Tidak sah') + '</div><div class="big">' + L('No match', 'Tidak cocok') + '</div>' +
+             esc((id() && WHY[why]) || why) + '<br><br>' +
+             L('If this number is printed on a document somebody has given you, that document was not issued by NovaClip.',
+               'Kalau nomor ini tercetak di dokumen yang diberikan seseorang kepadamu, dokumen itu tidak diterbitkan oleh NovaClip.'), 'bad');
         return;
       }
-      show('<div class="k">Valid certificate</div>' +
+      var tiers = { 'Basic Certificate': 'Sertifikat Dasar', 'Advanced Certificate': 'Sertifikat Lanjutan', 'Master Certificate': 'Sertifikat Master' };
+      show('<div class="k">' + L('Valid certificate', 'Sertifikat sah') + '</div>' +
            '<div class="big">' + esc(r.name) + '</div>' +
-           esc(r.tier) + '<br>Issued ' + esc(pretty(r.issued)) +
-           '<br><br><span class="k">Number</span><br>' + esc(c.toUpperCase()), 'good');
+           esc((id() && tiers[r.tier]) || r.tier) + '<br>' + L('Issued ', 'Diterbitkan ') + esc(pretty(r.issued)) +
+           '<br><br><span class="k">' + L('Number', 'Nomor') + '</span><br>' + esc(c.toUpperCase()), 'good');
     }).catch(function (e) {
-      show('Could not reach the NovaClip server just now. Try again in a moment.<br>' +
+      show(L('Could not reach the NovaClip server just now. Try again in a moment.', 'Server NovaClip tidak bisa dihubungi sekarang. Coba lagi sebentar lagi.') + '<br>' +
            '<span class="k">' + esc(String(e.message || e)) + '</span>', 'bad');
     });
   }

@@ -5538,6 +5538,13 @@ async function ncParentPin(pin) {
 /* What to tell somebody whose PIN was not taken. */
 function ncPinSays(e) {
   const b = (e && e.body) || {};
+  if (lang() === 'id') {
+    if (b.locked) return 'Terlalu banyak percobaan yang salah. Coba lagi dalam ' + (b.wait > 90 ? Math.ceil(b.wait / 60) + ' jam' : (b.wait || 15) + ' menit') + '.';
+    if (typeof b.left === 'number') return 'PIN salah. Sisa ' + b.left + ' percobaan.';
+    if (b.oldpin) return 'Itu PIN lamamu. PIN sekarang disimpan di server kami, jadi konfirmasi emailmu sekali untuk memindahkannya.';
+    if (b.nopin) return 'Belum ada PIN orang tua di akun ini.';
+    if (!(e && e.status)) return 'PIN diperiksa secara online, dan servernya tidak bisa dihubungi. Periksa koneksi lalu coba lagi.';
+  }
   if (b.locked) return 'Too many wrong tries. Try again in ' + (b.wait > 90 ? Math.ceil(b.wait / 60) + ' hours' : (b.wait || 15) + ' minutes') + '.';
   if (typeof b.left === 'number') return 'Wrong PIN. ' + b.left + (b.left === 1 ? ' try' : ' tries') + ' left.';
   if (b.oldpin) return e.message;
@@ -5579,7 +5586,7 @@ window.ncParentSet = function () {
    when they return: put aside and not deleted, because the footage of a
    project exists nowhere but here. */
 function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
-const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url|proj_)/;
+const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|courses|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url|proj_)/;
 function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
 function ncSwitchTo(code) {
   try {
@@ -9954,6 +9961,10 @@ window.addEventListener('DOMContentLoaded', () => {
                       from: 'account', seen: Date.now(), since: (have && have.from === 'account' && have.since) || new Date().toISOString() };
         /* An end date only when every plan has one. */
         if (ends.length && ends.every(Boolean)) rec.expires = new Date(Math.max.apply(null, ends)).toISOString();
+        if (Array.isArray(pro.renews)) rec.renews = pro.renews;
+        /* The AI's pass says which plan it was made for and is kept for a day, so a new
+           plan was answered as if it were still the old one until tomorrow. */
+        if (!have || have.trial || have.tier !== rec.tier) localStorage.removeItem('nc_ai_tok');
         localStorage.setItem('nc_pro', JSON.stringify(rec));
       } else if (trial && trial.until > Date.now()) {
         const until = new Date(trial.until).toISOString();
@@ -9969,6 +9980,8 @@ window.addEventListener('DOMContentLoaded', () => {
       const got = JSON.parse(localStorage.getItem('nc_cert_enrolled') || '[]') || [];
       const more = Object.keys(names).filter((k) => has(k) && got.indexOf(names[k]) < 0).map((k) => names[k]);
       if (more.length) localStorage.setItem('nc_cert_enrolled', JSON.stringify(got.concat(more)));
+      /* Which courses the ACCOUNT holds, so the pricing page does not offer them again. */
+      localStorage.setItem('nc_courses', JSON.stringify(Object.keys(names).filter(has)));
       try { window.dispatchEvent(new CustomEvent('nc-pro-changed')); } catch (e) {}
     } catch (e) {}
   }
