@@ -1400,6 +1400,7 @@
  "Your reaction": "Reaksimu",
  "Your recovery code is the other way in. Keep it somewhere — it is what gets you back if you forget the password.": "Kode pemulihanmu adalah jalan masuk lainnya. Simpan di suatu tempat — itulah yang membuatmu bisa masuk lagi kalau lupa kata sandi.",
  "Your word here is enough for them to teach for coins; to be paid real money they do a quick face scan with a service whose job that is. NovaClip never receives or stores the picture — only a yes or no comes back, because a photograph of a child's face is data neither of us should be holding.": "Persetujuanmu di sini cukup bagi mereka untuk mengajar demi koin; untuk dibayar dengan uang sungguhan, mereka melakukan pindai wajah singkat dengan layanan khusus untuk itu. NovaClip tidak pernah menerima atau menyimpan fotonya — hanya jawaban ya atau tidak yang kembali, karena foto wajah anak adalah data yang tidak seharusnya dipegang oleh kita berdua.",
+ "Timeline zoom": "Perbesar lini masa",
  "Zoom in": "Perbesar",
  "Zoom out": "Perkecil",
  "Zooms, shakes, rewinds, speed ramps and word-by-word text": "Zoom, guncangan, putar balik, speed ramp dan teks kata per kata",
