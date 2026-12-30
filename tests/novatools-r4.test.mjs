@@ -21,3 +21,9 @@ test('R4TOOL-17 the search finds tools by the normal words', () => {
 test('R4TOOL-18 an address with ?q= searches', () => {
   const p = nt({ search: '?q=json' }); assert.equal(p.$('q').value, 'json'); assert.match(p.$('grid').innerHTML, /JSON formatter/); assert.doesNotMatch(p.$('grid').innerHTML, /Word counter/); assert.match(P.$('grid').innerHTML, /Word counter/);
 });
+test('R4TOOL-19 leaving a tool puts the title and the address of the page back', () => {
+  const p = nt(), canon = () => p.document.head.kids.filter((k) => k.rel === 'canonical').pop().href; p.T.open('uuid'); assert.match(p.document.title, /UUID/); assert.match(canon(), /\?t=uuid$/);
+  p.w.location.search = ''; p.w.history.state = null; p.on.popstate.forEach((f) => f({})); assert.doesNotMatch(p.document.title, /UUID/);
+  const n = p.pushed.length; for (let i = 0; i < 3; i++) p.on.keydown.forEach((f) => f({ key: 'Escape', preventDefault() {} })); assert.equal(p.pushed.length, n, 'Esc with nothing open does nothing');
+  p.T.open('uuid'); p.$('sClose').onclick({}); assert.doesNotMatch(p.document.title, /UUID/); assert.equal(p.w.backs, 1); assert.equal(p.pushed.length, n + 1);
+});

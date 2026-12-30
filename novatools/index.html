@@ -1323,7 +1323,7 @@ addEventListener('keydown', e => {
     });
   }
 
-  function openFromSearch(id) { close(); list.classList.remove('show'); open(id); }
+  function openFromSearch(id) { list.classList.remove('show'); open(id); }
 
   function move(d) {
     const btns = [...list.querySelectorAll('button[data-id]')];
@@ -3748,17 +3748,20 @@ function open(id, fromUrl) {
   impl.wire();
 }
 function close(fromUrl) {
-  $('sheet').classList.remove('show');
-  if (!fromUrl) { history.pushState({}, '', location.pathname); setMeta(null); }
+  $('sheet').classList.remove('show'); setMeta(null);
+  if (fromUrl) return;
+  /* Opening a tool added a step, so closing it takes that step back. Adding a
+     second one made the Back button open the tool again. */
+  if (history.state && history.state.t) history.back(); else history.replaceState({}, '', location.pathname);
 }
 /* Back and forward move through the tools, which is what a URL per tool is for. */
 addEventListener('popstate', () => {
   const id = new URLSearchParams(location.search).get('t');
   if (id && TOOLS.some(x => x.id === id)) open(id, true); else close(true);
 });
-$('sClose').onclick = close;
+$('sClose').onclick = () => close();
 $('sheet').onclick = e => { if (e.target === $('sheet')) close(); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('sheet').classList.contains('show')) close(); });
 
 
 /* ---- unit conversions as individual entries ----
