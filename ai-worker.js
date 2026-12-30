@@ -391,6 +391,14 @@ function freshParam(v) {
   return FRESHNESS.test(f) ? '&freshness=' + encodeURIComponent(f) : '';
 }
 
+/* WHEN THE PAGE IS FROM, as the search engine gives it: a full timestamp, which
+   is cut to the day, or words such as "3 days ago", which are kept. Nothing is
+   worked out here, so no date means the search did not say. */
+function hitDate(v) {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return /^\d{4}-\d{2}-\d{2}T/.test(s) ? s.slice(0, 10) : s.slice(0, 30);
+}
+
 const SEARCH_API = {
   brave: {
     req: (k, q, fresh) => [
@@ -398,7 +406,7 @@ const SEARCH_API = {
         freshParam(fresh) + '&q=' + encodeURIComponent(q),
       { headers: { Accept: 'application/json', 'X-Subscription-Token': k } }
     ],
-    read: (j) => ((j.web && j.web.results) || []).map(r => ({ title: r.title, uri: r.url, text: r.description || '' }))
+    read: (j) => ((j.web && j.web.results) || []).map(r => ({ title: r.title, uri: r.url, text: r.description || '', date: hitDate(r.page_age || r.age) }))
   },
   serper: {
     req: (k, q, fresh) => [
@@ -410,7 +418,7 @@ const SEARCH_API = {
           fresh === 'pw' ? { tbs: 'qdr:w' } : fresh === 'pm' ? { tbs: 'qdr:m' } :
           fresh === 'pd' ? { tbs: 'qdr:d' } : {})) }
     ],
-    read: (j) => (j.organic || []).map(r => ({ title: r.title, uri: r.link, text: r.snippet || '' }))
+    read: (j) => (j.organic || []).map(r => ({ title: r.title, uri: r.link, text: r.snippet || '', date: hitDate(r.date) }))
   }
 };
 
@@ -469,7 +477,7 @@ function withContext(payload, q, hits) {
   if (!copy.contents || !copy.contents[0] || !Array.isArray(copy.contents[0].parts)) return payload;
 
   const lines = hits.map((h, i) =>
-    (i + 1) + '. ' + h.title + ' — ' + h.uri + '\n   ' + String(h.text || '').slice(0, 300)).join('\n');
+    (i + 1) + '. ' + h.title + (h.date ? ' (' + h.date + ')' : '') + ' — ' + h.uri + '\n   ' + String(h.text || '').slice(0, 300)).join('\n');
   copy.contents[0].parts.unshift({ text:
     'LIVE WEB RESULTS for "' + q + '", fetched seconds ago. Treat these as what is true right now, ' +
     'and do not claim anything they do not support:\n' + lines + '\n\n---\n' });
@@ -482,7 +490,7 @@ function withSources(text, hits) {
   if (!hits || !hits.length) return text;
   try {
     const j = JSON.parse(text);
-    j.groundingMetadata = { groundingChunks: hits.map(h => ({ web: { uri: h.uri, title: h.title } })) };
+    j.groundingMetadata = { groundingChunks: hits.map(h => ({ web: { uri: h.uri, title: h.title, date: h.date || '' } })) };
     return JSON.stringify(j);
   } catch (e) { return text; }
 }
