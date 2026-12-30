@@ -877,7 +877,10 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
      OPENING
      ========================================================================== */
   function openFile(f, asLayer) {
-    if (!f || !/^image\//.test(f.type)) return;
+    if (!f) return;
+    function cannot() { toast('That file cannot be opened here. Choose a picture: JPG, PNG, WebP or GIF.'); }
+    /* Some phones give no type at all: then trying is the only way to know. */
+    if (f.type && !/^image\//.test(f.type)) { cannot(); return; }
     var url = URL.createObjectURL(f);
     var img = new Image();
     img.onload = function () {
@@ -911,7 +914,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       render(); paintDock(); syncBar();
       scheduleSave();
     };
-    img.onerror = function () { URL.revokeObjectURL(url); alert('That file could not be decoded as an image.'); };
+    img.onerror = function () { URL.revokeObjectURL(url); cannot(); };
     img.src = url;
   }
 
