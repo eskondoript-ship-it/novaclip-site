@@ -9959,6 +9959,11 @@ window.addEventListener('DOMContentLoaded', () => {
         const ends = plans.filter((x) => /^(bundle|family|tools)$/.test(x)).map((x) => (pro.until || {})[x] || 0);
         const rec = { tier: bundle ? 'bundle' : tools ? 'tools' : 'family', family: family, tools: tools, plans: plans,
                       from: 'account', seen: Date.now(), since: (have && have.from === 'account' && have.since) || new Date().toISOString() };
+        /* WHAT IS ON, AND UNTIL WHEN, for each half apart: 0 is without an end. A plan
+           bought during the free weeks does not end them: until then both are on. */
+        const till = (x) => { const e = ['bundle', x].filter(has).map((k) => (pro.until || {})[k] || 0); return !e.length ? -1 : e.some((v) => !v) ? 0 : Math.max.apply(null, e); };
+        rec.ends = { family: till('family'), tools: till('tools') };
+        if (trial && trial.until > Date.now()) { rec.trialUntil = trial.until; rec.family = rec.tools = true; }
         /* An end date only when every plan has one. */
         if (ends.length && ends.every(Boolean)) rec.expires = new Date(Math.max.apply(null, ends)).toISOString();
         if (Array.isArray(pro.renews)) rec.renews = pro.renews;
@@ -9978,8 +9983,12 @@ window.addEventListener('DOMContentLoaded', () => {
       /* A course paid for is a course enrolled in. */
       const names = { basic: 'Basic Certificate', advanced: 'Advanced Certificate', master: 'Master Certificate' };
       const got = JSON.parse(localStorage.getItem('nc_cert_enrolled') || '[]') || [];
-      const more = Object.keys(names).filter((k) => has(k) && got.indexOf(names[k]) < 0).map((k) => names[k]);
-      if (more.length) localStorage.setItem('nc_cert_enrolled', JSON.stringify(got.concat(more)));
+      /* One that was given back is not. One from before the account kept a list of
+         them stays: the page says how to have it moved. */
+      const were = JSON.parse(localStorage.getItem('nc_courses') || '[]') || [];
+      const now = got.filter((x) => { const k = Object.keys(names).find((y) => names[y] === x); return !(k && were.indexOf(k) >= 0 && !has(k)); });
+      const more = Object.keys(names).filter((k) => has(k) && now.indexOf(names[k]) < 0).map((k) => names[k]);
+      if (more.length || now.length !== got.length) localStorage.setItem('nc_cert_enrolled', JSON.stringify(now.concat(more)));
       /* Which courses the ACCOUNT holds, so the pricing page does not offer them again. */
       localStorage.setItem('nc_courses', JSON.stringify(Object.keys(names).filter(has)));
       try { window.dispatchEvent(new CustomEvent('nc-pro-changed')); } catch (e) {}
@@ -11575,13 +11584,13 @@ window.ncSlang = function () {
     if (!owner) { alert('Owner mode first. Open this page with #nc-owner on the end, type the passphrase, then come back to #nc-plan.'); return; }
     const handle = prompt('Their NovaClip ID (Profile page, looks like NC-XXXX-XXXX):');
     if (!handle) return;
-    const plan = (prompt('Which plan? Type family, tools or bundle:', 'bundle') || '').trim().toLowerCase();
-    const months = plan && prompt('For how many months? (1 to 24)', '1');
+    const plan = (prompt('Which plan? Type family, tools or bundle, or a certificate course: basic, advanced or master:', 'bundle') || '').trim().toLowerCase();
+    const months = /^(basic|advanced|master)$/.test(plan) ? '1' : plan && prompt('For how many months? (1 to 24)', '1');
     if (!plan || !months) return;
     try {
       const r = await ncApi('/admin/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ owner: owner, handle: handle, plan: plan, months: months }) });
-      alert('Done. ' + r.plan + ' is on that account until ' + new Date(r.until).toLocaleDateString() + '. It appears the next time they open a page.');
+      alert('Done. ' + r.plan + ' is on that account ' + (r.until ? 'until ' + new Date(r.until).toLocaleDateString() : 'for good') + '. It appears the next time they open a page.');
     } catch (e) { alert('That did not work: ' + ((e && e.message) || 'try again in a minute') + '.'); }
   }
 
@@ -11649,6 +11658,11 @@ window.ncSlang = function () {
     /* A plan paid in advance with GoPay, OVO, DANA and the rest is one
        payment for one month or one year, so it carries an end date as well.
        A card plan never has `expires` and is never touched by this. */
+    if (p.ends) {
+      const now = Date.now(), on = (k) => p.ends[k] === 0 || p.ends[k] > now || p.trialUntil > now;
+      if (!on('family') && !on('tools')) return null;
+      return Object.assign({}, p, { family: on('family'), tools: on('tools') });
+    }
     if (p.expires && Date.now() > Date.parse(p.expires)) return null;
     return p;
   };

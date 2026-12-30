@@ -173,12 +173,30 @@ const FAMILY = [
     where: 'Open the Family Dashboard', href: 'parent.html', need: 'family' }
 ];
 
+/* Two languages here; the cards themselves are translated by i18n-id.js. */
+function L(en, id) { return (localStorage.getItem('nc_lang') || 'en') === 'id' ? id : en; }
+function day(at) { return new Date(at).toLocaleDateString(L('en-GB', 'id-ID'), { day: 'numeric', month: 'long', year: 'numeric' }); }
+const PLANS = { family: ['Family Dashboard', 'Dasbor keluarga'], tools: ['Creator Tools', 'Alat kreator'], bundle: ['Family Bundle', 'Paket keluarga'] };
+
 function card(f, unlocked) {
   return '<a class="card' + (unlocked ? '' : ' locked') + '" href="' + (unlocked ? f.href : 'pricing.html') + '">' +
     '<b>' + f.t + '</b>' +
-    '<div class="tagrow"><span class="pill ' + (unlocked ? 'on">INCLUDED' : 'off">NOT IN YOUR PLAN') + '</span></div>' +
+    '<div class="tagrow"><span class="pill ' + (unlocked ? 'on">' + L('INCLUDED', 'TERMASUK') : 'off">' + L('NOT IN YOUR PLAN', 'TIDAK ADA DI PAKETMU')) + '</span></div>' +
     '<p>' + f.p + '</p>' +
-    '<span class="where">' + (unlocked ? f.where + ' →' : 'See plans →') + '</span></a>';
+    '<span class="where">' + (unlocked ? f.where + ' →' : L('See plans', 'Lihat paket') + ' →') + '</span></a>';
+}
+
+/* What is held, by the name on the price list, and what happens next with it: it
+   renews, or it has an end. The account says which (nova.js, ncProFromAccount). */
+function planRows(pro) {
+  const ends = pro.ends || {}, renews = pro.renews;
+  return (pro.plans || []).filter(id => PLANS[id]).map(id => {
+    const end = id === 'bundle' ? Math.min(ends.family || 0, ends.tools || 0) : ends[id];
+    const on = Array.isArray(renews) && renews.includes(id);
+    return '<b>' + L(PLANS[id][0], PLANS[id][1]) + '</b>: ' + (on ? L('renews by itself until you cancel', 'diperpanjang otomatis sampai kamu membatalkannya')
+      : end > 0 ? L('on until ' + day(end) + ', and does not renew', 'aktif sampai ' + day(end) + ', dan tidak diperpanjang')
+      : L('active', 'aktif')) + '<br>';
+  }).join('');
 }
 
 function render() {
@@ -190,39 +208,53 @@ function render() {
 
   const st = document.getElementById('pstatus');
   const sub = document.getElementById('psub');
+  const title = document.getElementById('ptitle'), note = document.getElementById('pnote');
+  const left = !pro ? 0 : pro.trial ? Date.parse(pro.until) : pro.trialUntil > Date.now() ? pro.trialUntil : 0;
 
   if (!pro) {
     /* Not a member. This page still has to be worth landing on, so it explains
        what Pro is rather than showing an error — and it does not pretend
        anything is active. */
-    document.getElementById('ptitle').innerHTML = 'One plan for <span class="grad">the whole family</span>';
+    title.innerHTML = L('One plan for <span class="grad">the whole family</span>', 'Satu paket untuk <span class="grad">sekeluarga</span>');
     sub.textContent = 'NovaClip is free and stays free. Pro adds the things that cost us money to run and the things a parent asks for — deeper AI answers, real exports, and oversight that belongs to you rather than to us.';
     st.innerHTML = '<h2>You are on the free plan</h2>' +
       '<p class="meta">Everything on this page is off. Nothing you have made is locked behind it — your videos, NovaCoins, ' +
       'certificates and progress are yours on the free plan and stay that way.</p>' +
       '<a class="cta" href="pricing.html">See the plans</a>' +
       '<a class="ghost" href="index.html">Back to NovaClip</a>';
-    document.getElementById('pnote').textContent =
+    note.textContent =
       'Certificates are a separate one-time purchase and are not part of Pro — and they are earned, not bought: paying enrols you, and the certificate issues when you have done the work.';
     return;
   }
 
-  const since = pro.since ? new Date(pro.since) : null;
-  document.getElementById('ptitle').innerHTML = 'Your <span class="grad">Pro</span> is active';
-  sub.textContent = 'Here is exactly what you are paying for and where to find each part of it.';
-  st.innerHTML = '<h2>' + (pro.plans && pro.plans.length ? pro.plans.join(' + ') : 'NovaClip Pro') + '</h2>' +
-    '<p class="meta">' +
-    'Creator tools: <b>' + (hasTools ? 'included' : 'not in this plan') + '</b><br>' +
-    'Family controls: <b>' + (hasFamily ? 'included' : 'not in this plan') + '</b><br>' +
-    (since ? 'Active since <b>' + since.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) + '</b>' : '') +
+  /* THE FREE WEEKS ARE NOT A PURCHASE, and nobody in them is told what they pay for. */
+  if (pro.trial) {
+    title.innerHTML = L('Your <span class="grad">free trial</span> is on', '<span class="grad">Uji coba gratismu</span> sedang aktif');
+    sub.textContent = L('Everything below is on, and you have paid nothing. When the trial ends these switch off by themselves, and what you made stays yours.',
+      'Semua di bawah ini aktif, dan kamu tidak membayar apa pun. Saat uji coba habis, semuanya mati sendiri, dan karyamu tetap milikmu.');
+  } else {
+    title.innerHTML = L('Your <span class="grad">Pro</span> is active', '<span class="grad">Pro</span> kamu aktif');
+    sub.textContent = L('Here is exactly what you are paying for and where to find each part of it.', 'Ini semua yang kamu bayar dan di mana letaknya.');
+  }
+  const since = pro.since ? Date.parse(pro.since) : 0;
+  st.innerHTML = '<h2>' + (pro.trial ? L('Free trial', 'Uji coba gratis') : L('Your plan', 'Paketmu')) + '</h2>' +
+    '<p class="meta">' + (pro.trial ? '' : planRows(pro)) +
+    (left ? L('Free trial of everything until <b>' + day(left) + '</b>', 'Uji coba gratis semua fitur sampai <b>' + day(left) + '</b>') + '<br>' : '') +
+    L('Creator tools: ', 'Alat kreator: ') + '<b>' + (hasTools ? L('on', 'aktif') : L('not in this plan', 'tidak ada di paket ini')) + '</b><br>' +
+    L('Family controls: ', 'Kontrol keluarga: ') + '<b>' + (hasFamily ? L('on', 'aktif') : L('not in this plan', 'tidak ada di paket ini')) + '</b><br>' +
+    (since && pro.trial ? L('Started on ', 'Dimulai pada ') + '<b>' + day(since) + '</b>' : '') +
     '</p>' +
-    '<a class="cta" href="' + (hasFamily ? 'parent.html' : 'ai.html') + '">' + (hasFamily ? 'Open the Family Dashboard' : 'Start with the AI') + '</a>' +
-    '<a class="ghost" href="pricing.html">Manage plan</a>';
-  document.getElementById('pnote').textContent = hasTools && hasFamily
-    ? 'You have the full bundle, so everything above is on.'
-    : 'The Family Bundle covers both columns for less than the two separately.';
+    '<a class="cta" href="' + (hasFamily ? 'parent.html' : 'ai.html') + '">' + (hasFamily ? L('Open the Family Dashboard', 'Buka dasbor keluarga') : L('Start with the AI', 'Mulai dengan AI')) + '</a>' +
+    '<a class="ghost" href="pricing.html">' + (pro.trial ? L('See the plans', 'Lihat paketnya') : L('Manage plan', 'Atur paket')) + '</a>';
+  note.textContent = pro.trial ? ''
+    : (pro.plans || []).includes('bundle') || ((pro.plans || []).includes('family') && (pro.plans || []).includes('tools'))
+    ? L('You have the full bundle, so everything above is on.', 'Kamu punya paket lengkap, jadi semua di atas aktif.')
+    : L('The Family Bundle covers both columns for less than the two separately.', 'Paket keluarga berisi keduanya dengan harga lebih murah daripada membeli terpisah.');
 }
 
+/* The account answers after the page is drawn, and a plan bought on a phone is news here. */
+window.addEventListener('nc-pro-changed', render);
+window.addEventListener('nc-lang', render);
 document.addEventListener('DOMContentLoaded', render);
 </script>
 <script src='category-scene.js'></script>
