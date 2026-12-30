@@ -74,11 +74,23 @@
       /* "12s then" is a time; "5 seconds later" and "3 strikes" are sentences */
       else if ((m = s.match(/^\[?(\d{1,4}(?:\.\d)?)s\]?(?:\s+|\s*[-–:]\s*)(.+)$/i))) { t = Number(m[1]); text = m[2]; }
       if (t !== null && (t < 0 || t >= duration)) t = null;
-      return { t: t, text: text.slice(0, 300) };
+      return { t: t, text: text };
     });
-    var estimated = false, i, last = 0;
-    /* a time that runs backwards is not trusted */
-    for (i = 0; i < lines.length; i++) { if (lines[i].t !== null) { if (lines[i].t < last) lines[i].t = null; else last = lines[i].t; } }
+    var estimated = false, i;
+    /* A time that does not fit the others is not trusted. The largest set of
+       times that runs forward is kept, so one slip (0:50 for 0:05) costs that
+       one time and not every line after it. */
+    var best = [], from1 = [];
+    for (i = 0; i < lines.length; i++) {
+      if (lines[i].t === null) continue;
+      var at = best.length;
+      while (at > 0 && lines[best[at - 1]].t > lines[i].t) at--;
+      from1[i] = at ? best[at - 1] : -1;
+      best[at] = i;
+    }
+    var good = {}, w = best.length ? best[best.length - 1] : -1;
+    while (w >= 0) { good[w] = 1; w = from1[w]; }
+    for (i = 0; i < lines.length; i++) if (!good[i]) lines[i].t = null;
     if (lines.length && lines[0].t === null) { lines[0].t = 0; estimated = lines.length > 1 || estimated; }
     for (i = 1; i < lines.length; i++) {
       if (lines[i].t !== null) continue;
@@ -89,11 +101,17 @@
       for (var j = i; j < b; j++) lines[j].t = from + (to - from) * (j - a) / n;
       i = b - 1;
     }
+    /* lines with the same time are one piece of the video, said together */
+    lines = lines.reduce(function (out, l) {
+      var prev = out[out.length - 1];
+      if (prev && l.t <= prev.t) prev.text += ' ' + l.text; else out.push({ t: l.t, text: l.text });
+      return out;
+    }, []);
     /* at most SEG_MAX segments: neighbours are joined */
     var per = Math.max(1, Math.ceil(lines.length / SEG_MAX)), segs = [];
     for (i = 0; i < lines.length; i += per) {
       var group = lines.slice(i, i + per);
-      segs.push({ start: group[0].t, text: group.map(function (g) { return g.text; }).join(' ').slice(0, 600) });
+      segs.push({ start: group[0].t, text: group.map(function (g) { return g.text; }).join(' ') });
     }
     segs.forEach(function (s, k) { s.end = k + 1 < segs.length ? segs[k + 1].start : duration; });
     segs = segs.filter(function (s) { return s.end > s.start; });
@@ -129,43 +147,87 @@
   }
 
   /* ---- the AI's table, turned into the calculator's input -------------------
-     Only the fields the calculator knows are copied across. uca-core.js then
-     checks every one of them; this is not the check. */
+     Only the fields the calculator knows are copied across, and a slip that has
+     one plain meaning is put right: "Full", "answered", a number in quotes, a
+     link written as a bare id. Then uca-core.js checks each row by itself, and
+     only a row that fails is left out, with whatever names it. `leftOut` counts
+     those rows, and the panel says it. If no question is left, all of them go
+     through as they are, so the check gives its reason. */
+  var SAID = { full: 'full', fully: 'full', answered: 'full', complete: 'full', closed: 'full',
+               partial: 'partial', partially: 'partial', partly: 'partial', none: 'none', no: 'none', unanswered: 'none',
+               contradiction: 'contradiction', contradicts: 'contradiction', contradictory: 'contradiction' };
+  function num(v) { return typeof v === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(v) ? Number(v) : v === null ? undefined : v; }
+  function key(v) { return typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : v; }
   function fold(v) { return String(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
   function toInput(o, title, parsed, duration) {
     var segs = parsed.segments.map(function (s) { return { start: s.start, end: s.end, evidence: s.text }; });
     (Array.isArray(o.segments) ? o.segments : []).forEach(function (s) {
-      var n = s && s.n;
-      if (Number.isInteger(n) && n >= 0 && n < segs.length && typeof s.redundancy === 'number') segs[n].redundancy = s.redundancy;
+      var n = s && num(s.n), red = s && num(s.redundancy);
+      if (Number.isInteger(n) && n >= 0 && n < segs.length && red >= 0 && red <= 1) segs[n].redundancy = red;
     });
     /* A quote is kept only if those words really are in what was typed. The
        AI is asked to copy; this is the check that it did. */
     var hay = fold(title + ' ' + parsed.segments.map(function (x) { return x.text; }).join(' '));
     function quote(v) { return typeof v === 'string' && v.trim() && hay.indexOf(fold(v)) >= 0 ? v : ''; }
-    var qs = (Array.isArray(o.questions) ? o.questions : []).slice(0, 12).map(function (q) {
+    var asked = Array.isArray(o.questions) ? o.questions : [], told = Array.isArray(o.events) ? o.events : [];
+    function passes(questions, events) { return window.NC_UCA.validate({ duration: duration, segments: segs, questions: questions, events: events }).ok; }
+    var all = asked.map(function (q) {
       q = q || {};
-      var k = q.introducedSegment;
-      return { id: q.id, text: q.text, kind: q.kind, introduced: Number.isInteger(k) && k >= 0 && k < segs.length ? segs[k].start : 0,
-               relevance: q.relevance, confusion: q.confusion, threat: q.threat, confidence: q.confidence,
-               sameAs: q.sameAs, dependsOn: Array.isArray(q.dependsOn) ? q.dependsOn.slice(0, 8) : undefined, evidence: quote(q.evidence) };
+      var k = num(q.introducedSegment);
+      return { id: key(q.id), text: q.text, kind: typeof q.kind === 'string' ? q.kind.trim().toLowerCase() : q.kind,
+               introduced: Number.isInteger(k) && k >= 0 && k < segs.length ? segs[k].start : 0,
+               relevance: num(q.relevance), confusion: num(q.confusion), threat: num(q.threat), confidence: num(q.confidence), evidence: quote(q.evidence) };
     });
-    var ev = (Array.isArray(o.events) ? o.events : []).slice(0, 300).map(function (e) {
-      e = e || {};
-      return { segment: e.segment, question: e.question, raises: e.raises, kind: e.kind, closure: e.closure, evidence: quote(e.evidence) };
+    var byId = Object.create(null), qs = [];
+    all.slice(0, 12).forEach(function (q, n) {
+      if (typeof q.id !== 'string' || byId[q.id] || !passes([q], [])) return;
+      byId[q.id] = q; qs.push(q); q._from = asked[n];
     });
-    return { duration: duration, title: title, model: 'ai-extraction-1', segments: segs, questions: qs, events: ev };
+    qs.forEach(function (q) {
+      var from = q._from, seen = {}, same = key(from.sameAs), hops = 0, at;
+      delete q._from;
+      q.dependsOn = (Array.isArray(from.dependsOn) ? from.dependsOn : []).map(function (d) {
+        var w = d && typeof d === 'object' ? num(d.weight) : undefined;
+        return { id: key(d && typeof d === 'object' ? d.id : d), weight: w >= 0 && w <= 1e6 ? w : 1 };
+      }).filter(function (d) { if (!byId[d.id] || d.id === q.id || seen[d.id]) return false; seen[d.id] = 1; return true; }).slice(0, 8);
+      /* "the same as" is kept only if it ends at a question and not at itself */
+      if (typeof same !== 'string' || !byId[same]) return;
+      for (at = same; at && at !== q.id && hops++ < 40;) at = byId[at] && byId[at].sameAs;
+      if (!at) q.sameAs = same;
+    });
+    var ev = told.slice(0, 300).map(function (e) {
+      if (!e || typeof e !== 'object') return null;
+      var r = e.raises && typeof e.raises === 'object' ? { e: num(e.raises.e), a: num(e.raises.a), s: num(e.raises.s), n: num(e.raises.n) } : undefined;
+      var said = typeof e.kind === 'string' ? e.kind.trim().toLowerCase() : e.kind;
+      return { segment: num(e.segment), question: key(e.question), raises: r, kind: said == null || said === '' ? undefined : SAID[said] || said, closure: num(e.closure), evidence: quote(e.evidence) };
+    }).filter(function (e) { return e && typeof e.question === 'string' && byId[e.question] && passes([byId[e.question]].map(function (q) { return { id: q.id, introduced: 0 }; }), [e]); });
+    var none = asked.length > 0 && !qs.length;
+    return { duration: duration, title: title, model: 'ai-extraction-1', segments: segs, questions: none ? all.slice(0, 12) : qs, events: none ? [] : ev,
+             leftOut: asked.length - qs.length + told.length - ev.length };
+  }
+  function tally(res) {
+    var raised = res.questions.filter(function (q) { return q.raised; });
+    return { raised: raised.length, open: raised.filter(function (q) { return q.open; }).length,
+             closed: raised.filter(function (q) { return q.track.some(function (t) { return t.c >= 1; }); }).length };
   }
 
   async function askAI(prompt) {
     var url = window.NC_AI_WORKER_URL;
     if (!url) throw new Error(L('No AI is set up on this site, so there is nothing to ask.', 'AI belum disiapkan di situs ini, jadi tidak ada yang bisa ditanya.'));
-    var res = await fetch(url, {
-      method: 'POST',
-      headers: window.ncAiHeaders ? await window.ncAiHeaders() : { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'gemini', payload: {
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 3000, responseMimeType: 'application/json' } } })
-    });
+    /* thinkingBudget 0: what a model thinks is counted in the same 3,000 tokens
+       as what it writes, and a long table was cut in half by it. A model that
+       does not know the setting answers 400, and is asked once more without. */
+    async function ask(think) {
+      var gc = { temperature: 0, maxOutputTokens: 3000, responseMimeType: 'application/json' };
+      if (think) gc.thinkingConfig = { thinkingBudget: 0 };
+      return fetch(url, {
+        method: 'POST',
+        headers: window.ncAiHeaders ? await window.ncAiHeaders() : { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'gemini', payload: { contents: [{ parts: [{ text: prompt }] }], generationConfig: gc } })
+      });
+    }
+    var res = await ask(true);
+    if (res.status === 400) res = await ask(false);
     var j = await res.json().catch(function () { return {}; });
     /* The server answers with care, not a table, when the words are about
        somebody hurting themselves. nova.js shows that card; this must not
@@ -176,6 +238,7 @@
     var text = cand && cand.content && cand.content.parts && cand.content.parts.map(function (p) { return p.text || ''; }).join('').trim();
     var m = text && text.match(/\{[\s\S]*\}/), o = null;
     try { o = m && JSON.parse(m[0]); } catch (e) { o = null; }
+    if (!o && cand && cand.finishReason === 'MAX_TOKENS') throw new Error(L('The AI\'s table was too long and was cut off, so nothing was worked out. Try with fewer lines.', 'Tabel dari AI terlalu panjang dan terpotong, jadi tidak ada yang dihitung. Coba dengan baris yang lebih sedikit.'));
     if (!o || typeof o !== 'object') throw new Error(L('The AI did not answer with a table this page could read. Nothing was worked out.', 'AI tidak menjawab dengan tabel yang bisa dibaca halaman ini. Tidak ada yang dihitung.'));
     return o;
   }
@@ -291,14 +354,15 @@
       tell('ok', L('Asking the AI to list the questions…', 'Meminta AI mendaftar pertanyaannya…'), '');
       askAI(g.prompt).then(function (o) {
         if (mine !== turn) return;
-        var res = window.NC_UCA.run(toInput(o, g.title, g.parsed, len));
+        var table = toInput(o, g.title, g.parsed, len), res = window.NC_UCA.run(table);
+        res.leftOut = table.leftOut;
         if (!res.ok) {
           last = null; document.getElementById('ucaOut').textContent = '';
           return tell('no', L('The AI\'s table did not pass the checks, so nothing was worked out', 'Tabel dari AI tidak lolos pemeriksaan, jadi tidak ada yang dihitung'),
             L('The check that failed: ', 'Pemeriksaan yang gagal (dalam bahasa Inggris): ') + (res.errors[0] || ''));
         }
         render(res, g.parsed.estimated);
-        var open = res.questions.filter(function (q) { return q.raised && q.final >= 0.25; }).length, n = res.questions.filter(function (q) { return q.raised; }).length;
+        var c = tally(res), open = c.open, n = c.raised;
         tell('ok', L('Done: ' + n + ' questions found, ' + open + ' still open at the end', 'Selesai: ' + n + ' pertanyaan ditemukan, ' + open + ' masih terbuka di akhir'), '');
       }).catch(function (e) {
         if (mine !== turn) return;
@@ -344,13 +408,12 @@
     out.textContent = '';
     var byId = {}; res.questions.forEach(function (q) { byId[q.id] = q; });
     var raised = res.questions.filter(function (q) { return q.raised; });
-    var open = raised.filter(function (q) { return q.final >= 0.25; });
-    var closed = raised.filter(function (q) { return q.track.some(function (t) { return t.c >= 1; }); });
+    var count = tally(res);
 
     out.appendChild(el('div', 'note', L('Uncalibrated theoretical score. Not audience retention, and not a prediction of views.',
                                          'Skor teoretis yang belum dikalibrasi. Bukan retensi penonton, dan bukan ramalan jumlah tayangan.')));
     var facts = el('div', 'facts');
-    [[raised.length, L('Questions opened', 'Pertanyaan dibuka')], [closed.length, L('Fully answered', 'Dijawab tuntas')], [open.length, L('Still open at the end', 'Masih terbuka di akhir')]]
+    [[raised.length, L('Questions opened', 'Pertanyaan dibuka')], [count.closed, L('Fully answered', 'Dijawab tuntas')], [count.open, L('Still open at the end', 'Masih terbuka di akhir')]]
       .forEach(function (f) { var d = el('div', 'fact'); d.appendChild(el('b', '', String(f[0]))); d.appendChild(el('span', '', f[1])); facts.appendChild(d); });
     out.appendChild(facts);
 
@@ -387,9 +450,9 @@
       var chips = el('div');
       chips.appendChild(el('span', 'uca-chip', q.kind === 'promise' ? L('promise', 'janji') : L('question', 'pertanyaan')));
       var full = -1; q.track.forEach(function (t, k) { if (t.c >= 1 && full < 0) full = k; });
-      chips.appendChild(el('span', 'uca-chip', q.final >= 0.25 ? L('still open at the end', 'masih terbuka di akhir')
-        : full >= 0 ? L('answered at ', 'dijawab di ') + clock(res.steps[full].start) : L('faded out', 'memudar')));
-      chips.appendChild(el('span', 'uca-chip', L('left open: ', 'tersisa: ') + pct(q.final) +
+      chips.appendChild(el('span', 'uca-chip', q.open ? L('still open at the end', 'masih terbuka di akhir')
+        : full >= 0 ? L('answered at ', 'dijawab di ') + clock(res.steps[full].start) : L('mostly answered', 'sebagian besar dijawab')));
+      chips.appendChild(el('span', 'uca-chip', L('how strong at the end: ', 'seberapa kuat di akhir: ') + pct(q.final) +
         (q.range.high - q.range.low > 0.005 ? ' (' + pct(q.range.low) + '–' + pct(q.range.high) + ')' : '')));
       box.appendChild(chips);
       var det = el('details'); det.appendChild(el('summary', '', L('Show the working', 'Tampilkan hitungannya')));
@@ -412,6 +475,7 @@
                    'Rentang dalam kurung adalah rentang sensitivitas: hitungan yang sama dengan laju lupa dibagi dua dan dikali dua, dan dengan bacaan AI yang kurang dipercaya. Ini bukan selang kepercayaan.')];
     if (estimated) notes.push(L('Some lines had no time, so their times are estimates.', 'Beberapa baris tidak punya waktu, jadi waktunya perkiraan.'));
     if (res.assumed.length) notes.push(L(res.assumed.length + ' values the AI left out were filled with a neutral 0.5.', res.assumed.length + ' nilai yang tidak diisi AI diisi angka netral 0,5.'));
+    if (res.leftOut) notes.push(L(res.leftOut + (res.leftOut === 1 ? ' row' : ' rows') + ' of the AI\'s table did not make sense and ' + (res.leftOut === 1 ? 'was' : 'were') + ' left out.', res.leftOut + ' baris di tabel AI tidak masuk akal dan tidak dipakai.'));
     res.warnings.forEach(function (w) { notes.push(L('', '(Inggris) ') + w); });
     notes.push(L('The AI lists the questions and can misread a video; the numbers are only as good as that list. Model ' + res.version + '.',
                  'AI mendaftar pertanyaannya dan bisa salah membaca video; angkanya hanya sebaik daftar itu. Model ' + res.version + '.'));
@@ -433,7 +497,7 @@
     if (sameClip && last) render(last, lastEst);   /* a language switch keeps the result, in the new language */
   }
 
-  window.NC_UCA_PANEL = { show: show, render: render, parseLines: parseLines, buildPrompt: buildPrompt, toInput: toInput,
+  window.NC_UCA_PANEL = { show: show, render: render, parseLines: parseLines, buildPrompt: buildPrompt, toInput: toInput, tally: tally, askAI: askAI,
                           last: function () { return last; } };
   addEventListener('nc-lang', function () { if (ROOT && !ROOT.hidden && duration) show({ duration: duration }, true); });
 })();

@@ -398,14 +398,13 @@
      reader's language. Every finding names the question and the time, so the
      reason for it can be shown. None of them says "add a cliffhanger". */
   var OPEN = 0.25, FADED = 0.15, WAS = 0.3, ANSWERED = 0.5;
+  /* the share of the question closed over the whole video: 1 − Π(1 − c) */
+  function closedShare(q) { var left = 1; q.track.forEach(function (t) { left *= 1 - t.c; }); return 1 - left; }
   function findings(res, p) {
     var out = [];
     res.questions.forEach(function (q) {
       if (!q.raised) { out.push({ code: 'never_raised', at: q.introduced, question: q.id }); return; }
-      /* the share of the question closed over the whole video: 1 − Π(1 − c) */
-      var left = 1;
-      q.track.forEach(function (t) { left *= 1 - t.c; });
-      var share = 1 - left, answered = share >= ANSWERED;
+      var share = closedShare(q), answered = share >= ANSWERED;
       var firstOpen = -1, peak = 0;
       q.track.forEach(function (t, k) {
         var s = res.steps[k];
@@ -455,6 +454,10 @@
       var lo = q.final, hi = q.final;
       alts.forEach(function (a) { lo = Math.min(lo, a.questions[i].final); hi = Math.max(hi, a.questions[i].final); });
       q.range = { low: lo, high: hi };
+      /* Open means never answered, or opened again since. The score alone does
+         not say it: it fades with time, so an old promise that nobody kept
+         ends the video near zero. */
+      q.open = q.raised && (q.final >= OPEN || closedShare(q) < ANSWERED);
     });
 
     var out = {

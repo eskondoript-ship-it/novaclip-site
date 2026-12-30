@@ -74,13 +74,15 @@
       when: 'When?', w_now: 'Now', w_queue: 'Next free time', w_pick: 'Pick a time', w_next: 'It goes in here: {when}.', w_none: 'No posting times are set. Add one under Posting times.',
       w_at: 'Day and time', go_now: 'Post now', go_queue: 'Add to queue', go_pick: 'Schedule', save: 'Save changes', cancel: 'Cancel',
       need_file: 'Choose your video first.', need_title: 'Write a title first.', need_pick: 'Pick at least one place.', need_kids: 'Answer the question for YouTube: is it made for children?',
+      need_words: 'YouTube does not take < and >. Give the title some other letters too.', need_short: 'Your words for YouTube are too long. Shorten them until the number is 5000 or less.',
       need_time: 'Pick a time at least 10 minutes from now.', need_slot: 'Add a posting time first, or pick a time yourself.',
       nokeep: 'This device has no room to keep the video. It works now, but do not close this page before it is posted.',
       q_none: 'Nothing is lined up.', q_none_p: 'Press New post to add your first video.', d_none: 'Nothing posted yet.',
       today: 'Today', tomorrow: 'Tomorrow', due: 'It is time', due_n: '{n} of your posts are ready to go out.', due_1: '1 of your posts is ready to go out.', due_see: 'Show me',
-      s_wait: 'Waiting', s_due: 'Needs your press', s_up: 'Sending {p}%', s_sched: 'Set on YouTube', s_live: 'On YouTube', s_fail: 'Not sent', s_done: 'Posted', s_priv: 'On YouTube, private',
+      s_wait: 'Waiting', s_due: 'Needs your press', s_ask: 'Needs your answer', s_up: 'Sending {p}%', s_sched: 'Set on YouTube', s_live: 'On YouTube', s_fail: 'Not sent', s_done: 'Posted', s_priv: 'On YouTube, private',
       up_stay: 'Keep this page open until it reaches 100%. After that you can close it.',
       sched_p: 'YouTube has the video and will make it public at this time. You can close NovaClip.',
+      old_p: 'YouTube already had this video, with the title and time from before you changed them. Change them in YouTube Studio.',
       noat_p: 'YouTube has the video but did not take the time. It is private now. Set the time in YouTube Studio.',
       priv_p: 'YouTube has the video, and your channel made it private. Change that in YouTube Studio if you want.',
       open_yt: 'Open in YouTube Studio', retry: 'Try again', byhand: 'Post it by hand',
@@ -98,6 +100,7 @@
       send_phone: 'Send to {name}', send_lap: 'Copy the caption and open {name}',
       p_phone: 'Your phone\u2019s share menu opens. Choose {name} there. The caption is copied too, in case the app leaves it out: press and hold to paste it.',
       p_lap: 'This copies the caption, saves the video to your Downloads folder and opens {name} in a new tab.', p_lap2: 'This copies the caption and opens {name} in a new tab. Your video is already in your Downloads folder.',
+      ay_p: 'YouTube is connected now. Answer this and it is sent.', ay_p2: 'YouTube is connected now. Press once and it is sent.', ay_vis: 'Who can see it: {vis}. Press Change to pick something else.', ay_go: 'Send to YouTube',
       ask: 'Is it up?', yes: 'Yes, it is posted', no: 'Not yet',
       sent_phone: 'Handed to your phone. Finish it in the app, then come back here.', sent_lap: 'Caption copied. Finish it in the new tab, then come back here.',
       closed: 'You closed the share menu. Press the button to try again.', refused: 'Your phone would not share the file, so the caption was copied and the upload page was opened instead.',
@@ -128,13 +131,15 @@
       when: 'Kapan?', w_now: 'Sekarang', w_queue: 'Jam kosong berikutnya', w_pick: 'Pilih waktu', w_next: 'Masuk di sini: {when}.', w_none: 'Belum ada jam posting. Tambahkan di Jam posting.',
       w_at: 'Hari dan jam', go_now: 'Posting sekarang', go_queue: 'Tambah ke antrean', go_pick: 'Jadwalkan', save: 'Simpan perubahan', cancel: 'Batal',
       need_file: 'Pilih videomu dulu.', need_title: 'Tulis judul dulu.', need_pick: 'Pilih minimal satu tempat.', need_kids: 'Jawab pertanyaan untuk YouTube: apakah dibuat untuk anak-anak?',
+      need_words: 'YouTube tidak menerima < dan >. Beri judulnya huruf lain juga.', need_short: 'Teksmu untuk YouTube terlalu panjang. Pendekkan sampai angkanya 5000 atau kurang.',
       need_time: 'Pilih waktu minimal 10 menit dari sekarang.', need_slot: 'Tambahkan jam posting dulu, atau pilih waktunya sendiri.',
       nokeep: 'Perangkat ini tidak punya ruang untuk menyimpan videonya. Sekarang tetap bisa, tetapi jangan tutup halaman ini sebelum diposting.',
       q_none: 'Antrean masih kosong.', q_none_p: 'Tekan Posting baru untuk menambah video pertamamu.', d_none: 'Belum ada yang diposting.',
       today: 'Hari ini', tomorrow: 'Besok', due: 'Sudah waktunya', due_n: '{n} postinganmu siap dikirim.', due_1: '1 postinganmu siap dikirim.', due_see: 'Tampilkan',
-      s_wait: 'Menunggu', s_due: 'Perlu kamu tekan', s_up: 'Mengirim {p}%', s_sched: 'Terjadwal di YouTube', s_live: 'Di YouTube', s_fail: 'Belum terkirim', s_done: 'Sudah diposting', s_priv: 'Di YouTube, pribadi',
+      s_wait: 'Menunggu', s_due: 'Perlu kamu tekan', s_ask: 'Perlu jawabanmu', s_up: 'Mengirim {p}%', s_sched: 'Terjadwal di YouTube', s_live: 'Di YouTube', s_fail: 'Belum terkirim', s_done: 'Sudah diposting', s_priv: 'Di YouTube, pribadi',
       up_stay: 'Biarkan halaman ini terbuka sampai 100%. Setelah itu boleh ditutup.',
       sched_p: 'YouTube sudah punya videonya dan akan menayangkannya pada waktu ini. Kamu boleh menutup NovaClip.',
+      old_p: 'YouTube sudah punya video ini, dengan judul dan waktu sebelum kamu mengubahnya. Ubah di YouTube Studio.',
       noat_p: 'YouTube sudah punya videonya tetapi tidak menerima waktunya. Sekarang videonya pribadi. Atur waktunya di YouTube Studio.',
       priv_p: 'YouTube sudah punya videonya, dan kanalmu membuatnya pribadi. Ubah di YouTube Studio kalau mau.',
       open_yt: 'Buka di YouTube Studio', retry: 'Coba lagi', byhand: 'Posting sendiri',
@@ -152,6 +157,7 @@
       send_phone: 'Kirim ke {name}', send_lap: 'Salin teks dan buka {name}',
       p_phone: 'Menu bagikan di HP-mu akan terbuka. Pilih {name} di sana. Teksnya juga disalin, kalau-kalau aplikasinya tidak mengisinya: tekan lama untuk menempel.',
       p_lap: 'Ini menyalin teks, menyimpan video ke folder Unduhan, dan membuka {name} di tab baru.', p_lap2: 'Ini menyalin teks dan membuka {name} di tab baru. Videomu sudah ada di folder Unduhan.',
+      ay_p: 'YouTube sudah terhubung. Jawab ini dan videonya dikirim.', ay_p2: 'YouTube sudah terhubung. Tekan sekali dan videonya dikirim.', ay_vis: 'Yang bisa melihat: {vis}. Tekan Ubah untuk memilih yang lain.', ay_go: 'Kirim ke YouTube',
       ask: 'Sudah tayang?', yes: 'Ya, sudah diposting', no: 'Belum',
       sent_phone: 'Sudah diserahkan ke HP-mu. Selesaikan di aplikasinya, lalu kembali ke sini.', sent_lap: 'Teks disalin. Selesaikan di tab baru, lalu kembali ke sini.',
       closed: 'Kamu menutup menu bagikan. Tekan tombolnya untuk mencoba lagi.', refused: 'HP-mu tidak mau membagikan filenya, jadi teks disalin dan halaman unggah dibuka.',
@@ -344,14 +350,19 @@
     });
     return out;
   }
+  /* How long it is, the way that place counts: YouTube counts bytes, and one
+     emoji is four of them. */
+  function long(id, text) { return id === 'yt' && Y() && Y().weight ? Y().weight(text) : text.length; }
   /* Inside the limit every time: the description is shortened at a word until
      the whole thing fits, which keeps the hashtags on the end. */
   function captionOf(st) {
     var src = { title: C.title.trim(), desc: C.desc.trim(), tags: tagList(C.tags) }, tries = 0;
     src.hook = X().hookOf(src.title, src.desc);
     var text = X().captionFor(st, src);
-    while (text.length > st.cap && src.desc && tries++ < 4) {
-      var room = Math.max(0, src.desc.length - (text.length - st.cap) - 2), cut = src.desc.slice(0, room), sp = cut.lastIndexOf(' ');
+    while (long(st.id, text) > st.cap && src.desc && tries++ < 12) {
+      var off = long(st.id, text) - st.cap;
+      if (st.id === 'yt') off = Math.ceil(off * src.desc.length / Math.max(1, long('yt', src.desc)));
+      var room = Math.max(0, src.desc.length - off - 2), cut = src.desc.slice(0, room), sp = cut.lastIndexOf(' ');
       if (sp > room * 0.6) cut = cut.slice(0, sp);
       src.desc = cut.replace(/[\s,;:.-]+$/, '') + '\u2026';
       text = X().captionFor(st, src);
@@ -406,7 +417,8 @@
   function landed(p, r) {
     return change(p, function (row) {
       var s = row.st.yt || (row.st.yt = {});
-      s.vid = r.id; s.sess = null; s.why = '';
+      s.vid = r.id; s.sess = null; s.why = ''; s.old = !!r.old;
+      if (r.old && r.publishAt) row.when = Date.parse(r.publishAt) || row.when;
       if (r.publishAt) s.s = 'sched';
       else if (timed(row) && r.privacy === 'private') s.s = 'noat';
       else if (r.privacy === 'private' && row.vis !== 'private') s.s = 'priv';
@@ -470,6 +482,12 @@
   /* ONE PRESS, AND EVERYTHING IN IT HAPPENS INSIDE THE PRESS. The share menu, a
      new tab and the clipboard are only allowed while the browser can see a
      finger on a button, so nothing here waits for anything before it. */
+  /* No "noopener" word here: with it the browser always answers "nothing", also
+     when the tab did open, and then nobody can tell that it was blocked. The new
+     page is cut off from this one by hand instead. */
+  function tab(url) {
+    try { var w = window.open(url, '_blank'); if (!w) return false; w.opener = null; return true; } catch (e) { return false; }
+  }
   function hand(p, id, phone, file) {
     var text = capOut(p, id), st = site(id), copied = copy(text).then(function () { return true; }, function () { return false; });
     p._at = id;
@@ -478,13 +496,12 @@
       try { sharing = navigator.share({ files: [file], text: text, title: p.title }); } catch (e) { sharing = Promise.reject(e); }
       return Promise.resolve(sharing).then(function () { p._sent = true; note(p, 'ok', t('sent_phone')); }, function (e) {
         if (e && e.name === 'AbortError') return note(p, '', t('closed'));
-        try { window.open(st.url, '_blank', 'noopener,noreferrer'); } catch (x) {}
-        p._sent = true; note(p, 'no', t('refused'));
+        p._sent = true; note(p, 'no', tab(st.url) ? t('refused') : t('blocked', { name: st.name }));
       });
     }
     if (!saved[p.id]) { try { download(file, p.name || 'video.mp4'); saved[p.id] = 1; } catch (e) {} }
-    try { window.open(st.url, '_blank', 'noopener,noreferrer'); } catch (e) {}
-    p._sent = true; note(p, 'ok', t('sent_lap'));
+    var opened = tab(st.url);
+    p._sent = true; note(p, opened ? 'ok' : 'no', opened ? t('sent_lap') : t('blocked', { name: st.name }));
     copied.then(function (ok) { if (!ok && p._sent) note(p, 'no', t('nocopy')); });
   }
   function note(p, kind, text) { p._say = [kind, text]; list(); }
@@ -500,11 +517,17 @@
   function ics(p) {
     function z(ms) { return new Date(ms).toISOString().replace(/[-:]|\.\d+/g, ''); }
     function esc(s) { return String(s).replace(/[\\;,]/g, '\\$&').replace(/\s+/g, ' '); }
-    /* a line of a calendar file may be 75 bytes; 60 letters at most here */
-    var title = Array.from(esc(t('remind_t', { title: p.title }))).slice(0, 60).join('');
+    /* A line of a calendar file may be 75 bytes, and an emoji is four. What is
+       longer goes on in the next line, which then starts with a space. */
+    function fold(line) {
+      var out = '', n = 0, enc = new TextEncoder();
+      Array.from(line).forEach(function (c) { var b = enc.encode(c).length; if (n + b > 75) { out += '\r\n '; n = 1; } out += c; n += b; });
+      return out;
+    }
+    var title = esc(t('remind_t', { title: p.title }));
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//NovaClip//Post everywhere//EN', 'BEGIN:VEVENT', 'UID:' + p.id + '@novaclip.org',
       'DTSTAMP:' + z(Date.now()), 'DTSTART:' + z(p.when), 'DTEND:' + z(p.when + 10 * MIN), 'SUMMARY:' + title, 'URL:https://novaclip.org/trends.html#/post',
-      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:NovaClip', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:NovaClip', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].map(fold).join('\r\n');
   }
 
   /* -------------------------------------------------------------------- drawing */
@@ -637,9 +660,20 @@
   function join() {
     if (locked()) return chans('no', t('e_lock'));
     var b = $('#peConnect'); if (b) b.disabled = true;
-    Y().connect().then(function (c) { chans('ok', t('connected', { name: c.title })); }, function (e) { chans('no', t('e_' + ((e && e.code) || 'other')) || t('e_other')); })
-      .then(function () { if (OPEN) { ytBox(); whenBox(); } list(); });
+    Y().connect().then(function (c) { chans('ok', t('connected', { name: c.title })); return true; }, function (e) { chans('no', t('e_' + ((e && e.code) || 'other')) || t('e_other')); })
+      .then(function (on) { if (OPEN) { ytBox(); whenBox(); } list(); if (on === true) catchUp(); });
   }
+  /* What was lined up before YouTube was connected. A post that has its answers
+     goes now, one after another, for the time that is on it. One without them
+     asks on its card (askYt). One whose time has passed, or that is to be posted
+     by hand, waits for a press. */
+  function catchUp() {
+    load().then(function () {
+      POSTS.filter(function (p) { return canYt(p) && p.kids != null && p.when > Date.now() + MIN; })
+        .reduce(function (q, p) { return q.then(function () { return canYt(p) && yts() ? sendYt(p) : null; }); }, Promise.resolve());
+    });
+  }
+  function canYt(p) { var s = p.st.yt; return !!(s && s.s === 'wait' && !s.hand && p.file); }
   function leave() { Y().drop(); chans('ok', t('dropped')); if (OPEN) ytBox(); list(); }
 
   /* --------------------------------------------------------------- the composer */
@@ -719,7 +753,7 @@
     after();
     function after() {
       var now = $('#peCap').value, pv = $('#pePv'), top = TAB === 'yt' ? C.title.trim() : now;
-      $('#peCount').textContent = now.length + ' / ' + st.cap + (C.own[TAB] != null ? ' \u00b7 ' + t('own') : '');
+      $('#peCount').textContent = long(TAB, now) + ' / ' + st.cap + (C.own[TAB] != null ? ' \u00b7 ' + t('own') : '');
       $('#peAuto').style.display = C.own[TAB] != null ? '' : 'none';
       pv.textContent = '';
       if (C.thumb) pv.appendChild(el('img', { cls: 'pe-th', alt: '', src: C.thumb }));
@@ -763,6 +797,8 @@
     if (!C.file) return no('need_file');
     if (!C.title.trim()) return no('need_title');
     if (!list0.length) return no('need_pick');
+    if (C.picks.yt && !Y().plain(C.title).trim()) return no('need_words');
+    if (C.picks.yt && long('yt', capNow('yt')) > site('yt').cap) { TAB = 'yt'; look(); return no('need_short'); }
     var auto = !!C.picks.yt && yts();
     if (auto && !C.kids) return no('need_kids');
     if (C.mode === 'now') when = Date.now();
@@ -783,7 +819,9 @@
       if (POSTS.indexOf(p) < 0) POSTS.push(p);
       return change(p, function (r) {
         var st = {};
-        list0.forEach(function (id) { var was = r.st[id]; st[id] = was && (OVER[was.s] || was.s === 'up' || was.s === 'sched') ? was : { s: 'wait' }; });
+        list0.forEach(function (id) { var was = r.st[id]; st[id] = was && (OVER[was.s] || was.s === 'up' || was.s === 'sched') ? was : { s: 'wait' };
+          /* it may have arrived although its answer was lost: ask before sending again */
+          if (was && was.sess && !st[id].sess) st[id].sess = Object.assign({}, was.sess, { old: true }); });
         r.title = v.title; r.desc = v.desc; r.tags = v.tags; r.sites = list0; r.st = st; r.when = when; r.file = v.file; r.name = v.file.name || 'video.mp4';
         r.thumb = mine.thumb; r.vis = v.vis; r.ai = v.ai; r.kids = v.kids; r.caps = v.caps;
       }, true).then(function (ok) {
@@ -836,23 +874,25 @@
     function btn(key, f, cls) { acts.appendChild(el('button', { cls: cls || '', 'data-f': p.id + key, text: t(key), onclick: f })); }
     main = el('div', { cls: 'pe-main' }, [el('h3', { text: p.title }), el('div', { cls: 'pe-time', text: dated ? whenText(p.when) : now ? whenText(p.when) : hm(p.when) }),
       el('ul', { cls: 'pe-st' }, p.sites.map(function (id) {
-        var s = p.st[id] || {}, k = s.s === 'wait' ? (now ? 's_due' : 's_wait') : s.s === 'noat' || (id === 'yt' && s.s === 'live' && p.vis === 'private') ? 's_priv' : 's_' + s.s;
+        var s = p.st[id] || {}, k = id === 'yt' && yts() && canYt(p) ? (p.kids == null ? 's_ask' : 's_due') : s.s === 'wait' ? (now ? 's_due' : 's_wait') : s.s === 'noat' || (id === 'yt' && s.s === 'live' && p.vis === 'private') ? 's_priv' : 's_' + s.s;
         return el('li', { 'data-site': id, 'data-s': s.s }, [logo(id), el('span', { cls: (OVER[s.s] || s.s === 'sched' ? 'pe-ok' : s.s === 'fail' ? 'pe-bad' : s.s === 'up' ? 'pe-up' : ''), text: site(id).name + ': ' + t(k, { p: p._pc || 0 }) })]);
       }))]);
     var upEl = main.querySelector('.pe-up'); if (upEl) upEl.textContent = t('s_up', { p: p._pc || 0 });
     if (y.s === 'up') { main.appendChild(el('div', { cls: 'pe-prog' }, [el('i', { style: 'width:' + (p._pc || 0) + '%' })])); main.appendChild(el('p', { cls: 'pe-hint', text: t('up_stay') })); }
     if (y.s === 'sched' && !now) main.appendChild(el('p', { cls: 'pe-hint', text: t('sched_p') }));
+    if (y.old) main.appendChild(el('p', { cls: 'pe-hint', text: t('old_p') }));
     if (y.s === 'noat' || y.s === 'priv') main.appendChild(el('p', { cls: 'pe-hint', text: t(y.s + '_p') }));
     if (y.s === 'fail') main.appendChild(el('div', { cls: 'say no', role: 'status', text: (t('e_' + y.why) || t('e_other')) + (y.why === 'other' && y.more ? ' (' + y.more + ')' : '') }));
-    if (now && waiting(p).length) main.appendChild(step(p));
+    if (yts() && canYt(p)) main.appendChild(askYt(p));
+    var hs = now && waiting(p).length ? step(p) : null; if (hs) main.appendChild(hs);
     if (y.s === 'fail') {
       if (y.why !== 'lock') btn('retry', function () { sendYt(p); }, 'go');
-      btn('byhand', function () { change(p, function (r) { if (r.st.yt.s === 'fail') { r.st.yt.s = 'wait'; r.st.yt.sess = null; } }).then(list); });
+      btn('byhand', function () { (y.sess && yts() ? Y().sent(y.sess) : Promise.resolve(null)).then(function (r) { return r ? landed(p, r) : change(p, function (r) { if (r.st.yt.s === 'fail') { r.st.yt.s = 'wait'; r.st.yt.hand = true; } }); }).then(list); });
     }
     if (y.vid && /^[\w-]{5,20}$/.test(y.vid)) acts.appendChild(el('a', { cls: 'pe-btn', href: 'https://studio.youtube.com/video/' + y.vid + '/edit', target: '_blank', rel: 'noopener noreferrer', text: t('open_yt') }));
     if (!now && waiting(p).length) {
       if (waiting(p).some(function (id) { return id !== 'yt'; })) btn('remind', function () { download(new Blob([ics(p)], { type: 'text/calendar' }), 'novaclip-reminder.ics'); say('#peSay', 'ok', t('remind_p')); });
-      if (!fixed(p)) btn('now_btn', function () { change(p, function (r) { if (!fixed(r)) r.when = Date.now(); }).then(function () { if (p.st.yt && p.st.yt.s === 'wait' && yts() && p.kids != null) sendYt(p); list(); }); });
+      if (!fixed(p)) btn('now_btn', function () { change(p, function (r) { if (!fixed(r)) r.when = Date.now(); }).then(function () { if (p.st.yt && canYt(p) && yts() && p.kids != null) sendYt(p); list(); }); });
     }
     if (!fixed(p) && !finished(p) && !p.sites.some(function (id) { return (p.st[id] || {}).s === 'done'; })) btn('edit', function () { compose(p); });
     if (y.s !== 'up') {
@@ -862,9 +902,22 @@
     main.appendChild(acts);
     return el('article', { cls: 'pe-post' + (now && waiting(p).length ? ' is-due' : ''), 'data-id': p.id }, [p.thumb ? el('img', { cls: 'pe-th', alt: '', src: p.thumb }) : el('span', { cls: 'pe-th', 'aria-hidden': 'true' }), main]);
   }
+  /* YouTube is connected and this post is still waiting for it. */
+  function askYt(p) {
+    function go(kids) { return function () { change(p, function (r) { if (r.kids == null) r.kids = kids; }).then(function () { return sendYt(p); }); }; }
+    var vis = t({ unlisted: 'unl', 'private': 'pri' }[p.vis] || 'pub');
+    return el('div', { cls: 'pe-step pe-asky' }, [
+      el('p', { text: t(p.kids == null ? 'ay_p' : 'ay_p2') + ' ' + t('ay_vis', { vis: vis }) }),
+      p.kids == null ? el('p', {}, [el('b', { text: t('kids') })]) : null,
+      el('div', { cls: 'pe-acts' }, p.kids == null
+        ? [el('button', { 'data-f': p.id + 'kn', text: t('kids_n'), onclick: go(false) }), el('button', { 'data-f': p.id + 'ky', text: t('kids_y'), onclick: go(true) })]
+        : [el('button', { cls: 'go', 'data-f': p.id + 'yg', text: t('ay_go'), onclick: go(p.kids) })])
+    ]);
+  }
   /* One place at a time: hand it over, then ask. Only a yes is written down. */
   function step(p) {
-    var left = waiting(p);
+    var left = waiting(p).filter(function (id) { return id !== 'yt' || !(yts() && canYt(p)); });
+    if (!left.length) return null;
     if (left.indexOf(p._at) < 0) { p._at = left[0]; p._sent = false; }
     var id = p._at, name = site(id).name, f = asFile(p), phone = canShare(f);
     if (!f) return el('div', { cls: 'say no', text: t('e_lost') });
