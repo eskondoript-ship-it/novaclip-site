@@ -1260,6 +1260,7 @@ const STOP_SAYS = {
   abuse: 'That is aimed at hurting somebody, so it was not posted.',
   sexual: 'Sexual messages are not allowed on NovaClip, so it was not posted.',
   grooming: 'Asking for pictures, secrets, meetings or where somebody lives is not allowed here, so it was not posted.',
+  bare: 'On its own, that word reads as if it is about the person. Say what you mean in a few more words, like which part you would change.',
   held: 'A moderator has to look at this one before it can be posted.'
 };
 const CARE_SAYS = {
@@ -1404,9 +1405,10 @@ async function judge(env, code, text, name, room, face, more) {
     if (r.kind === 'held') await modRow(env, { ...row, kind: 'held' });
     return json({ error: 'not_sent', kind: r.kind, why: STOP_SAYS[r.kind] }, 400);
   }
-  if (r.kind !== 'abuse') await modRow(env, row);
   const w = (await env.DB.get('warn:' + code, 'json')) || { n: 0 };
   w.n += 1;
+  /* A pause always goes in the queue, so a person sees every one of them. */
+  if (r.kind !== 'abuse' || w.n >= WARN_MAX) await modRow(env, w.n >= WARN_MAX ? { ...row, paused: true } : row);
   if (w.n >= WARN_MAX) {
     await env.DB.delete('warn:' + code);
     const until = await suspend(env, code, r.kind === 'abuse' ? 'Messages meant to hurt somebody' : r.kind === 'sexual' ? 'Sexual messages' : 'Asking for pictures, secrets or meetings');
@@ -1415,6 +1417,37 @@ async function judge(env, code, text, name, room, face, more) {
   await env.DB.put('warn:' + code, JSON.stringify(w), { expirationTtl: WARN_DAYS * 86400 });
   return json({ error: 'not_sent', kind: r.kind, warning: w.n, of: WARN_MAX, why: STOP_SAYS[r.kind] +
     ' Warning ' + w.n + ' of ' + (WARN_MAX - 1) + ': after that, posting is paused for ' + SUSPEND_DAYS + ' days.' }, 400);
+}
+
+/* WORDS READ TOGETHER THAT WERE NOT SENT TOGETHER: a reply with the ones before
+   it, a post with its tags. That catches something cut into pieces, and it also
+   makes sentences nobody wrote: "kamu" on Monday and "jelek sih warnanya" about a
+   colour. So it is never a warning. What could hurt somebody waits for a person;
+   a phone number is refused; a cry for help is answered. */
+async function together(env, code, joined, text, name, room, face, more) {
+  const r = screen(joined);
+  if (r.ok) return null;
+  if (r.kind === 'care') return json({ error: 'care', lang: r.lang, text: CARE_SAYS[r.lang] || CARE_SAYS.en }, 403);
+  if (r.kind === 'contact' && screen(joined.replace(/\d+/g, ' ')).ok && !onePhone(joined)) return null;
+  if (r.serious) {
+    await modRow(env, { room, kind: 'held', reason: r.kind, text: String(text).slice(0, POST_MAX), seen: joined.slice(-400), name, code, face, ...((more && more.row) || {}) });
+    return json({ error: 'not_sent', kind: 'held', why: STOP_SAYS.held }, 400);
+  }
+  return json({ error: 'not_sent', kind: r.kind, why: STOP_SAYS[r.kind] }, 400);
+}
+/* Could the numbers in these lines be ONE phone number? It begins the way one
+   does here (0, +, 62, 8) and has as many digits, or it is nine digits that begin
+   with 9. Scores and prices one under the other (1250, 1380, 1420) are not. */
+function onePhone(v) {
+  const t = NC_CARE.see(v), bits = t.match(/\d+/g) || [];
+  for (let i = 0; i < bits.length; i++) {
+    let d = '';
+    for (let j = i; j < bits.length && d.length < 15; j++) {
+      d += bits[j];
+      if ((/^(?:0|62|8[1-9]|351)/.test(d) && d.length >= 9 && d.length <= 15) || (/^9\d{8}$/.test(d))) return true;
+    }
+  }
+  return /\+\s?\d/.test(t);
 }
 
 /* FLOODING, MEASURED FROM THE ROOM ITSELF. Three ways people flood a feed.
@@ -4755,16 +4788,19 @@ async function handle(request, env, ctx, tally) {
       const no = await judge(env, g.code, text, name, room, face, { row: where, read: tags.length ? text + '\n' + tagLine : text });
       if (no) return no;
       /* The name is printed in front of the words, so a reader has the two as
-         one line: "wa 0812" as a name and "3456 7890" as the message. */
-      if (!screen(name + ' ' + text).ok) return (await judge(env, g.code, name + ' ' + text, name, room, face)) || json({ error: 'not_sent', kind: 'contact', why: STOP_SAYS.contact }, 400);
+         one line: "wa 0812" as a name and "3456 7890" as the message. Contact
+         details only: "Aku Cantik" saying "foto profil kamu keren" is two
+         harmless things, and was a warning for grooming. */
+      if (screen(name + ' ' + text).kind === 'contact') return json({ error: 'not_sent', kind: 'contact', why: STOP_SAYS.contact }, 400);
       /* And the tags, which go out with it too. The words are judged on their
          own first, above, because a tag could otherwise be used to talk the
          screen out of something ("lets meet" is stopped; "lets meet deadline"
          is somebody talking about homework). What fails here is answered by
          judge(), so a tag meant to hurt is a warning like any other. */
       if (tags.length) {
-        const bad = [tagLine, ...tags, text + ' ' + tagLine].find((t) => !screen(t).ok);
-        if (bad) return (await judge(env, g.code, bad, name, room, face)) || json({ error: 'not_sent', kind: 'contact', why: STOP_SAYS.contact }, 400);
+        const bad = [tagLine, ...tags].find((t) => !screen(t).ok);
+        const stop = bad ? await judge(env, g.code, bad, name, room, face) : await together(env, g.code, text + ' ' + tagLine, text, name, room, face, { row: where });
+        if (stop) return stop;
       }
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
       /* A group feed is only writable by its members, or a group is just a
@@ -4828,20 +4864,22 @@ async function handle(request, env, ctx, tally) {
          so a phone number went through as three replies, "kamu" / "jelek" /
          "banget" as three more, and half a number in the name with the other
          half in the reply. Somebody else reads them one under the other. So:
-         the name with the words; this account's last few lines in the thread
-         with the new one on the end (and its post on the front, if the post is
-         its own); and a reply of a word or two as what it is, something said
-         TO the writer ("bodoh" is "kamu bodoh"). What fails is answered by
-         judge(), so it counts the way it would have in one message. */
+         the name with the words, for a number split over the two; this account's
+         last few lines in the thread with the new one on the end (and its post on
+         the front, if the post is its own); and a reply of a word or two as what
+         it is, something said TO the writer ("bodoh" is "kamu bodoh").
+         None of these is a warning: the person did not write that sentence.
+         On your own post a word or two is about your own work, and is let be. */
       /* The end of what they said before is enough: the pieces of something
          cut up are short and close together, and the screen costs time. */
-      const before = (early.post.code === g.code ? [early.post.text] : []).concat(showing(early.post, early.gone).filter((r) => r.code === g.code).slice(-5).map((r) => r.text)).join('\n').slice(-400);
-      const few = text.split(/\s+/).length;
-      const reads = [name + ' ' + text]
-        .concat(before && screen(before).ok ? [before + '\n' + text] : [])
-        .concat((few <= 2 ? ['kamu ' + text] : []).concat(few === 1 ? ['you are ' + text] : []).filter((t) => screen(t).kind === 'abuse'));
-      const bad = reads.find((t) => !screen(t).ok);
-      if (bad) return (await judge(env, g.code, bad, name, room, '', { row: { re: id } })) || json({ error: 'not_sent', kind: 'contact', why: STOP_SAYS.contact }, 400);
+      if (screen(name + ' ' + text).kind === 'contact') return json({ error: 'not_sent', kind: 'contact', why: STOP_SAYS.contact }, 400);
+      const own = early.post.code === g.code, few = text.split(/\s+/).length;
+      if (!own && ((few <= 2 && screen('kamu ' + text).kind === 'abuse') || (few === 1 && screen('you are ' + text).kind === 'abuse'))) {
+        return json({ error: 'not_sent', kind: 'abuse', why: STOP_SAYS.bare }, 400);
+      }
+      const before = (own ? [early.post.text] : []).concat(showing(early.post, early.gone).filter((r) => r.code === g.code).slice(-5).map((r) => r.text)).join('\n').slice(-400);
+      const cut = before && screen(before).ok ? await together(env, g.code, before + '\n' + text, text, name, room, '', { row: { re: id } }) : null;
+      if (cut) return cut;
       /* THE ROOM IS READ AGAIN, NOW, AND THAT COPY IS THE ONE WRITTEN.
          The checks above can take seconds (the model is given four). Writing
          back the copy from before them undid whatever happened meanwhile:

@@ -209,7 +209,7 @@ test('F5b ordinary talk in a thread is not stopped by being read together, and o
   /* asked one at a time by one account, the questions are still the questions */
   const u = await post(s, a, 'a fifth post'), g = await kid(s);
   assert.equal((await reply(s, g, u.id, 'kamu kelas berapa?')).status, 200, 'control: on its own it is what classmates ask');
-  assert.equal((await reply(s, g, u.id, 'umur kamu berapa?')).j.kind, 'grooming');
+  assert.equal((await reply(s, g, u.id, 'umur kamu berapa?')).j.kind, 'held');   /* waits for a person; not a warning since v300 (R5-24) */
 });
 
 /* ---------- 6 ---------- */

@@ -726,6 +726,8 @@
                     (r.count > 1 ? " <span class='tv-count'>×" + r.count + '</span>' : '') + '</b>' +
                     (r.note ? '<p>' + esc(r.note) + '</p>' : '') +
                     (r.text ? "<p style='white-space:pre-wrap'>\u201C" + esc(r.text) + '\u201D' + (r.name ? ' \u2014 ' + esc(r.name) : '') + '</p>' : '') +
+                    (r.seen ? "<p class='none' style='white-space:pre-wrap'>" + L('Stopped because of how it reads after what they wrote before:', 'Ditahan karena terbaca begini setelah pesan mereka sebelumnya:') + ' \u201C' + esc(r.seen) + '\u201D</p>' : '') +
+                    (r.paused ? "<p class='none'>" + L('This was the third time, so posting is paused for them.', 'Ini yang ketiga kali, jadi mereka tidak bisa posting untuk sementara.') + '</p>' : '') +
                     "<span class='id'>" + esc(r.postId) + ' · ' + ago(r.at) +
                     (r.state !== 'open' ? ' · ' + esc(r.state) : '') + '</span></div>' +
                   "<div class='acts'>" +
