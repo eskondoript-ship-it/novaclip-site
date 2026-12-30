@@ -2245,24 +2245,26 @@ IMPL['cleanup'] = {
       count = 0;
       rings(unknown, W, H, (i, x, y) => {
         let best = Infinity, bx = -1, by = -1;
-        const tryAt = (cx, cy) => {
+        /* Whole pieces look like the photo, single pixels from here and there
+           like dust: another place has to be clearly better than going on. */
+        const tryAt = (cx, cy, cost) => {
           if (cx < P || cy < P || cx >= W - P || cy >= H - P || wide[cy * W + cx]) return;
-          const e = fits(out, wide, unknown, W, H, x, y, cx, cy, best);
+          const e = fits(out, wide, unknown, W, H, x, y, cx, cy, best / cost) * cost;
           if (e < best) { best = e; bx = cx; by = cy; }
         };
         /* carry on with the piece a neighbour is copying */
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
           const px = x + dx, py = y + dy;
           if (px < 0 || py < 0 || px >= W || py >= H) continue;
-          const m = map[py * W + px]; if (m >= 0) tryAt(m % W - dx, ((m / W) | 0) - dy);
+          const m = map[py * W + px]; if (m >= 0) tryAt(m % W - dx, ((m / W) | 0) - dy, 1);
         }
         const c = small[((y / f) | 0) * w + ((x / f) | 0)];
         if (c >= 0) {
           const cx = c % w * f + x % f, cy = ((c / w) | 0) * f + y % f;
-          tryAt(cx, cy);
-          for (let k = 0; k < 12; k++) tryAt(cx + rnd(f + 1), cy + rnd(f + 1));
+          tryAt(cx, cy, 1.6);
+          for (let k = 0; k < 12; k++) tryAt(cx + rnd(f + 1), cy + rnd(f + 1), 1.6);
         }
-        for (let r = 16; r >= 1 && bx >= 0; r >>= 1) tryAt(bx + rnd(r), by + rnd(r));
+        for (let r = 16; r >= 1 && bx >= 0; r >>= 1) tryAt(bx + rnd(r), by + rnd(r), 1.6);
         let m = bx < 0 ? nearest(wide, W, H, x, y) : by * W + bx;
         map[i] = m; if (m >= 0) put(out, i, m);
         const p = 80 + Math.round(++count / holes * 19); if (p > told + 4) { told = p; tell(p); }
