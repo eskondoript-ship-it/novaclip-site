@@ -115,6 +115,7 @@ html[data-theme="light"] .note, html[data-theme="light"] a.back { color:#54697f;
 
     <label for='detail'>What happened?</label>
     <textarea id='detail' placeholder='As much or as little as you like. If something broke, what were you doing just before?'></textarea>
+    <p class='note' id='count' style='margin:4px 0 0'></p>
 
     <label for='from'>An email address, if you want an answer (a parent's is best)</label>
     <input type='email' id='from' placeholder='you@example.com' autocomplete='email'>
@@ -158,23 +159,36 @@ var NC_REPORT_TO = 'novacliptools@gmail.com';
     other: 'Other'
   };
 
+  var MOST = 1500;
+  function count() {
+    var n = $('detail').value.trim().length;
+    $('count').textContent = n > MOST - 300 ? n + ' / ' + MOST : '';
+  }
+  $('detail').addEventListener('input', count);
+
   $('send').onclick = function () {
     var kind = $('kind').value;
     var detail = ($('detail').value || '').trim();
     var reply = ($('from').value || '').trim();
 
+    var go = $('send'), box = $('said');
+    function tell(t, bad) { box.textContent = t; box.classList.add('on'); box.classList.toggle('ok', !bad); }
     if (!detail) {
+      tell('Nothing was sent: write what happened first.', true);
       $('detail').focus();
       return;
     }
-
-    var go = $('send'), box = $('said');
-    function tell(t, bad) { box.textContent = t; box.classList.add('on'); box.classList.toggle('ok', !bad); }
+    /* The server keeps 1,500 characters and used to drop the rest in silence. */
+    if (detail.length > MOST) {
+      tell('Nothing was sent yet: the text is ' + (detail.length - MOST) + ' characters too long.', true);
+      $('detail').focus();
+      return;
+    }
     go.disabled = true;
     ncApi('/message', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ about: kind, text: detail, reply: reply, page: from }) }).then(function (r) {
       tell('Sent. Thank you for telling us.' + (reply ? ' We will answer at ' + reply + '.' : ''));
-      $('detail').value = '';
+      $('detail').value = ''; count();
       if (r.care && window.ncCareShow) ncCareShow(r.care.lang, r.care.text);
     }).catch(function (e) {
       tell(e.status && e.status < 500 ? (e.message + (e.detail ? ': ' + e.detail : '') + '.')

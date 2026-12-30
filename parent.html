@@ -420,7 +420,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
 <div class='wrap'>
   <a class='backlnk' href='index.html'>← Back to NovaClip</a>
   <h1><span class='g' data-t='fam_dash'>Family Dashboard</span></h1>
-  <p class='sub' data-t='par_sub'>Parental controls for NovaClip. See what your kid is working on, and get alerts if harassment shows up in their YouTube comments. There are no adverts, for them or for you.</p>
+  <p class='sub' data-t='par_sub'>Parental controls for NovaClip. See what your kid is working on, and scan their YouTube comments for harassment when you want to. There are no adverts, for them or for you.</p>
 
   <!-- PIN GATE -->
   <div class='gatewrap'>
@@ -449,7 +449,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         <div class='field'>
           <label for='parentSetupEmail' data-t='par_f_email'>Your email address</label>
           <input type='email' id='parentSetupEmail' placeholder='you@example.com'>
-          <span class='hint' data-t='par_f_email_h'>The code goes here, and alerts about your child's account go here later. Nothing else is sent to it.</span>
+          <span class='hint' data-t='par_f_email_h'>The code goes here, and one message if somebody keeps typing a wrong PIN. Nothing else is sent to it.</span>
         </div>
         <button class='btn' id='sendcodebtn' data-t='par_sendcode'>Send confirmation code</button>
         <div id='codebox' style='display:none; margin-top:14px;'>
@@ -562,10 +562,29 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
       <h3><span data-t='par_activity'>Activity overview</span> <small data-t='par_activity_s'>Live from this device's NovaClip usage.</small></h3>
       <div class='stat'><b id='s_pts'>0</b><span data-t='par_pts'>NovaCoins earned</span></div>
       <div class='stat'><b id='s_chats'>0</b><span data-t='par_chats'>AI chats</span></div>
-      <div class='stat'><b id='s_scans'>0</b><span data-t='par_scans'>trend scans</span></div>
       <div class='stat'><b id='s_unlocks'>0</b><span data-t='par_unlocks'>rewards unlocked</span></div>
       <h3 style='margin-top:14px' data-t='par_recent_ai'>Recent AI activity</h3>
       <div class='log' id='actlog'>—</div>
+    </div>
+
+    <!-- THE PARENT'S ADDRESS, and the only way to change it: the PIN, and then a
+         code sent to the new one. -->
+    <div class='card' id='mailcard'>
+      <h3><span>Your email address</span> <small>A forgotten PIN is reset with a code sent here.</small></h3>
+      <p class='sthint' id='mailNow' style='margin-top:0'></p>
+      <div class='field'>
+        <label for='mailNew'>New email address</label>
+        <input type='email' id='mailNew' autocomplete='email' maxlength='90'>
+      </div>
+      <button class='btn' id='mailSend' type='button' style='width:auto'>Email me a code</button>
+      <div id='mailStep2' style='display:none;margin-top:12px'>
+        <div class='field'>
+          <label for='mailCode'>Code from the email</label>
+          <input type='text' id='mailCode' maxlength='6' inputmode='numeric' autocomplete='one-time-code'>
+        </div>
+        <button class='btn' id='mailGo' type='button' style='width:auto'>Use this address</button>
+      </div>
+      <p class='sthint' id='mailSay' role='status'></p>
     </div>
 
     </section>
@@ -577,13 +596,13 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
     <div class='card' id='rulescard'>
       <h3><span>Rules that follow them</span>
         <small>Everything else on this page describes this device. These four settings live on your
-        child's account, so they apply on their phone, their school laptop and anywhere else they
-        sign in.</small></h3>
+        child's account, so they apply in every browser where they are signed in.</small></h3>
 
       <p class='sthint' id='rulesWho' style='margin-top:0'></p>
       <div class='field'>
         <label for='ruleMins'>Daily limit, in minutes — 0 for no limit</label>
         <input type='number' id='ruleMins' min='0' max='600' step='15' placeholder='90'>
+        <p class='sthint' style='margin:6px 0 0'>The minutes are counted separately in each browser. Somebody who uses a phone and a computer has the limit on each.</p>
       </div>
       <div class='two' style='display:flex;gap:12px;flex-wrap:wrap'>
         <div class='field' style='flex:1;min-width:120px'>
@@ -596,7 +615,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         </div>
       </div>
       <p class='sthint' style='margin-top:0'>Quiet hours may cross midnight — 22 to 7 is the usual one.
-         Fill in both, or leave both empty for none.</p>
+         Fill in both, or leave both empty for none. They follow the time zone of the device you save them on.</p>
 
       <div class='field'>
         <label>Switch parts of NovaClip off</label>
@@ -730,6 +749,8 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         </div>
       </div>
 
+      <p style='color:#8b93a7; font-size:0.86rem; margin:8px 0 0'>Write the whole name, the @name, or paste the link to the channel. Part of a name does not count.</p>
+
       <h3 style='margin-top:14px' data-t='par_shield_try'>Try it before you trust it</h3>
       <p style='color:#8b93a7; font-size:0.86rem; margin:0 0 8px'>Type any video title. This runs the exact rules the shield runs.</p>
       <input type='text' id='fTest' placeholder='e.g. free robux generator 2026'>
@@ -751,6 +772,11 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         through. Any product that tells you a filter is total protection is selling you something that
         does not exist. Settings stay on the device; nothing about your child's browsing is sent anywhere.
       </div>
+      <div class='notice' style='margin-top:14px'>
+        <b>Where it does not work.</b> <span>The shield works in Chrome, Edge or Brave on a computer. It does not work on phones or tablets, in the TikTok, Instagram and YouTube apps, in another browser, in a guest window or a second profile, or in incognito windows unless you allow it there.</span>
+        <b>Only a managed child account fully prevents removal.</b> <span>Google Family Link and Windows Family Safety have them.</span>
+        <a href='shield.html'>More about what it covers</a>
+      </div>
     </div>
 
     </section>
@@ -758,10 +784,10 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
     <!-- HARASSMENT SCANNER -->
     <div class='card'>
       <h3><span data-t='par_scanner'>Comment safety scanner</span> <small data-t='par_scanner_s'>Scans the newest comments on your kid's uploads for harassment or bullying. Uses the YouTube connection made in Studio.</small></h3>
-      <input type='email' id='parentEmail' placeholder='Parent alert email (used for the report draft)'>
+      <input type='email' id='parentEmail' placeholder='Your email address, for the report draft'>
       <button class='btn pink' id='scanBtn' data-t='par_scan_btn'>Scan latest comments</button>
       <div id='scanout' style='margin-top:12px'></div>
-      <div class='notice'>How reporting works: flagged comments appear here instantly for the parent. "Open on YouTube" takes you to the video with that exact comment highlighted — from there, tap the ⋮ beside the comment and choose Report. YouTube has no link that opens the report box directly, so that last tap is yours to make. "Email me this" opens a pre-written alert to your email so there's a record.</div>
+      <div class='notice'><span>How reporting works: nothing is scanned until you press the button, and flagged comments appear here.</span> <span>"Open on YouTube" takes you to the video with that exact comment highlighted — from there, tap the ⋮ beside the comment and choose Report.</span> <span>YouTube has no link that opens the report box directly, so that last tap is yours to make. "Email me this" opens a message to yourself in your own mail app, so there's a record.</span></div>
     </div>
 
     </section>
@@ -1126,7 +1152,7 @@ document.getElementById('pinbtn').onclick = async () => {
        the dashboard goes back to saying "the parent". The relationship has a
        default, so it cannot be the thing that blocks anybody. */
     const pname = (document.getElementById('parentName').value || '').trim();
-    if (pname.length < 2) { msg.textContent = 'Please put your name in — the dashboard uses it, and the alerts are addressed to it.'; return; }
+    if (pname.length < 2) { msg.textContent = 'Please put your name in — the dashboard uses it.'; return; }
     saveParentProfile({
       name: pname.slice(0, 60),
       rel: document.getElementById('parentRel').value || 'parent',
@@ -1197,6 +1223,30 @@ document.getElementById('resetbtn').onclick = async () => {
     unlock();
   } catch (e) { say.textContent = e.message + (e.body && typeof e.body.left === 'number' ? ' (' + e.body.left + ' tries left)' : ''); }
 };
+function pdMail() {
+  const $ = (id) => document.getElementById(id), say = (t) => { $('mailSay').textContent = t; };
+  const now = () => mailApi('/parent/email/state', {}).then((st) => { $('mailNow').textContent = st.email || ''; }, () => {});
+  now();
+  $('mailSend').onclick = async () => {
+    say('Sending\u2026');
+    try {
+      await withPass((pass) => mailApi('/parent/email/start', { email: $('mailNew').value.trim(), pass: pass }, true)
+        .catch((e) => { if (e.status === 403 && e.body) e.body.needpin = true; throw e; }));
+      $('mailStep2').style.display = '';
+      say('Sent. Type the code from that email.');
+      $('mailCode').focus();
+    } catch (e) { say(e.detail || e.message); }
+  };
+  $('mailGo').onclick = async () => {
+    try {
+      await mailApi('/parent/email/check', { code6: $('mailCode').value }, true);
+      saveParentEmail($('mailNew').value.trim().toLowerCase());
+      $('mailStep2').style.display = 'none'; $('mailNew').value = $('mailCode').value = '';
+      say('Saved. Codes go to the new address from now on.');
+      now();
+    } catch (e) { say(e.detail || e.message); }
+  };
+}
 function unlock() {
   gate.style.display = 'none'; dash.style.display = 'block';
   /* GREET THE PERSON WHO IS ACTUALLY HERE. The header said "Digital wellbeing
@@ -1237,7 +1287,6 @@ function unlock() {
   const quiet = window.ncControlsRelaxed();
   for (const s in hist) { chats += hist[s].length; if (!quiet) hist[s].slice(-4).forEach(x => lines.push('<b>' + esc(s) + ':</b> ' + esc(x[0]))); }
   document.getElementById('s_chats').textContent = chats;
-  document.getElementById('s_scans').textContent = (JSON.parse(localStorage.getItem('nc_recent_scans') || '[]')).length;
   document.getElementById('s_unlocks').textContent = (JSON.parse(localStorage.getItem('nc_unlocked') || '[]')).length;
   document.getElementById('actlog').innerHTML = quiet ? '<span data-t="par_chat16">' + esc(tr('par_chat16')) + '</span>' : lines.length ? lines.join('<br>') : 'No AI chats yet on this device.';
   renderPlans();
@@ -1247,11 +1296,14 @@ function unlock() {
   renderScreenTime();
   renderPay();
   renderOffers();
-  pdShieldState();
+  /* Setting up the dashboard can be what made the account, and the rules were
+     looked for before there was one. */
+  if (window.pdRulesLoad) pdRulesLoad();
   /* Flagged comments from the last scan are the one thing on this page a
      parent needs to be pulled towards, so it is the one thing that gets a
      count on its tab. */
   pdScanBadge();
+  pdMail();
   /* Content blocking is inside the PIN gate for the same reason billing is:
      a child who can change the rules is not filtered. */
   try { fInit(); } catch (e) { console.warn('content blocking failed to start', e); }
@@ -1281,7 +1333,7 @@ const PD_TABS = [
   { id: 'overview',   label: 'Overview',      icon: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z' },
   { id: 'screentime', label: 'Screen time',   icon: 'M12 6v6l4 2M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z' },
   { id: 'webfilter',  label: 'Content blocking', icon: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' },
-  { id: 'alerts',     label: 'Safety alerts', icon: 'M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z' },
+  { id: 'alerts',     label: 'Comment safety', icon: 'M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z' },
   { id: 'earnings',   label: 'Earnings',      icon: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' },
   { id: 'plans',      label: 'Plans & billing', icon: 'M2 7h20v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7zm0 4h20M2 7l2-4h16l2 4' }
 ];
@@ -1372,17 +1424,22 @@ function pdScanBadge() {
 
 /* The header pill: is the shield actually on, or is this a dashboard telling
    a parent they are protected when nothing is enforcing anything. */
+let SHIELD = { here: false, ids: [] };
 async function pdShieldState() {
   const pill = document.getElementById('pdShieldPill');
   if (!pill) return;
   /* The shield itself, asked now. What was saved on this page says what a
      parent wanted, not what is happening. */
-  const st = window.ncShieldState ? await ncShieldState() : { here: false };
-  const label = !st.here ? 'Shield not in this browser' : !st.asked ? 'Shield needs updating' : !st.hasPin ? 'Shield needs a PIN'
-    : !st.enabled ? 'Filtering off' : st.fromParent ? 'Active shielding' : 'Starting rules only';
-  pill.className = 'pdpill' + (st.here && st.asked && st.hasPin && st.enabled && st.fromParent ? '' : ' off');
+  const st = window.ncShieldState ? await ncShieldState() : { here: false, ids: [] };
+  SHIELD = st;
+  const label = !st.here ? 'Shield not in this browser' : st.ids.length > 1 ? 'Two shields in this browser' : st.old ? 'Shield needs updating'
+    : !st.hasPin ? 'Shield needs a PIN' : st.touched ? 'Rules changed without the PIN' : !st.enabled ? 'Filtering off'
+    : !st.live ? 'Nothing ticked, nothing blocked' : st.fromParent ? 'Active shielding' : 'Starting rules only';
+  pill.className = 'pdpill' + (label === 'Active shielding' ? '' : ' off');
   pill.innerHTML = '<i></i><span>' + label + '</span>';
-  if (!st.here && EXT_ID) { EXT_ID = ''; if (typeof fShieldNote === 'function') fShieldNote(); }
+  EXT_ID = st.here ? st.id : '';
+  if (typeof fShieldNote === 'function') fShieldNote();
+  if (typeof fFromShield === 'function') fFromShield();
 }
 window.addEventListener('hashchange', () => pdShow(location.hash.slice(1), false));
 
@@ -1414,14 +1471,14 @@ window.addEventListener('hashchange', () => pdShow(location.hash.slice(1), false
    renders a blank price while a request is in flight is worse than an offer
    that renders a month-old one — and these change about never. */
 const OFFER_PRICES = {
-  eur: { sym: '€', dash: 7,    tools: 11,    bundle: 15,    save: 3 },
-  usd: { sym: '$',      dash: 7.99, tools: 12.99, bundle: 16.99, save: 3.99 },
-  gbp: { sym: '£', dash: 5.99, tools: 9.99,  bundle: 12.99, save: 2.99 },
-  chf: { sym: 'CHF ',   dash: 6.90, tools: 10.90, bundle: 14.90, save: 2.90 },
-  cny: { sym: '¥', dash: 49.9, tools: 79.9,  bundle: 109.9, save: 19.9 },
-  inr: { sym: '₹', dash: 599,  tools: 949,   bundle: 1299,  save: 249 },
-  bdt: { sym: '৳', dash: 799,  tools: 1249,  bundle: 1699,  save: 349 },
-  idr: { sym: 'Rp ', dash: 119000, tools: 189000, bundle: 259000, save: 49000, group: '.' }
+  eur: { sym: '€', dash: 7,    tools: 11,    bundle: 15,    save: 3, cert_basic: 24.99, cert_adv: 49.99, cert_master: 99.99 },
+  usd: { sym: '$',      dash: 7.99, tools: 12.99, bundle: 16.99, save: 3.99, cert_basic: 27.99, cert_adv: 54.99, cert_master: 109.99 },
+  gbp: { sym: '£', dash: 5.99, tools: 9.99,  bundle: 12.99, save: 2.99, cert_basic: 21.99, cert_adv: 44.99, cert_master: 89.99 },
+  chf: { sym: 'CHF ',   dash: 6.90, tools: 10.90, bundle: 14.90, save: 2.90, cert_basic: 24.9, cert_adv: 49.9, cert_master: 99.9 },
+  cny: { sym: '¥', dash: 49.9, tools: 79.9,  bundle: 109.9, save: 19.9, cert_basic: 199, cert_adv: 399, cert_master: 799 },
+  inr: { sym: '₹', dash: 599,  tools: 949,   bundle: 1299,  save: 249, cert_basic: 1999, cert_adv: 3999, cert_master: 7999 },
+  bdt: { sym: '৳', dash: 799,  tools: 1249,  bundle: 1699,  save: 349, cert_basic: 2799, cert_adv: 5499, cert_master: 10999 },
+  idr: { sym: 'Rp ', dash: 119000, tools: 189000, bundle: 259000, save: 49000, cert_basic: 429000, cert_adv: 849000, cert_master: 1699000, group: '.' }
 };
 /* The dashboard's own esc() is a const inside the render function, so it does
    not reach here. Plan names come from nc_pro, which arrives over the sync
@@ -1435,11 +1492,11 @@ function offerCur() {
   try { c = (localStorage.getItem('nc_currency') || 'eur').toLowerCase(); } catch (e) {}
   return OFFER_PRICES[c] || OFFER_PRICES.eur;
 }
-function offerPrice(cur, amount) {
+function offerPrice(cur, amount, once) {
   let n = amount % 1 === 0 ? amount : amount.toFixed(2);
   /* Rp 189.000, not Rp 189000 */
   if (cur.group) n = String(Math.round(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, cur.group);
-  return '<span class="cost">' + cur.sym + n + '<small> /month</small></span>';
+  return '<span class="cost">' + cur.sym + n + (once ? '' : '<small> /month</small>') + '</span>';
 }
 
 function renderOffers() {
@@ -1477,10 +1534,10 @@ function renderOffers() {
         'harassment scanner on top of that.'
       : weekMs > 60000
         ? 'They used NovaClip for <b>' + stFmt(weekMs) + '</b> this week. The Dashboard is what ' +
-          'turns that into limits, content blocking on YouTube and TikTok, and an alert when ' +
-          'someone harasses them in the comments.'
+          'turns that into limits, content blocking on YouTube and TikTok, and a scan of their ' +
+          'comments for harassment.'
         : 'Parental controls, content blocking across YouTube, TikTok, Instagram and Twitch, ' +
-          'and an alert the moment harassment shows up in their comments.';
+          'and a scan of their YouTube comments for harassment, whenever you start one.';
     cards.push({ name: 'Family Dashboard', hook: hook, cost: cur.dash, best: false });
   }
 
@@ -1534,6 +1591,11 @@ function stFmt(ms) {
   return h + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '');
 }
 
+function pdDaily() {
+  let r = window.pdRules;
+  if (!r) { try { r = JSON.parse(localStorage.getItem('nc_rules') || 'null'); } catch (e) {} }
+  return (r && r.dailyMinutes) || 0;
+}
 function renderScreenTime() {
   const days = (typeof ncScreenLog === 'function') ? ncScreenLog(14) : [];
   const bars = document.getElementById('stBars');
@@ -1558,7 +1620,10 @@ function renderScreenTime() {
   document.getElementById('stAvg7').textContent = usedDays ? stFmt(weekMs / usedDays) : '—';
   document.getElementById('stBreaks').textContent = breaks;
 
-  const budget = (typeof NC_ST_BUDGET === 'number') ? NC_ST_BUDGET : 90 * 60000;
+  const sitting = (typeof NC_ST_BUDGET === 'number') ? NC_ST_BUDGET : 90 * 60000;
+  /* The parent's own daily limit, where there is one. The hour and a half is
+     how long somebody can go on without a break, which is another thing. */
+  const daily = pdDaily() * 60000, budget = daily || sitting;
   /* Scale to the busiest day or to the limit, whichever is larger, so the limit
      is always somewhere on the chart to compare against. */
   const peak = Math.max(budget, ...days.map(d => d.ms));
@@ -1574,24 +1639,21 @@ function renderScreenTime() {
   }).join('');
 
   const overDays = days.filter(d => d.ms > budget).length;
-  const breakMins = Math.round(breaks * ((typeof NC_ST_BREAK === 'number' ? NC_ST_BREAK : 15 * 60000) / 60000));
-  document.getElementById('stHint').innerHTML =
-    breaks
-      ? 'NovaClip has stopped them <b>' + breaks + ' time' + (breaks > 1 ? 's' : '') +
-        '</b> in the last fortnight and made them wait — about <b>' + breakMins +
-        ' minutes</b> of enforced break in total.' +
-        (overDays ? ' <b>' + overDays + '</b> day' + (overDays > 1 ? 's' : '') + ' went past the daily limit.' : '')
-      : 'No break has been triggered yet — they have not reached the limit in one sitting.';
+  const rest = Math.round((typeof NC_ST_BREAK === 'number' ? NC_ST_BREAK : 15 * 60000) / 60000), breakMins = breaks * rest;
+  /* Whole sentences, each in its own element, so that a language can have them. */
+  const lines = [breaks ? 'Breaks NovaClip made them take in the last two weeks: ' + breaks + ', about ' + breakMins + ' minutes in total.'
+    : 'No break has been triggered yet — they have not reached the limit in one sitting.'];
+  if (overDays) lines.push(daily ? 'Days over your daily limit: ' + overDays + '.' : 'Days with more than ' + stFmt(sitting) + ' of use: ' + overDays + '.');
+  document.getElementById('stHint').innerHTML = lines.map(t => '<span>' + t + '</span>').join(' ');
 
-  document.getElementById('stRule').textContent =
-    stFmt(budget) + ' of use, then a forced ' +
-    Math.round((typeof NC_ST_BREAK === 'number' ? NC_ST_BREAK : 15 * 60000) / 60000) +
-    '-minute break the app cannot be clicked out of.';
+  document.getElementById('stRule').innerHTML =
+    '<span>' + (daily ? 'Your daily limit: ' + stFmt(daily) + '.' : 'No daily limit is set.') + '</span> ' +
+    '<span>After ' + stFmt(sitting) + ' without a break, NovaClip closes for ' + rest + ' minutes.</span>';
 
   document.getElementById('stReset').onclick = function () {
     if (typeof ncScreenTimeReset === 'function') ncScreenTimeReset();
-    this.textContent = 'Clock reset';
-    setTimeout(() => { this.textContent = "Reset today's clock"; }, 2200);
+    this.textContent = daily ? 'Done. They have the full daily limit again' : 'Clock reset';
+    setTimeout(() => { this.textContent = "Reset today's clock"; }, 3200);
   };
 
   /* The preview, which closes on a click or on Escape. The real one does
@@ -1647,19 +1709,19 @@ function payWork() {
 
 // --- Plans & billing (inside PIN-gated dashboard) ---
 const PLANS = [
-  { id: 'dash', name: 'Family Dashboard', price: '€7/mo' },
-  { id: 'tools', name: 'Creator Tools', price: '€11/mo' },
-  { id: 'bundle', name: 'Family Bundle', price: '€15/mo' },
-  { id: 'cert_basic', name: 'Basic Certificate', price: '€24.99' },
-  { id: 'cert_adv', name: 'Advanced Certificate', price: '€49.99' },
-  { id: 'cert_master', name: 'Master Certificate', price: '€99.99' }
+  { id: 'dash', name: 'Family Dashboard' },
+  { id: 'tools', name: 'Creator Tools' },
+  { id: 'bundle', name: 'Family Bundle' },
+  { id: 'cert_basic', name: 'Basic Certificate', once: true },
+  { id: 'cert_adv', name: 'Advanced Certificate', once: true },
+  { id: 'cert_master', name: 'Master Certificate', once: true }
 ];
 function renderPlans() {
   const active = localStorage.getItem('nc_plan') || '';
   document.getElementById('planpick').innerHTML = PLANS.map(p =>
     '<div style="border:1px solid ' + (active===p.id?'#00F0FF':'rgba(255,255,255,0.12)') + '; border-radius:12px; padding:12px; text-align:center;">' +
     '<div style="font-weight:700; font-size:0.9rem;">' + p.name + '</div>' +
-    '<div style="color:#B6FF3C; margin:6px 0; font-weight:800;">' + p.price + '</div>' +
+    '<div style="color:#B6FF3C; margin:6px 0; font-weight:800;">' + offerPrice(offerCur(), offerCur()[p.id], p.once) + '</div>' +
     '<button class="btn" style="width:100%; font-size:0.8rem; padding:8px;" onclick="choosePlan(\'' + p.id + '\')">' + (active===p.id?'Active':'Choose') + '</button></div>'
   ).join('');
 }
@@ -1747,6 +1809,7 @@ function ncNormalise(html) {
     .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"').replace(/&#0?39;/gi, "'").replace(/&amp;/gi, '&')
     .toLowerCase()
+    .replace(/['\u2019]/g, '')            /* don't is one word */
     .replace(/[0@$]/g, c => ({ '0': 'o', '@': 'a', '$': 's' })[c])
     .replace(/[^a-z\s]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -1765,7 +1828,27 @@ const NC_RX = (function () {
   return out;
 })();
 /* "not bad" and "never boring" mean the opposite of the word they contain. */
-function ncNegated(text, at) { return /\b(not|no|isnt|aint|never|nothing)\s+(\w+\s+){0,2}$/.test(text.slice(0, at)); }
+function ncNegated(text, at) {
+  const before = text.slice(0, at);
+  return /\b(not|no|isnt|aint|never|nothing)\s+(\w+\s+){0,2}$/.test(before) ||
+    /\b(?:do|does|did|is|are|was|were|wont|could|would|should|have|has|ca)nt\s+(?:(?:realy|actualy|even|ever|think|that|a|the|so|al|at|you|your|are|is)\s+){0,3}$/.test(before);
+}
+/* "I hate you, this is so good" is a compliment, "the worst day of my life" is
+   about their day, and "bodoh amat" is "who cares". */
+function ncMeansWell(plain) {
+  return plain.replace(/\bi hate (?:you|u)\b(?=.*\b(?:lol|lmao|haha\w*|jk)\b)(?=.*\b(?:so good|too good|amazing|love|talented|jealous)\b)/gi, ' ')
+    .replace(/\bworst (?:day|week|month|year|night|time|part) (?:of|in) my\b/gi, ' ').replace(/\bbodoh? amat\b/gi, ' ');
+}
+/* Mostly in letters none of the lists are written in. */
+function ncUnreadable(text) {
+  const all = (text.match(/\p{L}/gu) || []).length, ours = (text.match(/\p{Script=Latin}/gu) || []).length;
+  return all > 1 && ours < all / 2;
+}
+/* What was written, as it was written: a phone number and an account name are
+   what a parent needs to report somebody, and the checked form has neither. */
+function ncPlain(html) {
+  return new DOMParser().parseFromString(String(html || '').replace(/<br\s*\/?>/gi, ' '), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+}
 /* "k y s" and "s t u p i d" are how a word gets past a word list. A run of
    three or more lone letters is not English, so joining them up costs nothing
    and closes the trick. Both forms are checked, because joining also has to not
@@ -1773,7 +1856,7 @@ function ncNegated(text, at) { return /\b(not|no|isnt|aint|never|nothing)\s+(\w+
    answers. */
 function ncDeletter(s) { return s.replace(/\b(?:[a-z] ){2,}[a-z]\b/g, m => m.replace(/ /g, '')); }
 function ncClassify(html) {
-  const plain = ncNormalise(html);
+  const plain = ncMeansWell(ncNormalise(html));
   const forms = [ncSqueeze(plain), ncSqueeze(ncDeletter(plain))];
   for (const tier of ['abuse', 'insult', 'negative']) {
     for (const e of NC_RX[tier]) {
@@ -1787,8 +1870,8 @@ function ncClassify(html) {
      and what somebody writes when they want to meet a child. This list is
      English. */
   /* Parsed as a document of its own, where nothing loads and nothing runs. */
-  const raw = new DOMParser().parseFromString(String(html || '').replace(/<br\s*\/?>/gi, ' '), 'text/html').body;
-  const v = window.NC_SCREEN ? window.NC_SCREEN(raw.textContent) : { ok: true };
+  const raw = ncMeansWell(ncPlain(html));
+  const v = window.NC_SCREEN ? window.NC_SCREEN(raw) : { ok: true };
   if (v.kind === 'abuse') return { tier: 'abuse', word: '' };
   if (v.kind === 'sexual' || v.kind === 'grooming' || v.kind === 'contact') return { tier: 'reach', word: '' };
   if (v.kind === 'care') return { tier: 'care', word: '' };
@@ -1844,7 +1927,16 @@ async function ncThreads(tok, query) {
   return items;
 }
 
-document.getElementById('scanBtn').onclick = async () => {
+/* The comment permission can do more than read, so it goes back to Google when
+   the scan is over, whatever came of it. The next scan asks again. */
+function ncGiveBack() {
+  try {
+    const y = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null');
+    if (y && y.wide) { sessionStorage.removeItem('nc_yt_t'); ncYtRevoke(y.t); }
+  } catch (e) {}
+}
+document.getElementById('scanBtn').onclick = async () => { try { await ncScan(); } finally { ncGiveBack(); } };
+async function ncScan() {
   const out = document.getElementById('scanout');
   const tok = tokenOK();
   if (!tok) { out.innerHTML = '<div class="flag">No active YouTube connection in this tab. <a href="analytics.html?allow=comments">Connect YouTube and allow reading comments</a>, then come back here in the same tab. The connection lasts under an hour.</div>'; return; }
@@ -1852,7 +1944,7 @@ document.getElementById('scanBtn').onclick = async () => {
 
   const notes = [];                 // what went wrong, named rather than swallowed
   const seen = Object.create(null); // the same comment arrives from more than one queue
-  let read = 0, flags = [], noUploads = false;
+  let read = 0, flags = [], noUploads = false, unread = 0;
   /* Moderation-queue refusals are held back rather than printed: the read-only
      scope many channels connect with cannot see those queues, and three amber
      lines on every otherwise-successful scan would train a parent to ignore the
@@ -1872,11 +1964,12 @@ document.getElementById('scanBtn').onclick = async () => {
       /* Held and likely-spam comments are surfaced whether or not a word
          matches: YouTube's own filter already decided they were worth a second
          look, and that is the judgement a parent wants to see. */
+      if (!hit && ncUnreadable(ncPlain(s.textDisplay))) unread++;
       if (!hit && !held) continue;
       flags.push({
         tier: hit ? hit.tier : 'held',
         author: s.authorDisplayName || 'someone',
-        text: ncNormalise(s.textDisplay).slice(0, 200) || '(no text)',
+        text: ncPlain(s.textDisplay).slice(0, 500) || '(no text)',
         vid: s.videoId || (thread.snippet && thread.snippet.videoId) || '',
         cid: c.id
       });
@@ -1931,7 +2024,7 @@ document.getElementById('scanBtn').onclick = async () => {
     }
   } catch (e) {
     out.innerHTML = '<div class="flag"><b>Scan failed.</b> ' + ncEsc(ncWhy(e)) +
-      '. Reconnect in <a href="analytics.html">Studio</a> if that keeps happening.</div>';
+      '. <a href="analytics.html?allow=comments">Connect YouTube again</a></div>';
     return;
   }
 
@@ -1940,17 +2033,11 @@ document.getElementById('scanBtn').onclick = async () => {
      child's abuse sitting on the family computer indefinitely, readable by
      anyone who opens the console, for no gain the parent asked for. */
   pdScanSave(flags.length, read);
-  /* The comment permission can do more than read, so it goes back to Google the
-     moment there is an answer. The next scan asks again. */
-  try {
-    const y = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null');
-    if (y && y.wide && read) { sessionStorage.removeItem('nc_yt_t'); ncYtRevoke(y.t); }
-  } catch (e) {}
-
   const shown = notes.concat(read ? [] : queueNotes);
-  const noteHtml = shown.length
+  const strange = unread ? '<div class="notice">Comments in an alphabet this scan cannot read: ' + unread + '. Have a look at those yourself.</div>' : '';
+  const noteHtml = strange + (shown.length
     ? '<div class="notice" style="border-left-color:#FFB443">' + shown.map(ncEsc).join('<br>') + '</div>'
-    : '';
+    : '');
 
   /* NOT an all-clear. Nothing was read, so nothing is known. */
   if (!read) {
@@ -1970,8 +2057,8 @@ document.getElementById('scanBtn').onclick = async () => {
     }
     out.innerHTML = '<div class="flag"><b>No comments could be read, so nothing has been checked.</b> ' +
       'That is not the same as finding nothing. ' +
-      'Usually it means the videos have no comments yet, comments are turned off on them, or the ' +
-      'YouTube connection needs remaking in <a href="analytics.html">Studio</a>.' +
+      'Usually it means the videos have no comments yet, or comments are turned off on them. ' +
+      '<a href="analytics.html?allow=comments">Connect YouTube again</a>' +
       '</div>' + noteHtml;
     return;
   }
@@ -1989,7 +2076,7 @@ document.getElementById('scanBtn').onclick = async () => {
     ' comment' + (read === 1 ? '' : 's') + ' flagged:</b>' + flags.map(f => {
     const t = TIER[f.tier];
     const mailto = 'mailto:' + encodeURIComponent(email) +
-      '?subject=' + encodeURIComponent('NovaClip alert: flagged comment on your kid\u0027s video') +
+      '?subject=' + encodeURIComponent('NovaClip: flagged comment on your kid\u0027s video') +
       '&body=' + encodeURIComponent(t.label + ' — comment by ' + f.author + ':\n\n"' + f.text +
       '"\n\nVideo: https://www.youtube.com/watch?v=' + f.vid);
     return '<div class="flag" style="border-color:' + t.colour + '80">' +
@@ -2008,7 +2095,7 @@ document.getElementById('scanBtn').onclick = async () => {
       (f.vid ? '<div class="howto">Opens the video with this comment highlighted. To report it: tap the <b>⋮</b> beside the comment → <b>Report</b>.</div>' : '') +
       '</div>';
   }).join('') + noteHtml;
-};
+}
 
 /* ============================================================================
    CONTENT BLOCKING
@@ -2025,6 +2112,7 @@ var FKEY = 'nc_family_settings';
    the dashboard says plainly that nothing is being enforced. */
 var EXT_ID = '';                 /* filled in when the shield says it is here */
 var fSettings = null;
+var fAsked = null;                /* the shield being asked for its rules */
 
 /* The shield announces itself on novaclip.org (extension/announce.js), so a
    parent who installs it never copies its ID anywhere. This dashboard picks the
@@ -2032,12 +2120,14 @@ var fSettings = null;
    extension and then comes straight here, rather than back to the install page,
    should not find it saying "not installed". */
 (function () {
+  /* Once for each shield. It answers every question the page asks, and asking
+     again on every answer never ends when there are two. */
+  var met = {};
   function adopt(id) {
     id = String(id || '').toLowerCase();
-    if (!/^[a-p]{32}$/.test(id) || EXT_ID === id) return;
-    EXT_ID = id;
+    if (!/^[a-p]{32}$/.test(id) || met[id]) return;
+    met[id] = 1;
     try { localStorage.setItem('nc_shield_id', id); } catch (e) {}
-    if (typeof fShieldNote === 'function') fShieldNote();
     if (typeof pdShieldState === 'function') pdShieldState();
   }
   window.addEventListener('message', function (e) {
@@ -2045,6 +2135,10 @@ var fSettings = null;
     var d = e.data;
     if (d && d.source === 'novaclip-family-shield' && d.id) adopt(d.id);
   }, false);
+  /* A parent coming back from the shield's own page, where a PIN was chosen. */
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pdShieldState(); });
+  /* shield-state.js comes after this script, and a shield can answer before it. */
+  addEventListener('load', function () { pdShieldState(); });
   adopt(document.documentElement.getAttribute('data-nc-shield'));
   try { window.postMessage({ source: 'novaclip-shield-probe' }, location.origin); } catch (e) {}
 })();
@@ -2090,9 +2184,36 @@ function fRender() {
       " exceptions</small></span></label>";
   }).join('');
 
+  fShown = fPlain(fSettings);
   document.getElementById('fAllow').value = (fSettings.allow || []).join('\n');
   document.getElementById('fBlock').value = (fSettings.block || []).join('\n');
   fTest();
+}
+
+/* THE RULES IN FORCE ARE THE SHIELD'S, not this page's copy of them. The copy
+   goes when the browser's data is cleared, and is not there at all in another
+   browser; the form then showed the starting rules, and Save wrote those over a
+   parent's own lists. So the form is filled from the shield, and when somebody
+   has already begun to change it they are told instead. */
+var fShown = '';
+function fPlain(s) {
+  s = s || {};
+  return JSON.stringify([s.enabled !== false, s.profile, s.strictness, (s.categories || []).slice().sort(), s.allow || [], s.block || [],
+    ['youtube', 'tiktok', 'instagram', 'twitch'].map(function (p) { return !(s.platforms && s.platforms[p] === false); })]);
+}
+function fFromShield() {
+  var real = SHIELD.settings;
+  if (!real || !document.getElementById('fCats').children.length) return;
+  if (fPlain(fCollect()) === fPlain(real)) { fShown = fPlain(real); return; }
+  if (fPlain(fCollect()) === fShown) return fTake(real);
+  var note = document.getElementById('shieldState');
+  note.innerHTML = '<span>The shield has other rules than the ones on this page now. Saving replaces them.</span> <button type="button" id="fUseShield">Show the shield\u2019s rules</button>';
+  document.getElementById('fUseShield').onclick = function () { fTake(real); fShieldNote(); };
+}
+function fTake(real) {
+  fSettings = JSON.parse(JSON.stringify(real));
+  try { localStorage.setItem(FKEY, JSON.stringify(fSettings)); } catch (e) {}
+  fRender();
 }
 
 function fCollect() {
@@ -2109,6 +2230,7 @@ function fCollect() {
   };
   s.allow = lines('fAllow');
   s.block = lines('fBlock');
+  s.lang = (localStorage.getItem('nc_lang') || 'en') === 'id' ? 'id' : 'en';   /* what the cover speaks */
   fSettings = s;
   return s;
 }
@@ -2130,7 +2252,9 @@ function fTest() {
    page is open. The dashboard's own is not tried on it: they should differ, and
    each wrong one counts. */
 var fPin = '';
-function fSaveShield() {
+async function fSaveShield() {
+  /* Not before the shield has said what it has: see fFromShield. */
+  await fAsked;
   var s = fCollect();
   localStorage.setItem(FKEY, JSON.stringify(s));
   var note = document.getElementById('shieldState');
@@ -2157,14 +2281,19 @@ function fSendShield(s, pin, typed) {
   if (!pin) return fAskShieldPin(s, 'Saved here. Type the shield\u2019s PIN to send it across:');
   try {
     chrome.runtime.sendMessage(EXT_ID, { type: 'ncfs-settings', settings: s, pin: pin }, function (reply) {
+      if (!chrome.runtime.lastError && reply && reply.ok) setTimeout(function () { fKeep = true; pdShieldState(); }, 0);
       if (chrome.runtime.lastError || !reply) {
         note.innerHTML = 'Saved here, but the shield did not answer. Open the extension once, then save again.';
       } else if (reply.ok) {
         fPin = pin;
-        pdShieldState();
-        note.innerHTML = '<b>Shield updated.</b> ' + (s.enabled === false ? 'Filtering is now off.' : 'Blocking is live on every ticked platform.') +
-          (/^1\.0\./.test(String(reply.version || '')) ? ' <b>This is an old version of the shield that anybody using this browser can switch off. ' +
-            '<a href="shield.html">Install the new one</a>.</b>' : '');
+        var sites = Object.keys(s.platforms).some(function (k) { return s.platforms[k]; });
+        fShown = fPlain(s);
+        note.innerHTML = '<b>Shield updated.</b> <span>' + (s.enabled === false ? 'Filtering is now off.'
+          : !sites ? 'But no site is ticked, so nothing is being blocked.'
+          : !s.categories.length && !s.block.length ? 'But no category is ticked and your block list is empty, so nothing is being blocked.'
+          : 'Blocking is live on every ticked platform.') + '</span>' +
+          (reply.touched ? ' <b>Before this, the rules had been changed without the PIN.</b> <span>The ones on this page are in force again. Only a managed child account can prevent that.</span>' : '') +
+          (SHIELD.old ? ' <b>This is an old version of the shield, and it misses things the new one stops.</b> <a href="shield.html#update">Update the shield</a>' : '');
       } else if (reply.error === 'no_pin') {
         note.innerHTML = 'Saved here, but not sent: the shield has no PIN yet. Click its icon in the browser bar, choose a PIN there, then press save again.';
       } else if (reply.error === 'locked') {
@@ -2196,6 +2325,9 @@ function fInit() {
     fRender();
   };
 
+  /* an answer from before the form was drawn */
+  if (SHIELD.here) { fShieldNote(); fFromShield(); }
+  fAsked = pdShieldState();
   fShieldNote();
 }
 
@@ -2203,14 +2335,22 @@ function fInit() {
    it announces itself the moment it is installed — and the line that says
    whether it is there has to be redrawn when that happens rather than only
    once at start-up. */
+var fKeep = false;                /* the line under Save has just said something */
 function fShieldNote() {
   var note = document.getElementById('shieldState');
   if (!note) return;
-  note.innerHTML = EXT_ID
-    ? 'The shield is in this browser. Press <b>Save and send to the shield</b> after any change.'
-    : '<b>The browser shield is not in this browser.</b> These rules are stored here, but a web page cannot ' +
-      'block anything on youtube.com — only the shield can. ' +
-      '<a href="shield.html">Install it in about two minutes</a>.';
+  if (fKeep || document.getElementById('fShieldPin')) { fKeep = false; return; }
+  note.innerHTML = !EXT_ID
+    ? '<b>The browser shield is not in this browser.</b> <span>These rules are stored here, but a web page cannot ' +
+      'block anything on youtube.com — only the shield can.</span> ' +
+      '<a href="shield.html">Install it in about two minutes</a>'
+    : SHIELD.ids.length > 1
+    ? '<b>There are two shields in this browser.</b> <span>Each has its own PIN and rules, and this page reaches only one of them.</span> <a href="shield.html#update">Remove the older one</a>'
+    : SHIELD.old
+    ? '<b>The shield in this browser is an old version, and it misses things the new one stops.</b> <a href="shield.html#update">Update the shield</a>'
+    : SHIELD.touched
+    ? '<b>The rules in the shield were changed without the PIN.</b> <span>They are shown below. Check them, then press Save and send to the shield. Only a managed child account can prevent this.</span>'
+    : '<span>The shield is in this browser. Press Save and send to the shield after any change.</span>';
 }
 
 </script>
@@ -2269,6 +2409,8 @@ function fShieldNote() {
   }
   function say(t) { var o = $('rulesOut'); if (o) o.textContent = t; }
   function fill(r) {
+    window.pdRules = r || {};
+    if (typeof renderScreenTime === 'function') renderScreenTime();
     if (!r) return;
     $('ruleMins').value = r.dailyMinutes || '';
     $('ruleFrom').value = r.quietFrom === null || r.quietFrom === undefined ? '' : r.quietFrom;
@@ -2282,6 +2424,7 @@ function fShieldNote() {
      empty form saved over real rules is every rule gone. */
   var ready = false, sure = false;
   function lock(on) { ready = !on; $('rulesSave').disabled = on; }
+  window.pdRulesLoad = load;
   function load() {
     var w = who();
     if (!w.key || !w.code || !window.ncApi) { lock(true); say('Nobody is signed in on this device. Sign in as your child on the Profile page, or open this page on the device they use.'); return; }
@@ -2309,7 +2452,7 @@ function fShieldNote() {
   }
   document.addEventListener('DOMContentLoaded', function () {
     if (!$('rulesSave')) return;
-    load();
+    lock(true);                      /* read once the PIN is right: see unlock() */
     $('rulesSave').onclick = async function () {
       var w = who(), q = hours();
       if (!w.key || !w.code) return say('Your child needs to be signed in on this device first.');
