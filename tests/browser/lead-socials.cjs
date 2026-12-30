@@ -9,7 +9,8 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
   const c = await r.newCtx({ viewport: { width: 360, height: 740 } }), p = await c.newPage();
   await seed(p, { nc_lang: 'en', nc_key: u.key, nc_code: u.code, nc_name: 'Ana' });
   await p.goto('https://novaclip.org/socials.html'); await p.waitForSelector('#tvEmptyPost, #tvHeroPost');
-  const open = () => p.evaluate(() => (document.getElementById('tvEmptyPost') || document.getElementById('tvHeroPost')).click());
+  /* the box puts the cursor in the title a moment after it opens */
+  const open = async () => { await p.evaluate(() => (document.getElementById('tvEmptyPost') || document.getElementById('tvHeroPost')).click()); await p.waitForFunction(() => document.activeElement.id === 'tvPostTitle'); };
   await open(); await p.fill('#tvPostText', 'a long story I typed'); await p.evaluate(() => { document.getElementById('tvCreateModal').hidden = true; }); await open();
   say(await p.inputValue('#tvPostText') === 'a long story I typed', 'what was typed is still there after closing the box');
   c.log.length = 0;
