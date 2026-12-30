@@ -114,7 +114,7 @@ const CHECK = () => {
      off. Nothing that measures boxes or hit-tests controls can see that. */
   const out2 = [...document.querySelectorAll('a[href]')].filter((a) => {
     const href = a.getAttribute('href') || '';
-    if (!/\.html(\?|#|$)/.test(href) || /^https?:/.test(href)) return false;
+    if (!/(^\/|\.html)(\?|#|$)/.test(href) || /^https?:/.test(href)) return false;
     const r = a.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) return false;
     const cs = getComputedStyle(a);

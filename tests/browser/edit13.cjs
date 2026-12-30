@@ -30,9 +30,9 @@ add('1 looks: a look keeps the picture, on screen and in the file', async (e) =>
 
 add('1 looks: Sharpen sharpens, it does not turn the picture dark', async (e) => {
   const { p } = e, out = [];
-  for (const v of [0, 0.15, 0.3, 1]) out.push(await p.evaluate((v) => new Promise((r) => { window.__ncK = 1; const k = document.createElement('canvas'); k.width = 640; k.height = 360; const g = k.getContext('2d', { willReadFrequently: true }), im = new Image(); im.src = card();
-    im.onload = () => { g.drawImage(im, 0, 0); if (v) NC_FX.PAINT.sharpen(g, 640, 360, v); const d = g.getImageData(0, 0, 640, 360).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
-      const at = (x, y) => [...g.getImageData(x, y, 1, 1).data]; r({ mean: s / (d.length / 4) / 3, flat: at(50, 50), edge: at(239, 50), a: at(600, 300)[3] }); }; }), v));
+  for (const [v, K] of [[0, 1], [0.15, 1], [0.3, 1], [1, 1], [0.3, 0.3]]) out.push(await p.evaluate(([v, K]) => new Promise((r) => { const k = document.createElement('canvas'); k.width = 640; k.height = 360; const g = k.getContext('2d', { willReadFrequently: true }), im = new Image(); im.src = card();
+    im.onload = () => { window.__ncK = K; /* here: the editor sets it for each of its own drawings */ g.drawImage(im, 0, 0); if (v) NC_FX.PAINT.sharpen(g, 640, 360, v); const d = g.getImageData(0, 0, 640, 360).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+      const at = (x, y) => [...g.getImageData(x, y, 1, 1).data]; r({ mean: s / (d.length / 4) / 3, flat: at(50, 50), edge: at(239, 50), a: at(600, 300)[3] }); }; }), [v, K]));
   const z = out[0]; if (z.flat.join() !== '192,57,43,255') return 'control: the test picture is not what was expected ' + z.flat;
   for (const o of out.slice(1)) { if (Math.abs(o.mean - z.mean) > 4) return 'the picture changed brightness: ' + Math.round(z.mean) + ' to ' + Math.round(o.mean);
     if (o.flat.join() !== z.flat.join()) return 'a flat area changed: ' + o.flat; if (o.edge.join() === z.edge.join()) return 'the edge was not sharpened'; if (o.a !== 255) return 'the picture went see-through'; }

@@ -2392,7 +2392,10 @@
     var orig = copyOf(2, g, w, h);
     var soft = sc(3, w, h), sg = soft.getContext('2d');
     sg.clearRect(0, 0, w, h);
-    sg.filter = 'blur(' + (P('sharpen', 'radius', 2) * (window.__ncK > 0 ? window.__ncK : 1)).toFixed(2) + 'px)';
+    /* Never under a pixel: a browser does not blur by less, and on a small preview
+       (a phone's is a third of the film's size) Sharpen then showed nothing, though
+       the exported film had it. */
+    sg.filter = 'blur(' + Math.max(1, P('sharpen', 'radius', 2) * (window.__ncK > 0 ? window.__ncK : 1)).toFixed(2) + 'px)';
     sg.drawImage(orig, 0, 0);
     sg.filter = 'none';
     /* the lower of the two at every point */
