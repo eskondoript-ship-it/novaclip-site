@@ -39,11 +39,11 @@
       opts.map(function (o) { return '<option>' + o + '</option>'; }).join('') + '</select>';
   }
   var OUT = "<div class='out' id='o'></div>";
-  var NOTE = "<p class='note' id='n'></p>";
+  var NOTE = "<p class='note' id='nt'></p>";
   var $ = function (id) { return document.getElementById(id); };
   function say(v, note) {
     var o = $('o'); if (o) o.textContent = v;
-    var n = $('n'); if (n && note != null) n.textContent = note;
+    var n = $('nt'); if (n && note != null) n.textContent = note;
   }
   function esc(t) { return window.ncEscape(t); }
   /* Wire every input in the panel to one handler. Almost every tool here is

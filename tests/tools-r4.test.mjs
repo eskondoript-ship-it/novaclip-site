@@ -30,3 +30,9 @@ test('R4TOOL-01 every tool opens from its link, before nova.js is there', () => 
   const p = page({ search: '?t=soundboard' }); assert.deepEqual(p.errors.map(String), []); assert.match(p.$('sfxgrid').textContent, /Laser/); assert.ok(p.w.ncSitemap, 'the rest of the page script ran');
   for (const t of p.T.ALL()) { if (t.gen && Math.abs(t.id.length * 7 + t.id.charCodeAt(5)) % 97) continue; if (t.go || /^(cleanup|draw|animate-drawing)$/.test(t.id)) continue; p.T.open(t.id, true); assert.equal(p.$('sTitle').textContent, t.name); assert.ok(p.$('sBody').innerHTML.length > 20, t.id); }
 });
+test('R4TOOL-03 no tool has the same id twice, and the note is shown', () => {
+  const p = page({ esc: true });
+  for (const t of p.T.ALL()) if (!t.gen && !t.go && !/^(cleanup|draw|animate-drawing)$/.test(t.id)) { p.doubles.length = 0; p.T.open(t.id, true); assert.deepEqual(p.doubles, [], t.id); }
+  p.use('strong-password', { n: '4' }); assert.match(p.$('nt').textContent, /44 bits/); p.use('prime-check', { n: '1' }); assert.match(p.$('nt').textContent, /start at 2/);
+  p.use('note-freq', { n: 'H4' }); assert.match(p.$('nt').textContent, /Write it like/); p.use('colour-blend', { n: '3' }); assert.match(p.$('nt').textContent, /sRGB/); assert.equal(p.$('n').value, '3');
+});
