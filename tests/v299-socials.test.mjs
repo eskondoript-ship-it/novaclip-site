@@ -164,7 +164,7 @@ test('R4SOC-01, 05: a report is kept whole, and a friend request can be reported
 });
 test('R4SOC-06: capitals are not flooding', async () => {
   const s = await setup(), a = await s.user('Ana'); await post(s, a, 'MANTAP BANGET EDITANNYA');
-  assert.equal((await s.call('/post', { ...a, text: 'aaaaaaaaaaaaaaaaaaaa' })).status, 429, 'control');
+  const w = await s.call('/post', { ...a, text: 'aaaaaaaaaaaaaaaaaaaa' }); assert.equal(w.status, 429, 'control'); assert.match(w.j.why, /one letter/);
 });
 test('R4SOC-32: one account has one place on a board', async () => {
   const s = await setup(), a = await s.user('Ana'), b = await s.user('Budi'), go = (u, name, score) => s.call('/scores', { ...u, name, game: 'aim', score });

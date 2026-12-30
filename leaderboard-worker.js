@@ -1350,6 +1350,7 @@ const STOP_SAYS = {
   swear: 'No swearing here. Change it and post again.',
   contact: 'Phone numbers, addresses and private apps cannot be shared here. It keeps strangers away from people\'s real lives.',
   spam: 'That looks like flooding. Slow down and post it once.',
+  wall: 'That is one letter many times over. Shorten it and post again.',
   name: 'That name cannot be shown to other people. Change it on your Profile page.',
   staff: 'That name looks like it belongs to NovaClip or a moderator. Change it on your Profile page.',
   abuse: 'That is aimed at hurting somebody, so it was not posted.',
@@ -4986,7 +4987,7 @@ async function handle(request, env, ctx, tally) {
       if (posts.some((p) => p.code === g.code && p.text === text && Date.now() - p.at < 60000 && cleanChannel(p.channel) === channel && (p.tags || []).join() === tags.join())) {
         return json({ ok: true, same: true, posts: showAll(posts, await goneNow(env), g.code) });
       }
-      if (flooding(posts, g.code, text, Date.now())) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
+      if (flooding(posts, g.code, text, Date.now())) return json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429);
       const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), code: g.code, name, face, text, at: Date.now(), ...where };
       posts.unshift(made);
       const kept = fitFeed(posts, made.id);
@@ -5059,7 +5060,7 @@ async function handle(request, env, ctx, tally) {
       const { posts, gone, post } = await find();
       if (!post) return json({ error: 'that post is not there any more' }, 404);
       if (threadFull(post, gone)) return full();
-      if (flooding(posts, g.code, text, Date.now(), post)) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
+      if (flooding(posts, g.code, text, Date.now(), post)) return json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429);
       post.replies = post.replies || [];
       post.replies.push({ id: newId(), code: g.code, name, text, at: Date.now() });
       await env.DB.put('feed:' + room, JSON.stringify(fitFeed(posts, id)));
