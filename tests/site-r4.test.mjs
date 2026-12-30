@@ -67,3 +67,7 @@ test('R4SITE-15 the name on the browser tab is in Indonesian, and goes back', ()
   assert.equal(turn('NovaClip — Plans & Pricing'), 'NovaClip — Paket & Harga'); api(''); assert.equal(document.title, 'NovaClip — Plans & Pricing');
   turn('Games — NovaClip'); document.title = 'Typing race — NovaClip'; api('id'); assert.equal(document.title, id('Typing race') + ' — NovaClip'); api(''); assert.equal(document.title, 'Typing race — NovaClip');
 });
+test('R4SITE-16 the button off the edge of the page is no stop for the keyboard', () => {
+  const s = read('nc-float.js'), i = s.indexOf('  function pill() {'), kept = []; const document = { querySelector: () => null, body: { appendChild: (b) => kept.push(b) }, createElement: () => { const b = { style: {}, at: {}, setAttribute(k, v) { b.at[k] = v; } }; return b; } };
+  let opened = 0; const b = new Function('document', 'label', 'pick', s.slice(i, s.indexOf('\n  }\n', i) + 4) + '; return pill;')(document, () => 'Mini', () => { opened++; })(); assert.equal(b.tabIndex, -1); assert.equal(b.at['aria-hidden'], 'true'); b.onclick(); assert.equal(opened, 1, 'the menu row still opens it');
+});

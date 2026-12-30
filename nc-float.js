@@ -903,6 +903,8 @@
     b.id = 'ncfloatbtn';
     b.className = 'ncfloat-btn';
     b.style.cssText = 'position:fixed;left:-9999px;top:-9999px';
+    /* Off screen, so no stop for the Tab key either: the row in the menu is the button. */
+    b.tabIndex = -1; b.setAttribute('aria-hidden', 'true');
     b.textContent = label();
     b.onclick = function () {
       pick(document.querySelector('[data-ncrail=".ncfloat-btn"]') || b);

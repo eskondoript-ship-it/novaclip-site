@@ -19,6 +19,7 @@
    ========================================================================= */
 (function () {
   var M = {
+ "Run your channel like a game": "Kelola channelmu seperti game",
  "free online tools": "alat online gratis",
  "free online tool": "alat online gratis",
  "Your progress": "Progresmu",
