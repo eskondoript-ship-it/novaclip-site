@@ -40,6 +40,20 @@ test('a closing move stays at the end when the end is dragged (R5-23)', () => {
 test('control: a fade in, and a zoom over the whole clip, are not moved by the end', () => {
   const e = editor(), id = pic(e); e.w.NC_MOVES.run('fadein'); e.w.NC_MOVES.run('zoomin'); const a = rows(e, id), b = rows(e, id, 'scale'); e.S().resizeClip(id, 0, 2.5); assert.deepEqual([rows(e, id), rows(e, id, 'scale')], [a, b]);
 });
+/* a 20 second video, cut twice at times that are not whole, the middle taken out */
+const cuts = (a = 3.33333, b = 7.77777) => { const e = editor(); e.asset('v'); e.S().addClipFromAsset('v', e.track('video'), 0); e.S().splitClip(e.S().clips[0].id, a); e.S().splitClip(e.S().selectedClipId, b); const l = e.S().clips.slice().sort((x, y) => x.start - y.start); e.S().deleteClip(l[1].id); return [e, l[0].id, l[2].id]; };
+test('Duplicate and Speed never put a clip on another after a cut (R4CORE-01)', () => {
+  for (const [a, b] of [[3.33333, 7.77777], [3, 7], [1.23456, 9.87654]]) {
+    const [e, one] = cuts(a, b); assert.deepEqual(e.over(), [], 'the join itself'); e.S().duplicateClip(one); assert.deepEqual(e.over(), [], 'duplicate ' + a);
+    const [f, two] = cuts(a, b); f.S().updateClipSpeed(two, { rate: .5 }); assert.deepEqual(f.over(), [], 'speed ' + a); f.S().updateClipSpeed(two, { rate: 2 }); assert.deepEqual(f.over(), []);
+    const o = f.S().clips.slice().sort((x, y) => x.start - y.start); assert.ok(near(o[1].start, o[0].duration), 'and no hole either');
+  }
+  /* a project saved with the old rounding: the second clip 0.33 ms too early */
+  for (const act of ['duplicateClip', 'updateClipSpeed']) { const [e, one, far] = cuts(); e.S().updateClip(far, { start: 3.333 }); e.S()[act](one, { rate: .5 }); assert.deepEqual(e.over(5e-4), [], act + ' on an old project'); }
+  let n = 7; const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647, bad = [];
+  for (let k = 0; k < 60; k++) { const a = 1 + rnd() * 8, b = a + .2 + rnd() * 9; for (const act of ['duplicateClip', 'updateClipSpeed']) { const [e, one] = cuts(a, b); e.S()[act](one, { rate: .5 }); if (e.over().length) bad.push([act, a, b]); } }
+  assert.deepEqual(bad, []);
+});
 test('control: half opacity halves a fade, and a height still moves it', () => {
   const e = editor(), id = pic(e); e.w.NC_MOVES.run('fadein'); e.S().updateClipTransform(id, { opacity: .5 }); assert.deepEqual(rows(e, id).map((r) => r[1]), [0, .5]);
   e.w.NC_MOVES.run('drop'); const y = rows(e, id, 'positionY'); e.S().updateClipTransform(id, { positionY: .25 }); assert.deepEqual(rows(e, id, 'positionY').map((r, i) => +(r[1] - y[i][1]).toFixed(4)), y.map(() => .25));

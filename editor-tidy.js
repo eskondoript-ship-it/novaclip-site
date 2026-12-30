@@ -58,7 +58,10 @@
   function store() { return window.__ncStore; }
   function state() { try { return store().getState(); } catch (e) { return null; } }
 
-  function q(t) { return Math.round(t * 1000) / 1000; }
+  /* To a hundred-thousandth, like the rest of the editor. A cut can be anywhere,
+     and to a thousandth a clip could be put a third of a millisecond INTO the
+     one before it, which then counted as "before" that clip and not after it. */
+  function q(t) { return Math.round(t * 1e5) / 1e5; }
 
   /* THE RUN THAT WAS TOUCHING IT, AND NOTHING ELSE.
      The first version closed every gap on the track, and that was too much:

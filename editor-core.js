@@ -979,6 +979,7 @@
     if (out) store().setState({ clips: state().clips.map(function (x) { return x.id === id ? Object.assign({}, x, { keyframes: out }) : x; }) });
   }
 
+  var AFTER = .002;        /* seconds: a clip that starts this little before another one's end comes after it */
   /* ---- the replacements ---------------------------------------------------- */
   function install() {
     var st = state();
@@ -1148,13 +1149,18 @@
         var s2 = state(), copy = null, i;
         for (i = 0; i < s2.clips.length; i++) if (s2.clips[i].id === s2.selectedClipId) copy = s2.clips[i];
         if (!c || !copy || copy.id === id) return r;
-        var end = copy.start + copy.duration, hit = false;
+        /* "after the clip" allows for the rounding older projects were saved
+           with: a neighbour that starts a hair early is still a neighbour */
+        var end = copy.start + copy.duration, hit = false, first = Infinity;
         for (i = 0; i < s2.clips.length; i++) {
           var x = s2.clips[i];
-          if (x.id !== copy.id && x.trackId === copy.trackId && x.start < end - 1e-6 && x.start + x.duration > copy.start + 1e-6 && x.start >= copy.start - 1e-6) hit = true;
+          if (x.id === copy.id || x.trackId !== copy.trackId || x.start < copy.start - AFTER) continue;
+          first = Math.min(first, x.start);
+          if (x.start < end - 1e-6 && x.start + x.duration > copy.start + AFTER) hit = true;
         }
+        var push = Math.max(copy.duration, end - first);
         if (hit) store().setState({ clips: s2.clips.map(function (x) {
-          return (x.id !== copy.id && x.trackId === copy.trackId && x.start >= copy.start - 1e-6) ? Object.assign({}, x, { start: +(x.start + copy.duration).toFixed(5) }) : x;
+          return (x.id !== copy.id && x.trackId === copy.trackId && x.start >= copy.start - AFTER) ? Object.assign({}, x, { start: +(x.start + push).toFixed(5) }) : x;
         }) });
       } catch (e) {}
       return r;
@@ -1458,7 +1464,8 @@
             }
             var by = dur - c.duration;
             if (Math.abs(by) > 1e-6) {
-              var s2 = state(), end = c.start + c.duration, kk = dur / c.duration;
+              var s2 = state(), end = c.start + c.duration, kk = dur / c.duration, early = 0;
+              s2.clips.forEach(function (x) { if (x.id !== id && x.trackId === c.trackId && x.start >= end - AFTER) early = Math.max(early, end - x.start); });
               store().setState({ clips: s2.clips.map(function (x) {
                 if (x.id === id) {
                   var y = Object.assign({}, x, { duration: +dur.toFixed(5) });
@@ -1479,7 +1486,7 @@
                   }
                   return y;
                 }
-                if (x.trackId === c.trackId && x.start >= end - 1e-4) return Object.assign({}, x, { start: +Math.max(0, x.start + by).toFixed(5) });
+                if (x.trackId === c.trackId && x.start >= end - AFTER) return Object.assign({}, x, { start: +Math.max(0, x.start + by + early).toFixed(5) });
                 return x;
               }) });
             }

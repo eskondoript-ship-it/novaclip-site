@@ -26,7 +26,7 @@ export function editor(files = ['editor-moves.js', 'editor-core.js', 'editor-tid
   const S = () => w.__ncStore.getState();
   const track = (kind) => S().tracks.find((t) => t.kind === kind).id;
   const asset = (id, duration = 20, kind = 'video') => { S().addAssets([{ id, name: id, kind, url: 'https://x/' + id, duration, width: 640, height: 360, thumbnail: '', createdAt: 1 }]); return id; };
-  /* the clips on a lane that lie on top of each other, by more than a millionth of a second */
-  const over = (by = 1e-6) => { const l = S().clips, o = []; for (const a of l) for (const b of l) if (a.id !== b.id && a.trackId === b.trackId && (a.start < b.start || (a.start === b.start && a.id < b.id)) && b.start < a.start + a.duration - by) o.push([a.start, a.duration, b.start]); return o; };
+  /* the clips on a lane that lie on top of each other, by more than a rounding (twenty millionths of a second) */
+  const over = (by = 2e-5) => { const l = S().clips, o = []; for (const a of l) for (const b of l) if (a.id !== b.id && a.trackId === b.trackId && (a.start < b.start || (a.start === b.start && a.id < b.id)) && b.start < a.start + a.duration - by) o.push([a.start, a.duration, b.start]); return o; };
   return { w, S, run, track, asset, over, clip: (i) => S().clips.find((c) => c.id === i), set: (x) => w.__ncStore.setState(x), file: (f) => vm.runInContext(read(f), ctx, { filename: f }) };
 }
