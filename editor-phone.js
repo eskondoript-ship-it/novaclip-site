@@ -54,7 +54,7 @@
     /* A narrow window without a touchscreen (nova.js gives a finger 44px):
        the small ones were 24 to 28 pixels high, and still are on a desk. */
     '@media (max-width: 520px) {',
-    '  #root button, #ncpj-btn, .ncframe-b, .ncbeat-tl, .ncar-btn, .nc-tl-add { min-height: 40px; min-width: 34px; }',
+    '  :where(#root) button, #ncpj-btn, .ncframe-b, .ncbeat-tl, .ncar-btn, .nc-tl-add { min-height: 40px; min-width: 34px; }',
     '  #root button.ncframe-b { min-width: 40px; min-height: 40px !important; }',
     '}',
     '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
