@@ -736,6 +736,9 @@ body.tv .sidebar select {
   background: var(--tv-n900); color: #fff; border: 1px solid var(--tv-n700);
 }
 body.tv .tv-nav { top: var(--nc-bar-h, 0px); }
+/* On a phone it is 198px with its search row, under a site bar of 52: a third of
+   a small screen that never moved. There it scrolls away with the page. */
+@media (max-width: 767px) { body.tv .tv-nav { position: relative; top: 0; } }
 
 /* A rule moving the Nova pill below this page's sticky navbar used to sit
    here — the pill was fixed at the navbar's own top edge and was silently

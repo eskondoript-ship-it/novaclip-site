@@ -79,3 +79,13 @@ test('R4SITE-19 no font rule that the browser throws away', () => {
   const bad = []; for (const f of readdirSync(dir).filter((f) => /\.(html|js|jsx|css)$/.test(f))) for (const m of read(f).matchAll(/[^-\w]font:\s*[^;'"}{]*\S\s+inherit\s*(?=[;'"}!])/g)) bad.push(f + ' ' + m[0].trim());
   assert.deepEqual(bad, [], 'inherit cannot be the family inside the short form'); assert.match(read('game.html'), /font-weight:600;font-size:14px;line-height:1;font-family:inherit/);
 });
+test('R4SITE-21 on a phone the Socials bar scrolls away with the page', () => {
+  const css = read('theme-teenverse.css'), at = css.search(/@media \(max-width: 767px\) \{[^@]*body\.tv \.tv-nav \{ position: relative/); assert.ok(at > css.indexOf('body.tv .tv-nav { top:'), 'after the rule it overrules'); assert.match(css, /\n\.tv-nav \{\s*position: sticky/, 'on a computer it stays');
+});
+test('R4SITE-23 the help card keeps the keyboard, closes on Escape and gives the focus back', () => {
+  const n = read('nova.js'), i = n.indexOf('function ncCareShow('), f = n.slice(i, n.indexOf('\n}\n', i) + 3); let active; const mk = (name) => ({ name, focus() { active = this; }, setAttribute() {}, style: {}, isConnected: true }), before = mk('field'); active = before;
+  const a = mk('a'), b = mk('button'), h = mk('h'), p = mk('p'); let on, gone = false; const el = { ...mk('box'), addEventListener: (k, g) => { assert.equal(k, 'keydown'); on = g; }, querySelector: (q) => ({ a, button: b, h2: h, p }[q]), remove() { gone = true; }, contains: (x) => x === a || x === b };
+  const document = { getElementById: () => null, createElement: () => el, body: { appendChild() {} }, get activeElement() { return active; } }; assert.equal(new Function('document', f + '; return ncCareShow;')(document)('id', 'halo'), true); assert.equal(active, a);
+  const key = (k, shiftKey) => { let stopped = false; on({ key: k, shiftKey, preventDefault: () => { stopped = true; }, stopPropagation() {} }); return stopped; };
+  assert.ok(key('Tab')); assert.equal(active, b); assert.ok(key('Tab')); assert.equal(active, a, 'round again, not to the page behind'); key('Tab', true); assert.equal(active, b); assert.ok(!key('x')); key('Escape'); assert.ok(gone); assert.equal(active, before);
+});
