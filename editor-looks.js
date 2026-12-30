@@ -577,13 +577,17 @@
     var g = store();
     var clip = selected();
     if (!g || !clip) return false;
+    /* The look and the moves in it are one press, so one Undo. */
+    if (window.__ncOneStep) return window.__ncOneStep(function () { return put(look, g, clip); });
     pushHistory();
+    return put(look, g, clip);
+  }
+  function put(look, g, clip) {
     if (look.fx) g.updateClipEffects(clip.id, look.fx);
     if (look.color) g.updateClipColor(clip.id, clipUnits(look.color));
     if (look.speed) g.updateClipSpeed(clip.id, look.speed);
     if (look.xform) g.updateClipTransform(clip.id, look.xform);
-    /* A look that is also a way of moving. Each move is its own Undo step
-       after the look's; Reset takes them all off. */
+    /* A look that is also a way of moving. Reset takes the moves off. */
     if (look.moves && window.NC_MOVES) {
       look.moves.forEach(function (m) { try { window.NC_MOVES.run(m); } catch (e) {} });
     }
