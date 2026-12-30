@@ -4962,7 +4962,7 @@ window.spendPts = spendPts;
 function checkUnlocks(pts) {
   /* Milestones are passed once and stay passed, so they read lifetime too —
      otherwise spending could re-lock one and announce it again later. */
-  pts = getPtsLifetime(); const u = JSON.parse(localStorage.getItem('nc_unlocked') || '[]'); for (const [need,name] of QUESTS.concat(ACHIEVEMENTS)) { if (pts >= need && !u.includes(name)) { u.push(name); setTimeout(() => toast(tr('ui_unlocked') + qName(name)), 1200); } } localStorage.setItem('nc_unlocked', JSON.stringify(u)); }
+  pts = getPtsLifetime(); const u = JSON.parse(localStorage.getItem('nc_unlocked') || '[]'); for (const [need,name] of QUESTS.concat(ACHIEVEMENTS)) { if (pts >= need && !u.includes(name)) { u.push(name); setTimeout(() => toast(tr('ui_unlocked') + qName(name)), 1200); } } try { localStorage.setItem('nc_unlocked', JSON.stringify(u)); } catch (e) { /* full: said again another day */ } }
 function addPts(n, source) {
   /* THE ONE PLACE COINS ARE MADE, so it is the one place the rules live. The
      game pages call this from bundles nothing here can edit; routing the
