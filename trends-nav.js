@@ -3201,6 +3201,47 @@
   function wireExit(box) {
     var b = box.querySelector('.ncxBack');
     if (b) b.onclick = leaveFull;
+    var out = box.querySelector('.exitbar .out');
+    if (out && editorFrame(box)) out.onclick = function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+      e.preventDefault();
+      saveEditor(box, function (ok) { if (ok) location.href = out.href; });
+    };
+  }
+
+  /* THE EDITOR IS ASKED TO SAVE BEFORE ITS FRAME IS TAKEN AWAY.
+     Drawing another panel removes the frame, and the editor's own save on the
+     way out writes the timeline but not the files on it, which need a moment
+     longer. So a clip added just before the row was changed was gone. Now the
+     frame stays until it has answered. If it cannot save, the person is asked,
+     because leaving then really does lose the newest edits. */
+  var leaving = false;
+  function editorFrame(box) { return box.querySelector('#ncxEditor, #ncxAiEditor'); }
+  function saveEditor(box, then) {
+    var f = editorFrame(box), ask = null;
+    try { ask = f.contentWindow.__ncSaveNow; } catch (e) {}
+    if (!ask) { then(true); return; }
+    if (leaving) return;
+    leaving = true;
+    var over = false, note = null;
+    var late = setTimeout(function () {
+      note = document.createElement('div');
+      note.setAttribute('role', 'status');
+      note.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99995;' +
+        'max-width:86vw;padding:12px 18px;border-radius:12px;background:#151b2c;color:#fff;font-weight:700';
+      note.textContent = tr('st_ed_saving') || 'Saving your project…';
+      document.body.appendChild(note);
+    }, 400);
+    var stop = setTimeout(function () { end(false); }, 30000);
+    function end(kept) {
+      if (over) return;
+      over = true; leaving = false;
+      clearTimeout(late); clearTimeout(stop);
+      if (note) note.remove();
+      then(kept !== false || window.confirm(tr('st_ed_unsaved') ||
+        'Your newest edits could not be saved. Leave the editor and lose them?'));
+    }
+    try { ask().then(end, function () { end(false); }); } catch (e) { end(false); }
   }
 
   function editorPanel(box) {
@@ -3299,6 +3340,15 @@
     var mine = PANELS[h];
     if (mine) {
       styles();
+      var held = box.dataset.view === 'editor' || box.dataset.view === 'ai-editor';
+      if (held && h !== '/' + box.dataset.view && !box.__ncSaved && editorFrame(box)) {
+        saveEditor(box, function (ok) {
+          if (!ok) { location.hash = '#/' + box.dataset.view; return; }
+          box.__ncSaved = true;
+          try { route(); } finally { box.__ncSaved = false; }
+        });
+        return;
+      }
       /* A CLASS ON <html>, NOT AN INLINE STYLE ON .nc-page.
          React re-renders .nc-page after pushState, which threw away an inline
          display:none — so on the first click the app's own "STAGED" placeholder
@@ -3345,6 +3395,9 @@
       document.documentElement.classList.remove('nc-x-open');
       document.documentElement.classList.remove('nc-x-full');
       box.style.display = 'none';
+      /* Hidden, not removed, so nothing waits. But the next press may leave
+         the page altogether, so the save starts now. */
+      try { if (!leaving && editorFrame(box)) editorFrame(box).contentWindow.__ncSaveNow(); } catch (e) {}
       tabStrip(h, main, box);
       if (page) page.style.display = '';
     }

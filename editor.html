@@ -1338,6 +1338,19 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       window.__ncProjectId = function () { return currentId(); };
       /* For the checks that open the editor twice. */
       window.__ncTabState = function () { return { id: tabId, seenAt: seenAt, dirty: isDirty(), viewDirty: viewDirty, watching: watching }; };
+      /* For Studio, which holds this page in a frame and is about to take the
+         frame away: save, and answer when the files are stored as well. A file
+         save already running may have begun before the newest file came in, so
+         it is waited for and one more is done. */
+      window.__ncSaveNow = function () {
+        var kept = save();
+        return new Promise(function (done) {
+          (function wait() {
+            if (savingMedia) { setTimeout(wait, 50); return; }
+            saveMedia((store() && store().getState().assets) || []).then(function () { done(kept); });
+          })();
+        });
+      };
       function snapKey(id) { return PRE + id; }
       function readSnap(id) {
         try { return JSON.parse(localStorage.getItem(snapKey(id)) || 'null'); } catch (e) { return null; }
