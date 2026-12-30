@@ -190,7 +190,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       <b>Drop a video here, or click to choose one</b>
       <span>MP4, WebM or MOV</span>
     </div>
-    <input type='file' id='file' accept='video/*' style='display:none'>
+    <input type='file' id='file' accept='video/*,.mov,.mp4,.m4v,.webm,.mkv,.3gp' style='display:none'>
     <video id='vid' controls style='display:none'></video>
     <div class='meta' id='vmeta' style='display:none'></div>
   </div>
@@ -364,11 +364,12 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   $('file').onchange = e => { if (e.target.files[0]) takeFile(e.target.files[0]); };
 
   function takeFile(f) {
-    if (!/^video\//.test(f.type)) {
+    /* some phones hand a video over with no type at all, so its name counts too */
+    if (!/^video\//.test(f.type) && !(!f.type && /\.(mov|mp4|m4v|webm|mkv|3gp|avi)$/i.test(f.name))) {
       $('drop').innerHTML = '<b>That is not a video</b><span>Try an MP4, WebM or MOV.</span>';
       return;
     }
-    file = f;
+    file = f; dur = 0; thumbDrawn = false;
     /* crosspost.js hands this exact file to the phone's share sheet, so it
        reads it from here rather than keeping a second copy of the drop
        handling that would go stale the first time this one changed. */
@@ -376,6 +377,15 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
     const v = $('vid');
     v.src = URL.createObjectURL(f);
     v.style.display = 'block';
+    /* A phone can film what its own browser cannot play (an iPhone's HEVC on
+       another device). Say so, and open the rest: the words, the times and
+       handing the file over do not need the picture. */
+    v.onerror = () => {
+      v.style.display = 'none';
+      $('vmeta').style.display = 'flex';
+      $('vmeta').textContent = 'This browser cannot play this video, so there is no picture of it here. Everything else still works: the words, the times and sending the file.';
+      $('s2').classList.remove('off');
+    };
     v.onloadedmetadata = () => {
       /* A WebM written by MediaRecorder has no duration in its header, so the
          browser reports Infinity until it has seen the end of the file. That
@@ -406,6 +416,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
 
       function ready() {
         dur = isFinite(v.duration) ? v.duration : 0;
+        if (!v.videoWidth) return v.onerror();      /* the sound loads, the picture does not */
         $('vmeta').style.display = 'flex';
         $('vmeta').innerHTML =
           '<span><b>' + (dur ? fmt(dur) : 'unknown') + '</b> long</span>' +
@@ -584,6 +595,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
     $('cTitle').classList.toggle('over', t > 100);
     $('cDesc').classList.toggle('over', d > 5000);
     $('cTags').classList.toggle('over', tg > 500);
+    if (window.NC_XPOST) window.NC_XPOST.ticks();      /* another title is another video: its own ticks */
   }
   ['title', 'desc'].forEach(id => $(id).oninput = () => { counts(); scoreDraft(); });
 
@@ -689,13 +701,15 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
     if (window.addPts) addPts(5);
   };
 
+  const NOCOPY = 'The browser did not allow it. Select the text and copy it by hand.';
+  const toClipboard = t => navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject();
   $('copyMeta').onclick = () => {
     const txt = 'TITLE\n' + $('title').value + '\n\nDESCRIPTION\n' + $('desc').value +
                 '\n\nTAGS\n' + tags.join(', ');
-    navigator.clipboard.writeText(txt).then(() => {
+    toClipboard(txt).then(() => {
       $('copyMeta').textContent = 'Copied';
       setTimeout(() => { $('copyMeta').textContent = 'Copy all'; }, 1700);
-    });
+    }, () => say('metaSay', 'no', 'Not copied', NOCOPY));
   };
 
   /* ---- 5. the thumbnail -------------------------------------------------- */
@@ -739,6 +753,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   $('tText').oninput = () => { thumbChosen = true; drawThumb(); };
 
   $('dlThumb').onclick = () => {
+    if (!$('vid').videoWidth) return say('thumbSay', 'no', 'There is no picture to save', 'This browser cannot play the video in step 1.');
     thumbChosen = true;
     $('thumb').toBlob(b => {
       const a = document.createElement('a');
@@ -766,8 +781,11 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
 
   /* ---- 6. the schedule --------------------------------------------------- */
   let queue = [];
+  const QMAX = 40;
   try { queue = JSON.parse(localStorage.getItem('nc_queue') || '[]'); } catch (e) { queue = []; }
-  function saveQueue() { try { localStorage.setItem('nc_queue', JSON.stringify(queue.slice(0, 40))); } catch (e) {} }
+  queue = Array.isArray(queue) ? queue.filter(q => q && q.at) : [];
+  /* true only when it is really kept */
+  function saveQueue() { try { localStorage.setItem('nc_queue', JSON.stringify(queue)); return true; } catch (e) { return false; } }
 
   function drawQueue() {
     if (!queue.length) {
@@ -791,10 +809,11 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
     $('queue').querySelectorAll('[data-c]').forEach(b =>
       b.onclick = () => {
         const q = queue[+b.dataset.c];
-        navigator.clipboard.writeText('TITLE\n' + q.title + '\n\nDESCRIPTION\n' + q.desc +
-          '\n\nTAGS\n' + (q.tags || []).join(', '));
-        b.textContent = '✓';
-        setTimeout(() => { b.textContent = '⧉'; }, 1400);
+        toClipboard('TITLE\n' + q.title + '\n\nDESCRIPTION\n' + q.desc +
+          '\n\nTAGS\n' + (q.tags || []).join(', ')).then(() => {
+          b.textContent = '✓';
+          setTimeout(() => { b.textContent = '⧉'; }, 1400);
+        }, () => say('schedSay', 'no', 'Not copied', NOCOPY));
       });
   }
 
@@ -805,9 +824,15 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
     if (!isFinite(at)) return say('schedSay', 'no', 'That date did not parse', '');
     if (at < Date.now()) return say('schedSay', 'no', 'That is in the past', 'Pick a time still to come.');
     if (!$('title').value.trim()) return say('schedSay', 'no', 'It needs a title', 'Step 4.');
-    queue.push({ at: at, title: $('title').value.trim(), desc: $('desc').value, tags: tags.slice(),
-                 file: file ? file.name : '' });
-    saveQueue(); drawQueue();
+    if (queue.length >= QMAX) return say('schedSay', 'no', 'The list is full', 'It holds 40 videos. Remove one that has gone out first.');
+    const held = { at: at, title: $('title').value.trim(), desc: $('desc').value, tags: tags.slice(),
+                 file: file ? file.name : '' };
+    queue.push(held);
+    if (!saveQueue()) {
+      queue.splice(queue.indexOf(held), 1);
+      return say('schedSay', 'no', 'Not held', 'The storage of this browser is full, so nothing was saved. Free some space and try again.');
+    }
+    drawQueue();
     const hrs = Math.round((at - Date.now()) / 3600000);
     const days = Math.round(hrs / 24);
     const gap = hrs < 1 ? 'under an hour'
