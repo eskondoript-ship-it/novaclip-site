@@ -1099,11 +1099,12 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     if (!drag) return;
     if (drag.ext && EXT.tools[drag.ext] && EXT.tools[drag.ext].up) {
       EXT.tools[drag.ext].up(atImage(e), e, drag);
+      scheduleSave();                    /* not only when it began: that save ran before the gradient was there */
       drag = null; paintDock(); return;
     }
     if (drag.mode === 'shape' && shapePreview) { drawShape(shapePreview); shapePreview = null; render(); }
     if (drag.mode === 'pan') view.style.cursor = 'grab';
-    if (drag.mode === 'paint' || drag.mode === 'clone' || drag.mode === 'move') scheduleSave();
+    if (drag.mode !== 'pan') scheduleSave();
     drag = null;
     paintDock();
   });
@@ -1884,7 +1885,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       b.onclick = function (e) {
         e.stopPropagation();
         var l = doc.layers[+b.dataset.eye];
-        l.visible = !l.visible; render();
+        push(); l.visible = !l.visible; render();
       };
     });
     box.querySelectorAll('[data-mask]').forEach(function (b) {
@@ -2134,7 +2135,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     });
     on('lOpacity', 'onchange', function () { this.__held = false; settle(); scheduleSave(); });
     on('lBlend', 'onchange', function () { push(); l.blend = this.value; render(); paintLayers(); });
-    on('lName', 'onchange', function () { l.name = this.value.slice(0, 40) || l.name; paintLayers(); });
+    on('lName', 'onchange', function () { l.name = this.value.slice(0, 40) || l.name; paintLayers(); edited = true; scheduleSave(); });
 
     /* ---- layer mask ---- */
     on('mAddR', 'onclick', function () {
