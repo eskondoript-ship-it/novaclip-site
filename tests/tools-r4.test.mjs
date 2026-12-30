@@ -55,3 +55,10 @@ test('R4TOOL-06 hashtags in Hindi, Bengali and Thai stay whole', () => {
   assert.match(EN.use('tx-duplicate-hashtag-finder', { t: '#हिन्दी #हिन्दू #हिन्दी' }), /#हिन्दी {2}×2/); assert.doesNotMatch(EN.use('tx-first-comment-builder', { t: 'नमस्ते #हिन्दी' }).split('FIRST')[0], /ी/);
   assert.match(EN.use('hashtags', { t: 'AI' }), /^#ai$/); assert.match(EN.use('hashtags', { t: 'हिन्दी वीडियो' }), /#हिन्दी #वीडियो/); assert.match(EN.use('hashtags', { t: 'video editing' }), /#video #editing #videoediting/);
 });
+test('R4TOOL-08 a drag that ends outside does not close the tool, and the text is kept', () => {
+  const p = page({ esc: true }), sheet = p.$('sheet'), open = () => sheet.classList.contains('show'), at = (kind, target) => { const f = sheet['on' + kind]; if (f) f({ target }); (sheet.on[kind] || []).forEach((g) => g({ target })); };
+  p.T.open('word-counter', true); p.$('t').value = 'my long text'; at('pointerdown', p.$('t')); at('click', sheet); assert.ok(open(), 'pressed in the text, let go outside');
+  at('pointerdown', sheet); at('click', sheet); assert.ok(!open(), 'a real press outside closes it');
+  p.T.open('case-converter', true); assert.equal(p.$('t').value, '', 'another tool starts empty'); p.$('mode').value = 'lowercase'; p.T.close(true);
+  p.T.open('word-counter', true); assert.equal(p.$('t').value, 'my long text'); assert.match(p.$('st').textContent, /3words/); p.T.open('case-converter', true); assert.equal(p.$('mode').value, 'lowercase');
+});
