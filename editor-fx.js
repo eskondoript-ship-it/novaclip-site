@@ -1116,7 +1116,7 @@
       var d = g.getImageData(0, 0, 64, 36).data, a = 0; for (var i = 3; i < d.length; i += 4) a += d[i];
       var s = tstep(id, 0, dir), still = s.a > .5 && !s.clip && Math.abs(s.tx) < .5 && Math.abs(s.ty) < .5 && Math.abs(s.sx) > .3 && Math.abs(s.sy) > .3;
       out[0] = still && a / (64 * 36 * 255) > .08;
-      out[1] = probeDist(id, inv ? .001 : .999, dir) > 3;
+      out[1] = probeDist(id, inv ? .001 : .999, dir) > 1.5;
     } catch (e) {}
     return out;
   }
