@@ -580,7 +580,8 @@
         return '<div class="lesson"><h3>' + p.coins + ' NovaCoins</h3>' +
           '<p class="blurb">Spend them on lessons in the Academy.</p>' +
           '<div class="foot"><span class="price">&euro;' + p.eur.toFixed(2) + '</span>' +
-          '<button data-pack="' + p.id + '">Buy</button></div></div>';
+          /* The server says whether coins are on sale. Prices only looked at. */
+          (r.buyable ? '<button data-pack="' + esc(p.id) + '">Buy</button>' : '<span class="muted">Not on sale yet</span>') + '</div></div>';
       }).join('');
       box.innerHTML = '<div class="shelf">' + packs + '</div>' +
         '<p class="muted">A parent pays for these, and it is their card that is asked for. ' +
