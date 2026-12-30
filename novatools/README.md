@@ -43,7 +43,7 @@ because it is what non-rendering crawlers see.
 `owner`, `jurisdiction` and `email` appear in the legal pages.
 
 Those pages describe this site as it is actually built rather than being a
-generic template — the privacy policy names the two local-storage keys, the
+generic template — the privacy policy names the four local-storage keys, the
 cookie policy lists the specific services, the disclaimer says where each kind
 of tool can be wrong. Read them before publishing. They are not legal advice,
 and if your situation is unusual, have them reviewed.

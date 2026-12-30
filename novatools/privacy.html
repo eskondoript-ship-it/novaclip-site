@@ -109,7 +109,7 @@ it into whichever assistant you already use. What happens after you paste it is
 governed by that service, not by this one.</p>
 
 <h2>3. What your browser stores</h2>
-<p>The site uses your browser's local storage &mdash; not cookies &mdash; for two
+<p>The site uses your browser's local storage &mdash; not cookies &mdash; for four
 things. Local storage stays on your device and is never sent with a request.</p>
 <div class='tablewrap'><table>
 <thead><tr><th>Key</th><th>What it holds</th><th>Why</th><th>How long</th></tr></thead>
@@ -117,13 +117,20 @@ things. Local storage stays on your device and is never sent with a request.</p>
 <tr><td><code>nt_theme</code></td><td><code>light</code> or <code>dark</code></td>
     <td>So the site does not flash the wrong colour scheme on your next visit</td>
     <td>Until you clear site data</td></tr>
+<tr><td><code>nt_fav</code></td><td>The names of the tools you starred</td>
+    <td>So they are under Favourites next time</td>
+    <td>Until you remove the star or clear site data</td></tr>
+<tr><td><code>nt_recent</code></td><td>Your last six searches</td>
+    <td>So the search box can offer them again</td>
+    <td>Until newer ones replace them, or you clear site data</td></tr>
 <tr><td><code>nt_consent</code></td><td>A single <code>1</code></td>
     <td>So the cookie notice is not shown again after you dismiss it. Only ever
         written if advertising or analytics is enabled.</td>
     <td>Until you clear site data</td></tr>
 </tbody></table></div>
-<p>Clearing your browser's site data removes both. Nothing else is stored, and
-neither key identifies you.</p>
+<p>Clearing your browser's site data removes all four. The site itself keeps
+nothing else, and none of the four identifies you. The cookies of Google
+Analytics are on the <a href='cookies.html'>Cookie Policy</a> page.</p>
 
 <h2>4. What the hosting provider sees</h2>
 <p>Like every website, this one is served by a hosting provider, and delivering a
@@ -155,7 +162,8 @@ any tool.</li>
 
 <h2>6. Analytics</h2>
 <p>The project supports Google Analytics, Microsoft Clarity, Plausible and the
-Meta Pixel, each independently and each off until an ID is configured. If one is
+Meta Pixel, each independently and each off until an ID is configured. Google
+Analytics is running now; the others are off. If one is
 running, it is listed on the <a href='cookies.html'>Cookie Policy</a> page with
 what it stores. Plausible is the only one of the four that sets no cookie and
 collects no personal data.</p>
