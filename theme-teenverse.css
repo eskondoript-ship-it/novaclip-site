@@ -940,3 +940,12 @@ html[data-theme="light"] .tv-reply .ra button,
 html[data-theme="light"] .tv-thread .none,
 html[data-theme="light"] .tv-replybox .left,
 html[data-theme="light"] .tv-reply .rh .when { color: #4a5266; }
+
+/* A thumb needs more than 19 pixels: the footer links, Hot and Newest, and the
+   small buttons were all under 30 high on a phone. */
+@media (max-width: 767px) {
+  .tv-btn-sm, .tv-sort button { min-height: 40px; }
+  .tv-foot .links { row-gap: 4px; }
+  .tv-foot .links button { min-height: 40px; padding-left: 6px; padding-right: 6px; }
+  .tv-search input, #ncfloatbtn { min-height: 40px; }
+}

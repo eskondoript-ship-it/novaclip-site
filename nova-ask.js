@@ -172,7 +172,7 @@
       '.nca-h{font-size:14.5px;font-weight:700;line-height:1.3}',
       '.nca-h small{display:block;font-weight:400;font-size:12px;',
         'color:var(--nc-dim,#8b93a7);margin-top:2px}',
-      '.nca-x{margin-left:auto;background:none;border:0;cursor:pointer;font-size:19px;',
+      '.nca-x{margin-left:auto;min-width:40px;min-height:40px;background:none;border:0;cursor:pointer;font-size:19px;',
         'line-height:1;color:var(--nc-dim,#8b93a7);padding:0 2px;flex:0 0 auto}',
       '.nca-x:hover{color:var(--nc-text,#EAF2FF)}',
       '.nca-row{display:flex;gap:8px}',
