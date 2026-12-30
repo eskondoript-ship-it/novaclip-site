@@ -405,6 +405,8 @@ h1 .n,h1 .m{background-size:200% auto}
      effect that can never be triggered by touch. */
   #nova-trail{display:none}
   #stars{background:rgba(4,6,14,.62)}
+  /* In the light theme the words are dark, so the veil under them is light. */
+  html[data-theme="light"] #stars{background:rgba(245,247,251,.82)}
 }
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal,.slideL,.slideR{opacity:1;transform:none}#scrollbar,#mouseglow{display:none}}
