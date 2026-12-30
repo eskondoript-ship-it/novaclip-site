@@ -733,6 +733,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
   function restore(s) {
     dropBoxes();
+    var other = doc.w !== s.w || doc.h !== s.h;
     doc.w = s.w; doc.h = s.h; doc.active = Math.min(s.active, s.layers.length - 1);
     sel = s.sel ? Object.assign({}, s.sel) : null;
     doc.layers = s.layers.map(function (l) {
@@ -741,7 +742,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       var m = l.mask ? cloneCanvas(l.mask) : null;
       return Object.assign({}, l, { canvas: c, mask: m, cache: null, maskCache: null, dirty: true });
     });
-    render(); paintDock(); syncBar();
+    if (other) fitZoom(); else render();
+    paintDock(); syncBar();
   }
 
   function undo() {
