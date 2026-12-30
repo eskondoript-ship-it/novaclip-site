@@ -13,7 +13,7 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
   say(await inside('document.getElementById("g").textContent') === 'Goal: 1000 5 2 null', 'a page that remembers something runs in the preview', await inside('document.getElementById("g").textContent'));
   say(await inside('document.compatMode') === 'CSS1Compat', 'and is drawn the way the downloaded one is');
   say(!/boxed/.test(await p.textContent('#code')), 'the code to download is as it was written');
-  say(/forgotten/.test(await p.innerText('#result')), 'and it says that saved things reset here');
+  say(/forgotten|akan hilang/.test(await p.innerText('#result')), 'and it says that saved things reset here');
   say(await p.textContent('#notes') === 'Open it in OBS.', 'the notes are the notes');
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '-coder.png', fullPage: true });
 
@@ -23,7 +23,7 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
   say(/a page has no server/.test(await p.textContent('#verdict')) && !/did not deliver/.test(await p.textContent('#verdict')), 'a refusal after an empty line is a refusal', await p.textContent('#verdict'));
 
   await build('CAN: a long page.\n```html\n<!DOCTYPE html><html><head></head><body><p id="a">first</p><p id="b">sec', 'a long page');
-  say(/too long/.test(await p.textContent('#verdict')) && /first/.test(await p.textContent('#code')), 'a page cut short says so and shows what there is', (await p.textContent('#verdict')).slice(0, 80));
+  say(/too long|terlalu panjang/.test(await p.textContent('#verdict')) && /first/.test(await p.textContent('#code')), 'a page cut short says so and shows what there is', (await p.textContent('#verdict')).slice(0, 80));
   await p.evaluate(() => { window.reply = '```html\n<p id="b">second</p></body></html>\n```\nNOTES: Done.'; });
   await p.click('#more').catch(() => {}); await p.waitForTimeout(500);
   say(await inside('document.getElementById("b").textContent') === 'second' && (await p.textContent('#code')).split('id="b"').length === 2, 'and the rest is written after it', await inside('document.body.innerHTML'));
