@@ -978,11 +978,19 @@
         };
         if ($('fxBg')) $('fxBg').onclick = function () {
           var l = active(); if (!l) return;
-          push();
           var doc = P.doc(), cx = ctxOf(l);
           var img = cx.getImageData(0, 0, doc.w, doc.h), d = img.data;
-          var tr = d[0], tg = d[1], tb = d[2], tol = wandTol * wandTol * 3, n = 0;
+          /* A corner that is see-through has no colour to go by; it reads as
+             black, and black hair went with it. After a first press the colour
+             that was cut is remembered, so a second one with more tolerance
+             takes more of the same. */
+          var key = d[3] ? [d[0], d[1], d[2]] : l.cutKey;
+          if (!key) { toast('The top-left corner is already see-through, so there is no background colour to cut'); return; }
+          push();
+          l.cutKey = key;
+          var tr = key[0], tg = key[1], tb = key[2], tol = wandTol * wandTol * 3, n = 0;
           for (var i = 0; i < d.length; i += 4) {
+            if (!d[i + 3]) continue;
             var dr = d[i] - tr, dg = d[i + 1] - tg, db = d[i + 2] - tb;
             if (dr * dr + dg * dg + db * db <= tol) { d[i + 3] = 0; n++; }
           }
