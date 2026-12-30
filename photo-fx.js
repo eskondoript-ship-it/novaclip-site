@@ -501,7 +501,8 @@
       warp(function (x, y, cx, cy) {
         var max = Math.min(cx, cy), d = Math.sqrt(x * x + y * y);
         if (d === 0 || d > max) return [x, y];
-        var k = Math.atan(d / max * 2.2) / Math.atan(2.2);
+        /* where to look FROM, so it is the inverse of what a lens does: tan */
+        var k = Math.tan(d / max * 1.1) / Math.tan(1.1);
         return [x * k * max / d, y * k * max / d];
       });
     };
