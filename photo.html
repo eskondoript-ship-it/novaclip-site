@@ -378,6 +378,22 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     };
   }
 
+  /* SIZES GO WITH THE PICTURE. Every size here is in picture pixels, and a photo
+     from a phone is 4000 of them wide: a 24 pixel brush was a dot, 72 pixel words
+     could not be read and Pixelate at 12 hid nobody. A unit is a thousandth of the
+     longest side, and never less than a pixel. */
+  function unit() { return Math.max(1, Math.max(doc.w, doc.h) / 1000); }
+  var sized = 1;
+  function fitSizes() {
+    var k = unit() / sized; sized = unit();
+    if (k === 1) return;
+    brush.size = Math.max(1, Math.round(brush.size * k));
+    shapeOpt.width = Math.round(shapeOpt.width * k);
+    textOpt.size = Math.max(8, Math.round(textOpt.size * k)); textOpt.strokeWidth = Math.round(textOpt.strokeWidth * k);
+  }
+  /* the end of a slider that goes to n on a small picture */
+  function upTo(n, now) { return Math.max(Math.round(n * unit()), now); }
+
   function active() { return doc.layers[doc.active] || null; }
   function ctxOf(l) { return l.canvas.getContext('2d', { willReadFrequently: true }); }
 
@@ -748,7 +764,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
           return l;
         });
         doc.active = Math.max(0, Math.min(data.active || 0, doc.layers.length - 1));
-        loaded = true; edited = true;
+        loaded = true; edited = true; fitSizes();
         $('empty').style.display = 'none';
         $('wrap').style.display = '';
         fitZoom(); render(); paintDock(); syncBar();
@@ -793,7 +809,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         undoStack.length = 0; redoStack.length = 0;
         sel = null;
         maskTarget = null;
-        loaded = true;
+        loaded = true; fitSizes();
         $('empty').style.display = 'none';
         $('wrap').style.display = '';
         fitZoom();
@@ -1269,6 +1285,17 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     cx.putImageData(img, r.x, r.y); touch(l);
   }
 
+  /* How strong Pixelate and Blur are, 1 to 10. With a selection they go by its
+     size: a face with a box around it becomes about eight blocks across, on a
+     small picture and on a large one. */
+  var strong = { pix: 5, blur: 5 };
+  function strength() {
+    var r = region(), side = Math.min(r.w, r.h), b = strong.blur / 5;
+    var block = sel ? Math.max(12 * unit(), side / 8) : Math.max(12, Math.max(doc.w, doc.h) / 50);
+    return { pix: Math.max(2, Math.round(block * strong.pix / 5)),
+             blur: Math.max(1, Math.round(Math.max(4 * unit(), sel ? side / 30 : 0) * b * b)) };
+  }
+
   var FILTERS = {
     'Sharpen':   function () { convolve([0, -1, 0, -1, 5, -1, 0, -1, 0]); },
     'Sharpen +': function () { convolve([-1, -1, -1, -1, 9, -1, -1, -1, -1]); },
@@ -1276,7 +1303,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     'Blur':      function () { convolve([1, 1, 1, 1, 1, 1, 1, 1, 1]); },
     'Emboss':    function () { convolve([-2, -1, 0, -1, 1, 1, 0, 1, 2], 1, 0); },
     'Edges':     function () { convolve([0, 1, 0, 1, -4, 1, 0, 1, 0], 1, 128); },
-    'Pixelate':  function () { pixelate(Math.max(2, Math.round(brush.size / 2))); },
+    'Pixelate':  function () { pixelate(strength().pix); },
     'Posterize': function () {
       var lv = 5, step = 255 / (lv - 1);
       pointFilter(function (d, i) {
@@ -1698,7 +1725,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
     if (tool === 'brush' || tool === 'eraser' || tool === 'clone') {
       html += '<div class="sect"><h3>' + (tool === 'clone' ? 'Clone stamp' : tool === 'eraser' ? 'Eraser' : 'Brush') + '</h3><div class="in">' +
-        '<label class="f">Size</label><div class="row"><input type="range" id="bSize" min="1" max="300" value="' + brush.size + '"><span class="val">' + brush.size + '</span></div>' +
+        '<label class="f">Size</label><div class="row"><input type="range" id="bSize" min="1" max="' + upTo(300, brush.size) + '" value="' + brush.size + '"><span class="val">' + brush.size + '</span></div>' +
         '<label class="f">Opacity</label><div class="row"><input type="range" id="bOpacity" min="5" max="100" value="' + Math.round(brush.opacity * 100) + '"><span class="val">' + Math.round(brush.opacity * 100) + '%</span></div>';
       if (tool === 'brush') {
         html += '<label class="f">Hardness</label><div class="row"><input type="range" id="bHard" min="0" max="100" value="' + Math.round(brush.hardness * 100) + '"><span class="val">' + Math.round(brush.hardness * 100) + '%</span></div>' +
@@ -1723,7 +1750,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
           return '<button data-shape="' + k + '" type="button" style="' +
             (shapeOpt.kind === k ? 'border-color:var(--cyan);color:var(--cyan)' : '') + '">' + k + '</button>';
         }).join('') + '</div>' +
-          '<label class="f">Stroke width</label><div class="row"><input type="range" id="sWidth" min="0" max="60" value="' + shapeOpt.width + '"><span class="val">' + shapeOpt.width + '</span></div>' +
+          '<label class="f">Stroke width</label><div class="row"><input type="range" id="sWidth" min="0" max="' + upTo(60, shapeOpt.width) + '" value="' + shapeOpt.width + '"><span class="val">' + shapeOpt.width + '</span></div>' +
           '<label class="f">Stroke</label><input type="color" id="sStroke" value="' + shapeOpt.stroke + '">' +
           '<label class="f"><input type="checkbox" id="sFilled" style="width:auto"' + (shapeOpt.filled ? ' checked' : '') + '> Filled</label>';
       } else {
@@ -1736,7 +1763,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     if (tool === 'text') {
       html += '<div class="sect"><h3>Text</h3><div class="in">' +
         '<label class="f">Words</label><input type="text" id="tVal" value="' + esc(textOpt.value) + '">' +
-        '<label class="f">Size</label><div class="row"><input type="range" id="tSize" min="8" max="400" value="' + textOpt.size + '"><span class="val">' + textOpt.size + '</span></div>' +
+        '<label class="f">Size</label><div class="row"><input type="range" id="tSize" min="8" max="' + upTo(400, textOpt.size) + '" value="' + textOpt.size + '"><span class="val">' + textOpt.size + '</span></div>' +
         '<label class="f">Weight</label><select id="tWeight">' +
         ['400', '600', '800', '900'].map(function (w) {
           return '<option' + (w === textOpt.weight ? ' selected' : '') + '>' + w + '</option>';
@@ -1748,7 +1775,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         }).join('') + '</select>' +
         '<div class="grid2"><div><label class="f">Colour</label><input type="color" id="tColor" value="' + textOpt.color + '"></div>' +
         '<div><label class="f">Outline</label><input type="color" id="tStroke" value="' + textOpt.stroke + '"></div></div>' +
-        '<label class="f">Outline width</label><div class="row"><input type="range" id="tSW" min="0" max="30" value="' + textOpt.strokeWidth + '"><span class="val">' + textOpt.strokeWidth + '</span></div>' +
+        '<label class="f">Outline width</label><div class="row"><input type="range" id="tSW" min="0" max="' + upTo(30, textOpt.strokeWidth) + '" value="' + textOpt.strokeWidth + '"><span class="val">' + textOpt.strokeWidth + '</span></div>' +
         '<p class="hint">Click the canvas to stamp. Text is drawn into the active layer — add a new layer first to keep it separate.</p>' +
         '</div></div>';
     }
@@ -1788,6 +1815,9 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       Object.keys(FILTERS).map(function (n) {
         return '<button data-filter="' + esc(n) + '" type="button">' + n + '</button>';
       }).join('') + '</div>' +
+      '<label class="f">Pixelate size</label><div class="row"><input type="range" id="fPix" aria-label="Pixelate size" min="1" max="10" value="' + strong.pix + '"><span class="val">' + strong.pix + '</span></div>' +
+      '<label class="f">Blur strength</label><div class="row"><input type="range" id="fBlur" aria-label="Blur strength" min="1" max="10" value="' + strong.blur + '"><span class="val">' + strong.blur + '</span></div>' +
+      '<p class="hint">To hide a face, draw a selection around it and use Pixelate.</p>' +
       '<p class="hint">Applied to the active layer, inside the selection if there is one. These change pixels — undo is how you take them back.</p>' +
       '</div></div>';
 
@@ -1955,6 +1985,9 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     on('sFilled', 'onchange', function () { shapeOpt.filled = this.checked; });
     on('fTol', 'oninput', function () { fillTolerance = +this.value; this.nextElementSibling.textContent = this.value; });
 
+    on('fPix', 'oninput', function () { strong.pix = +this.value; this.nextElementSibling.textContent = this.value; });
+    on('fBlur', 'oninput', function () { strong.blur = +this.value; this.nextElementSibling.textContent = this.value; });
+
     on('tVal', 'oninput', function () { textOpt.value = this.value; });
     on('tSize', 'oninput', function () { textOpt.size = +this.value; this.nextElementSibling.textContent = this.value; });
     on('tWeight', 'onchange', function () { textOpt.weight = this.value; });
@@ -2035,8 +2068,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
     if (e.key === 'Escape') { sel = null; cropBox = null; cropRatio = null; drawOverlay(); paintDock(); return; }
-    if (e.key === '[') { brush.size = Math.max(1, brush.size - 4); paintDock(); return; }
-    if (e.key === ']') { brush.size = Math.min(300, brush.size + 4); paintDock(); return; }
+    if (e.key === '[') { brush.size = Math.max(1, brush.size - Math.round(4 * unit())); paintDock(); return; }
+    if (e.key === ']') { brush.size = Math.min(upTo(300, 0), brush.size + Math.round(4 * unit())); paintDock(); return; }
     var keys = { b: 'brush', e: 'eraser', m: 'select', v: 'move', t: 'text', c: 'crop',
       g: 'fill', s: 'shape', i: 'pick', a: 'adjust', l: 'clone' };
     if (!mod && keys[e.key.toLowerCase()]) setTool(keys[e.key.toLowerCase()]);
@@ -2107,6 +2140,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     active: active,
     ctxOf: ctxOf,
     region: region,
+    unit: unit,
     sel: function () { return sel; },
     setSel: function (s) { sel = s; drawOverlay(); },
     makeCanvas: makeCanvas,

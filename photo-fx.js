@@ -42,6 +42,8 @@
     var push = P.push, render = P.render, touch = P.touch, toast = P.toast;
     var active = P.active, ctxOf = P.ctxOf, region = P.region, makeCanvas = P.makeCanvas;
     var esc = P.esc;
+    /* a size made for a picture 1000 pixels wide, on this one */
+    var sized = function (n) { return Math.max(1, Math.round(n * P.unit())); };
 
     var lum = function (r, g, b) { return r * 0.2126 + g * 0.7152 + b * 0.0722; };
     var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
@@ -321,7 +323,7 @@
         bright[i] = d[i] * t; bright[i + 1] = d[i + 1] * t;
         bright[i + 2] = d[i + 2] * t; bright[i + 3] = d[i + 3];
       }
-      var soft = blurData(bright, W, H, 12);
+      var soft = blurData(bright, W, H, sized(12));
       for (i = 0; i < d.length; i += 4) {
         for (var c = 0; c < 3; c++) {
           d[i + c] = 255 - (255 - d[i + c]) * (255 - soft[i + c] * 0.85) / 255;
@@ -440,7 +442,7 @@
       /* Scatter seed points, give every pixel the colour of the nearest one,
          and darken the pixels that sit on a boundary between two cells. */
       var d = g.img.data, W = g.r.w, H = g.r.h, src = new Uint8ClampedArray(d);
-      var cell = 22, cols = Math.ceil(W / cell) + 1, rows = Math.ceil(H / cell) + 1;
+      var cell = sized(22), cols = Math.ceil(W / cell) + 1, rows = Math.ceil(H / cell) + 1;
       var pts = [];
       for (var j = 0; j < rows; j++) {
         for (var i2 = 0; i2 < cols; i2++) {
@@ -482,7 +484,7 @@
     F['Halftone'] = function () {
       var g = grab(); if (!g) return;
       /* Print dots: a grid of circles whose radius is the local darkness. */
-      var l = active(), r = g.r, cell = 6;
+      var l = active(), r = g.r, cell = sized(6);
       var tmp = makeCanvas(r.w, r.h), tx = tmp.getContext('2d');
       var d = g.img.data;
       tx.fillStyle = '#fff'; tx.fillRect(0, 0, r.w, r.h);
@@ -508,7 +510,7 @@
       g.cx.drawImage(tmp, r.x, r.y);
       touch(l);
     };
-    F['Mosaic tiles'] = function () { P.pixelate(14); };
+    F['Mosaic tiles'] = function () { P.pixelate(sized(14)); };
 
     /* ---- distort ------------------------------------------------------- */
     F['Twirl'] = function () {
@@ -543,14 +545,16 @@
       });
     };
     F['Ripple'] = function () {
+      var u = P.unit();
       warp(function (x, y) {
         var d = Math.sqrt(x * x + y * y);
-        var off = Math.sin(d / 9) * 7;
+        var off = Math.sin(d / (9 * u)) * 7 * u;
         return [x + (x / (d || 1)) * off, y + (y / (d || 1)) * off];
       });
     };
     F['Wave'] = function () {
-      warp(function (x, y) { return [x + Math.sin(y / 14) * 9, y]; });
+      var u = P.unit();
+      warp(function (x, y) { return [x + Math.sin(y / (14 * u)) * 9 * u, y]; });
     };
 
     /* ---- edges of the frame -------------------------------------------- */
@@ -661,7 +665,7 @@
       down: function (p) {
         var l = active(); if (!l || l.locked) { toast('That layer is locked'); return null; }
         push();
-        var doc = P.doc(), cx = ctxOf(l), R = Math.round(healSize / 2);
+        var doc = P.doc(), cx = ctxOf(l), R = Math.round(sized(healSize) / 2);
         var x0 = clamp(p.x - R, 0, doc.w - 1), y0 = clamp(p.y - R, 0, doc.h - 1);
         var w = Math.min(doc.w - x0, R * 2), h = Math.min(doc.h - y0, R * 2);
         if (w < 3 || h < 3) return null;
@@ -717,7 +721,7 @@
         }
         cx.putImageData(img, x0, y0);
         touch(l); render();
-        toast(hit ? 'Fixed ' + hit + ' red pixels' : 'No red eye found there — click on the pupil');
+        toast('Fixed ' + hit + ' red pixels');
         return null;
       }
     };
@@ -859,8 +863,8 @@
         if (tool === 'heal') {
           return '<div class="sect"><h3>Blemish remover</h3><div class="in">' +
             '<label class="f">Size</label><div class="row">' +
-            '<input type="range" id="fxHeal" min="8" max="90" value="' + healSize + '">' +
-            '<span class="val">' + healSize + '</span></div>' +
+            '<input type="range" id="fxHeal" min="8" max="' + sized(90) + '" value="' + sized(healSize) + '">' +
+            '<span class="val">' + sized(healSize) + '</span></div>' +
             '<p class="hint">Click a spot and the skin around it is blended over the top, softly enough ' +
             'to leave no rim. It works on an even background and not on a busy one — for that, the clone ' +
             'stamp with <kbd>Alt</kbd>-click is the better tool.</p></div></div>';
