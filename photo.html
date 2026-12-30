@@ -1014,7 +1014,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     }
     if (tool === 'shape') { push(); drag = { mode: 'shape', x0: p.x, y0: p.y }; return; }
     if (tool === 'text') { push(); stampText(p); render(); return; }
-    if (tool === 'fill') { push(); bucket(p); render(); return; }
+    if (tool === 'fill') {
+      var a = region();
+      if (p.x < a.x || p.y < a.y || p.x >= a.x + a.w || p.y >= a.y + a.h) { if (sel) toast('Tap inside the selection to fill it'); return; }
+      push(); bucket(p); render(); return;
+    }
     if (tool === 'move') { push(); drag = { mode: 'move', x0: p.x, y0: p.y, snap: snapLayer(l), mask: snapMask(l) }; return; }
     if (tool === 'clone') {
       if (e.altKey || !cloneSrc) { cloneSrc = { x: p.x, y: p.y }; toast('Clone source set. Now paint where it should go.'); paintDock(); return; }
@@ -1204,6 +1208,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   /* ---- bucket fill: flood by colour distance ---- */
   function bucket(p) {
     var l = active(); if (!l || l.locked) return;
+    var x0 = sel ? sel.x : 0, y0 = sel ? sel.y : 0, x1 = sel ? sel.x + sel.w : doc.w, y1 = sel ? sel.y + sel.h : doc.h;
     if (maskTarget === l.id && l.mask) {
       /* armed mask: fill reveals it across the region instead of flood-filling */
       var mc = l.mask.getContext('2d');
@@ -1219,25 +1224,26 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     var img = cx.getImageData(0, 0, doc.w, doc.h);
     var d = img.data, W = doc.w, H = doc.h;
     var i0 = (p.y * W + p.x) * 4;
-    var t = [d[i0], d[i0 + 1], d[i0 + 2], d[i0 + 3]];
+    var t0 = d[i0], t1 = d[i0 + 1], t2 = d[i0 + 2], t3 = d[i0 + 3];
     var fill = hexToRgb(shapeOpt.fill);
     var tol = fillTolerance * fillTolerance * 4;
-    if (near(t, [fill.r, fill.g, fill.b, 255], 0)) return;   // already that colour
+    if (near([t0, t1, t2, t3], [fill.r, fill.g, fill.b, 255], 0)) return;   // already that colour
 
+    /* A pixel is only ever put on the list when it lies inside the selection:
+       they were painted first and tested after, so the fill leaked one pixel
+       all round it. */
     var stack = [p.y * W + p.x], seen = new Uint8Array(W * H);
+    seen[stack[0]] = 1;
     while (stack.length) {
-      var idx = stack.pop();
-      if (seen[idx]) continue;
-      seen[idx] = 1;
-      var i = idx * 4;
-      if (!near([d[i], d[i + 1], d[i + 2], d[i + 3]], t, tol)) continue;
+      var idx = stack.pop(), i = idx * 4;
+      var dr = d[i] - t0, dg = d[i + 1] - t1, db = d[i + 2] - t2, da = d[i + 3] - t3;
+      if (dr * dr + dg * dg + db * db + da * da > tol) continue;
       d[i] = fill.r; d[i + 1] = fill.g; d[i + 2] = fill.b; d[i + 3] = 255;
       var x = idx % W, y = (idx - x) / W;
-      if (sel && (x < sel.x || x >= sel.x + sel.w || y < sel.y || y >= sel.y + sel.h)) continue;
-      if (x > 0) stack.push(idx - 1);
-      if (x < W - 1) stack.push(idx + 1);
-      if (y > 0) stack.push(idx - W);
-      if (y < H - 1) stack.push(idx + W);
+      if (x > x0 && !seen[idx - 1]) { seen[idx - 1] = 1; stack.push(idx - 1); }
+      if (x < x1 - 1 && !seen[idx + 1]) { seen[idx + 1] = 1; stack.push(idx + 1); }
+      if (y > y0 && !seen[idx - W]) { seen[idx - W] = 1; stack.push(idx - W); }
+      if (y < y1 - 1 && !seen[idx + W]) { seen[idx + W] = 1; stack.push(idx + W); }
     }
     cx.putImageData(img, 0, 0);
     touch(l);
