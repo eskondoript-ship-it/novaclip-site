@@ -19,6 +19,7 @@
    ========================================================================= */
 (function () {
   var M = {
+ "You have changed the timeline since the plan ran. This puts it back to before the plan, so those changes go too. Undo brings them back.": "Kamu sudah mengubah lini masa sejak rencana ini dijalankan. Ini mengembalikannya ke sebelum rencana, jadi perubahan itu ikut hilang. Urungkan bisa mengembalikannya.",
  "The sound of this project could not be prepared here, so the video is being recorded live instead. Keep this tab open, and check that you can hear the sound in the finished file.": "Suara proyek ini tidak bisa disiapkan di sini, jadi videonya direkam langsung. Biarkan tab ini tetap terbuka, dan periksa apakah suaranya terdengar di file yang sudah jadi.",
  "That sound is too long to reverse in one go. Cut it to ten minutes or less first.": "Suara itu terlalu panjang untuk dibalik sekaligus. Potong dulu menjadi sepuluh menit atau kurang.",
  "That clip is too long to reverse in one go. Cut it to a minute or less first.": "Klip itu terlalu panjang untuk dibalik sekaligus. Potong dulu menjadi satu menit atau kurang.",
