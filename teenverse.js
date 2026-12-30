@@ -167,7 +167,7 @@
     return (
       "<header class='tv-nav'><div class='tv-nav-in'>" +
         "<div class='tv-nav-row'>" +
-          "<button class='tv-brand' id='tvBrand' type='button'>" +
+          "<button class='tv-brand' id='tvBrand' type='button' aria-label='Community: back to the feed'>" +
             "<span class='sq'>" + I.spark + '</span>' +
             '<span><span class="nm">Teen<em>Verse</em>' +
               "<span class='tag tv-skew10'><span>Community</span></span></span>" +

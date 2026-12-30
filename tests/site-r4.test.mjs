@@ -89,3 +89,8 @@ test('R4SITE-23 the help card keeps the keyboard, closes on Escape and gives the
   const key = (k, shiftKey) => { let stopped = false; on({ key: k, shiftKey, preventDefault: () => { stopped = true; }, stopPropagation() {} }); return stopped; };
   assert.ok(key('Tab')); assert.equal(active, b); assert.ok(key('Tab')); assert.equal(active, a, 'round again, not to the page behind'); key('Tab', true); assert.equal(active, b); assert.ok(!key('x')); key('Escape'); assert.ok(gone); assert.equal(active, before);
 });
+test('R4SITE-24 every control says what it is', () => {
+  const c = read('crosspost.js'), i = c.indexOf('  function row(site) {'), parts = {}; const document = { createElement: () => ({ dataset: {}, set innerHTML(h) { this.h = h; }, querySelector(q) { return parts[q] = parts[q] || { at: {}, setAttribute(k, v) { this.at[k] = v; } }; } }) };
+  new Function('document', c.slice(i, c.indexOf('\n  }\n', i) + 4) + '; return row;')(document)({ id: 'ig', name: 'Instagram', note: '' }); assert.match(parts['.xp-text'].at['aria-label'] || '', /Instagram/); assert.match(parts['.xp-done'].at['aria-label'] || '', /Instagram/); assert.ok(id(parts['.xp-text'].at['aria-label'])); assert.ok(id(parts['.xp-done'].at['aria-label']));
+  assert.match(read('teenverse.js'), /id='tvBrand' type='button' aria-label='[^']+'/); const e = read('editor.html'); assert.match(e, /type:"range","aria-label":"Zoom",min:8,max:400/); assert.match(e, /onClick:\(\)=>t\(o\.id\),title:o\.label,"aria-label":o\.label,className:`flex items-center gap-1\.5 rounded-lg/); assert.ok(id('Zoom'));
+});

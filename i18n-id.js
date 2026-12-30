@@ -19,6 +19,8 @@
    ========================================================================= */
 (function () {
   var M = {
+ "Zoom": "Zoom",
+ "Community: back to the feed": "Komunitas: kembali ke feed",
  "Run your channel like a game": "Kelola channelmu seperti game",
  "free online tools": "alat online gratis",
  "free online tool": "alat online gratis",
@@ -1823,6 +1825,8 @@
   var NEW = [
     { re: new RegExp("^Resize: (.+)$"), id: "Ubah ukuran: $1" },
     { re: /^(\d+) videos$/, id: "$1 video" },
+    { re: /^Caption for (.+)$/, id: "Teks untuk $1" },
+    { re: /^Posted on (.+)$/, id: "Sudah diposting di $1" },
     { re: /^([\d.,]+) coins per euro, charged in euros$/, id: "$1 koin per euro, dibayar dalam euro" },
     { re: new RegExp("^(YouTube|TikTok|Instagram|X|Facebook|LinkedIn|Pinterest|Twitch|Discord|Reddit|Threads|Meta description|Page title)( .+)? counter$"), id: "Penghitung $1$2" },
     { re: new RegExp("^Crop and export at exactly (\\d+) × (\\d+)\\. Never leaves your device\\.$"), id: "Potong dan ekspor tepat $1 × $2. Tidak pernah keluar dari perangkatmu." },
