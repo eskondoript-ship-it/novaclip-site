@@ -368,6 +368,8 @@
         else if (r.privacy === 'private' && p.vis !== 'private') s.s = 'priv';
         else s.s = 'live';
         mark(p, 'yt');
+        /* A video that is up, or waiting at YouTube for its hour, counts as published. */
+        try { if (typeof window.logSkill === 'function') window.logSkill('editing'); } catch (e) {}
       }, function (e) { s.s = 'fail'; s.why = (e && e.code) || 'other'; s.more = (e && e.more) || ''; })
         .then(function () { live--; return settle(p); }).then(function () { list(); chans(); });
     }, function () { s.s = 'fail'; s.why = 'busy'; list(); });

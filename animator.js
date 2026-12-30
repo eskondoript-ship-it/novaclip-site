@@ -394,7 +394,7 @@
       say('yes', 'Directed: ' + mot.base, (j.why || '') +
         '  (speed ' + mot.speed + ', bounce ' + mot.bounce + ', lean ' + mot.lean + '°)');
       if (cut) start();
-      if (typeof window.logSkill === 'function') window.logSkill('editing');
+      if (typeof window.logSkill === 'function') window.logSkill('ai_ask');
       if (window.addPts) addPts(5);
       if (window.saveHist) window.saveHist('Puppet', q, 'Directed: ' + mot.base + (j.why ? ' — ' + j.why : ''));
     };
@@ -421,10 +421,13 @@
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
         say('yes', 'Saved paper-animation.webm',
           Math.round(blob.size / 1024) + ' kB. Add it to the timeline the same way you add any other clip.');
+        /* A finished animation, and not one that was stopped at once. */
+        if (blob.size > 2000 && Date.now() - began > 3000 && typeof window.logSkill === 'function') window.logSkill('editing');
         rec = null; $('ncPaRec').textContent = 'Record 6s';
         stop();
       };
       start();
+      const began = Date.now();
       rec.start();
       $('ncPaRec').textContent = 'Stop';
       say('wait', 'Recording…', 'It stops on its own after six seconds.');
