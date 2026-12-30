@@ -1804,6 +1804,7 @@
   }
   var NEW = [
     { re: new RegExp("^Resize: (.+)$"), id: "Ubah ukuran: $1" },
+    { re: /^(\d+) videos$/, id: "$1 video" },
     { re: new RegExp("^(YouTube|TikTok|Instagram|X|Facebook|LinkedIn|Pinterest|Twitch|Discord|Reddit|Threads|Meta description|Page title)( .+)? counter$"), id: "Penghitung $1$2" },
     { re: new RegExp("^Crop and export at exactly (\\d+) × (\\d+)\\. Never leaves your device\\.$"), id: "Potong dan ekspor tepat $1 × $2. Tidak pernah keluar dari perangkatmu." },
     { re: new RegExp("^Live count against the real ([\\d.,]+)-character cap\\.$"), id: "Hitungan langsung dengan batas asli $1 karakter." },

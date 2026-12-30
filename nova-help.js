@@ -239,7 +239,7 @@
   }
 
   function pageFile() {
-    return (location.pathname.split('/').pop() || 'index.html').toLowerCase() || 'index.html';
+    return ((window.ncPagePath ? window.ncPagePath() : location.pathname).split('/').pop() || 'index.html').toLowerCase();
   }
   function h1() {
     var h = document.querySelector('h1');

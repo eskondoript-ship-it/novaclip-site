@@ -192,15 +192,21 @@
     /* The busiest stretch the coarse pass saw, which is where the dense pass
        goes to look. Falls back to a third of the way in — far enough past a
        title card to be representative. */
-    var at = dur / 3, big = 0;
-    for (var k = 1; k < frames.length; k++) {
-      var d = Math.abs(frames[k].lum - frames[k - 1].lum);
-      if (d > big) { big = d; at = frames[k].t; }
-    }
+    /* Not one stretch but the three busiest: a single hard cut is a bigger jump
+       than a strobe looks from here, and it used to be the only place looked at.
+       It stops at the first one that is over the line. */
+    var jumps = [];
+    for (var k = 1; k < frames.length; k++) jumps.push({ d: Math.abs(frames[k].lum - frames[k - 1].lum), t: frames[k].t });
+    jumps.sort(function (a, b) { return b.d - a.d; });
+    var spots = [];
+    jumps.forEach(function (j) { if (j.d > 0.02 && spots.length < 3 && spots.every(function (s) { return Math.abs(s - j.t) >= WINDOW; })) spots.push(j.t); });
+    if (!spots.length) spots.push(dur / 3);
     var flash = null;
-    if (dur > 0.5) {
-      try { flash = await scanFlashes(v, ctx, Math.max(0, at - WINDOW / 2), dur); }
-      catch (e) { flash = null; }
+    for (var q = 0; q < spots.length && dur > 0.5; q++) {
+      var one = null;
+      try { one = await scanFlashes(v, ctx, Math.max(0, spots[q] - WINDOW / 2), dur); } catch (e) {}
+      if (one && (!flash || one.perSecond > flash.perSecond)) flash = one;
+      if (flash && flash.perSecond > FLASH_LIMIT) break;
     }
 
     v.pause();
@@ -221,8 +227,8 @@
      presentation time attached, so the sample rate is the video's real frame
      rate rather than whatever rAF felt like.
 
-     Only WINDOW seconds, and only at the moment the coarse pass thought was
-     busiest, because playing a ten-minute video to check it is not a check
+     Only WINDOW seconds at a time, and only at the moments the coarse pass
+     thought were busiest, because playing a ten-minute video to check it is not a check
      anybody would wait for.
 
      Where requestVideoFrameCallback does not exist (Firefox, at time of
@@ -688,7 +694,7 @@
               'That is not the same as "this is fine to post" — only you can say that.</p></div>';
     } else {
       items = result.findings.map(function (f) {
-        return '<div class="ncmod-i ' + f.level + '" data-id="' + esc(f.id) + '"><b>' + esc(f.title) + '</b>' +
+        return '<div class="ncmod-i ' + f.level + '" data-id="' + esc(f.id) + '">' + (f.clip ? '<i>' + esc(f.clip) + '</i>' : '') + '<b>' + esc(f.title) + '</b>' +
                '<p>' + esc(f.body) + '</p>' +
                (f.sure ? '<i>' + esc(f.sure) + '</i>' : '') + '</div>';
       }).join('');
@@ -829,9 +835,8 @@
       if (!el || el.tagName !== 'INPUT' || el.type !== 'file') return;
       var files = el.files;
       if (!files || !files.length) return;
-      for (var i = 0; i < files.length; i++) {
-        if (/^video\//.test(files[i].type)) { check(files[i]); break; }
-      }
+      var vids = Array.prototype.filter.call(files, function (f) { return /^video\//.test(f.type); });
+      if (vids.length === 1) check(vids[0]); else if (vids.length) checkAll(vids);
     }, true);
   }
 
@@ -853,6 +858,23 @@
        function is what would make that button fail with a bare media error a
        minute later. It goes when the panel does. */
     revokeOnClose = url;
+  }
+
+  /* Several at once: one after the other, and then one panel. It opens on the
+     first clip something was found in, and names the clip in every finding. */
+  async function checkAll(files) {
+    var many = files.length + ' videos', all = [], first = null;
+    show(many, null, true, null);
+    for (var i = 0; i < files.length; i++) {
+      var url = URL.createObjectURL(files[i]), r;
+      try { r = await scanVideo(url); }
+      catch (err) { r = { findings: [{ id: 'err', level: 'low', title: 'Could not check this one', body: err && err.message ? err.message : String(err), sure: '' }] }; }
+      var name = files[i].name;
+      r.findings.forEach(function (f) { all.push(Object.assign({}, f, { id: f.id + all.length, clip: name })); });
+      if (r.findings.length && !first) first = { url: url, name: name }; else URL.revokeObjectURL(url);
+    }
+    show(first ? first.name : many, { findings: all }, false, first ? first.url : null);
+    revokeOnClose = first ? first.url : null;
   }
 
   window.NC_MOD = {

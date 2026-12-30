@@ -276,8 +276,10 @@
      asked to CHOOSE from that table rather than to answer freely — the reply is
      one id or the word "no". A model that cannot be wrong about the URL cannot
      send anybody to a page that does not exist. */
+  function free() { busy = false; var b = document.getElementById('ncaGo'); if (b) b.disabled = false; }
   function askAI(text) {
     if (typeof window.ncAsk !== 'function') {
+      free();
       say('I do not know how to do that one, and the AI is not loaded to ask. Try the rail on the left.', true);
       return;
     }
@@ -290,9 +292,9 @@
       'Which ONE of these pages should they be taken to?\n' + ids + '\n' +
       'Answer with the single id and nothing else. If none of them genuinely fits ' +
       'what they asked for, answer exactly: no';
-    window.ncAsk(prompt, { maxTokens: 12, temperature: 0 }).then(function (r) {
-      busy = false;
-      var go2 = document.getElementById('ncaGo'); if (go2) go2.disabled = false;
+    /* Inside a promise, so that a failure of any kind gives the box back. */
+    Promise.resolve().then(function () { return window.ncAsk(prompt, { maxTokens: 12, temperature: 0 }); }).catch(function () { return null; }).then(function (r) {
+      free();
       if (!r || r.err) {
         say('I could not reach the AI to work that one out. The rail on the left has everything.', true);
         return;
@@ -524,7 +526,7 @@
   }
 
   function boot() {
-    if (SKIP.test(location.pathname)) return;
+    if (SKIP.test(window.ncPagePath ? window.ncPagePath() : location.pathname)) return;
     if (seen()) return;
     /* Waits rather than gives up. Somebody who opened the menu in the first
        three seconds is the reader this card is most for — they are looking

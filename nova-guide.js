@@ -275,9 +275,8 @@
   };
 
   function pageKey() {
-    var p = (location.pathname || '').split('/').pop() || '';
-    if (!p || p === '/') p = 'index.html';
-    return p;
+    /* /study is study.html too: ncPagePath knows. */
+    return (window.ncPagePath ? window.ncPagePath() : location.pathname || '').split('/').pop() || 'index.html';
   }
   function guideFor() { return GUIDE[pageKey()] || GENERIC; }
 
@@ -409,7 +408,10 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && open) close();
     });
-    addEventListener('resize', function () { if (open) close(); });
+    /* Turning the phone moves everything; the address bar sliding away does not,
+       and a phone sends the same event for both. */
+    var wide = innerWidth;
+    addEventListener('resize', function () { if (innerWidth === wide) return; wide = innerWidth; if (open) close(); });
   }
 
   /* Ring the mascot where she actually is, and put the caption under her. */
