@@ -1379,8 +1379,23 @@ function fitFeed(posts, keep) {
   return kept;
 }
 
+/* THE MODERATORS' LIST HAS AN END. It keeps the words and the name of what was
+   reported, so a row goes 90 days after it was dealt with (privacy.html says
+   so). An open row waits for a person. Done while the list is being read, so it
+   costs no write of its own. A row handled before there was a date starts its
+   90 days now; a hidden lesson keeps its row, which is the only way to put the
+   lesson back. */
+function liveQueue(q, now = Date.now()) {
+  return (q || []).filter((r) => {
+    if (!r) return false;
+    if (r.state === 'open') { delete r.done; return true; }
+    if (!r.done) r.done = now;
+    return (r.lesson && r.state === 'hidden') || now - r.done < 90 * 86400000;
+  });
+}
+
 async function modRow(env, row) {
-  const queue = (await env.DB.get('mod:queue', 'json')) || [];
+  const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
   queue.unshift({ postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', ...row });
   await env.DB.put('mod:queue', JSON.stringify(queue.slice(0, 200)));
 }
@@ -4481,7 +4496,7 @@ async function handle(request, env, ctx, tally) {
       if (body.lesson) {
         const l = await env.DB.get('lst:' + cleanLine(body.lesson, 24), 'json');
         if (!l || l.hidden) return json({ error: 'that lesson is not there any more' }, 404);
-        const q = (await env.DB.get('mod:queue', 'json')) || [], had = q.find((x) => x.lesson === l.id && x.state === 'open');
+        const q = liveQueue(await env.DB.get('mod:queue', 'json')), had = q.find((x) => x.lesson === l.id && x.state === 'open');
         if (had) {
           had.by = Array.isArray(had.by) ? had.by : [];
           if (had.by.includes(who) || had.by.length >= 25) return json({ ok: true, already: true });
@@ -4511,7 +4526,7 @@ async function handle(request, env, ctx, tally) {
       if (!post) return json({ error: 'that reply is not there any more' }, 404);
       const about = rid || id;
 
-      const queue = (await env.DB.get('mod:queue', 'json')) || [];
+      const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
       /* One row per post. Ten people reporting the same thing is one job for a
          moderator, not ten — but the count is what tells them it is urgent.
          Ten people, not one person ten times. */
@@ -4558,7 +4573,7 @@ async function handle(request, env, ctx, tally) {
         }
         return json({ error: 'not_a_moderator' }, 403);
       }
-      const queue = (await env.DB.get('mod:queue', 'json')) || [];
+      const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
       const log = (await env.DB.get('mod:log', 'json')) || [];
       const hidden = (await env.DB.get('mod:hidden', 'json')) || [];
       /* Rows from before ids were checked are left out rather than shown. */
@@ -4573,7 +4588,7 @@ async function handle(request, env, ctx, tally) {
       const id = String(body.postId || '').slice(0, 64);
       const who = mod;
 
-      const queue = (await env.DB.get('mod:queue', 'json')) || [];
+      const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
       const row = queue.find((r) => r.postId === id);
 
       if ((act === 'hide' || act === 'unhide') && row && row.lesson) {

@@ -32,3 +32,16 @@ test('R4SITE-05 the copies say what the English says', () => {
 test('R4SITE-11 under 13: the answer is kept, and the page says so', () => {
   assert.match(raw('nova.js'), /localStorage\.setItem\('nc_user_age', String\(a\)\)/); for (const f of PRIV) { const s = read(f); assert.doesNotMatch(s, /under 13 we do not keep|kami tidak menyimpan apa yang kamu ketik|não guardamos o que escreveste/, f); assert.match(s, /we keep that answer and nothing else about it|kami menyimpan jawaban itu saja|guardamos essa resposta e mais nada/, f); }
 });
+test('R4SITE-17 how long things are kept', () => {
+  assert.match(raw('leaderboard-worker.js'), /'pintry:' \+ code, [^;]*expirationTtl: 7 \* 86400/);
+  for (const f of PRIV) { const s = read(f); assert.doesNotMatch(s, /"just in case"|"untuk berjaga-jaga"|"por via das dúvidas"/, f); assert.match(s, /seven days|tujuh hari|sete dias/); assert.match(s, /26 (hours|jam|horas)/, f); assert.match(s, /90 days after a moderator|90 hari setelah moderator|90 dias depois de um moderador/, f); }
+  for (const f of TERMS) { assert.doesNotMatch(read(f), /Nothing on this site is removed by an automatic system|Tidak ada apa pun di situs ini yang dihapus oleh sistem otomatis/, f); assert.match(read(f), /No copyright removal is made by an automatic|Tidak ada penghapusan karena hak cipta yang dilakukan oleh sistem otomatis/, f); }
+});
+test('R4SITE-17 a handled report leaves the moderators\' list after 90 days, an open one waits', () => {
+  const w = raw('leaderboard-worker.js'), i = w.indexOf('function liveQueue('); assert.ok(i > 0); const live = new Function(w.slice(i, w.indexOf('\n}', i) + 2) + '; return liveQueue;')();
+  const now = Date.UTC(2027, 5, 1), d = 86400000, ids = (q) => live(q, now).map((r) => r.id).join();
+  assert.equal(ids([{ id: 'open', state: 'open', at: 1 }, { id: 'old', state: 'dismissed', done: now - 91 * d }, { id: 'new', state: 'hidden', done: now - 89 * d }]), 'open,new');
+  const legacy = live([{ id: 'x', state: 'dismissed', at: 1 }], now); assert.equal(legacy[0].done, now, 'handled before there was a date: the clock starts now');
+  assert.equal(live([{ id: 'x', state: 'open', done: 5 }], now)[0].done, undefined, 'opened again'); assert.equal(live([{ id: 'l', state: 'hidden', lesson: 'a', done: 5 }], now).length, 1, 'a hidden lesson can still be put back');
+  assert.equal(w.match(/await env\.DB\.get\('mod:queue', 'json'\)/g).length, w.match(/liveQueue\(await env\.DB\.get\('mod:queue', 'json'\)\)|\(\(await env\.DB\.get\('mod:queue', 'json'\)\) \|\| \[\]\)\.filter/g).length);
+});

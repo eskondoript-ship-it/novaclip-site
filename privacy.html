@@ -357,7 +357,7 @@ a.back { margin-bottom:0; }
     <tr><td>Do the first thing that needs an account: earn a coin, save an edit, ask the AI, join the community, buy a plan</td><td>Nothing about you. Our server makes an account number and a key for this browser</td><td>Our Cloudflare Worker. Just reading the site makes no account, and nothing is made before you answer the age question</td></tr>
     <tr><td>Tell the AI you want to hurt yourself</td><td>Nothing more than the question itself</td><td>Our worker answers straight away with people you can call, without asking an AI. It does not store the message, count it or tell anybody</td></tr>
     <tr><td>Post, add a friend or start a group</td><td>What you wrote, your display name and your picture. A friend is given a <b>friend code</b>, which can only ask to be friends</td><td>Our Cloudflare Worker. The main feed is public; a group's posts are only sent to its members. Your account number is never shown to anybody. <b>Every message is checked by a list of rules before it is posted</b>, and may be read by a safety model running on Cloudflare. A message that is stopped is not published. If it was meant to hurt somebody, was sexual, or asked for pictures or a meeting, your account keeps a count of warnings for 30 days; the last two kinds, and any the model holds back, are shown to a moderator with your display name</td></tr>
-    <tr><td>Report a post</td><td>Which post, the reason you gave, and a scrambled form of your internet address so one person counts once</td><td>Our moderators see the post and the reason, never who reported it</td></tr>
+    <tr><td>Report a post</td><td>Which post, the reason you gave, and a scrambled form of your internet address so one person counts once</td><td>Our moderators see the post, the display name on it and the reason, never who reported it. A copy of the words is kept for them, also if the post is deleted; <b>how long</b> is further down</td></tr>
     <tr><td>Paying for a plan or a course by card</td><td>Which plan, the currency, monthly or yearly, an email address if you typed one, and a ticket: random characters that let the payment reach your account and can do nothing else. <b>Your card is typed on Stripe's own page and never reaches NovaClip</b></td><td>Our payment worker and <b>Stripe</b>. Stripe tells us when it is paid, renewed, cancelled or refunded, and your plan is switched on or off to match. We keep Stripe's reference numbers for the payment with your account number</td></tr>
     <tr><td>Paint a thumbnail with the AI</td><td>The description you typed</td><td>The same worker, and on to Google's picture model or one on Cloudflare. The one on Cloudflare first has the description read by a safety model, and draws nothing if it does not pass</td></tr>
     <tr><td>Use the AI</td><td>A short signed pass from our accounts worker: a scrambled number that stands for your account &mdash; not your code, your username or your name &mdash; and the name of your plan</td><td>Our AI worker, so your monthly AI allowance follows your account on every device instead of being counted per browser. The pass is good for a day, and it is not passed on to Google</td></tr>
@@ -492,8 +492,11 @@ a.back { margin-bottom:0; }
      groups, lessons and certificates from our server (we keep the payment company's reference number for a
      payment). A parent's PIN is needed if rules are set. Warnings lapse after 30 days. A claimed
      leaderboard name held without an account lapses after <strong>90 days</strong>.
-     The short-lived counters behind the rate limits expire within minutes. There is
-     nothing on our side we keep "just in case".</p>
+     The counters behind the rate limits expire within minutes; the ones that count per day
+     (codes emailed, gifts, reports) after <strong>26 hours</strong>, and the count of wrong parent PINs
+     after <strong>seven days</strong>. A message that was reported or stopped, with the display name on
+     it, waits in the moderators' list until one of them has looked, and leaves it <strong>90 days after a
+     moderator</strong> dealt with it, the next time that list is used.</p>
   <p><strong>Where it goes:</strong> our workers run on Cloudflare, and the AI features
      pass your prompt to Google's Gemini or to an AI model on Cloudflare. Both are American companies operating in
      Europe, so some of this is processed outside the EU under the standard
