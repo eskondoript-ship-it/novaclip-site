@@ -411,5 +411,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  window.NC_BEATS = { energy: energy, onsets: onsets, tempo: tempo };
+  window.NC_BEATS = { open: open, close: close, energy: energy, onsets: onsets, tempo: tempo };
 })();

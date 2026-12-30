@@ -190,7 +190,9 @@
     var text = String(script || '').replace(/\r/g, '');
     var parts = [];
     text.split(/\n+/).forEach(function (para) {
-      var m = para.match(/[^.!?…]+[.!?…]*/g) || [];
+      /* A stop ends a sentence only when a space, a closing quote or the end
+         comes after it: "Rp10.000", "7.30" and "novaclip.org" have one inside. */
+      var m = para.match(/(?:[^.!?…]|[.!?…](?=[^\s.!?…"'”’)]))+[.!?…]*["'”’)]*/g) || [];
       m.forEach(function (s) { if (s.trim()) parts.push(s.trim()); });
     });
     return parts.length ? parts : (text.trim() ? [text.trim()] : []);
@@ -246,6 +248,17 @@
         t0 += share; left -= share;
       });
     });
+    /* EVERY LINE INSIDE THE CLIP. More words than the sound has room for ran on
+       after it, which made the video longer with black at the end. */
+    out.forEach(function (r, i) {
+      var p = out[i - 1]; if (p) r.start = Math.max(r.start, p.start + p.duration);
+    });
+    var tail = out[out.length - 1], end = tail ? tail.start + tail.duration : 0;
+    if (end > duration + 0.01) {
+      var k = duration / end;
+      out.forEach(function (r) { r.start *= k; r.duration *= k; });
+      out.tight = true;
+    }
     return out;
   }
 
@@ -278,7 +291,15 @@
     return made[made.length - 1];
   }
 
-  function write(rows, styleKey, place, offset) {
+  /* The captions this made before over the same clip */
+  function already(clip) {
+    var end = (clip.start || 0) + (clip.duration || 0);
+    return store().getState().clips.filter(function (c) {
+      return c.kind === 'text' && c.name === 'Caption' && c.start < end - 0.01 && c.start + c.duration > (clip.start || 0) + 0.01;
+    });
+  }
+
+  function write(rows, styleKey, place, offset, old) {
     var s = store();
     var st = s.getState();
     var track = textTrack(st);
@@ -297,13 +318,14 @@
     var made = 0;
     /* one Undo for the whole set of captions, not one per line */
     (window.__ncOneStep || function (fn) { return fn(); })(function () {
+    (old || []).forEach(function (c) { s.getState().deleteClip(c.id); });
     rows.forEach(function (row) {
       var before = s.getState().clips.length;
       s.getState().addTextClip(track.id, +(offset + row.start).toFixed(3), row.text);
       var after = s.getState().clips;
       if (after.length <= before) return;
       var clip = after[after.length - 1];
-      s.getState().updateClip(clip.id, { duration: Math.max(0.4, +row.duration.toFixed(3)), name: 'Caption' });
+      s.getState().updateClip(clip.id, { duration: Math.max(0.05, Math.floor(row.duration * 1000) / 1000), name: 'Caption' });
       var patch = {};
       Object.keys(style).forEach(function (k) { if (k !== 'label') patch[k] = style[k]; });
       s.getState().updateClipText(clip.id, patch);
@@ -415,7 +437,9 @@
       note.textContent = t;
     }
 
-    panel.querySelector('.go').onclick = function () {
+    var goBtn = panel.querySelector('.go'), busy = false;
+    goBtn.onclick = function () {
+      if (busy) return;
       var src2 = source();
       if (!src2) return say('Nothing on the timeline to caption yet.', 'warn');
       if (!words(ta.value).length) return say('Paste the words first — this times them, it does not invent them.', 'warn');
@@ -425,21 +449,39 @@
       var clip = src2.clip, asset = src2.asset;
       var dur = clip.duration || (asset && asset.duration) || 10;
 
+      var old = already(clip);
+      if (old.length) {
+        var indo = false; try { indo = localStorage.getItem('nc_lang') === 'id'; } catch (e) {}
+        if (!window.confirm(indo
+          ? 'Klip ini sudah punya takarir. Ganti dengan yang baru?'
+          : 'This clip already has captions. Replace them with new ones?')) return;
+      }
+      /* once is enough: a second press while the sound was being read made
+         every caption twice */
+      busy = true; goBtn.disabled = true;
+      function done() { busy = false; goBtn.disabled = false; }
       say('Reading the audio…');
       var url = asset && asset.url;
       var go = url ? decode(url) : Promise.reject(new Error('no file'));
       go.then(function (audio) {
         var speech = speechInClip(clip, audio);
         var rows = plan(ta.value, speech, dur, perLine);
-        var made = write(rows, styleKey, place, clip.start || 0);
+        var made = write(rows, styleKey, place, clip.start || 0, old);
+        done();
+        if (rows.tight) return tight(made);
         say(made + ' captions, timed to ' + speech.length + ' bits of speech.', 'ok');
-      }).catch(function () {
+      }, function () {
         /* No readable audio. Even spacing beats an error message. */
         var rows = plan(ta.value, [], dur, perLine);
-        var made = write(rows, styleKey, place, clip.start || 0);
+        var made = write(rows, styleKey, place, clip.start || 0, old);
+        done();
+        if (rows.tight) return tight(made);
         say(made + ' captions, spread evenly — the audio in this clip could not be read, '
             + 'so nudge them on the timeline.', 'warn');
-      });
+      }).catch(function () { done(); say('That did not work.', 'warn'); });
+      function tight(made) {
+        say(made + ' captions, but the text is long for this clip, so each line is on screen only briefly. Shorten the text or use a longer clip.', 'warn');
+      }
     };
     ta.focus();
   }
@@ -477,5 +519,5 @@
 
   /* Exposed for the tests: the timing is arithmetic and should be checkable
      without a browser full of React. */
-  window.NC_CAPTIONS = { envelope: envelope, runs: runs, plan: plan, styles: STYLES };
+  window.NC_CAPTIONS = { open: open, close: close, envelope: envelope, runs: runs, plan: plan, styles: STYLES };
 })();

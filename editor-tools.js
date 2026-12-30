@@ -53,6 +53,8 @@
      survives a change of language. */
   var BUNDLE = ['media', 'text', 'transitions', 'effects', 'emojis', 'stickers', 'photos',
                 'footage', 'audio', 'memes', 'sfx', 'voice', 'record'];
+  /* Complex mode has one more, AI, after the sound effects. */
+  var COMPLEX = BUNDLE.slice(0, 11).concat('ai', BUNDLE.slice(11));
   /* The ones editor-rail.js adds, by the pill each stands in for. */
   var ADDED = { '.nced-btn': 'edits', '.nclk-btn': 'looks', '.nccap-btn': 'captions',
                 '.ncdir-btn': 'director', '.ncfloat-btn': 'window', '.nc3d-btn': 'model', '.ncmv-btn': 'moves', '.nccn-btn': 'cinema' };
@@ -84,6 +86,7 @@
     model:       ['style', 'About 200 3D models (public domain) and your own, turning on the video.', '3d model cube glb obj stl three car food character astronaut ghost tree ship furniture'],
     cinema:      ['style', 'Shadow, glow and outline for any clip, and the finishing a film gets: bars, grain, halation, flares.', 'shadow drop glow outline stroke sticker neon cinematic film letterbox bars grain halation flare bloom vignette pro depth'],
     moves:       ['style', 'Zooms, shakes, rewinds, speed ramps and word-by-word text, one press each.', 'zoom reverse rewind shake punch velocity speed ramp slow motion keyframe animation pop slide typewriter word edit'],
+    ai:          ['smart', 'Ready-made fixes: colour, focus, voice, beats.', 'ai auto enhance'],
     director:    ['smart', 'Describe the edit in words; it plans it and you approve.', 'ai auto edit plan assistant'],
     voice:       ['smart', 'Change how a voice sounds.', 'voice changer pitch robot'],
     window:      ['more',  'A small floating window for your script or stats.', 'mini floating window picture in picture']
@@ -91,7 +94,17 @@
   var ORDER = ['media', 'record', 'footage', 'photos', 'audio', 'sfx', 'memes',
                'text', 'captions', 'emojis', 'stickers',
                'effects', 'transitions', 'moves', 'cinema', 'looks', 'edits', 'model',
-               'director', 'voice', 'window'];
+               'director', 'ai', 'voice', 'window'];
+  /* What an Indonesian visitor would type. The sentences themselves come from
+     the site's own dictionary (i18n-id.js). */
+  var KATA = {
+    media: 'unggah impor file video gambar foto suara', record: 'rekam kamera layar mikrofon', footage: 'klip stok gratis', photos: 'foto gambar gratis', audio: 'musik lagu suara', sfx: 'efek suara bunyi',
+    memes: 'meme lucu', text: 'teks judul tulisan huruf', captions: 'takarir subtitle teks kata', emojis: 'emoji', stickers: 'stiker bentuk panah', effects: 'efek filter warna buram glitch hujan salju bingkai',
+    transitions: 'transisi pindah pudar geser', looks: 'tampilan warna filter sinematik gaya', edits: 'layar terbagi bandingkan', model: 'model 3d', cinema: 'bayangan cahaya garis film sinematik', moves: 'gerakan zoom goyang mundur lambat cepat animasi',
+    director: 'ai otomatis rencana', ai: 'ai otomatis perbaiki warna', voice: 'suara pengubah robot', window: 'jendela kecil mengambang'
+  };
+  function lang() { try { return localStorage.getItem('nc_lang') || 'en'; } catch (e) { return 'en'; } }
+  function local(s) { try { var p = window.NC_PHRASES && window.NC_PHRASES[s]; return (p && p[lang()]) || ''; } catch (e) { return ''; } }
 
   var CSS = [
     '.nctool-g{order:0;flex:none;width:100%;text-align:center;padding:9px 0 2px;font:800 8px/1 Inter,system-ui,sans-serif;',
@@ -140,9 +153,9 @@
   /* Every tool in the rail, as { key, el, name }. */
   function tools(nav) {
     var out = [], own = nav.querySelectorAll('button:not(.ncrail-i):not(.nctool-all)');
-    var known = own.length === BUNDLE.length;
+    var keys = own.length === COMPLEX.length ? COMPLEX : BUNDLE, known = own.length === keys.length;
     for (var i = 0; i < own.length; i++) {
-      out.push({ key: known ? BUNDLE[i] : 'x' + i, el: own[i], name: (own[i].textContent || '').trim() });
+      out.push({ key: known ? keys[i] : 'x' + i, el: own[i], name: (own[i].textContent || '').trim() });
     }
     var add = nav.querySelectorAll('button.ncrail-i');
     for (var j = 0; j < add.length; j++) {
@@ -158,6 +171,10 @@
     var nav = document.querySelector('#root nav');
     if (!nav) { sig = ''; return; }
     var list = tools(nav);
+    /* A change of language takes editor-rail.js's buttons out and puts new ones
+       in: the same number of them, with no place of their own yet, so they were
+       drawn above the first heading. */
+    if (list.known && nav.classList.contains('nctool-on') && list.some(function (t) { return !t.el.style.order; })) sig = '';
     var now = list.length + '|' + list.known + '|' + (nav.querySelector('.nctool-all') ? 1 : 0) + '|' + nav.querySelectorAll('.nctool-g').length;
     if (now === sig) return;
     css();
@@ -208,6 +225,37 @@
     list = tools(nav);
     sig = list.length + '|' + list.known + '|1|' + nav.querySelectorAll('.nctool-g').length;
   }
+
+
+  /* ---- finding an emoji by a word ------------------------------------------
+     The box in the Emojis panel compared what was typed with the emoji itself,
+     so "cat" found nothing. Every emoji answers to its section (from the emoji
+     it starts with to the next section), and many to a word of their own.
+     English and Indonesian. */
+  var EMOJI_IN = [['😀', 'face smiley wajah muka'], ['👻', 'halloween hantu costume'], ['❤️', 'heart love hati cinta sayang'], ['💯', 'comic komik efek'], ['👋', 'hand gesture tangan'], ['💪', 'body tubuh badan'],
+    ['👶', 'person people orang'], ['🚶', 'person people orang activity aktivitas'], ['🗣️', 'people family orang keluarga'], ['👨‍🍳', 'job work person kerja pekerjaan orang'], ['🐶', 'animal hewan binatang'], ['🌵', 'plant nature tanaman alam'],
+    ['🌞', 'weather sky cuaca langit'], ['🍏', 'food makanan'], ['🧃', 'drink minuman'], ['🚗', 'vehicle transport kendaraan'], ['🗺️', 'place travel tempat jalan'], ['⚽', 'sport ball olahraga'], ['🎫', 'fun game hiburan main'],
+    ['👓', 'clothes fashion baju pakaian'], ['🔇', 'sound music suara musik'], ['🕰️', 'tech device alat gadget'], ['💸', 'money uang'], ['🚽', 'home rumah'], ['🎁', 'party gift pesta hadiah'], ['✉️', 'office school kantor sekolah'], ['📶', 'sign symbol tanda simbol'], ['🏁', 'flag bendera']];
+  var EMOJI_OF = 'happy senang bahagia 😀😃😄😁😊🥳|laugh lol tertawa ketawa ngakak wkwk 😆😅🤣😂😹|smile senyum 🙂🙃😊😀|wink kedip 😉😜|angel malaikat 😇|love cinta sayang 🥰😍😘❤️💕💖💗💘💝💞💓💏💑🫶|kiss cium 😘😗😚😙💋💏|yum enak lezat 😋🤤|tongue lidah 😛😜🤪😝|crazy gila 🤪|rich kaya 🤑💰|hug peluk 🤗🫂|quiet shh diam ssst 🤫🤐|think mikir berpikir 🤔🧐|cool keren 😎🤙|nerd 🤓|eyes eye mata 👀👁️🙄|lie bohong 🤥|sleep tidur ngantuk 😴😪🥱💤🛏️|sick ill sakit 😷🤒🤕🤢🤮🤧|cold dingin 🥶❄️⛄🧊|mindblown kaget 🤯|cowboy koboi 🤠|party pesta 🥳🎉🎊🎈🎂🪩|sad sedih 😔😕🙁☹️😞😢😭🥺💔|cry nangis menangis 😢😭🥲|shock wow surprised kaget 😮😯😲😳😱🤯|scared fear takut 😨😰😱|tired capek lelah 😩😫🥱😪|angry mad marah 😤😡😠🤬💢👿|devil setan 😈👿|skull dead tengkorak 💀☠️🏴‍☠️|poop 💩|clown badut 🤡|ghost hantu 👻|alien 👽👾🛸|robot 🤖|pumpkin labu 🎃|red merah ❤️🔴🟥|orange oranye 🧡🟠🟧🍊|yellow kuning 💛🟡🟨|green hijau 💚🟢🟩|blue biru 💙🔵🟦|purple ungu 💜🟣🟪|black hitam 🖤⚫⬛|white putih 🤍⚪⬜|brown coklat 🤎🟤🟫|broken patah 💔|hundred seratus 💯|boom explosion ledakan 💥|star bintang ⭐🌟✨💫🌠🤩|wind angin 💨🌬️🌪️|chat talk ngobrol 💬💭🗨️🗯️🗣️|wave hello bye halo dadah 👋|ok oke 👌✅|peace damai ✌️☮️|luck lucky hoki 🤞🍀|rock metal 🤘🎸|call telepon 🤙📞☎️📱|point tunjuk 👈👉👆👇☝️|like good yes bagus jempol setuju 👍✅|dislike bad no jelek tidak 👎❌🚫🙅|fist punch pukul 👊🤛🤜✊🥊|clap tepuk tangan 👏|hooray hore 🙌🎉|handshake deal salaman 🤝|pray thanks doa makasih terima kasih maaf please tolong 🙏🤲|write tulis ✍️📝✏️🖊️|strong muscle kuat otot 💪🏋️|ear telinga kuping 👂|nose hidung 👃|brain otak 🧠|mouth mulut 👄|baby bayi 👶🍼|boy laki 👦👨|girl perempuan cewek 👧👩|grandpa kakek 👴🧓|grandma nenek 👵🧓|police polisi 👮🚓🚨|detective detektif 🕵️🔍|princess putri 👸👑|santa christmas natal 🎅🎄🎁|bow sorry 🙇|facepalm 🤦|shrug entah 🤷|walk jalan 🚶|run lari 🏃👟|dance joget menari 💃🕺🪩|surf selancar 🏄🌊|swim renang 🏊|gym 🏋️💪|bike bicycle sepeda 🚴🚵🚲|yoga 🧘|family keluarga 👪👨‍👩‍👧👨‍👩‍👧‍👦|friends teman sahabat 👭👫👬👥|cook chef masak koki 👨‍🍳👩‍🍳🍳|farmer petani 👨‍🌾👩‍🌾|teacher guru 👨‍🏫👩‍🏫|doctor dokter 👨‍⚕️👩‍⚕️|coder programmer 👨‍💻👩‍💻💻|singer penyanyi 👨‍🎤👩‍🎤🎤|artist seniman 👨‍🎨👩‍🎨🎨|pilot 👨‍✈️👩‍✈️|astronaut astronot space 👨‍🚀👩‍🚀🚀🪐|fire firefighter api 🔥👨‍🚒👩‍🚒🚒|dog anjing 🐶🐕🐾|cat kucing 🐱🐈🐈‍⬛🐾|mouse tikus 🐭|hamster 🐹|rabbit kelinci 🐰🐇|fox rubah 🦊|bear beruang 🐻🐻‍❄️🧸|panda 🐼|koala 🐨|tiger harimau macan 🐯|lion singa 🦁|cow sapi 🐮|pig babi 🐷🐽🐗|frog katak kodok 🐸|monkey monyet 🐵🙈🙉🙊🐒🦍|chicken ayam 🐔🍗🐤🐣🐥|penguin pinguin 🐧|bird burung 🐦🐤🐣🐥🦆🦅🦉|duck bebek 🦆|eagle elang 🦅|owl burung hantu 🦉|bat kelelawar 🦇|wolf serigala 🐺|horse kuda 🐴🦄|unicorn 🦄|bee lebah 🐝🍯|bug worm serangga ulat 🐛🐞🐜|butterfly kupu 🦋|ant semut 🐜|turtle kura 🐢|snake ular 🐍|dinosaur dino 🦖🦕|octopus gurita 🐙|crab kepiting 🦀|fish ikan 🐠🐟🎣🍣|dolphin lumba 🐬|whale paus 🐳🐋|shark hiu 🦈|crocodile buaya 🐊|elephant gajah 🐘|dragon naga 🐉🐲|tree pohon 🎄🌲🌳🌴|leaf daun 🌿🍃🍁|mushroom jamur 🍄|flower bunga 💐🌷🌹🥀🌺🌸🌼🌻|rose mawar 🌹🥀|sun matahari 🌞☀️🌤️🌅🌄|moon bulan 🌝🌛🌜🌚🌕🌑🌙|earth world bumi dunia 🌎🌍🌏🗺️|lightning thunder petir ⚡🌩️⛈️|rainbow pelangi 🌈🏳️‍🌈|cloud awan ⛅☁️🌥️🌦️|rain hujan 🌧️🌦️⛈️☔|snow salju ❄️☃️⛄🌨️|water air 💧🫧🌊🚰|wave ocean sea laut ombak 🌊🏖️🏝️|apple apel 🍏🍎|banana pisang 🍌|watermelon semangka 🍉|grape anggur 🍇|strawberry stroberi 🍓|fruit buah 🍏🍎🍐🍊🍋🍌🍉🍇🍓🍒🍍🥑|vegetable sayur 🥦🥒🌽🥕🥔🍅🌶️|chili spicy pedas cabe sambal 🌶️|bread roti 🥐🍞🥖|cheese keju 🧀|egg telur 🥚🍳|meat daging 🥓🥩🍗🍖|burger 🍔|fries kentang 🍟|pizza 🍕|noodle mie ramen bakso 🍜🍝|rice nasi 🍚🍛🍙|sushi 🍣🍱|cake kue ulang tahun birthday 🎂🍰🧁|ice cream es krim 🍧🍨🍦|candy permen 🍭🍬|chocolate coklat 🍫|popcorn 🍿🎬|cookie donut donat 🍪🍩|milk susu 🥛🍼|coffee kopi ☕|tea teh 🍵🧋|drink minum 🥤🥛☕🍵|car mobil 🚗🚕🚙🏎️|bus 🚌|race balap 🏎️🏁|ambulance ambulans 🚑|truck truk 🚚|motorcycle motor scooter motorbike 🛵🏍️🛴|siren 🚨|plane pesawat ✈️🛫🛬|rocket roket 🚀|helicopter helikopter 🚁|boat ship kapal ⛵🚤🚢⚓|fuel bensin ⛽|castle istana 🏰|beach pantai 🏖️🏝️🌅|mountain gunung ⛰️🏔️🗻🌋|camp tenda ⛺🏕️|house home rumah 🏠🏡|school sekolah 🏫🎒📚|city kota 🌆🏙️🌃🌉🌇|firework kembang api 🎇🎆|football soccer sepak bola ⚽🏈|basketball basket 🏀|badminton bulu tangkis 🏸|volleyball voli 🏐|tennis tenis 🎾🏓|skate skateboard 🛹🛼⛸️|trophy win champion juara piala menang 🏆🥇🏅|medal medali 🥇🥈🥉🏅|movie film bioskop 🎬🎥🍿🎭|mic microphone mikrofon 🎤🎙️|headphones 🎧|piano 🎹|drum 🥁|guitar gitar 🎸|dice dadu 🎲|target 🎯|game gaming controller main 🎮👾🕹️🎲|puzzle 🧩|glasses kacamata 👓🕶️|shirt kaos baju 👕👔👚|dress gaun 👗👘|bag tas 👛👜🎒🛍️|shoes sepatu 👟👞🥾👠|crown king queen mahkota raja ratu 👑|hat topi 🎩🧢🎓|graduate lulus wisuda 🎓|ring diamond berlian cincin 💍💎|mute 🔇🔕|loud volume speaker 🔊🔉🔈📢📣|bell notification subscribe lonceng notifikasi 🔔🔕|music song musik lagu 🎵🎶🎼🎧|clock time jam waktu ⏰⌚🕰️⏱️⏲️⌛⏳|phone hp ponsel 📱📲📞☎️|computer laptop komputer 💻🖥️|camera kamera foto photo 📷📸📹🎥|tv 📺|battery baterai 🔋|idea light lampu ide 💡🔦|money cash uang duit 💸💵💴💶💷💰💳🤑|toilet 🚽|bath mandi 🛁🧼|key kunci 🔑🔐🔒🔓|door pintu 🚪|teddy boneka 🧸|shopping belanja 🛒🛍️|gift hadiah kado 🎁|balloon balon 🎈|mail email surat ✉️💌|chart growth viral grafik naik 📈📊|calendar kalender 📅|book buku 📓📚📖|link 🔗|pin location lokasi 📌📍|scissors cut gunting potong ✂️|search cari 🔍🔎|stop ⛔🛑🚫|wrong salah ❌|warning awas ❗‼️⁉️|question tanya ❓❔|check correct benar centang ✅|play ▶️|arrow panah ➡️⬅️⬆️⬇️▶️◀️|flag bendera 🏁🚩🎌🏴🏳️|recycle ♻️|new trending baru 🔥✨🆕'.split('|').map(function (r) {
+    var m = /^([a-z0-9 ]+?) ([^a-z ].*)$/.exec(r); return [' ' + m[1], m[2].replace(/\uFE0F/g, '')]; });
+  window.__ncEmojiFind = function (typed, list) {
+    var q = String(typed || '').trim().toLowerCase(), at = '';
+    if (!q) return list;
+    var plain = function (e) { return e.replace(/\uFE0F/g, ''); }, starts = {}, first = [], rest = [];
+    EMOJI_IN.forEach(function (s) { starts[plain(s[0])] = ' ' + s[1]; });
+    var seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null;
+    var hits = {};
+    EMOJI_OF.forEach(function (r) {
+      if (r[0].indexOf(' ' + q) < 0) return;
+      if (seg) for (var x of seg.segment(r[1])) hits[x.segment] = 1; else hits['*' + r[1]] = 1;
+    });
+    var hit = function (p) { if (hits[p]) return true; if (!seg) for (var k in hits) if (k.charAt(0) === '*' && k.indexOf(p) > 0) return true; return false; };
+    list.forEach(function (e) {
+      var p = plain(e); if (starts[p]) at = starts[p];
+      if (e.indexOf(q) >= 0 || hit(p)) first.push(e); else if (at.indexOf(' ' + q) >= 0) rest.push(e);
+    });
+    return first.concat(rest);
+  };
 
   /* ---- the All tools screen ---------------------------------------------- */
   var panel = null;
@@ -277,7 +325,7 @@
         if (G[0] === 'more') list.forEach(function (t) { if (!INFO[t.key]) mine.push(t); });
         mine = mine.filter(function (t) {
           if (!words.length) return true;
-          var hay = (t.name + ' ' + (INFO[t.key] ? INFO[t.key][1] + ' ' + INFO[t.key][2] : '')).toLowerCase();
+          var hay = (t.name + ' ' + (INFO[t.key] ? INFO[t.key][1] + ' ' + INFO[t.key][2] + ' ' + local(INFO[t.key][1]) + (lang() === 'id' ? ' ' + (KATA[t.key] || '') : '') : '')).toLowerCase();
           return words.every(function (w) { return hay.indexOf(w) >= 0; });
         });
         if (!mine.length) return;
@@ -326,7 +374,11 @@
     { sel: '.nc3d', shut: function () { if (window.NC_3D) window.NC_3D.close(); } },
     { sel: '.nclk', shut: function () { if (window.NC_LOOKS && window.NC_LOOKS.close) window.NC_LOOKS.close(); } },
     { sel: '.nctr', shut: function () { if (window.NC_TRANS_UI) window.NC_TRANS_UI.close(); } },
-    { sel: '.nccn', shut: function () { if (window.NC_CINEMA) window.NC_CINEMA.close(); } }
+    { sel: '.nccn', shut: function () { if (window.NC_CINEMA) window.NC_CINEMA.close(); } },
+    { sel: '.nccap', shut: function () { if (window.NC_CAPTIONS && window.NC_CAPTIONS.close) window.NC_CAPTIONS.close(); } },
+    { sel: '.nced', shut: function () { if (window.NC_EDITS) window.NC_EDITS.close(); } },
+    { sel: '.ncbeat', shut: function () { if (window.NC_BEATS && window.NC_BEATS.close) window.NC_BEATS.close(); } },
+    { sel: '.ncdir', shut: function () { if (window.NC_DIRECTOR) window.NC_DIRECTOR.close(); } }
   ];
   function isPanel(node, sel) { return node && node.nodeType === 1 && node.matches && node.matches(sel); }
   function closeAllBut(keep) {

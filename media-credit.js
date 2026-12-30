@@ -338,6 +338,11 @@
     }
 
     sheet.querySelector('#nccr-clear').onclick = function () {
+      var indo = false; try { indo = localStorage.getItem('nc_lang') === 'id'; } catch (e) {}
+      /* the list is one for every project, and there is no way back */
+      if (count() && !window.confirm(indo
+        ? 'Hapus semua kredit? Daftar ini dipakai untuk semua proyekmu di browser ini, dan tidak bisa dikembalikan.'
+        : 'Clear every credit? This list is for all your projects in this browser, and it cannot be brought back.')) return;
       clear();
       close();
     };
@@ -349,15 +354,28 @@
      Shared by both pickers. It is not a content filter and does not pretend to
      be one — the real filter is the choice of source. This is the obvious
      cases, cheaply, in one place. */
-  var BLOCKED = ['porn', 'nude', 'nudity', 'naked', 'sex', 'xxx', 'erotic', 'nsfw',
-    'hentai', 'fetish', 'topless', 'lingerie', 'genital', 'breast', 'penis', 'vagina',
-    'gore', 'beheading', 'execution', 'suicide', 'self-harm', 'selfharm', 'corpse',
-    'mutilat', 'torture', 'massacre'];
+  /* WHOLE WORDS. These used to be looked for anywhere inside what was typed, so
+     "nasi goreng" was refused for having "gore" in it, and Essex for "sex". A
+     word on the list now has to be the word that was typed, with one of its
+     usual endings; the ones that are part of no innocent word are still found
+     anywhere. And the list was English only, on a site read mostly in Indonesian. */
+  var ANYWHERE = /porn|hentai|nsfw|xxx|erotic|erotik|fetish|lingerie|nudity|behead|masturbat|suicid|bokep|ngentot|telanjang/;
+  var WORDS = new RegExp('(^| )(' + [
+    'nudes?', 'nudists?', 'naked', 'sex(y|ual|ually|uality|ting|tape|tapes|ed)?', 'topless', 'genitals?', 'genitalia', 'breasts?', 'penis(es)?', 'vaginas?', 'vaginal', 'gore', 'gory',
+    'executions?', 'self ?harm(ing|ed)?', 'corpses?', 'mutilat[a-z]*', 'tortur(e|es|ed|ing)', 'massacres?',
+    /* Indonesian */
+    'bugil', 'seks', 'seksi', 'seksual', 'mesum', 'cabul', 'kontol', 'memek', 'ngewe', 'toket', 'payudara', 'pelacur', '(di|me)?perkosa(an)?', 'pemerkosaan', 'bunuh diri', 'menyakiti diri', 'mayat', 'mutilasi', 'penyiksaan', 'pembantaian', '(di|pe)?penggal(an)?', 'pemenggalan',
+    /* Spanish, Portuguese, French, German, Italian, Turkish */
+    'desnud[oa]s?', 'pelad[oa]s?', 'nackt', 'nud[oa]', 'sexo', 'sexe', 'ciplak', 'suizid', 'selbstmord', 'intihar'
+  ].join('|') + ')(?= |$)');
+  /* Other alphabets have no spaces to go by, or endings of their own */
+  var OTHER = /\u88F8|\u8272\u60C5|\u6DEB|\u81EA\u6740|\u81EA\u6BBA|\u0433\u043E\u043B(\u044B\u0439|\u0430\u044F|\u044B\u0435)|\u043F\u043E\u0440\u043D|\u0441\u0430\u043C\u043E\u0443\u0431\u0438\u0439|\u0639\u0627\u0631\u064A|\u0625\u0628\u0627\u062D\u064A|\u0627\u0646\u062A\u062D\u0627\u0631/;
 
   function blocked(q) {
-    var s = ' ' + String(q || '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' ';
-    for (var i = 0; i < BLOCKED.length; i++) if (s.indexOf(BLOCKED[i]) > -1) return true;
-    return false;
+    var low = String(q || '').toLowerCase();
+    if (OTHER.test(low)) return true;
+    var s = low.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, ' ').trim();
+    return ANYWHERE.test(s) || WORDS.test(s);
   }
 
   window.NC_MEDIA = {

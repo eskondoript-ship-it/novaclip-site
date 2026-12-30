@@ -239,6 +239,19 @@
     else if (e.key === ' ' || e.code === 'Space') e.stopPropagation();
   }, true);
 
+  /* 16b. AND SPACE ON A BUTTON PLAYED THE VIDEO. Somebody going round the editor
+     with Tab could not press anything with Space. A button reached by Tab gets
+     its Space; one that was only clicked last with the mouse does not, so Space
+     still plays after pressing anything. */
+  var byTab = false;
+  window.addEventListener('pointerdown', function () { byTab = false; }, true);
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab') { byTab = true; return; }
+    if (!byTab || (e.key !== ' ' && e.code !== 'Space')) return;
+    var t = e.target;
+    if (t && t.closest && t.closest('button, a[href], summary, [role=button], [role=tab], [role=slider], [role=switch], [role=menuitem]')) e.stopPropagation();
+  }, true);
+
   var origPush = null, lastPushAt = -1e9, pushCtx = '', lastCtx = '', lastCtxGesture = -1;
   var recent = {}, stats = { steps: 0, merged: 0, edits: 0, last: [] };
   function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
@@ -980,6 +993,31 @@
   }
 
   var AFTER = .002;        /* seconds: a clip that starts this little before another one's end comes after it */
+  /* The buttons under the keyframe graph. The first four say how every move of
+     this control arrives; Bounce and Elastic write the little moves at the end
+     of the last one, and pressing another takes those off again. */
+  var EASES = { 'Linear': 'linear', 'Ease In': 'easeIn', 'Ease Out': 'easeOut', 'Ease In Out': 'easeInOut' };
+  var TAILS = { 'Bounce': [[.45, 1, 'easeIn'], [.62, .8, 'easeOut'], [.78, 1, 'easeIn'], [.89, .94, 'easeOut']], 'Elastic': [[.4, 1.2, 'easeOut'], [.6, .9, 'easeInOut'], [.8, 1.05, 'easeInOut']] };
+  function ease(id, prop, name) {
+    var c = clipOf(id), list = c && c.keyframes && c.keyframes[prop];
+    if (!c || !(EASES[name] || TAILS[name])) return false;
+    if (refuseIfLocked(c)) return false;
+    var r = (list || []).filter(function (f) { return f && !f.tailOf; }).sort(function (a, b) { return a.time - b.time; });
+    if (r.length < 2) { say('Add two keyframes first: this is how it moves from one to the next.', 4200); return false; }
+    if (EASES[name]) r = r.map(function (f) { return Object.assign({}, f, { easing: EASES[name] }); });
+    else {
+      var a = r[r.length - 2], b = r[r.length - 1], n = Date.now().toString(36);
+      TAILS[name].forEach(function (s, i) {
+        r.splice(r.length - 1, 0, { id: 'kf_' + n + i, time: +(a.time + (b.time - a.time) * s[0]).toFixed(4), value: +(a.value + (b.value - a.value) * s[1]).toFixed(5), easing: s[2], tailOf: name });
+      });
+      r[r.length - 1] = Object.assign({}, b, { easing: name === 'Bounce' ? 'easeIn' : 'easeInOut' });
+    }
+    try { state().pushHistory(); } catch (e) {}
+    var keys = Object.assign({}, c.keyframes); keys[prop] = r;
+    store().setState({ clips: state().clips.map(function (x) { return x.id === id ? Object.assign({}, x, { keyframes: keys }) : x; }) });
+    return true;
+  }
+
   /* ---- the replacements ---------------------------------------------------- */
   function install() {
     var st = state();
@@ -1198,7 +1236,10 @@
           });
           if (pre.length) store().setState({ assets: s0.assets.concat(pre) });
         } catch (e) {}
-        var r = orig.apply(this, arguments);
+        var called = (state().settings || {}).name, r = orig.apply(this, arguments);
+        /* The name is not an edit to the film: the box at the top still said the
+           new one while the export was saved under the old. */
+        try { if (called != null && state().settings.name !== called) store().setState({ settings: Object.assign({}, state().settings, { name: called }) }); } catch (e) {}
         try {
           var s2 = state(), have = {}, back = [], i;
           for (i = 0; i < s2.assets.length; i++) have[s2.assets[i].id] = 1;
@@ -1334,17 +1375,21 @@
       var r = orig.call(this, assetId, trackId, start);
       try {
         var s2 = state(), made = null, asset = assetOf(assetId);
-        if (!asset || asset.kind !== 'video') return r;
+        if (!asset || asset.kind === 'audio') return r;
         for (i = 0; i < s2.clips.length; i++) if (!before[s2.clips[i].id] && s2.clips[i].assetId === assetId) made = s2.clips[i];
         if (!made) return r;
-        var end = 0, hit = false, a0 = made.start, a1 = made.start + made.duration;
-        for (i = 0; i < s2.clips.length; i++) {
-          var x = s2.clips[i], xa = x.assetId ? assetOf(x.assetId) : null;
-          if (x.id === made.id || x.trackId !== made.trackId || !xa || xa.kind !== 'video') continue;
-          end = Math.max(end, x.start + x.duration);
-          if (x.start < a1 - 1e-6 && x.start + x.duration > a0 + 1e-6) hit = true;
+        var spot = null;
+        /* a meme is laid over what is playing: the first lane that is free there */
+        if (/^meme_/.test(assetId)) { spot = place(made.trackId, made.start, made.duration, made.id); if (spot.trackId === made.trackId && spot.start === made.start) spot = null; }
+        /* THE FIRST FREE PLACE, WHATEVER IT IS. Three pictures added one after
+           another all went on the same five seconds, where only the last one
+           could be seen; and a video did not count a picture as in the way. */
+        else {
+          var at = made.start, on = s2.clips.filter(function (x) { return x.id !== made.id && x.trackId === made.trackId; }).sort(function (x, y) { return x.start - y.start; });
+          for (i = 0; i < on.length; i++) if (on[i].start < at + made.duration - AFTER && at < on[i].start + on[i].duration - AFTER) at = on[i].start + on[i].duration;
+          if (at !== made.start) spot = { trackId: made.trackId, start: +at.toFixed(5) };
         }
-        if (hit) store().setState({ clips: s2.clips.map(function (x) { return x.id === made.id ? Object.assign({}, x, { start: +end.toFixed(5) }) : x; }) });
+        if (spot) store().setState({ clips: s2.clips.map(function (x) { return x.id === made.id ? Object.assign({}, x, spot) : x; }) });
         else {
           /* ...and not a hair after one either. The playhead "at the end"
              of the last clip is usually a frame or two past it, and a clip
@@ -1454,7 +1499,8 @@
         try {
           var c = clipOf(id), a = c && c.assetId ? assetOf(c.assetId) : null;
           var media = c && a && (c.kind === 'video' || c.kind === 'audio') && (a.kind === 'video' || a.kind === 'audio');
-          var frozen = !!(c && c.speed && c.speed.freezeFrame) || !!(before && before.speed && before.speed.freezeFrame);
+          /* held on one frame it can be any length; let go again, only as long as its film */
+          var frozen = !!(c && c.speed && c.speed.freezeFrame);
           if (media && !frozen) {
             var r1 = rateOf(c), dur = c.duration, k = 1;
             if (Math.abs(r1 - r0) > 1e-9) { k = r0 / r1; dur = Math.max(.1, c.duration * k); }
@@ -1554,5 +1600,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
-  window.NC_CORE = { place: place, say: say, stats: stats, locked: locked, draw: drawStats, mend: mend, mended: function () { return mended; }, installed: function () { var st = state(); return !!(st && st.pushHistory && st.pushHistory.__ncCore); } };
+  window.NC_CORE = { ease: ease, place: place, say: say, stats: stats, locked: locked, draw: drawStats, mend: mend, mended: function () { return mended; }, installed: function () { var st = state(); return !!(st && st.pushHistory && st.pushHistory.__ncCore); } };
 })();

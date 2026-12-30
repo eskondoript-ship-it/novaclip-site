@@ -390,7 +390,7 @@
       var t = b.list[i];
       var on = t.id === b.active;
       var n = on ? (store().getState().clips || []).length : (t.clips || []).length;
-      html += '<span class="nc-tl-tab' + (on ? ' on' : '') + '" data-tl="' + t.id + '" ' +
+      html += '<span class="nc-tl-tab' + (on ? ' on' : '') + '" data-tl="' + t.id + '" role="button" tabindex="0" aria-pressed="' + on + '" ' +
               'title="' + esc(t.name) + (on ? ' — double-click to rename' : '') + '">' +
                 esc(t.name) +
                 '<span class="nc-tl-count">' + n + '</span>' +
@@ -407,6 +407,14 @@
       tab.addEventListener('click', function (e) {
         if (e.target && e.target.getAttribute && e.target.getAttribute('data-del')) return;
         switchTo(tab.getAttribute('data-tl'));
+      });
+      /* Enter or Space opens it; on the one that is open, Enter renames it. */
+      tab.addEventListener('keydown', function (e) {
+        if (e.target !== tab || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault(); e.stopPropagation();
+        var id = tab.getAttribute('data-tl');
+        if (tab.classList.contains('on')) { if (e.key === 'Enter') rename(id); } else switchTo(id);
+        var again = document.querySelector('.nc-tl-tab[data-tl="' + id + '"]'); if (again) again.focus();
       });
       tab.addEventListener('dblclick', function () { rename(tab.getAttribute('data-tl')); });
     });

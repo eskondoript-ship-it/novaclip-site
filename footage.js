@@ -174,7 +174,7 @@
   function blocked(q) {
     if (window.NC_MEDIA && NC_MEDIA.blocked) return NC_MEDIA.blocked(q);
     var s = ' ' + String(q || '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' ';
-    for (var i = 0; i < FALLBACK_BLOCK.length; i++) if (s.indexOf(FALLBACK_BLOCK[i]) > -1) return true;
+    for (var i = 0; i < FALLBACK_BLOCK.length; i++) if (s.indexOf(' ' + FALLBACK_BLOCK[i] + ' ') > -1) return true;
     return false;
   }
 

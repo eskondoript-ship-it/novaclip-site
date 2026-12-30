@@ -1,5 +1,5 @@
 /* Projects and timelines: what is opened, saved, missing or removed must be the right project's.
-   node tests/browser/editor-projects.cjs [load|lost|lines|slow]   (each under a minute) */
+   node tests/browser/editor-projects.cjs [load|lost|lines|slow|full]   (each under a minute) */
 const { rig } = require('./rig.cjs'), { seed } = require('./seed.cjs'); let fails = 0; const only = process.argv.slice(2), on = (n) => !only.length || only.includes(n);
 const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : JSON.stringify(more)); };
 /* a media store that can be slow or fail, standing in for a cheap phone */
@@ -76,6 +76,15 @@ const ready = async (p) => { await p.waitForFunction(() => window.__ncStore && d
     const c = await r.newCtx(), p = await c.newPage(); await seed(p, { nc_lang: 'en', novaclip_projects: JSON.stringify([{ id: 'f', name: 'My film', at: 5, clips: 1, thumb: '' }]), novaclip_project_current: 'f', 'novaclip_project:f': JSON.stringify({ at: 5, tracks: [{ id: 't', kind: 'text', name: 'T1' }], clips: [{ id: 'c', kind: 'text', trackId: 't', start: 0, duration: 2, name: 'Text', text: { content: 'hello' } }], assets: [], markers: [] }) });
     await p.route('**/nova.js', async (q) => { await new Promise((z) => setTimeout(z, 12000)); await q.fallback(); }); await p.goto('https://novaclip.org/editor.html', { timeout: 60000 }); await p.waitForFunction(() => window.__ncStore && window.NC_TIMELINES, null, { timeout: 30000 }); await wait(p, 3500);
     say(await p.evaluate(() => __ncStore.getState().clips.length === 1 && !!document.getElementById('ncpj-btn')), 'R4CORE-09 a slow nova.js still opens the project'); say(await p.evaluate(() => !!document.querySelector('#ncARbtn').closest('.show')), 'and the picture shape button is there'); await p.close();
+  }
+  if (on('full')) {
+    /* files that arrive while the one before is still being stored */
+    const p = await fresh(); await t(p, () => { const put = IDBObjectStore.prototype.put; window.puts = 0; IDBObjectStore.prototype.put = function (...a) { puts++; const k = this, tx = this.transaction; const q = put.apply(this, a); const end = performance.now() + 5000; const hold = () => { if (puts === 1 && performance.now() < end) { const g = k.count(); g.onsuccess = hold; } }; hold(); return q; }; pic('m1', 0); keep(); });
+    await wait(p, 5); await t(p, () => { pic('m2', 5); keep(); }); await wait(p, 5); await t(p, () => { pic('m3', 10); keep(); }); await wait(p, 8500);
+    say(await t(p, () => files()) === 'm1,m2,m3', 'R4CORE-30 files added while others are being stored are stored too', await t(p, () => files()));
+    /* no room, even without the little pictures */
+    await t(p, () => { const l = JSON.parse(localStorage.novaclip_projects); l.push({ id: 'other', name: 'Other', at: 1, clips: 1, thumb: 'data:pic' }); localStorage.novaclip_projects = JSON.stringify(l); const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (/^novaclip_project:/.test(k)) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; addWord('x', 20); keep(); }); await wait(p, 500);
+    say(await t(p, () => JSON.parse(localStorage.novaclip_projects).find((x) => x.id === 'other').thumb) === 'data:pic', 'R4CORE-30 a save that cannot succeed leaves the other projects their pictures', await t(p, () => localStorage.novaclip_projects)); await p.close();
   }
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
