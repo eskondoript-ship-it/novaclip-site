@@ -502,7 +502,21 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     l.cache = c; l.dirty = false;
     return c;
   }
-  function touch(l) { l.dirty = true; l.cache = null; l.maskCache = null; }
+  /* All of it changed, or only the box r: then what was worked out before is
+     mended there and stays good. */
+  function touch(l, r) {
+    if (!r || l.dirty || !l.cache || (l.mask && l.maskOn && !l.maskCache)) { l.dirty = true; l.cache = null; l.maskCache = null; return; }
+    if (l.cache !== l.canvas) l.cache.getContext('2d').putImageData(applyAdjust(ctxOf(l).getImageData(r.x, r.y, r.w, r.h), l.adj), r.x, r.y);
+    if (!l.mask || !l.maskOn) { l.maskCache = null; return; }
+    var cx = l.maskCache.getContext('2d');
+    cx.save();
+    cx.beginPath(); cx.rect(r.x, r.y, r.w, r.h); cx.clip();
+    cx.clearRect(r.x, r.y, r.w, r.h);
+    cx.drawImage(l.cache, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    cx.globalCompositeOperation = 'destination-in';
+    cx.drawImage(l.mask, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    cx.restore();
+  }
 
   /* A layer's effective pixels: adjustments applied, then the mask multiplied
      in by using the mask's alpha to knock the surface's alpha down. Masks and
@@ -526,18 +540,20 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
      ========================================================================== */
   var flat = makeCanvas(1, 1), fctx = flat.getContext('2d', { willReadFrequently: true });
 
-  function composite() {
-    if (flat.width !== doc.w || flat.height !== doc.h) { flat.width = doc.w; flat.height = doc.h; }
-    fctx.clearRect(0, 0, doc.w, doc.h);
+  function composite(r) {
+    if (flat.width !== doc.w || flat.height !== doc.h) { flat.width = doc.w; flat.height = doc.h; r = null; }
+    if (!r) r = { x: 0, y: 0, w: doc.w, h: doc.h };
+    fctx.save();
+    fctx.beginPath(); fctx.rect(r.x, r.y, r.w, r.h); fctx.clip();
+    fctx.clearRect(r.x, r.y, r.w, r.h);
     for (var i = 0; i < doc.layers.length; i++) {
       var l = doc.layers[i];
       if (!l.visible || l.opacity <= 0) continue;
       fctx.globalAlpha = l.opacity;
       fctx.globalCompositeOperation = l.blend;
-      fctx.drawImage(maskedSurface(l), 0, 0);
+      fctx.drawImage(maskedSurface(l), r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
     }
-    fctx.globalAlpha = 1;
-    fctx.globalCompositeOperation = 'source-over';
+    fctx.restore();
     return flat;
   }
 
@@ -579,10 +595,45 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   function render() {
     if (!loaded) return;
     composite();
+    small = null; rough = false;
     present();
     paintHistogram();
     paintLayers();
   }
+  /* While something is being dragged: only what changed, and not the histogram
+     and the thumbnails, which are painted when it is let go. */
+  function renderPart(r) { composite(r); present(); }
+
+  /* While a slider is being dragged: the same sums on a copy about as large as
+     the screen can show. All of a phone photo took half a second a step. */
+  var small = null, rough = false;
+  function preview() {
+    if (doc.w * doc.h <= 1.5e6) { render(); return; }
+    var k = Math.min(1, Math.sqrt(8e5 / (doc.w * doc.h)), Math.max(.02, zoom * part.dpr));
+    if (!small || small.k !== k) small = { k: k, of: {}, out: makeCanvas(Math.max(1, Math.round(doc.w * k)), Math.max(1, Math.round(doc.h * k))) };
+    var o = small.out, g = o.getContext('2d'), W = o.width, H = o.height;
+    function less(c) { var t = makeCanvas(W, H); t.getContext('2d', { willReadFrequently: true }).drawImage(c, 0, 0, W, H); return t; }
+    g.clearRect(0, 0, W, H);
+    doc.layers.forEach(function (l) {
+      if (!l.visible || l.opacity <= 0) return;
+      var m = small.of[l.id] || (small.of[l.id] = { raw: less(l.canvas), mask: l.mask && l.maskOn ? less(l.mask) : null }), is = JSON.stringify(l.adj);
+      if (m.is !== is) {
+        m.is = is; m.pic = m.raw;
+        if (m.mask || !isNeutral(l.adj)) {
+          m.pic = makeCanvas(W, H); var c = m.pic.getContext('2d');
+          c.putImageData(applyAdjust(m.raw.getContext('2d').getImageData(0, 0, W, H), l.adj), 0, 0);
+          if (m.mask) { c.globalCompositeOperation = 'destination-in'; c.drawImage(m.mask, 0, 0); }
+        }
+      }
+      g.globalAlpha = l.opacity; g.globalCompositeOperation = l.blend;
+      g.drawImage(m.pic, 0, 0);
+    });
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    rough = true;
+    present(o);
+  }
+  /* let go: all of it, if what is on the screen was the small copy */
+  function settle() { if (rough) render(); }
 
   /* To a zoom, with the picture under (cx, cy) staying where it is. */
   function zoomTo(z, cx, cy) {
@@ -969,15 +1020,14 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       if (!l || l.locked) { toast('That layer is locked'); return; }
       push();
       drag = { mode: 'clone', last: p, off: { x: p.x - cloneSrc.x, y: p.y - cloneSrc.y } };
-      cloneTo(p, p, drag.off); render();
+      renderPart(cloneTo(p, p, drag.off));
       return;
     }
     if (tool === 'brush' || tool === 'eraser') {
       if (!l || l.locked) { toast('That layer is locked'); return; }
       push();
       drag = { mode: 'paint', last: p };
-      strokeTo(p, p);
-      render();
+      renderPart(strokeTo(p, p));
       return;
     }
   });
@@ -1020,8 +1070,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       return;
     }
     if (drag.mode === 'shape') { shapePreview = norm(drag.x0, drag.y0, p.x, p.y); drawOverlay(); return; }
-    if (drag.mode === 'paint') { strokeTo(drag.last, p); drag.last = p; render(); return; }
-    if (drag.mode === 'clone') { cloneTo(drag.last, p, drag.off); drag.last = p; render(); return; }
+    if (drag.mode === 'paint') { renderPart(strokeTo(drag.last, p)); drag.last = p; return; }
+    if (drag.mode === 'clone') { renderPart(cloneTo(drag.last, p, drag.off)); drag.last = p; return; }
     if (drag.mode === 'move') {
       var l = active();
       if (!l) return;
@@ -1033,7 +1083,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         mx.clearRect(0, 0, doc.w, doc.h);
         mx.drawImage(drag.mask, p.x - drag.x0, p.y - drag.y0);
       }
-      touch(l); render();
+      touch(l); renderPart();
       return;
     }
   });
@@ -1082,7 +1132,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   function layInk(l, d, a, b) {
     var r = brush.size / 2 + 2, x = Math.max(0, Math.floor(Math.min(a.x, b.x) - r)), y = Math.max(0, Math.floor(Math.min(a.y, b.y) - r));
     var w = Math.min(doc.w, Math.ceil(Math.max(a.x, b.x) + r)) - x, h = Math.min(doc.h, Math.ceil(Math.max(a.y, b.y) + r)) - y;
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0) return { x: 0, y: 0, w: 1, h: 1 };
     var cx = d.onMask ? l.mask.getContext('2d', { willReadFrequently: true }) : ctxOf(l);
     cx.save();
     cx.beginPath(); cx.rect(x, y, w, h); cx.clip();
@@ -1093,7 +1143,9 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     cx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
     cx.drawImage(d.ink, x, y, w, h, x, y, w, h);
     cx.restore();
-    touch(l);
+    var r = { x: x, y: y, w: w, h: h };
+    touch(l, r);
+    return r;
   }
   /* a line from a to b, or a round dot when there is no line */
   function mark(g, a, b) {
@@ -1116,7 +1168,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         g.fillStyle = s; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
       }
     }
-    layInk(l, drag, a, b);
+    return layInk(l, drag, a, b);
   }
 
   function hexA(hex, a) {
@@ -1143,7 +1195,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     p.setTransform(new DOMMatrix().translate(off.x, off.y));
     g.fillStyle = g.strokeStyle = p;
     mark(g, a, b);
-    layInk(l, drag, a, b);
+    return layInk(l, drag, a, b);
   }
   function snapOf(cv) { var c = makeCanvas(cv.width, cv.height); c.getContext('2d').drawImage(cv, 0, 0); return c; }
 
@@ -1264,6 +1316,30 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     return sel ? sel : { x: 0, y: 0, w: doc.w, h: doc.h };
   }
 
+  /* How strong Pixelate and Blur are, 1 to 10. With a selection they go by its
+     size: a face with a box around it becomes about eight blocks across, on a
+     small picture and on a large one. */
+  var strong = { pix: 5, blur: 5 };
+  function strength() {
+    var r = region(), side = Math.min(r.w, r.h), b = strong.blur / 5;
+    var block = sel ? Math.max(12 * unit(), side / 8) : Math.max(12, Math.max(doc.w, doc.h) / 50);
+    return { pix: Math.max(2, Math.round(block * strong.pix / 5)),
+             blur: Math.max(1, Math.round(Math.max(4 * unit(), sel ? side / 30 : 0) * b * b)) };
+  }
+
+  /* THE PIXEL WORK RUNS IN TWO PLACES. On a small picture straight away; on a
+     large one in a worker, because on a phone photo it takes seconds and a page
+     that does not answer for that long is offered for closing. A worker is given
+     the text of these functions, so filterKit() and what photo-fx.js adds to it
+     may use nothing but what is handed in: P is the document here, and a
+     stand-in with the same few parts over there. */
+  function filterKit(P) {
+  var active = P.active, region = P.region, ctxOf = P.ctxOf, touch = P.touch;
+
+  /* See-through pixels have a colour too, usually black, and it is not one
+     anybody sees. Each neighbour counts for as much as it can be seen, and the
+     rest of its share goes to the pixel in the middle: otherwise every cut-out,
+     sticker and word on its own layer got a dark rim. */
   function convolve(kernel, divisor, bias) {
     var l = active(); if (!l) return;
     var r = region(), cx = ctxOf(l);
@@ -1276,16 +1352,20 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
     for (var y = 0; y < H; y++) {
       for (var x = 0; x < W; x++) {
-        var ro = 0, go = 0, bo = 0;
+        var ro = 0, go = 0, bo = 0, di = (y * W + x) * 4;
+        if (!src[di + 3]) continue;
         for (var ky = 0; ky < side; ky++) {
           for (var kx = 0; kx < side; kx++) {
             var sy = Math.min(H - 1, Math.max(0, y + ky - half));
             var sx = Math.min(W - 1, Math.max(0, x + kx - half));
-            var si = (sy * W + sx) * 4, k = kernel[ky * side + kx];
+            var si = (sy * W + sx) * 4, k = kernel[ky * side + kx], see = src[si + 3] / 255;
+            if (see < 1) {
+              ro += k * (1 - see) * src[di]; go += k * (1 - see) * src[di + 1]; bo += k * (1 - see) * src[di + 2];
+              k *= see;
+            }
             ro += src[si] * k; go += src[si + 1] * k; bo += src[si + 2] * k;
           }
         }
-        var di = (y * W + x) * 4;
         d[di] = ro / divisor + bias;
         d[di + 1] = go / divisor + bias;
         d[di + 2] = bo / divisor + bias;
@@ -1293,6 +1373,75 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     }
     cx.putImageData(img, r.x, r.y);
     touch(l);
+  }
+
+  /* A soft copy of the pixels, colours weighted by how far they can be seen.
+     Three running averages come out as a gaussian and take the same time at any
+     radius; up to 3 the real curve is as quick. The time used to grow with the
+     radius: Tilt shift on a phone photo took half a minute. */
+  function blurData(d, W, H, radius) {
+    var out = new Uint8ClampedArray(d), sigma = radius / 2, i, c, x, y;
+    if (radius < 1) return out;
+    var most = Math.max(W, H), solid = true, kern = null, boxes = [];
+    for (i = 3; i < d.length; i += 4) if (d[i] !== 255) { solid = false; break; }
+    if (radius <= 3) {
+      kern = []; var sum = 0;
+      for (i = -radius; i <= radius; i++) { kern.push(Math.exp(-(i * i) / (2 * sigma * sigma))); sum += kern[i + radius]; }
+      kern = kern.map(function (v) { return v / sum; });
+    } else {
+      var wl = Math.floor(Math.sqrt(4 * sigma * sigma + 1)); if (wl % 2 === 0) wl--;
+      var m = Math.round((12 * sigma * sigma - 3 * wl * wl - 12 * wl - 9) / (-4 * wl - 4));
+      for (i = 0; i < 3; i++) boxes.push((i < m ? wl : wl + 2) >> 1);
+    }
+    var one = [], two = [], chans = solid ? 3 : 4;
+    for (c = 0; c < 4; c++) { one.push(new Float32Array(most)); two.push(new Float32Array(most)); }
+
+    function box(s, t, n, r) {
+      var w = 2 * r + 1, last = n - 1, sum = s[0] * (r + 1), k;
+      for (k = 1; k <= r; k++) sum += s[k < last ? k : last];
+      for (k = 0; k < n; k++) {
+        t[k] = sum / w;
+        sum += s[k + r + 1 < last ? k + r + 1 : last] - s[k - r > 0 ? k - r : 0];
+      }
+    }
+    function curve(s, t, n) {
+      for (var k = 0; k < n; k++) {
+        var sum = 0;
+        for (var j = -radius; j <= radius; j++) { var q = k + j; sum += s[q < 0 ? 0 : q >= n ? n - 1 : q] * kern[j + radius]; }
+        t[k] = sum;
+      }
+    }
+    /* one row or one column: n pixels, step bytes apart */
+    function line(at, step, n) {
+      var R = one[0], G = one[1], B = one[2], A = one[3], k, p, a;
+      for (k = 0, p = at; k < n; k++, p += step) {
+        if (solid) { R[k] = out[p]; G[k] = out[p + 1]; B[k] = out[p + 2]; }
+        else { a = out[p + 3] / 255; R[k] = out[p] * a; G[k] = out[p + 1] * a; B[k] = out[p + 2] * a; A[k] = a; }
+      }
+      for (var c = 0; c < chans; c++) {
+        if (kern) { curve(one[c], two[c], n); continue; }
+        box(one[c], two[c], n, boxes[0]); box(two[c], one[c], n, boxes[1]); box(one[c], two[c], n, boxes[2]);
+      }
+      R = two[0]; G = two[1]; B = two[2]; A = two[3];
+      for (k = 0, p = at; k < n; k++, p += step) {
+        if (solid) { out[p] = R[k]; out[p + 1] = G[k]; out[p + 2] = B[k]; }
+        else {
+          a = A[k];
+          if (a < 0.0005) { out[p + 3] = 0; continue; }
+          out[p] = R[k] / a; out[p + 1] = G[k] / a; out[p + 2] = B[k] / a; out[p + 3] = a * 255;
+        }
+      }
+    }
+    for (y = 0; y < H; y++) line(y * W * 4, 4, W);
+    for (x = 0; x < W; x++) line(x * 4, W * 4, H);
+    return out;
+  }
+  /* the picture itself made soft, its edges with it */
+  function blur(radius) {
+    var l = active(); if (!l) return;
+    var r = region(), cx = ctxOf(l), img = cx.getImageData(r.x, r.y, r.w, r.h);
+    img.data.set(blurData(img.data, r.w, r.h, radius));
+    cx.putImageData(img, r.x, r.y); touch(l);
   }
 
   function pixelate(size) {
@@ -1304,10 +1453,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         var sr = 0, sg = 0, sb = 0, sa = 0, n = 0;
         for (var j = 0; j < size && y + j < r.h; j++)
           for (var i = 0; i < size && x + i < r.w; i++) {
-            var k = ((y + j) * r.w + (x + i)) * 4;
-            sr += d[k]; sg += d[k + 1]; sb += d[k + 2]; sa += d[k + 3]; n++;
+            var k = ((y + j) * r.w + (x + i)) * 4, a = d[k + 3];
+            sr += d[k] * a; sg += d[k + 1] * a; sb += d[k + 2] * a; sa += a; n++;
           }
-        sr /= n; sg /= n; sb /= n; sa /= n;
+        if (!sa) continue;
+        sr /= sa; sg /= sa; sb /= sa; sa /= n;
         for (j = 0; j < size && y + j < r.h; j++)
           for (i = 0; i < size && x + i < r.w; i++) {
             var m = ((y + j) * r.w + (x + i)) * 4;
@@ -1326,25 +1476,14 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     cx.putImageData(img, r.x, r.y); touch(l);
   }
 
-  /* How strong Pixelate and Blur are, 1 to 10. With a selection they go by its
-     size: a face with a box around it becomes about eight blocks across, on a
-     small picture and on a large one. */
-  var strong = { pix: 5, blur: 5 };
-  function strength() {
-    var r = region(), side = Math.min(r.w, r.h), b = strong.blur / 5;
-    var block = sel ? Math.max(12 * unit(), side / 8) : Math.max(12, Math.max(doc.w, doc.h) / 50);
-    return { pix: Math.max(2, Math.round(block * strong.pix / 5)),
-             blur: Math.max(1, Math.round(Math.max(4 * unit(), sel ? side / 30 : 0) * b * b)) };
-  }
-
   var FILTERS = {
     'Sharpen':   function () { convolve([0, -1, 0, -1, 5, -1, 0, -1, 0]); },
     'Sharpen +': function () { convolve([-1, -1, -1, -1, 9, -1, -1, -1, -1]); },
-    'Soften':    function () { convolve([1, 2, 1, 2, 4, 2, 1, 2, 1]); },
-    'Blur':      function () { convolve([1, 1, 1, 1, 1, 1, 1, 1, 1]); },
+    'Soften':    function () { blur(Math.max(1, Math.round(2 * P.unit()))); },
+    'Blur':      function () { blur(P.strength().blur); },
     'Emboss':    function () { convolve([-2, -1, 0, -1, 1, 1, 0, 1, 2], 1, 0); },
     'Edges':     function () { convolve([0, 1, 0, 1, -4, 1, 0, 1, 0], 1, 128); },
-    'Pixelate':  function () { pixelate(strength().pix); },
+    'Pixelate':  function () { pixelate(P.strength().pix); },
     'Posterize': function () {
       var lv = 5, step = 255 / (lv - 1);
       pointFilter(function (d, i) {
@@ -1376,6 +1515,72 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       });
     }
   };
+  return { FILTERS: FILTERS, convolve: convolve, blurData: blurData, pixelate: pixelate, pointFilter: pointFilter };
+  }
+
+  var KIT = filterKit({ active: active, region: region, ctxOf: ctxOf, touch: touch, unit: unit, strength: strength,
+    brush: function () { return brush; } });
+  var FILTERS = KIT.FILTERS;
+  var moreFilters = [];                  /* photo-fx.js puts its own in here, for the worker */
+
+  /* ==========================================================================
+     RUNNING ONE
+     ========================================================================== */
+  var working = null;                    /* the one that is running, with its way out */
+  function filterWorker() {
+    var src = 'onmessage=function(e){var m=e.data,img={data:new Uint8ClampedArray(m.buf),width:m.r.w,height:m.r.h},' +
+      'cx={getImageData:function(){return img},putImageData:function(){}},' +
+      'P={active:function(){return m},region:function(){return m.r},ctxOf:function(){return cx},touch:function(){},' +
+      'unit:function(){return m.unit},strength:function(){return m.strength},brush:function(){return m.brush}};' +
+      'try{var K=(' + filterKit + ')(P);' + moreFilters.map(function (f) { return '(' + f + ')(P,K);'; }).join('') +
+      'K.FILTERS[m.name]();postMessage({buf:m.buf},[m.buf])}catch(x){postMessage({failed:String(x)})}}';
+    var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = new Worker(url);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    return w;
+  }
+  function busyCard(stop) {
+    var v = document.createElement('div');
+    v.id = 'ncpbusy';
+    v.style.cssText = 'position:fixed;inset:0;z-index:9998;display:grid;place-items:center;background:rgba(5,7,14,.45)';
+    v.innerHTML = '<div role="status" style="display:flex;gap:14px;align-items:center;padding:12px 18px;border-radius:14px;' +
+      'background:#0C1220;color:#EAF2FF;border:1px solid rgba(255,255,255,.16);font-weight:600">' +
+      '<span>Working…</span><button type="button" style="min-height:40px;color:#EAF2FF">Cancel</button></div>';
+    v.querySelector('button').onclick = stop;
+    document.body.appendChild(v);
+    v.querySelector('button').focus({ preventScroll: true });
+    return v;
+  }
+  function runFilter(name) {
+    var l = active(); if (!l || working) return;
+    function here() {
+      push();
+      try { FILTERS[name](); } catch (e) { toast('That filter failed on this image'); }
+      render(); paintDock();
+    }
+    var r = Object.assign({}, region());
+    if (r.w * r.h <= 250000) { here(); return; }
+
+    var w = null, card, back = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.filter;
+    function end() {
+      if (w) w.terminate();
+      card.remove(); working = null;
+      var b = back && $('dock').querySelector('[data-filter="' + back + '"]'); if (b) b.focus({ preventScroll: true });
+    }
+    working = { stop: function () { end(); toast('Stopped. Nothing was changed.'); } };
+    card = busyCard(working.stop);
+    /* no worker here: the old way, once the card is on the screen */
+    function slow() { setTimeout(function () { if (!working) return; try { here(); } finally { w = null; end(); } }, 60); }
+    try { w = filterWorker(); } catch (e) { slow(); return; }
+    w.onerror = function (e) { if (e.preventDefault) e.preventDefault(); w.terminate(); w = null; slow(); };
+    w.onmessage = function (e) {
+      if (e.data.failed) { end(); toast('That filter failed on this image'); return; }
+      push();
+      ctxOf(l).putImageData(new ImageData(new Uint8ClampedArray(e.data.buf), r.w, r.h), r.x, r.y);
+      touch(l); render(); paintDock(); end();
+    };
+    var buf = ctxOf(l).getImageData(r.x, r.y, r.w, r.h).data.buffer;
+    w.postMessage({ name: name, buf: buf, r: r, unit: unit(), strength: strength(), brush: Object.assign({}, brush) }, [buf]);
+  }
 
   /* ==========================================================================
      TRANSFORMS — whole document
@@ -1542,11 +1747,15 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     cx.clearRect(0, 0, w, h);
 
     /* Sampled, not exhaustive. Reading twelve million pixels on every slider
-       move is what makes an editor feel broken; every 7th pixel gives the same
-       shape for a 64px-tall drawing. */
-    var img = composite().getContext('2d').getImageData(0, 0, doc.w, doc.h).data;
+       move is what makes an editor feel broken; a copy of at most 400 pixels,
+       picked and not mixed, gives the same shape for a 64px-tall drawing. */
+    var k = Math.min(1, 400 / Math.max(doc.w, doc.h)), few = makeCanvas(Math.max(1, doc.w * k | 0), Math.max(1, doc.h * k | 0));
+    var fx = few.getContext('2d', { willReadFrequently: true });
+    fx.imageSmoothingEnabled = false;
+    fx.drawImage(flat, 0, 0, few.width, few.height);
+    var img = fx.getImageData(0, 0, few.width, few.height).data;
     var R = new Uint32Array(256), G = new Uint32Array(256), B = new Uint32Array(256);
-    for (var i = 0; i < img.length; i += 28) { R[img[i]]++; G[img[i + 1]]++; B[img[i + 2]]++; }
+    for (var i = 0; i < img.length; i += 4) { R[img[i]]++; G[img[i + 1]]++; B[img[i + 2]]++; }
     var max = 1;
     for (i = 1; i < 255; i++) { max = Math.max(max, R[i], G[i], B[i]); }
 
@@ -1905,9 +2114,9 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       before(this);
       l.opacity = this.value / 100;
       this.nextElementSibling.textContent = this.value + '%';
-      render();
+      preview();
     });
-    on('lOpacity', 'onchange', function () { this.__held = false; scheduleSave(); });
+    on('lOpacity', 'onchange', function () { this.__held = false; settle(); scheduleSave(); });
     on('lBlend', 'onchange', function () { push(); l.blend = this.value; render(); paintLayers(); });
     on('lName', 'onchange', function () { l.name = this.value.slice(0, 40) || l.name; paintLayers(); });
 
@@ -1989,9 +2198,9 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         l.adj[r.dataset.adj] = +r.value;
         var v = $('dock').querySelector('[data-val="' + r.dataset.adj + '"]');
         if (v) v.textContent = r.value;
-        touch(l); render();
+        touch(l); preview();
       };
-      r.onchange = function () { r.__held = false; scheduleSave(); };
+      r.onchange = function () { r.__held = false; settle(); scheduleSave(); };
     });
     on('aReset', 'onclick', function () {
       push(); l.adj = Object.assign({}, DEFAULT_ADJ); touch(l); render(); paintDock();
@@ -2074,10 +2283,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
     $('dock').querySelectorAll('[data-filter]').forEach(function (b) {
       b.onclick = function () {
-        push();
-        var name = b.dataset.filter;
-        try { FILTERS[name](); } catch (e) { toast('That filter failed on this image'); }
-        render(); paintDock();
+        runFilter(b.dataset.filter);
       };
     });
 
@@ -2099,6 +2305,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
   var spaceHeld = false, prevTool = null;
   addEventListener('keydown', function (e) {
+    if (working) { if (e.key === 'Escape') working.stop(); return; }
     var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || ''));
     if (e.code === 'Space' && !typing && !spaceHeld) {
       spaceHeld = true; prevTool = tool; setTool('pan'); e.preventDefault(); return;
@@ -2199,9 +2406,15 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     },
 
     /* the three pixel loops the effects are written in terms of */
-    pointFilter: pointFilter,
-    convolve: convolve,
-    pixelate: pixelate,
+    pointFilter: KIT.pointFilter,
+    convolve: KIT.convolve,
+    pixelate: KIT.pixelate,
+    /* the same, together; add(fn) runs fn(P, kit) here and again in the worker */
+    kit: KIT,
+    add: function (fn) { moreFilters.push(fn); return fn(window.NC_PHOTO, KIT); },
+    /* one filter by its name, with an Undo step, and off the page when it is large */
+    run: runFilter,
+    busy: function () { return !!working; },
 
     /* UI */
     brush: function () { return brush; },
