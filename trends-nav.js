@@ -117,6 +117,79 @@
     try { localStorage.setItem(IDEAS_KEY, JSON.stringify(all)); } catch (e) {}
   }
 
+  /* WHAT SOMEBODY TYPED STAYS TYPED.
+     Opening another row redraws the panel, and everything in its boxes went
+     with it: a script, its topic, and an AI answer that had used up a request.
+     Each box is now written down on this device as it changes and put back
+     when its panel opens, until Clear is pressed. `kept` is the same thing in
+     memory, for a browser that has no room or no storage. */
+  var DRAFTS = 'nc_studio_drafts', kept = {};
+  function drafts() {
+    try { var d = JSON.parse(localStorage.getItem(DRAFTS) || '{}'); if (d && typeof d === 'object') return Object.assign({}, d, kept); }
+    catch (e) {}
+    return Object.assign({}, kept);
+  }
+  function putDraft(name, vals) {
+    var all = drafts();
+    if (vals) all[name] = Object.assign({}, all[name], vals); else delete all[name];
+    delete kept[name];
+    try { localStorage.setItem(DRAFTS, JSON.stringify(all)); }
+    catch (e) { if (vals) kept[name] = all[name]; }
+  }
+  function clearButton(cls, press) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = cls;
+    b.setAttribute('data-t', 'st_clear'); b.textContent = tr('st_clear') || 'Clear';
+    b.addEventListener('click', press);
+    return b;
+  }
+  /* `ids` are the boxes of panel `name`; the Clear button goes at the end of
+     `row`. Answers whether there was anything to put back. */
+  function keepBoxes(box, name, ids, row, cleared, cls) {
+    var els = ids.map(function (id) { return $('#' + id, box); }), was = drafts()[name];
+    var plain = els.map(function (el) { return el.value; });
+    function save() {
+      var o = {};
+      els.forEach(function (el) { o[el.id] = el.value; });
+      putDraft(name, o);
+    }
+    els.forEach(function (el, i) {
+      if (was && typeof was[el.id] === 'string') {
+        el.value = was[el.id];
+        if (el.tagName === 'SELECT' && el.selectedIndex < 0) el.value = plain[i];
+      }
+      el.addEventListener('input', save);
+      el.addEventListener('change', save);
+    });
+    row.appendChild(clearButton(cls || 'ghost', function () {
+      var long = els.some(function (el) { return el.tagName === 'TEXTAREA' && el.value.trim(); });
+      if (long && !window.confirm(tr('st_clear_sure') || 'Clear what is written here? This cannot be undone.')) return;
+      els.forEach(function (el, i) { el.value = plain[i]; el.dispatchEvent(new Event('input', { bubbles: true })); });
+      if (cleared) cleared();
+      /* written down as empty, or the category would fill the box again */
+      save();
+    }));
+    return !!was;
+  }
+  /* A title sent from one panel to another. It replaces what is in the box it
+     was sent to, once; the panel it came from keeps its own words. */
+  function handSeed(v, to) {
+    try { sessionStorage.setItem('nc_trend_seed', v || ''); sessionStorage.setItem('nc_seed_for', to); } catch (e) {}
+  }
+  function takeSeed(panel, el, had) {
+    try {
+      var v = sessionStorage.getItem('nc_trend_seed'), sent = sessionStorage.getItem('nc_seed_for') === panel;
+      if (sent) sessionStorage.removeItem('nc_seed_for');
+      if (v && (sent || (!had && !el.value))) { el.value = v; el.dispatchEvent(new Event('input')); }
+    } catch (e) {}
+  }
+  /* For the panels drawn by clipper.js and posted.js, which have one box each. */
+  window.NC_STUDIO_KEEP = {
+    get: function (name) { return (drafts()[name] || {}).text; },
+    put: function (name, text) { putDraft(name, { text: text }); },
+    clearButton: function (cls, name, then) { return clearButton(cls, function () { putDraft(name, null); then(); }); }
+  };
+
   /* What this creator makes, from categories.js. '' when nothing is set, so a
      prompt is never padded with a sentence that says nothing. */
   function catNote() {
@@ -1350,12 +1423,13 @@
 
     /* Their own category, so the box is not empty on a page whose whole job is
        to answer "what should I make". */
-    if (!niche.value && window.NC_CATEGORY && window.NC_CATEGORY.seed) {
+    var hadNiche = keepBoxes(box, 'trends', ['ncxNiche', 'ncxWhen', 'ncxSize'], $('.ts-picks', box), null, 'nc-chip');
+    if (!hadNiche && window.NC_CATEGORY && window.NC_CATEGORY.seed) {
       niche.value = window.NC_CATEGORY.seed() || '';
     }
     try {
       var carried = sessionStorage.getItem('nc_trend_niche');
-      if (carried) { niche.value = carried; sessionStorage.removeItem('nc_trend_niche'); }
+      if (carried) { niche.value = carried; sessionStorage.removeItem('nc_trend_niche'); niche.dispatchEvent(new Event('input')); }
     } catch (e) {}
 
     function setAi(state, key) {
@@ -2090,9 +2164,7 @@
             b.removeAttribute('data-t');
             return;
           }
-          try {
-            sessionStorage.setItem('nc_trend_seed', it.name || '');
-          } catch (e) {}
+          handSeed(it.name, to === 'ideas' ? 'ideas' : 'scripts');
           shut();
           var h = host(); if (h) h.dataset.view = '';
           location.hash = to === 'ideas' ? '/ideas' : '/scripts';
@@ -2371,7 +2443,7 @@
 
       wrap.querySelectorAll('[data-sw]').forEach(function (b) {
         b.addEventListener('click', function () {
-          try { sessionStorage.setItem('nc_trend_seed', b.dataset.sw); } catch (e) {}
+          handSeed(b.dataset.sw, 'scripts');
           var bx = host();
           if (bx) bx.dataset.view = '';
           location.hash = '/scripts';
@@ -2392,17 +2464,15 @@
     }
     paintSaved();
 
-    try {
-      var s0 = sessionStorage.getItem('nc_trend_seed');
-      if (s0 && !seed.value) seed.value = s0;
-    } catch (e) {}
+    var hadIdeas = keepBoxes(box, 'ideas', ['ncxSeed', 'ncxShape', 'ncxAud', 'ncxILen', 'ncxEnergy', 'ncxGear', 'ncxCount'], $('#ncxIdeaGo', box).parentNode);
+    takeSeed('ideas', seed, hadIdeas);
     /* Failing that, what they told the site they make. An empty box on the
        page whose whole job is telling somebody what to film is the page
        asking THEM the question they came here to have answered — and the
        answer was already on the device. A seed from a previous search still
        wins, because that is a more recent statement of intent than a category
        chosen once. */
-    if (!seed.value && window.NC_CATEGORY && window.NC_CATEGORY.seed) {
+    if (!hadIdeas && !seed.value && window.NC_CATEGORY && window.NC_CATEGORY.seed) {
       seed.value = window.NC_CATEGORY.seed();
     }
 
@@ -2509,10 +2579,8 @@
                than a variable because the Scripts panel reads its seed on
                build, and this survives a reload of the app. The shape travels
                with it, so a POV idea does not become a talking-head script. */
-            try {
-              sessionStorage.setItem('nc_trend_seed', it.title || '');
-              sessionStorage.setItem('nc_shape_seed', shapeId);
-            } catch (e) {}
+            handSeed(it.title, 'scripts');
+            try { sessionStorage.setItem('nc_shape_seed', shapeId); } catch (e) {}
             var box2 = host();
             if (box2) box2.dataset.view = '';   /* force Scripts to rebuild with the new seed */
             location.hash = '/scripts';
@@ -2694,9 +2762,10 @@
     /* If the reader came from a trend or an idea, use it — and the format
        comes with it, so an idea picked as a POV does not quietly become a
        talking-head script two clicks later. */
+    var hadScript = keepBoxes(box, 'scripts', ['ncxTopic', 'ncxSShape', 'ncxLen', 'ncxTone', 'ncxHook', 'ncxEnd', 'ncxOut'], write.parentNode,
+      function () { beats.innerHTML = ''; sayEl.style.display = 'none'; enable(); });
+    takeSeed('scripts', topic, hadScript);
     try {
-      var s1 = sessionStorage.getItem('nc_trend_seed');
-      if (s1 && !topic.value) topic.value = s1;
       var s2 = sessionStorage.getItem('nc_shape_seed');
       if (s2) { $('#ncxSShape', box).value = s2; sessionStorage.removeItem('nc_shape_seed'); }
     } catch (e) {}
@@ -2708,6 +2777,7 @@
       if (aiBtn) aiBtn.disabled = !has;
     }
     out.addEventListener('input', enable);
+    enable();
 
     copy.addEventListener('click', function () {
       if (!out.value.trim()) return;
@@ -2822,6 +2892,11 @@
                  r.say + (r.do ? '\n[on screen: ' + r.do + ']' : '');
         }).join('\n\n');
         enable();
+        /* Written down even if another row was opened while the AI was busy: the
+           request is spent, so the answer waits in the box. */
+        putDraft('scripts', { ncxOut: out.value });
+        var now = box.dataset.view === 'scripts' ? $('#ncxOut', box) : null;
+        if (now && now !== out) { now.value = out.value; now.dispatchEvent(new Event('input')); }
         say(sayEl, 'ok', tr('st_s_ok'));
         try { if (typeof window.saveHist === 'function') window.saveHist('Scripts', t, out.value); } catch (e) {}
       } catch (err) {
@@ -2839,6 +2914,7 @@
      with or without a network. The background is the one part that can come
      from the image model — described in a sentence instead of hunting for a
      photo — and when it cannot, everything else still draws. */
+  var lastPhoto = null;     /* the picture on the thumbnail, for as long as this page is open */
   function thumbPanel(box) {
     if (box.dataset.view === 'thumbnails') return;
     box.dataset.view = 'thumbnails';
@@ -2876,7 +2952,9 @@
     var c = $('#ncxCanvas', box), ctx = c.getContext('2d');
     var title = $('#ncxTitle', box), sub = $('#ncxSub', box), look = $('#ncxLook', box);
     var shot = $('#ncxShot', box), sayEl = $('#ncxSay2', box);
-    var photo = null;
+    var photo = lastPhoto;
+    keepBoxes(box, 'thumbnails', ['ncxTitle', 'ncxSub', 'ncxLook', 'ncxPrompt'], $('#ncxSave', box).parentNode,
+      function () { photo = lastPhoto = null; shot.value = ''; draw(); });
 
     /* HANDED OVER FROM AN IDEA. "Make a thumbnail" on the Ideas panel leaves
        the title here and comes to this route, so the words are already in the
@@ -2887,6 +2965,7 @@
       if (seeded) {
         sessionStorage.removeItem('nc_thumb_text');
         title.value = seeded.slice(0, 40);
+        title.dispatchEvent(new Event('input'));
       }
     } catch (e) {}
 
@@ -2972,9 +3051,9 @@
 
     shot.addEventListener('change', function () {
       var f = shot.files && shot.files[0];
-      if (!f) { photo = null; return draw(); }
+      if (!f) { photo = lastPhoto = null; return draw(); }
       var img = new Image();
-      img.onload = function () { photo = img; draw(); };
+      img.onload = function () { photo = lastPhoto = img; draw(); };
       img.onerror = function () { say(sayEl, 'no', 'That image could not be read.'); };
       img.src = URL.createObjectURL(f);
     });
@@ -3016,7 +3095,7 @@
         if (!r || !r.image) { say(sayEl, 'no', tr('st_ai_none')); return; }
         var img = new Image();
         img.onload = function () {
-          photo = img;
+          photo = lastPhoto = img;
           /* An uploaded file and a painted one are the same slot, so clear the
              file input — otherwise the box still names a picture that is no
              longer the one on the canvas. */

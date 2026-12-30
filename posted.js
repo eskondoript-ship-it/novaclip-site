@@ -45,7 +45,7 @@
 
   var RATE_KEY = 'nc_video_marks';     /* { "<videoId>": 0-10 } */
   var BOX = null;
-  var S = { channel: '', videos: null, busy: '', err: '', notes: {}, sort: 'views' };
+  var S = { channel: null, videos: null, busy: '', err: '', notes: {}, sort: 'views' };
 
   function t(key, fallback) {
     try {
@@ -115,6 +115,8 @@
         'color:inherit;font:inherit;font-size:14px}' +
       '.ncpost-go{padding:10px 16px;border:0;border-radius:10px;cursor:pointer;font:inherit;' +
         'font-weight:700;background:linear-gradient(90deg,#6C5CE7,#00D2FF);color:#04121a}' +
+      '.ncpost-clear{padding:10px 14px;border-radius:10px;cursor:pointer;font:inherit;font-size:13px;' +
+        'background:transparent;color:inherit;border:1px solid var(--nc-line,rgba(120,140,255,.34))}' +
       '.ncpost-go[disabled]{opacity:.55;cursor:default}' +
       '.ncpost-row select{padding:8px 10px;border-radius:9px;background:var(--nc-sunk,#070910);' +
         'border:1px solid var(--nc-line,rgba(120,140,255,.3));color:inherit;font:inherit;font-size:12.5px}' +
@@ -305,7 +307,11 @@
     var input = el('input');
     input.type = 'text';
     input.placeholder = t('st_post_holder', 'Your channel name…');
+    /* kept as it is typed (NC_STUDIO_KEEP, trends-nav.js) */
+    var keep = window.NC_STUDIO_KEEP;
+    if (S.channel == null) S.channel = (keep && keep.get('posted')) || '';
     input.value = S.channel || connected();
+    input.oninput = function () { S.channel = input.value; if (keep) keep.put('posted', S.channel); };
     input.setAttribute('aria-label', t('st_post_holder', 'Your channel name…'));
     var go = el('button', 'ncpost-go', S.busy ? esc(t('st_post_looking2', 'Looking…'))
                                               : esc(t('st_post_load', 'Load my videos')));
@@ -319,6 +325,7 @@
     go.onclick = run;
     input.onkeydown = function (e) { if (e.key === 'Enter') run(); };
     row.appendChild(input); row.appendChild(go);
+    if (keep) row.appendChild(keep.clearButton('ncpost-clear', 'posted', function () { S.channel = ''; input.value = connected(); input.focus(); }));
 
     if (S.videos && S.videos.length) {
       var sel = el('select');

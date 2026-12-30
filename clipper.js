@@ -218,6 +218,8 @@
       '.ncclip-go{padding:11px 18px;border:0;border-radius:11px;cursor:pointer;font-weight:700;' +
         'background:linear-gradient(90deg,#6C5CE7,#00D2FF);color:#04121a;font:inherit;' +
         'font-weight:700}' +
+      '.ncclip-clear{padding:11px 14px;border-radius:11px;cursor:pointer;font:inherit;font-size:13px;' +
+        'background:transparent;color:inherit;border:1px solid var(--nc-line,rgba(120,140,255,.34))}' +
       '.ncclip-go[disabled]{opacity:.55;cursor:default}' +
       '.ncclip-opts{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:12px;' +
         'font-size:12.5px;opacity:.78}' +
@@ -635,13 +637,19 @@
     var input = el('input');
     input.type = 'url';
     input.placeholder = t('st_clip_paste', 'Paste a YouTube link…');
+    /* kept as it is typed (NC_STUDIO_KEEP, trends-nav.js): another row, a
+       reload or a redraw of this one does not empty it */
+    var keep = window.NC_STUDIO_KEEP;
+    if (!S.url && keep) S.url = keep.get('clipper') || '';
     input.value = S.url;
+    input.oninput = function () { S.url = input.value; if (keep) keep.put('clipper', S.url); };
     input.setAttribute('aria-label', 'YouTube video link');
     var go = el('button', 'ncclip-go', S.busy ? t('st_clip_watching', 'Watching…')
                                               : t('st_clip_find', 'Find the clips'));
     go.type = 'button';
     go.disabled = S.busy;
     find.appendChild(input); find.appendChild(go);
+    if (keep) find.appendChild(keep.clearButton('ncclip-clear', 'clipper', function () { S.url = input.value = ''; input.focus(); }));
     host.appendChild(find);
 
     var opts = el('div', 'ncclip-opts');
