@@ -36,3 +36,9 @@ test('R4TOOL-03 no tool has the same id twice, and the note is shown', () => {
   p.use('strong-password', { n: '4' }); assert.match(p.$('nt').textContent, /44 bits/); p.use('prime-check', { n: '1' }); assert.match(p.$('nt').textContent, /start at 2/);
   p.use('note-freq', { n: 'H4' }); assert.match(p.$('nt').textContent, /Write it like/); p.use('colour-blend', { n: '3' }); assert.match(p.$('nt').textContent, /sRGB/); assert.equal(p.$('n').value, '3');
 });
+test('R4TOOL-05 the JSON formatter changes the spaces and nothing else', () => {
+  assert.equal(EN.use('json-formatter', { t: '{"id":123456789012345678,"v":1.0,"v":2,"s":"a, b: \\u0041","e":{},"l":[1,[]]}' }), '{\n  "id": 123456789012345678,\n  "v": 1.0,\n  "v": 2,\n  "s": "a, b: \\u0041",\n  "e": {},\n  "l": [\n    1,\n    []\n  ]\n}');
+  assert.equal(EN.use('json-formatter', { t: ' { "id" : 12345678901234567890 , "a b" : [ 1 , 2 ] } ' }, 'min'), '{"id":12345678901234567890,"a b":[1,2]}');
+  const same = { a: [1, { b: null, c: 'x\n"y"' }], d: true }; assert.equal(EN.use('json-formatter', { t: JSON.stringify(same) }), JSON.stringify(same, null, 2));
+  for (const [bad, at] of [['{"a": tru}', 'Line 1, column 7'], ['{\n "a": 1,\n}', 'Line 3, column 1'], ['[1 2]', 'Line 1, column 4'], ['{a:1}', 'Line 1, column 2'], ['{"a":"b', 'Line 1, column 6']]) assert.ok(EN.use('json-formatter', { t: bad }).includes(at), bad + ': ' + EN.use('json-formatter', { t: bad }));
+});

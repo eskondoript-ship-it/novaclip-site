@@ -227,6 +227,7 @@ textarea:focus, .field input:focus { border-color: var(--cyan); }
   </div>
 </div>
 
+<script src='tools-text.js'></script>
 <script src='tools-data.js'></script>
 <script src='tools-extra.js'></script>
 <script src='tools-search.js'></script>
@@ -561,18 +562,15 @@ const IMPL = {
       '<div class="btns"><button class="go" id="go">Format</button><button class="alt" id="min">Minify</button>' +
       '<button class="alt" id="copy">Copy</button></div>' + outBox,
     wire() {
-      const parse = () => JSON.parse($('t').value);
       const fail = e => {
         /* The position is the useful half of a JSON error: "Unexpected token"
-           without a line number sends you reading the whole file. */
-        const m = /position (\d+)/.exec(e.message);
-        if (!m) return setOut(e.message, true);
-        const upto = $('t').value.slice(0, +m[1]);
-        const line = upto.split('\n').length, col = upto.length - upto.lastIndexOf('\n');
-        setOut(e.message + '\n\nLine ' + line + ', column ' + col, true);
+           without a line number sends you reading the whole file. Browsers do
+           not always give one, so it is looked for here. */
+        const w = ncText.where($('t').value);
+        setOut(w ? w.why + '.\n\nLine ' + w.line + ', column ' + w.col : e.message, true);
       };
-      $('go').onclick = () => { try { setOut(JSON.stringify(parse(), null, 2)); } catch (e) { fail(e); } };
-      $('min').onclick = () => { try { setOut(JSON.stringify(parse())); } catch (e) { fail(e); } };
+      $('go').onclick = () => { try { setOut(ncText.json($('t').value, 2)); } catch (e) { fail(e); } };
+      $('min').onclick = () => { try { setOut(ncText.json($('t').value, 0)); } catch (e) { fail(e); } };
       $('copy').onclick = copyOut;
     }
   },
