@@ -25,7 +25,6 @@
  "to spend on lessons": "untuk membayar pelajaran",
  "These coins are for lessons in the Academy. They pay for the whole of a lesson sold for coins, and for up to 40% of a lesson that has a price.": "Koin ini untuk pelajaran di Akademi. Koin membayar penuh pelajaran yang dijual dengan koin, dan sampai 40% dari pelajaran yang berharga uang.",
  "The coins you earn by making things are separate: they are for avatars and gifts. Neither kind turns back into money.": "Koin yang kamu dapat dengan berkarya itu terpisah: untuk avatar dan hadiah. Keduanya tidak bisa diuangkan.",
- "From 18 they can have an AdSense account of their own.": "Mulai umur 18 mereka bisa punya akun AdSense sendiri.",
  "Open the Editor →": "Buka Editor →",
  "Open NovaClip AI →": "Buka NovaClip AI →",
  "Open the Family Dashboard →": "Buka dasbor keluarga →",
