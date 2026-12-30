@@ -86,7 +86,7 @@
   var PAGES = {
     'index.html': 'the NovaClip home page', 'photo.html': 'the Photo editor',
     'hype.html': 'Hype Lab', 'publish.html': 'the AI Editor',
-    'analytics.html': 'Studio', 'trends.html': 'Studio',
+    'analytics.html': 'Analytics', 'trends.html': 'Studio',
     'editor.html': 'the video editor', 'community.html': 'the community page',
     'socials.html': 'the socials page', 'profile.html': 'your profile',
     'progress.html': 'your progress and certificates', 'history.html': 'your AI history',

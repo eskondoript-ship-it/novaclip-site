@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang='pt'>
+<head>
+<meta charset='utf-8'>
+<!-- What this page may load and talk to, and nobody else's page around it. The
+     same three lines are on every page: tests/pages.test.mjs checks. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://apis.google.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: http://localhost:* http://127.0.0.1:* https://novaclip-server.eskondori-pt.workers.dev https://novaclip-ai.eskondori-pt.workers.dev https://novaclip-pay.eskondori-pt.workers.dev https://*.novaclip.org https://*.googleapis.com https://*.google-analytics.com https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.giphy.com https://*.giphy.com https://api.imgflip.com https://i.imgflip.com https://api.memegen.link https://*.wikimedia.org https://en.wikipedia.org https://game-api.k-id.com https://game-api.test.k-id.com https://kai-api.test.k-id.com https://openrouter.ai https://api.openai.com; frame-src 'self' blob: https://novaclip-eaf8c.firebaseapp.com https://www.youtube.com https://www.youtube-nocookie.com https://*.k-id.com; worker-src 'self' blob:; manifest-src 'self' https://novaclip.org; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com mailto:">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script>if(self!==top){try{if(top.location.origin!==location.origin)throw 0}catch(e){document.documentElement.style.display='none';try{top.location.replace(location.href)}catch(x){}}}</script>
+<script>/* A browser that blocks site storage throws on the word localStorage, and a page that trips on it stops there. Then a copy in memory stands in: nothing is kept, everything works. */
+['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){var m=new Map();try{Object.defineProperty(window,n,{configurable:true,value:{getItem:function(k){return m.has(String(k))?m.get(String(k)):null},setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},clear:function(){m.clear()},key:function(i){return Array.from(m.keys())[i]||null},get length(){return m.size}}})}catch(x){}}});</script>
+<script>/* Theme before first paint, same as every other page. */
+(function(){try{var p=localStorage.getItem('nc_theme')||'system';
+var s=localStorage.getItem('nc_skin')||'';
+var t=(p==='light'||p==='dark')?p:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');
+var b=s?localStorage.getItem(t==='light'?'nc_skin_bg_l':'nc_skin_bg'):'';
+var r=document.documentElement;r.setAttribute('data-theme',t);r.setAttribute('data-theme-pref',p);
+/* The language, here rather than from nova.js at the end of <body>, so the
+   page is not re-shaped after it is already on screen. The LAYOUT never
+   mirrors — dir stays ltr in every language, and the rail stays on the left.
+   .nc-rtl carries what Persian, Arabic and Urdu actually need: nova.js gives
+   the text elements unicode-bidi:plaintext, so each block reads and aligns
+   itself right-to-left inside a page whose furniture has not moved. */
+var L=localStorage.getItem('nc_lang')||'';
+if(L){r.lang=L;r.dir='ltr';if(L==='ar'||L==='fa'||L==='ur')r.classList.add('nc-rtl');}
+r.style.colorScheme=t;
+/* A cyber skin repaints the palette from nova.js, which runs at the end of
+   <body>. Painting its background here, before the first frame, is what stops
+   every navigation flashing the default dark first. */
+if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</script>
+<!-- No analytics here on purpose. nova.js loads it, after the age question and
+     only for somebody who said yes. See ncAnalytics() there. -->
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#050505">
+<title>Privacidade — NovaClip</title>
+<meta name='description' content='O que o NovaClip guarda, o que sai do teu dispositivo e o que não sai. Sem publicidade, sem precisares de dar um email, sem biometria, e uma ferramenta de medição que podes desligar.'>
+<link rel='canonical' href='https://novaclip.org/privacy-pt.html'>
+<link rel='alternate' hreflang='en' href='https://novaclip.org/privacy.html'>
+<link rel='alternate' hreflang='id' href='https://novaclip.org/privacy-id.html'>
+<link rel='alternate' hreflang='pt' href='https://novaclip.org/privacy-pt.html'>
+<!-- THE PORTUGUESE COPY OF privacy.html, written by an AI: a Portuguese speaker
+     should read it through. The English page is the text that applies. When
+     privacy.html changes, this file changes in the same commit. -->
+<script>try{var l=localStorage.getItem('nc_lang');if(l&&l!=='pt'&&!/[?&]pt=1/.test(location.search))location.replace('/privacy.html'+location.hash);}catch(e){}</script>
+<link rel='icon' href='logo.svg' type='image/svg+xml'>
+
+<!-- WHY THIS PAGE READS THE WAY IT DOES
+     Most of the people using NovaClip are teenagers. A policy written
+     for lawyers is a policy they will not read, and a policy nobody reads
+     protects nobody. So it is written to be understood, and every claim in it
+     was checked against the code rather than copied off a template: there is
+     no advertising, no account with a name on it, one measurement tool that is
+     named rather than hidden, and — since 10 September 2026 — no biometrics at
+     all, because the honest version of that feature was still the most
+     sensitive category of data the law recognises, held about children.
+
+     If a feature ever changes, this page changes in the same commit. A privacy
+     policy that has drifted from what the software does is worse than none,
+     because it is a promise being broken quietly. -->
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',-apple-system,sans-serif; }
+body { background:var(--nc-bg,#060608); color:var(--nc-text,#f4f4f6);
+       min-height:100vh; display:flex; justify-content:center;
+       padding:40px 20px 90px; line-height:1.65; }
+.wrap { width:100%; max-width:720px; }
+a.back { display:inline-block; margin-bottom:22px; color:var(--nc-dim,#8c96ad);
+         text-decoration:none; font-size:0.92rem; }
+a.back:hover { color:var(--nc-text,#f4f4f6); }
+h1 { font-size:2.1rem; margin-bottom:10px; letter-spacing:-0.01em; }
+.lede { color:var(--nc-dim,#8c96ad); margin-bottom:10px; }
+.updated { color:var(--nc-dim,#8c96ad); font-size:0.85rem; margin-bottom:28px; }
+h2 { font-size:1.25rem; margin:32px 0 10px; }
+h3 { font-size:1rem; margin:20px 0 6px; }
+p { margin-bottom:12px; }
+ul { margin:0 0 14px 20px; }
+li { margin-bottom:8px; }
+.card { background:var(--nc-bg2,rgba(255,255,255,0.04));
+        border:1px solid var(--nc-line,rgba(255,255,255,0.1));
+        border-radius:18px; padding:22px 24px; margin-bottom:22px; }
+.card.plain { background:transparent; }
+.big { font-size:1.05rem; }
+strong { color:var(--nc-text,#f4f4f6); }
+code { background:var(--nc-bg3,rgba(255,255,255,0.07)); padding:2px 7px;
+       border-radius:6px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:0.9em; }
+a { color:#4CC9F0; }
+table { width:100%; border-collapse:collapse; margin:6px 0 14px; font-size:0.94rem; }
+th, td { text-align:left; padding:9px 10px; vertical-align:top;
+         border-bottom:1px solid var(--nc-line,rgba(255,255,255,0.1)); }
+th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
+.wrapscroll { overflow-x:auto; }
+.top { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:22px; }
+a.back { margin-bottom:0; }
+.print { margin-left:auto; background:var(--nc-bg2,rgba(255,255,255,0.06));
+         color:inherit; border:1px solid var(--nc-line,rgba(255,255,255,0.14));
+         border-radius:10px; padding:9px 15px; font-size:0.88rem; font-weight:600;
+         cursor:pointer; min-height:40px; }
+.print:hover { border-color:var(--nc-cyan,#00F0FF); }
+
+/* --------------------------------------------------------------------------
+   PRINTING
+   --------------------------------------------------------------------------
+   A privacy policy is a document people print: a parent reads it on paper, a
+   school files it, a store submission attaches it. On screen this site is
+   dark, and a dark theme on paper is a solid block of toner with unreadable
+   grey text on top — so print is black on white whatever the browser is set
+   to. Link addresses are printed after the link text, because an underlined
+   phrase on paper has lost the address it pointed at.
+
+   The same block is in terms.html. It is duplicated rather than shared on
+   purpose: these two pages are the ones most likely to be copied somewhere on
+   their own, and a policy that needs a second file to print properly is a
+   policy that will one day print wrong.
+   -------------------------------------------------------------------------- */
+@media print {
+  @page { margin: 18mm 16mm; }
+  html, body { background:#fff !important; color:#000 !important; }
+  body { display:block; padding:0; font-size:11pt; line-height:1.5; }
+  .wrap { max-width:none; }
+  .top, .print, nav, header, footer, .jr-pill, #nc-consent, .nc-nav, .nav { display:none !important; }
+  h1 { font-size:20pt; }
+  h2 { font-size:13pt; margin:16pt 0 5pt; }
+  h3 { font-size:11.5pt; }
+  h1, h2, h3 { color:#000 !important; break-after:avoid; page-break-after:avoid; }
+  p, li, table { break-inside:avoid; page-break-inside:avoid; }
+  .card { background:none !important; border:1px solid #999 !important;
+          border-radius:0; padding:10pt 12pt; margin-bottom:12pt; }
+  .lede, .updated, th { color:#333 !important; }
+  strong, code { color:#000 !important; }
+  code { background:none !important; border:1px solid #bbb; }
+  a { color:#000 !important; text-decoration:underline; }
+  a[href^='http']:after { content:' (' attr(href) ')'; font-size:9pt; color:#444; }
+  th, td { border-bottom:1px solid #bbb; }
+  .wrapscroll { overflow:visible; }
+}
+</style>
+</head>
+<body>
+<div class='wrap'>
+
+  <div class='top'>
+    <a class='back' href='/'>← Voltar ao NovaClip</a>
+    <button class='print' type='button' id='printBtn'>Imprimir ou guardar em PDF</button>
+  </div>
+
+  <h1>Privacidade</h1>
+  <p class='lede big'>A maior parte das pessoas que usam o NovaClip são adolescentes. Esta página foi escrita para ser lida por elas, não por um advogado.</p>
+  <p class='updated'>Última atualização: 30 de dezembro de 2026 · NovaClip · novaclip.org · <a href='/terms.html'>Termos de utilização</a></p>
+  <p class='updated' lang='pt'><strong>Esta é uma tradução para português.</strong> Se houver diferenças entre esta tradução e a versão em inglês, vale a versão em inglês. <a href='/privacy.html?en=1'>Ler a versão em inglês</a></p>
+
+  <div class='card'>
+    <h2 style='margin-top:0'>A versão curta</h2>
+    <ul class='big'>
+      <li><strong>Não há publicidade</strong> no NovaClip, e nada te segue de um site para outro.</li>
+      <li><strong>Há</strong> uma ferramenta de medição, o Google Analytics, que conta que páginas são visitadas. O que ela vê está explicado mais abaixo, e podes desligá-la.</li>
+      <li>Uma conta é <strong>uma chave que este browser guarda</strong>, criada na primeira vez que há algo para guardar. Se quiseres, podes juntar um nome de utilizador e uma palavra-passe. <strong>Nunca precisas de dar um nome ou um email para teres uma conta</strong>, e a palavra-passe nunca sai do teu dispositivo.</li>
+      <li>O NovaClip <strong>já não tem entrada por rosto, voz ou ritmo de escrita</strong>. Essas funções foram retiradas e os dados que guardavam são apagados. Vê mais abaixo.</li>
+      <li><strong>Nada da câmara ou do microfone é enviado sem tu escolheres.</strong> O editor, o estúdio de selfies e o modificador de voz funcionam dentro da página. Duas coisas enviam algo, e só quando as ligas ou carregas nelas: pedir à IA que olhe para um clipe envia <strong>quatro imagens paradas</strong> desse clipe, e publicar no YouTube envia o teu vídeo.</li>
+      <li>Quase tudo o que fazes fica guardado <strong>no teu próprio browser</strong>, não num servidor.</li>
+      <li><strong>Não vendemos nada a ninguém</strong>, porque não temos nada que valha a pena vender.</li>
+    </ul>
+  </div>
+
+  <h2>O que fica guardado no teu dispositivo</h2>
+  <p>A maior parte do NovaClip funciona sem servidor nenhum. Estas coisas ficam no armazenamento local do teu browser, no computador ou telemóvel que estás a usar:</p>
+  <ul>
+    <li>O teu nome de apresentação, avatar, nome de utilizador e idioma, se os definires</li>
+    <li>Se não escolheste um idioma, aquele que o teu browser diz que lês. O NovaClip vê a definição de idioma do browser no teu dispositivo e mostra o site nesse idioma, se o tiver, ou em inglês, se não tiver. Isto não é enviado para lado nenhum, e escolheres tu um idioma substitui-o</li>
+    <li>Quanto tempo tiveste o NovaClip aberto neste dispositivo, como um único número que para nos trinta minutos. A página inicial usa-o para deixar de mostrar o sinal &ldquo;New here?&rdquo; quando já não és novo. Não é enviado para lado nenhum</li>
+    <li>O teu progresso: níveis, sequências, moedas, certificados e histórico de competências. Um certificado leva também o número com que foi emitido, para poder ser impresso e verificado</li>
+    <li>Os projetos do editor de vídeo e as respetivas definições</li>
+    <li>Um vídeo que exportas leva uma pequena nota técnica no fim do ficheiro: como foi feita a exportação e em que formato de vídeo (H.264, VP9 e outros), quanto demorou cada parte, quantos clipes de cada tipo havia e, se foi preciso tentar mais de uma vez, porquê. Serve para perceber, a partir do ficheiro, o que correu mal numa exportação. Não contém o teu nome, a tua conta nem nada sobre ti, e fica no ficheiro que descarregas</li>
+    <li>Uma lista das tentativas de início de sessão neste dispositivo, para veres se há alguma que não reconheças. Fica aqui e nunca é enviada</li>
+    <li>Definições dos pais: os limites de tempo de ecrã e uma nota de que foi definido um PIN parental. <strong>O PIN em si não fica guardado aqui</strong>: é o nosso servidor que o verifica, como diz a tabela mais abaixo</li>
+    <li>Quem configurou o Painel Familiar: <strong>o nome do próprio pai ou mãe</strong> e se é pai, mãe, tutor, cuidador ou outro adulto responsável. O painel pergunta isto para tratar a pessoa pelo nome em vez de escrever “o pai”, e para um email de alerta ser dirigido a alguém. É escrito pelo adulto, sobre si próprio. <strong>Fica neste dispositivo e nunca nos é enviado</strong>: por trás do painel não há uma conta a que pudesse pertencer. Limpar o browser apaga-o, e é diferente do nome que um pai dá quando ativa o ensino, esse sim enviado ao servidor porque lhe é pago dinheiro</li>
+    <li>Quantos minutos o site foi realmente usado em cada um dos últimos <strong>120 dias</strong>, sem nada sobre o que foi feito neles. É daqui que saem os gráficos da semana e do mês no painel dos pais, e é o que conta para a sequência diária: um dia conta quando chega aos quinze minutos. Fica no dispositivo e nunca é enviado</li>
+    <li>Um vídeo que escolhas para fundo do site, se escolheres um. Fica no armazenamento deste browser, neste dispositivo, nunca é enviado, e o botão “Remove” na página Categorias apaga-o. Não há aqui nenhum servidor para onde enviar um vídeo</li>
+    <li>Se ligares um canal do YouTube: o nome e o identificador do canal, para o Estúdio mostrar qual está ligado. São apagados quando terminas a sessão do YouTube, ou ao fim de 30 dias. Os números do canal são mostrados e <strong>não</strong> são guardados. Se procurares um canal pelo nome, o que o YouTube disse sobre ele fica neste dispositivo até ao dia seguinte</li>
+    <li>O que perguntaste à IA, com as respostas, para a página Histórico o poder mostrar. Fica neste dispositivo e não é enviado para o nosso servidor com o teu progresso</li>
+    <li>Se terminares a sessão, os teus projetos e definições ficam de parte neste browser, em nome da tua conta, para a pessoa que entrar a seguir não ficar com eles. Voltam quando iniciares sessão aqui outra vez</li>
+    <li>Os últimos quatro dígitos de um cartão guardado, a validade e o nome que está nele, <strong>nunca o número completo</strong>, que não fica guardado em lado nenhum</li>
+  </ul>
+  <p>Aqui não fica guardada nenhuma chave de API. A IA do NovaClip funciona através do nosso próprio servidor, por isso nunca tens de entregar uma chave a uma página web. Uma versão antiga deste site pedia-a, e essa caixa foi retirada.</p>
+  <p>Limpar os dados do teu browser apaga tudo isto. Não temos cópia dos teus vídeos e projetos para os recuperar, e esse é o preço de não guardarmos a tua informação.</p>
+
+  <h2>As contas, e porque não têm nome</h2>
+  <p>Uma conta é criada na primeira vez que há algo para guardar, e nunca antes de responderes à pergunta da idade. Este browser guarda a chave. Para abrires a conta noutro dispositivo, usas um nome de utilizador e uma palavra-passe, ou um <strong>código de recuperação</strong> que crias na página de perfil. O código de recuperação é mostrado uma vez; o nosso servidor guarda apenas um resumo irreversível (hash) dele, por isso ninguém aqui o consegue consultar. Quem o tiver consegue abrir a conta.</p>
+  <p>Um <strong>código de amigo</strong> é outra coisa: podes dá-lo a pessoas que conheces, e só serve para pedir amizade.</p>
+  <p><strong>O que correu mal antes de dezembro de 2026.</strong> Havia um único código curto para tudo isto. Dizíamos às pessoas para o partilharem com amigos, e o feed da comunidade mostrava-o ao lado de cada publicação, por isso alguém podia tê-lo usado para abrir uma conta que não era sua. Esses códigos já não abrem nada. As contas cujo código pode ter sido visto receberam uma chave nova.</p>
+  <p>Também podes juntar um <strong>nome de utilizador e uma palavra-passe</strong> na <a href='/profile.html'>página de perfil</a>, para que entrar num telemóvel novo dependa de algo de que te lembras e não de um código que ainda tenhas de ter. Três coisas sobre isto, porque uma caixa de palavra-passe parece prometer mais do que esta dá:</p>
+  <ul>
+    <li><strong>A palavra-passe nunca chega ao nosso servidor.</strong> O teu browser passa-a primeiro por 600 000 voltas de PBKDF2 e envia só o resultado. Do nosso lado não há onde pudesse ficar registada ou de onde pudesse sair, porque nunca chega.</li>
+    <li><strong>Não é uma fechadura mais forte do que um código de recuperação.</strong> Os dois abrem a mesma conta. É uma segunda porta, não uma porta melhor.</li>
+    <li><strong>Continua a não haver email</strong>, o que significa que <strong>ninguém a pode repor por ti</strong>. Se te esqueceres da palavra-passe, o código de recuperação é o caminho de volta.</li>
+  </ul>
+  <p>Escolhemos isto de propósito. Recolher emails e palavras-passe de menores de 18 anos significa guardar dados que podem ser roubados, e significa ter uma palavra-passe que um jovem provavelmente já usou noutro sítio. Por isso não guardamos nenhum dos dois. O que o nosso servidor guarda da tua conta é o progresso que guardaste e quando o guardaste: sem nome, sem email, nada que não tenhas escrito tu.</p>
+  <p><strong>Uma correção, porque esta página já disse algo mais forte do que a verdade.</strong> Dizia que o servidor não guardava "nada que te identifique". A nossa tabela de classificação também precisa de saber quem ficou com um nome, para que outra pessoa não publique com ele, e para um jogador sem conta isso ficava registado como o seu <strong>endereço IP</strong>, que é informação sobre uma pessoa, e ficava guardado sem data de fim. Não era o que esta página prometia, por isso mudou o programa e não a promessa: o endereço passa agora por um resumo irreversível com um segredo que só o servidor tem, de modo que o que fica guardado não pode voltar a ser um endereço, e um nome reservado sem conta expira ao fim de 90 dias. Os endereços guardados da forma antiga são substituídos na próxima vez que cada jogador voltar.</p>
+  <p>O custo é real e deve ser dito: <strong>se perderes este browser, a palavra-passe e o código de recuperação, a conta não pode ser recuperada</strong>, porque não há nada que prove que era tua.</p>
+  <p>Na primeira visita, o NovaClip pede-te para criares um perfil. É uma pergunta, não um muro: <strong>no mesmo ecrã podes escolher dar uma vista de olhos primeiro</strong>, e todas as ferramentas aqui funcionam sem conta. O que uma conta te dá é o teu progresso ir contigo para outro dispositivo.</p>
+
+  <h2>Biometria: retirada. O bloqueio do dispositivo: também retirado</h2>
+  <p>O NovaClip já permitiu entrar com <strong>o rosto, a voz e o ritmo de escrita</strong>. Os três foram <strong>retirados do site</strong>.</p>
+  <p>Foram feitos para serem privados, e eram: as medições eram feitas na página e guardadas no teu próprio browser, e nada era enviado. Mesmo assim, retirámo-los. Segundo a lei de proteção de dados do Reino Unido e da UE, uma medição do rosto ou da voz usada para reconhecer uma pessoa é um dado de <strong>"categoria especial"</strong>, o tipo mais protegido que existe, e isso é verdade onde quer que esteja guardado, incluindo na tua própria máquina. O NovaClip é usado por pessoas dos 13 aos 18 anos. Guardar a categoria de dados mais sensível sobre menores, por um atalho de entrada de que ninguém precisava, não era uma troca justa.</p>
+  <p><strong>O bloqueio por passkey também desapareceu.</strong> Durante algum tempo, o que restou disto foi um bloqueio do browser por passkey: configuravas uma, e o site pedia ao teu dispositivo para confirmar que eras tu antes de abrir qualquer página. A passkey nunca foi um dado biométrico: a chave privada é criada dentro do hardware seguro do dispositivo, é o teu telemóvel que verifica a impressão digital, e nada disso chegou alguma vez ao NovaClip. Foi retirada por uma razão mais simples: deixava pessoas trancadas do lado de fora. Um dispositivo recusa esse pedido por uma dúzia de razões normais, e o botão que retirava o bloqueio estava na página de perfil, que ficava atrás do bloqueio.</p>
+  <p><strong>O que acontece aos dados que já estão no teu dispositivo.</strong> Se registaste um rosto, uma voz, um padrão de cliques ou uma passkey antes destas mudanças, tudo isso (as medições, a referência da passkey e o Cofre cifrado que ela abria) é apagado do teu browser na primeira vez que abrires uma página do NovaClip depois desta atualização. Não tens de fazer nada, e se não quiseres esperar também podes limpar os dados deste site nas definições do browser. Nunca houve cópia em mais lado nenhum, por isso do nosso lado não há nada para apagar.</p>
+  <p>Iniciar sessão não é afetado por nada disto. Essa é a tua conta no servidor, com uma palavra-passe que nunca lá chega, e nunca passou pelo bloqueio.</p>
+
+  <h2>Câmara e microfone</h2>
+  <p>O NovaClip pode usar a tua câmara e o teu microfone no editor de vídeo, no estúdio de selfies e no modificador de voz. O teu browser pede autorização de cada vez e podes recusar; o resto do site continua a funcionar.</p>
+  <p><strong>Gravar e editar não enviam nada.</strong> O vídeo e o áudio são tratados na página e ficam no teu browser.</p>
+  <p>Há <strong>três momentos em que algo é enviado, e és tu que escolhes cada um deles</strong>. O primeiro é a verificação com IA no editor. O editor verifica cada clipe que lá largas (a que velocidade pisca, se está em branco), e tudo isso acontece no teu dispositivo. Também pode pedir à IA que olhe para o clipe e diga se há nudez, o que é mais exato do que a verificação gratuita. Essa <strong>envia quatro imagens paradas</strong>, com 512 píxeis, para o nosso servidor e daí para o Gemini da Google. Está desligada até a ligares, diz exatamente isto antes de enviar seja o que for, e podes voltar a desligá-la no mesmo sítio. Nada do que responde é comunicado a ninguém, nenhuma conta é assinalada, e nada é bloqueado.</p>
+  <p>O segundo é <strong>“Ask the AI to write the words”</strong> no Laboratório de impacto (Hype Lab), que também envia quatro imagens paradas, e só quando carregas no botão. O terceiro é <strong>Post everywhere</strong> (publicar em todo o lado): se ligares o YouTube e publicares, o vídeo vai para o YouTube, porque publicar é isso mesmo.</p>
+  <p>O NovaClip já teve <strong>comandos de voz</strong>, que dependiam do reconhecimento de voz do teu browser, e no Chrome isso envia o áudio à Google para ser transformado em texto. Essa função foi retirada juntamente com a entrada por voz, por isso já nada no site te ouve.</p>
+
+  <h2>O que é enviado para outro lado, e quando</h2>
+  <p>Tudo o que está nesta lista só acontece quando usas a função a que pertence. O Google Analytics nem sequer é carregado até dizeres que sim; tem uma secção própria mais abaixo. Para uma só ligação não gastar a parte de todos, os nossos servidores contam os pedidos com uma forma baralhada do teu endereço de internet, que não pode voltar a ser o endereço.</p>
+  <div class='wrapscroll'>
+  <table>
+    <tr><th>Quando…</th><th>O que é enviado</th><th>Quem recebe</th></tr>
+    <tr><td>Perguntas algo à IA</td><td>O texto que escreveste</td><td>O nosso Cloudflare Worker, que o passa à API Gemini da Google, ou pede a resposta a um modelo de IA aberto que corre nas máquinas da Cloudflare. Uma pergunta pode ir para os dois quando o primeiro não consegue responder. O nosso worker junta a cada pergunta regras para um público adolescente, e uma resposta de um modelo aberto é lida primeiro por um modelo de segurança. A Cloudflare indica que os modelos que lá usamos não guardam nada</td></tr>
+    <tr><td>Fazes a primeira coisa que precisa de conta: ganhar uma moeda, guardar uma edição, perguntar à IA, entrar na comunidade, comprar um plano</td><td>Nada sobre ti. O nosso servidor cria um número de conta e uma chave para este browser</td><td>O nosso Cloudflare Worker. Só ler o site não cria conta, e nada é criado antes de responderes à pergunta da idade</td></tr>
+    <tr><td>Dizes à IA que te queres magoar</td><td>Nada além da própria pergunta</td><td>O nosso worker responde logo com pessoas a quem podes ligar, sem perguntar a uma IA. Não guarda a mensagem, não a conta e não diz a ninguém</td></tr>
+    <tr><td>Publicas, adicionas um amigo ou crias um grupo</td><td>O que escreveste, o teu nome de apresentação e a tua imagem. A um amigo é dado um <b>código de amigo</b>, que só serve para pedir amizade</td><td>O nosso Cloudflare Worker. O feed principal é público; as publicações de um grupo só são enviadas aos seus membros. O número da tua conta nunca é mostrado a ninguém. <b>Cada mensagem é verificada por uma lista de regras antes de ser publicada</b>, e pode ser lida por um modelo de segurança que corre na Cloudflare. Uma mensagem travada não é publicada. Se era para magoar alguém, era sexual, ou pedia fotografias ou um encontro, a tua conta guarda uma contagem de avisos durante 30 dias; os dois últimos tipos, e as que o modelo retiver, são mostrados a um moderador com o teu nome de apresentação</td></tr>
+    <tr><td>Denuncias uma publicação</td><td>Que publicação, a razão que deste, e uma forma baralhada do teu endereço de internet para uma pessoa contar uma só vez</td><td>Os nossos moderadores veem a publicação e a razão, nunca quem a denunciou</td></tr>
+    <tr><td>Pagas um plano ou um curso com cartão</td><td>Que plano, a moeda, mensal ou anual, um email se o escreveste, e um bilhete: caracteres aleatórios que fazem o pagamento chegar à tua conta e não servem para mais nada. <b>O teu cartão é escrito na página da própria Stripe e nunca chega ao NovaClip</b></td><td>O nosso worker de pagamentos e a <b>Stripe</b>. A Stripe diz-nos quando é pago, renovado, cancelado ou devolvido, e o teu plano é ligado ou desligado de acordo com isso. Guardamos os números de referência da Stripe para o pagamento junto do número da tua conta</td></tr>
+    <tr><td>Pintas uma miniatura com a IA</td><td>A descrição que escreveste</td><td>O mesmo worker, e daí o modelo de imagens da Google ou um da Cloudflare. No da Cloudflare, a descrição é lida primeiro por um modelo de segurança, e nada é desenhado se não passar</td></tr>
+    <tr><td>Usas a IA</td><td>Um passe curto e assinado do nosso worker de contas: um número baralhado que representa a tua conta (não o teu código, nem o teu nome de utilizador, nem o teu nome) e o nome do teu plano</td><td>O nosso worker de IA, para a tua quantidade mensal de IA seguir a tua conta em todos os dispositivos em vez de ser contada por browser. O passe vale por um dia e não é passado à Google</td></tr>
+    <tr><td>Abres um cartão de ajuda do editor noutro idioma</td><td>O texto próprio desse cartão e o idioma. Nada que tenhas escrito</td><td>O mesmo worker, e daí um dos mesmos dois. A tradução é igual para todos, por isso o worker guarda-a durante uma semana e dá a mesma à pessoa seguinte em vez de perguntar outra vez</td></tr>
+    <tr><td>Carregas em <b>“Ask the AI to look at this clip”</b> no editor</td><td>Quatro imagens paradas desse clipe, com 512 px. Nem o vídeo, nem o som, nem o nome do ficheiro</td><td>O mesmo worker, e daí o Gemini. Desligado até o ligares</td></tr>
+    <tr><td>Carregas em <b>“Ask the AI to write the words”</b> no Hype Lab</td><td>Quatro imagens paradas desse clipe, com 512 px. Nem o vídeo, nem o som, nem o nome do ficheiro</td><td>O mesmo worker, e daí o Gemini. Nada é enviado se não carregares: medir o clipe, juntar os efeitos e fazer a música acontece tudo no teu dispositivo</td></tr>
+    <tr><td>Carregas em <b>“Read it”</b> em Texto para voz</td><td>Só as palavras que escreveste. Nem áudio, nem projeto, nem nome de conta</td><td>O mesmo worker, e daí o modelo de voz da Google, que as devolve lidas num ficheiro de som. O worker não guarda o texto. Nada é enviado até carregares no botão, e o editor de áudio, onde cortas o resultado, continua a não enviar nada</td></tr>
+    <tr><td>Verificas uma mensagem com as ferramentas de segurança</td><td>O texto que colaste</td><td>O mesmo worker; números de cartão e códigos são retirados antes de ser enviado</td></tr>
+    <tr><td>O teu progresso é guardado</td><td>O teu progresso e a chave da tua conta</td><td>O nosso Cloudflare Worker (armazenamento Cloudflare KV)</td></tr>
+    <tr><td>Ganhas um certificado</td><td>O nome que aparece nele (o do canal que ligaste, ou o teu nome de apresentação se não tiveres canal), que certificado é e a data</td><td>O nosso Cloudflare Worker, que assina o certificado e guarda esse registo para o número poder ser verificado mais tarde. É a única forma de distinguir um certificado de um documento que alguém escreveu</td></tr>
+    <tr><td>Respondes à pergunta da idade com sessão iniciada</td><td>A idade que escolheste na roda</td><td>O nosso Cloudflare Worker, guardada na tua conta. Abaixo dos 13 anos, a conta fica fechada ao NovaClip onde quer que inicie sessão, e não só neste browser. É esse o objetivo: antes, limpar o browser apagava a resposta. Uma segunda resposta, com mais idade, não a reabre</td></tr>
+    <tr><td>Um pai guarda regras, ou aprova uma compra, com o PIN do Painel Familiar</td><td>O limite diário, as horas de silêncio e o teu fuso horário, que partes do NovaClip estão desligadas, e o <b>PIN</b>, para o nosso servidor o verificar</td><td>O mesmo worker, para as regras valerem em todos os dispositivos onde a conta inicia sessão. Guarda o PIN apenas numa forma baralhada com uma chave secreta, e conta as tentativas erradas: cinco fecham-no durante algum tempo. O PIN não fica guardado no browser</td></tr>
+    <tr><td>Confirmas o email do pai ou da mãe no Painel Familiar</td><td><b>O email do pai ou da mãe</b>, e um código de seis dígitos</td><td>O nosso Cloudflare Worker, que envia o código para esse endereço através de um serviço de email e guarda apenas um resumo irreversível dele durante vinte minutos. <b>O código nunca é mostrado no ecrã e nunca é enviado ao browser</b>. É esse o objetivo do passo, já que a pessoa que ele quer deixar de fora é a que tem o dispositivo na mão. O código prova que alguém consegue abrir esse endereço. Não prova quem essa pessoa é, por isso um pai deve usar um endereço que o filho não consiga abrir. O endereço é guardado para o painel saber qual foi confirmado, e para não o voltar a pedir a um pai que o configure num segundo dispositivo. É para lá que vai um código novo se o PIN for esquecido, e depois de lá estar só quem tem o PIN o pode mudar. Não entra em nenhuma lista de envio</td></tr>
+    <tr><td>Um pai ativa o ensino no Painel Familiar</td><td><b>O nome e o email do próprio pai ou mãe</b>, e a idade do filho (não a data de nascimento, só o número)</td><td>O nosso Cloudflare Worker. O nome e o email estão lá porque o dinheiro que uma lição ganhe é pago ao pai e não ao filho, e a idade está lá porque abaixo dos 16 anos não se pode ganhar dinheiro nenhum. É preciso o PIN do pai, e o email é o que esse pai confirmou. Desligar o ensino apaga o registo</td></tr>
+    <tr><td>Pagas um plano com GoPay, OVO, DANA, ShopeePay, QRIS ou transferência bancária</td><td>Que plano, o valor em rupias, se é um mês ou um ano, e um bilhete que faz o pagamento chegar à tua conta (não o código da tua conta). <b>A forma de pagamento é escrita na página da própria Xendit e nunca chega ao NovaClip</b></td><td>O nosso worker de pagamentos na Cloudflare, que pede à <b>Xendit</b>, a empresa de pagamentos indonésia, que abra essa página. A Xendit diz ao worker quando é pago, e o plano é acrescentado à tua conta pelo período pago</td></tr>
+    <tr><td>Compras NovaCoins</td><td>Que pacote, e o número da tua conta para as moedas chegarem à conta certa. Esse número não consegue abrir a conta. Os dados do cartão vão para a empresa de pagamentos e nunca para nós</td><td>O nosso Cloudflare Worker, que junta as moedas quando a empresa confirma o pagamento. As moedas compradas ficam no servidor e não neste browser, porque um saldo guardado num browser é um número que qualquer pessoa pode mudar</td></tr>
+    <tr><td>Provas que tens 16 anos ou mais</td><td>Uma leitura do rosto, <b>feita por um serviço externo de verificação de idade, não pelo NovaClip</b>. Só lhes enviamos uma referência da tua conta; eles fazem a leitura e devolvem um sim ou um não</td><td>O NovaClip guarda apenas essa resposta, a data e a referência do serviço. <b>Nenhuma fotografia, nenhuma estimativa da tua idade e nenhum rosto chega até nós ou é guardado por nós.</b> Um rosto é um dado biométrico e o sítio mais seguro para ele é bem longe deste site. A verificação só é precisa para receber dinheiro: ensinar por NovaCoins nunca a pede</td></tr>
+    <tr><td>Publicas uma lição na Academia</td><td>A lição que escreveste, o título, a descrição, o preço e, só se não definiste um nome de ensino, o nome impresso no teu certificado</td><td>O mesmo worker, que a guarda para outras pessoas a poderem comprar e ler. A lição é pública depois de publicada; retirá-la esconde-a de todos</td></tr>
+    <tr><td>Defines um nome e um perfil de ensino</td><td>O nome com que escolhes ensinar, uma linha por baixo dele, e o que escreves sobre ti</td><td>O mesmo worker. <b>É mostrado em vez do nome do teu certificado, que é o verdadeiro</b>, e é para isso que serve. Qualquer pessoa pode ler um perfil, por isso nada nele pode ter um email, um link, um número de telefone, um nome de utilizador ou uma aplicação de mensagens, e o servidor recusa-o e diz qual encontrou. Não há mensagens na Academia nem forma de alguém te contactar através dela</td></tr>
+    <tr><td>Fazes a primeira lição grátis de um criador</td><td>Que lição fizeste grátis, de quem era e quando</td><td>O mesmo worker. Tens direito a uma primeira lição grátis e ela fica presa a um criador, o que não pode ser mantido com honestidade no teu browser: um número num browser é um número que qualquer pessoa pode mudar. É também o que impede que a lição grátis passe a ser uma por conta e por criador</td></tr>
+    <tr><td>Obténs a lição de outra pessoa</td><td>Que a lição foi obtida, e por que conta</td><td>O mesmo worker, para a lição abrir da próxima vez e para quem a escreveu ver quantas pessoas a fizeram. Sem mensagens, sem contacto e sem forma de um chegar ao outro: a Academia não tem mensagens</td></tr>
+    <tr><td>Alguém verifica o número de um certificado em <b>/verify.html</b></td><td>O número que escreveu</td><td>O mesmo worker, que responde com o nome, o certificado e a data em que esse número foi emitido, e mais nada. Quem tiver o número pode fazer isto, e é para isso que ele está impresso no certificado</td></tr>
+    <tr><td>Acabas um jogo em Typing, Flap, Reaction ou Aim</td><td>A pontuação, o número da tua conta e o nome com que apareces na tabela: o teu nome de apresentação se o definiste, senão o nome de utilizador, senão o nome de um canal ligado. Se não tiveres nenhum, a tabela pede primeiro um nome</td><td>O nosso Cloudflare Worker (armazenamento Cloudflare KV). A tabela é pública, por isso o nome e a pontuação são visíveis para quem jogar esse jogo. O número da conta não é mostrado</td></tr>
+    <tr><td>Colas um link no <b>Clipper IA</b> do Estúdio</td><td>O link do YouTube que colaste, e mais nada. <b>O vídeo em si nunca é descarregado</b>, nem por este browser nem pelo nosso worker</td><td>O nosso Cloudflare Worker, que passa o link à API Gemini da Google. <b>É a Google que vai buscar e vê o vídeo do lado dela</b>, a única forma permitida de isto funcionar, e devolve uma lista de tempos. Só funciona com vídeos públicos: os não listados e os privados são recusados pela Google, não por nós. Nada é cortado, recodificado, enviado ou publicado em lado nenhum</td></tr>
+    <tr><td>Fazes uma pesquisa no <b>Detector de tendências</b></td><td>O nicho que escreveste, e mais nada: nem o teu nome de utilizador, nem o teu canal, nem o que editaste. É enviado como duas pesquisas web normais: o nicho mais <i>news trending</i>, e o nicho mais <i>tiktok trend viral</i>. Perto do fim do mês só é enviada a primeira</td><td>O nosso Cloudflare Worker, que faz as pesquisas através do <b>Brave Search</b> e depois cola os títulos e links das páginas na pergunta que faz ao Gemini da Google. O Brave vê o texto da pesquisa e o endereço do nosso worker, não o teu. A resposta fica guardada seis horas, por isso uma turma inteira a pesquisar o mesmo nicho envia uma só pesquisa</td></tr>
+    <tr><td>Ligas o YouTube em Post everywhere</td><td>Uma autorização à parte para <b>enviar</b> vídeos para o teu canal e para ver que canal é. Depois, por cada publicação: o vídeo, o título, a descrição e os hashtags, a hora que escolheste, quem o pode ver, e as tuas respostas sobre crianças e IA. Nada segue até carregares no botão</td><td>O YouTube, diretamente do teu browser: os nossos servidores nunca recebem o vídeo nem a autorização. A autorização fica só nesse separador, por menos de uma hora, e o botão Disconnect termina-a na Google. A tua fila e os vídeos dela ficam neste dispositivo até os retirares ou até estarem todos publicados. Um vídeo que chegou ao YouTube fica lá até o apagares lá. Aplicam-se os <a href='https://www.youtube.com/t/terms' target='_blank' rel='noopener'>Termos de Utilização do YouTube</a> e a <a href='https://policies.google.com/privacy' target='_blank' rel='noopener'>Política de Privacidade da Google</a>, e podes retirar a autorização na <a href='https://myaccount.google.com/permissions' target='_blank' rel='noopener'>página de autorizações da Google</a></td></tr>
+    <tr><td>Ligas um canal do YouTube</td><td>A tua autorização para este separador do browser <b>ver</b> o teu canal e as estatísticas dele. O que o canal ganha, e ler comentários para o detetor de assédio dos pais, são pedidos à parte e só se carregares para isso. A autorização da Google para comentários também permite geri-los; o NovaClip só os lê, e devolve-a quando a pesquisa acaba</td><td>Os Serviços de API do YouTube, diretamente do teu browser: os nossos servidores nunca recebem a autorização. Fica só nesse separador, por menos de uma hora. Terminar a sessão termina-a na Google. Os números são mostrados na página e não são guardados. Aplicam-se os <a href='https://www.youtube.com/t/terms' target='_blank' rel='noopener'>Termos de Utilização do YouTube</a> e a <a href='https://policies.google.com/privacy' target='_blank' rel='noopener'>Política de Privacidade da Google</a>, e podes retirar a autorização na <a href='https://myaccount.google.com/permissions' target='_blank' rel='noopener'>página de autorizações da Google</a></td></tr>
+    <tr><td>Pões NovaCoins num presente</td><td>Quantas moedas, que conta fez o presente e que conta o abriu, para as moedas serem dadas uma só vez</td><td>O nosso Cloudflare Worker, durante 90 dias. As notas e imagens de um presente vão no próprio link e não nos são enviadas</td></tr>
+    <tr><td>Usas o globo ou os mapas</td><td>O lugar que estás a ver</td><td>Google Maps e os mapas da ArcGIS</td></tr>
+    <tr><td>Usas modelos de memes</td><td>O texto da legenda</td><td>memegen.link, que desenha a imagem</td></tr>
+    <tr><td>Abres a biblioteca de <b>Fotos</b> no editor</td><td>O que pesquisaste, ou a categoria em que carregaste</td><td>A API da própria Wikipédia, e a imagem que escolheres é descarregada da Wikimedia. Sem conta, sem chave, nada sobre ti no pedido</td></tr>
+    <tr><td>Abres a biblioteca de <b>Vídeos</b> no editor</td><td>O que pesquisaste, ou a categoria em que carregaste</td><td>A API da própria Wikimedia Commons, e o clipe que escolheres é descarregado da Wikimedia. Tal como acima: sem conta, sem chave. Só são mostrados clipes que podem ser reutilizados, e quem fez cada um fica guardado no teu dispositivo em <b>Credits</b> para poderes indicar o autor</td></tr>
+    <tr><td>Abres qualquer página</td><td>Nada a mais</td><td>Algumas bibliotecas são carregadas do jsDelivr e do unpkg. Eles veem o teu endereço IP, como qualquer site que visitas. Nada sobre ti é enviado com o pedido. <b>Os tipos de letra já não são pedidos ao Google Fonts</b>: os dois que eram foram retirados, por isso o site usa agora só tipos de letra que já estão no teu dispositivo ou que vêm de novaclip.org</td></tr>
+    <tr><td>A <b>verificação de idade k-ID</b>, que está em testes e <b>só o dono do NovaClip pode ligar</b></td><td>A idade que deste, e o teu endereço de internet para se perceber o país. Se a lei onde estás disser que um pai tem de concordar primeiro, o email que escreveres desse pai. Este browser guarda também uma chave e um número de sessão da k-ID para não voltar a perguntar. Depois de passada a verificação, o nosso servidor confirma a resposta com a k-ID e guarda <b>o número de sessão da k-ID, a faixa etária que a k-ID indica (por exemplo "minor" ou "adult"), se há um adulto associado, e que funções estão ligadas ou desligadas</b>, associados ao código da tua conta se tiveres sessão iniciada. <b>Não</b> guarda a tua data de nascimento</td><td>A k-ID (para já, o serviço de testes deles), que envia um email ao pai e diz a resposta a esta página e ao nosso servidor. O que o nosso servidor guardou expira ao fim de 400 dias, e é retirado antes se a k-ID nos disser que a sessão foi apagada</td></tr>
+    <tr><td>Envias um relato</td><td>O que escreves, sobre que página é, e um email se o deres</td><td>O nosso Cloudflare Worker. Só o dono do NovaClip o pode ler, e é apagado ao fim de 90 dias</td></tr>
+  </table>
+  </div>
+  <p>O uso que o NovaClip faz da informação recebida das APIs da Google respeita a <a href='https://developers.google.com/terms/api-services-user-data-policy' target='_blank' rel='noopener'>Política de Dados do Utilizador dos Serviços de API da Google</a>, incluindo os requisitos de utilização limitada (Limited Use).</p>
+  <p>Essas empresas têm as suas próprias políticas de privacidade e não podemos fazer promessas por elas. O que podemos dizer é que não lhes enviamos nada sobre ti além do que a função precisa para funcionar.</p>
+
+  <h2>Google Analytics, e como o desligar</h2>
+  <p>O NovaClip usa o Google Analytics 4 para contar quantas pessoas visitam o site e que páginas usam. É a única ferramenta de medição do site e não tem publicidade associada.</p>
+  <p><strong>Não é carregado até dizeres que sim</strong>, e não te perguntamos antes de teres dado uma idade de 13 anos ou mais. Até lá, o teu browser não contacta a Google para isto.</p>
+  <p><strong>Está desligado da publicidade, de forma explícita.</strong> Dizemos à Google que o armazenamento para publicidade, os identificadores de publicidade e a personalização de anúncios estão recusados, e desligamos as duas definições que, de outra forma, deixariam uma propriedade do Google Analytics alimentar os perfis de publicidade da Google. Nada do que é medido aqui pode ser usado para te mostrar um anúncio, neste site ou em qualquer outro. A publicidade dirigida a menores de 18 anos com base em perfis é proibida na UE, e de qualquer forma não a quereríamos fazer.</p>
+  <p><strong>O que regista:</strong> as páginas que abres e quando, mais ou menos onde estás (calculado a partir do teu endereço IP, que a Google encurta antes de guardar; não fica guardado completo), o teu browser, o tipo de dispositivo e o tamanho do ecrã, e de que site vieste. Regista também quatro momentos, para sabermos se o NovaClip funciona mesmo para as pessoas: criar uma conta, acabar uma exportação (a duração e o formato, não o vídeo), começar uma compra, e um pagamento concluído (o plano, o valor e a moeda; nunca o teu cartão, o teu email ou o número do próprio pagamento). O endereço da página que recebe nunca inclui nada depois de um ponto de interrogação.</p>
+  <p><strong>O que não consegue registar:</strong> o teu nome, o teu email ou o código da tua conta, porque o NovaClip nunca dá os dois primeiros ao Google Analytics e nunca envia o terceiro. Nada do que escreves lá chega: nem uma mensagem que verificas por suspeita de burla, nem um pedido à IA, nem um vídeo.</p>
+  <p><strong>Nada é contado até dizeres que sim.</strong> Na primeira vez que abres o NovaClip, uma caixa em baixo pergunta, com o mesmo peso nas duas respostas, e antes de lhe tocares a resposta é não. Aqui está o que escolheste, e podes mudar já: retirar uma autorização tem de ser tão fácil como dá-la.</p>
+  <div id='consentbox' style='margin:14px 0;padding:14px 16px;border-radius:14px;
+       border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04)'>
+    <p id='consentnow' style='margin:0 0 10px;font-weight:700'>A verificar…</p>
+    <button type='button' id='consentyes' style='min-height:44px;padding:11px 16px;margin-right:8px;
+      border-radius:11px;border:0;cursor:pointer;font:700 14px inherit;background:#00F0FF;color:#04121a'>
+      Sim, contar as minhas visitas</button>
+    <button type='button' id='consentno' style='min-height:44px;padding:11px 16px;
+      border-radius:11px;cursor:pointer;font:700 14px inherit;background:transparent;
+      color:inherit;border:1px solid rgba(255,255,255,.2)'>Não, não contar</button>
+  </div>
+  <script>
+  /* nova.js owns the answer and the gtag update; this is only a second place to
+     give it. If nova.js has not loaded the buttons say so rather than lying. */
+  (function () {
+    function paint() {
+      var box = document.getElementById('consentnow');
+      if (!box) return;
+      var a = window.ncConsent ? ncConsent() : undefined;
+      box.textContent = !window.ncConsent
+        ? 'Este controlo precisa do script do site, que não carregou.'
+        : a === 'yes' ? 'Neste momento: sim, as tuas visitas são contadas.'
+        : a === 'no'  ? 'Neste momento: não, nada é contado.'
+        : 'Neste momento: ainda não te perguntámos, por isso nada é contado.';
+    }
+    function set(v) { if (window.ncSetConsent) { ncSetConsent(v); paint(); } }
+    document.addEventListener('DOMContentLoaded', function () {
+      paint();
+      /* nova.js is at the end of <body>, so on a slow parse the first paint can
+         land before ncConsent exists. One retry rather than a polling loop. */
+      setTimeout(paint, 600);
+      var y = document.getElementById('consentyes'), n = document.getElementById('consentno');
+      if (y) y.onclick = function () { set('yes'); };
+      if (n) n.onclick = function () { set('no'); };
+    });
+  })();
+  </script>
+  <p>Também podes bloquear os cookies deste site nas definições do browser, usar a proteção contra rastreio do browser, ou instalar o <a href='https://tools.google.com/dlpage/gaoptout' target='_blank' rel='noopener'>complemento de exclusão</a> da própria Google. O NovaClip funciona exatamente da mesma forma com isto bloqueado.</p>
+
+  <h2>Porque podemos guardar isto, e durante quanto tempo</h2>
+  <p>É curto, porque não há muito a justificar:</p>
+  <ul>
+    <li><strong>Contar visitas</strong> acontece com o teu <strong>consentimento</strong>, pedido acima, e é a única coisa neste site que funciona assim.</li>
+    <li><strong>Guardar o teu progresso, a tua conta e a tabela de classificação</strong> acontece porque os pediste: é o <strong>contrato</strong> entre ti e este site, no sentido legal. Sem eles, é a função que deixa de funcionar.</li>
+    <li><strong>Os limites de pedidos, a moderação e o PIN parental</strong> são o nosso <strong>interesse legítimo</strong> em que o site não seja estragado, e em que um espaço usado por menores continue a poder ser usado.</li>
+  </ul>
+  <p><strong>Durante quanto tempo:</strong> o que está no teu dispositivo fica até o limpares. Uma conta guardada e o seu progresso ficam até os apagares: <strong>Apagar a minha conta</strong> está na tua <a href='/profile.html'>página de perfil</a> e retira do nosso servidor a tua conta, progresso, publicações, amigos, grupos, lições e certificados (guardamos o número de referência da empresa de pagamentos relativo a um pagamento). É preciso o PIN de um pai se houver regras definidas. Os avisos caducam ao fim de 30 dias. Um nome da tabela reservado sem conta caduca ao fim de <strong>90 dias</strong>. Os contadores de curta duração por trás dos limites de pedidos expiram em minutos. Do nosso lado não há nada que guardemos "por via das dúvidas".</p>
+  <p><strong>Para onde vai:</strong> os nossos workers correm na Cloudflare, e as funções de IA passam o teu pedido ao Gemini da Google ou a um modelo de IA na Cloudflare. São as duas empresas americanas que operam na Europa, por isso uma parte disto é tratada fora da UE com as garantias habituais que essas empresas publicam. Não lhes enviamos nada sobre ti além do que a função precisa.</p>
+  <p><strong>Sem perfis, e sem decisões sobre ti tomadas por uma máquina.</strong> Nada aqui te dá uma pontuação ou uma posição como pessoa. <strong>Há uma exceção.</strong> Três mensagens travadas dos tipos graves em 30 dias suspendem as publicações durante dois dias, e isso é contado pelo nosso servidor. Podes pedir a uma pessoa que veja o caso a partir do mesmo ecrã, e essa pessoa pode levantar a suspensão.</p>
+
+  <h2>Idade</h2>
+  <p>O NovaClip é para pessoas a partir dos 13 anos. O site pergunta a tua idade uma vez e não te deixa entrar abaixo dos 13. Se nos disseres que tens menos de 13, não guardamos o que escreveste: simplesmente não entras.</p>
+  <p>O NovaClip foi feito para pessoas dos 13 aos 18 anos. Se nos disseres que tens 19 ou mais, podes usar as ferramentas criativas, mas a Comunidade, o Social e a Academia, os sítios onde adolescentes publicam, fazem amigos e se ensinam uns aos outros, ficam desligados para ti. Se tiveres sessão iniciada, a idade que deste fica guardada na tua conta para a mesma regra valer em todos os dispositivos.</p>
+  <p>Se escolheste a idade errada por engano, o ecrã que não te deixa entrar tem uma forma de nos avisares. Uma pessoa lê. Se concordar, envia-te um link que funciona uma vez e te faz a pergunta de novo. O link é um código aleatório e não guarda nada sobre ti; o nosso servidor mantém-no até sete dias, ou até ser usado.</p>
+  <p>Se és pai ou mãe e achas que uma criança com menos de 13 anos usou o NovaClip mesmo assim, escreve-nos para o endereço em baixo com o nome de utilizador ou o nome de apresentação da criança, e retiramos o que está ligado a essa conta. Por favor, não envies uma palavra-passe, um código de recuperação ou um PIN.</p>
+
+  <h2>As tuas escolhas</h2>
+  <p><strong>Nunca envies a ninguém uma palavra-passe, um código de recuperação ou um PIN parental. Nem a nós.</strong> Quem tiver o código de recuperação consegue abrir a conta. Nunca vamos pedir nenhum dos três, por isso uma mensagem que os peça não é do NovaClip. Se já enviaste um, cria um código de recuperação novo na <a href='/profile.html'>tua página de perfil</a>: o antigo deixa de funcionar.</p>
+  <ul>
+    <li><strong>Apagar tudo:</strong> limpa os dados deste site nas definições do teu browser. Tudo o que está neste dispositivo desaparece.</li>
+    <li><strong>Apagar uma conta guardada:</strong> abre a <a href='/profile.html'>tua página de perfil</a> e carrega em <b>Apagar a minha conta</b>. Já tens sessão iniciada lá, por isso não há nada para nos enviares.</li>
+    <li><strong>Recusar a câmara ou o microfone:</strong> diz que não ao pedido do browser, ou desliga a função. Mais nada deixa de funcionar.</li>
+    <li><strong>Perguntar o que temos guardado:</strong> escreve-nos por email, ou usa a <a href='/report.html'>página de relatos</a>, e diz o teu nome de utilizador ou o teu nome de apresentação. Esses não são secretos. Antes de enviarmos ou mudarmos alguma coisa, confirmamos que a conta é tua pedindo-te que faças uma pequena coisa com sessão iniciada, como mudar o teu nome de apresentação por um momento. Segundo o RGPD e o RGPD do Reino Unido, tens o direito de ver, corrigir ou mandar apagar os dados, e respondemos no prazo de 30 dias.</li>
+    <li><strong>Retirar o consentimento que deste:</strong> os dois botões na secção do Google Analytics, acima, em qualquer altura e sem precisares de razão.</li>
+    <li><strong>Queixares-te de nós a alguém que não somos nós:</strong> vê em baixo.</li>
+  </ul>
+
+  <h2>Segurança</h2>
+  <p>O NovaClip é servido por HTTPS em todo o lado. As chaves de API estão no servidor e nunca são enviadas para o teu browser: não há nenhuma caixa neste site que te peça uma. As palavras-passe passam por 600 000 voltas de PBKDF2 no teu browser e nunca chegam aqui. O PIN parental fica guardado só no nosso servidor, baralhado com uma chave secreta, e nunca no browser. O registo da tabela sobre quem ficou com um nome é guardado como resumo irreversível com um segredo do servidor. Os pedidos para guardar progresso têm limites. Nenhum sistema é perfeito, e preferimos dizê-lo claramente a afirmar o contrário.</p>
+
+  <h2>Quem gere isto, e como te queixares de nós</h2>
+  <p>O NovaClip é gerido por <strong>uma pessoa</strong>, em <strong>Portugal</strong>, como projeto independente, e não por uma empresa com um departamento de privacidade. Essa pessoa é o responsável pelo tratamento de tudo o que está nesta página, e <a href='mailto:novacliptools@gmail.com'>novacliptools@gmail.com</a> chega-lhe diretamente. Não há encarregado de proteção de dados, porque com este tamanho a lei não o exige, e fingir o contrário seria teatro.</p>
+  <p><strong>Se achas que tratámos mal a tua informação, podes queixar-te a uma autoridade, e não tens de passar por nós primeiro.</strong> Em Portugal é a <strong>Comissão Nacional de Proteção de Dados (CNPD)</strong>: <a href='https://www.cnpd.pt' target='_blank' rel='noopener'>cnpd.pt</a>. Se vives noutro país da UE, podes queixar-te à autoridade de proteção de dados do teu país, e no Reino Unido é o Information Commissioner's Office. Preferíamos que nos escrevesses primeiro para podermos corrigir, mas é uma preferência, não uma condição.</p>
+
+  <h2>Alterações</h2>
+  <p>Se o que o NovaClip faz mudar, esta página muda com ele e a data no topo avança. Uma política que se afastou do programa é uma promessa quebrada em silêncio, o que é pior do que não ter política nenhuma.</p>
+
+  <h2>Contacto</h2>
+  <p>Perguntas, pedidos para apagar dados, ou qualquer coisa que não te pareceu bem: <a href='mailto:novacliptools@gmail.com'>novacliptools@gmail.com</a>, ou usa o <a href='/report.html'>formulário de relatos</a>.</p>
+  <p class='updated' style='margin-top:26px'>O NovaClip é um projeto independente. Não está ligado à Google, ao YouTube, à Microsoft ou a qualquer dos serviços a que se liga.</p>
+
+</div>
+<script>
+  /* "Ctrl+P" is not obvious on a phone, and this is a page somebody is
+     genuinely likely to want on paper. */
+  document.getElementById('printBtn').onclick = function () { window.print(); };
+</script>
+<script src='category-scene.js'></script>
+<script src='categories.js'></script>
+<script src='nova.js'></script>
+<script src='nova-ask.js' defer></script>
+</body>
+</html>

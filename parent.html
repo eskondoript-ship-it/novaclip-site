@@ -420,7 +420,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
 <div class='wrap'>
   <a class='backlnk' href='index.html'>← Back to NovaClip</a>
   <h1><span class='g' data-t='fam_dash'>Family Dashboard</span></h1>
-  <p class='sub' data-t='par_sub'>Parental controls for NovaClip. See what your kid is working on, get alerts if harassment shows up in their YouTube comments, and keep ads away from them — ads and offers only ever appear here, on the parent side, never in the kid's tools.</p>
+  <p class='sub' data-t='par_sub'>Parental controls for NovaClip. See what your kid is working on, and get alerts if harassment shows up in their YouTube comments. There are no adverts, for them or for you.</p>
 
   <!-- PIN GATE -->
   <div class='gatewrap'>
@@ -436,7 +436,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
     <!-- The three stages the flow always had, drawn. gstep() in the script
          below lights the right one; nothing here decides anything. -->
     <div class='gsteps' id='gsteps' aria-hidden='true'>
-      <span class='gstep on' data-step='1'><i>1</i><span data-t='par_step1'>Confirm it's you</span></span>
+      <span class='gstep on' data-step='1'><i>1</i><span data-t='par_step1'>Confirm your email</span></span>
       <span class='gsep'></span>
       <span class='gstep' data-step='2'><i>2</i><span data-t='par_step2'>About you</span></span>
       <span class='gsep'></span>
@@ -445,7 +445,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
 
     <div id='setupfields'>
       <div id='setuponly'>
-        <div class='notice' style='border-left-color:#FF2E97; background:rgba(255,46,151,0.06); margin-bottom:16px; text-align:left;'><b data-t='par_only'>Parents only.</b> <span data-t='par_setup_note'>This one-time setup confirms it's really you — not your child — before parental controls are created.</span></div>
+        <div class='notice' style='border-left-color:#FF2E97; background:rgba(255,46,151,0.06); margin-bottom:16px; text-align:left;'><b data-t='par_only'>Parents only.</b> <span data-t='par_setup_note'>The code shows that you can open this email address. It cannot show who you are, so use an address your child cannot open.</span></div>
         <div class='field'>
           <label for='parentSetupEmail' data-t='par_f_email'>Your email address</label>
           <input type='email' id='parentSetupEmail' placeholder='you@example.com'>
@@ -467,7 +467,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
              out addressed to nobody. A name and a relationship are two fields
              and they change every one of those sentences.
 
-             Both stay on this device, with the PIN. They are not sent to the
+             Both stay on this device. They are not sent to the
              server and there is no account behind this page; privacy.html
              says the same, in the same commit as this. -->
         <div class='frow'>
@@ -488,6 +488,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         <div class='field'>
           <label for='kidage' data-t='par_age'>Your child's age</label>
           <input type='text' id='kidage' placeholder="Child's age (13 or over)" maxlength='3' inputmode='numeric'>
+          <span class='hint' data-t='par_chat16'>From age 16, this page shows how many AI questions they asked, not the questions themselves.</span>
         </div>
       </div>
 
@@ -767,8 +768,8 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
     <section class='pdpanel' id='pd-plans' role='tabpanel' aria-labelledby='tab-plans' hidden>
     <!-- ADS -->
     <div class='card'>
-      <h3><span data-t='par_ads'>Ads & offers</span> <small data-t='par_ads_s'>This is the only place ads exist in NovaClip.</small></h3>
-      <p style='color:#b8bccb; font-size:0.95rem; line-height:1.7' data-t='par_ads_p'>NovaClip never shows advertising inside the kid's tools, games, or editor. Sponsored offers and plan upgrades appear only on this parent dashboard.</p>
+      <h3><span data-t='par_ads'>NovaClip plans</span> <small data-t='par_ads_s'>Our own plans. Nobody pays to be shown here.</small></h3>
+      <p style='color:#b8bccb; font-size:0.95rem; line-height:1.7' data-t='par_ads_p'>There is no advertising anywhere on NovaClip. This card lists our own plans, and it is only on this page, not in your child's tools, games or editor.</p>
       <!-- Filled by renderOffers(). Left empty for a family that already pays
            for everything: there is nothing honest left to sell them, and a
            dashboard that keeps selling to a paying customer is one they stop
@@ -1232,11 +1233,13 @@ function unlock() {
      page a parent reads about someone else's activity, so it uses the same
      full escape as everywhere else rather than a near-miss of one. */
   const esc = t => window.ncEscape(t);
-  for (const s in hist) { chats += hist[s].length; hist[s].slice(-4).forEach(x => lines.push('<b>' + esc(s) + ':</b> ' + esc(x[0]))); }
+  /* From sixteen: how many, and not a word of what. See ncControlsRelaxed(). */
+  const quiet = window.ncControlsRelaxed();
+  for (const s in hist) { chats += hist[s].length; if (!quiet) hist[s].slice(-4).forEach(x => lines.push('<b>' + esc(s) + ':</b> ' + esc(x[0]))); }
   document.getElementById('s_chats').textContent = chats;
   document.getElementById('s_scans').textContent = (JSON.parse(localStorage.getItem('nc_recent_scans') || '[]')).length;
   document.getElementById('s_unlocks').textContent = (JSON.parse(localStorage.getItem('nc_unlocked') || '[]')).length;
-  document.getElementById('actlog').innerHTML = lines.length ? lines.join('<br>') : 'No AI chats yet on this device.';
+  document.getElementById('actlog').innerHTML = quiet ? '<span data-t="par_chat16">' + esc(tr('par_chat16')) + '</span>' : lines.length ? lines.join('<br>') : 'No AI chats yet on this device.';
   renderPlans();
   /* Tabs first: the panels have to exist and the right one has to be visible
      before anything below measures itself into them. */

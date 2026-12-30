@@ -42,12 +42,13 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 <link rel='canonical' href='https://novaclip.org/privacy.html'>
 <link rel='alternate' hreflang='en' href='https://novaclip.org/privacy.html'>
 <link rel='alternate' hreflang='id' href='https://novaclip.org/privacy-id.html'>
-<!-- INDONESIAN COPY: privacy-id.html is this page translated. Change both in the same
-     commit. Readers whose language is Indonesian are sent there, unless the
+<link rel='alternate' hreflang='pt' href='https://novaclip.org/privacy-pt.html'>
+<!-- INDONESIAN AND PORTUGUESE COPIES: privacy-id.html and privacy-pt.html are this page
+     translated. Change all three in the same commit. Readers in those languages are sent there, unless the
      address carries ?en=1, which is what the copy's "read the English" link uses —
      and then the document is marked translate="no", so nova.js's phrase layer
      does not turn half of the English back into Indonesian. -->
-<script>try{if(localStorage.getItem('nc_lang')==='id'){if(!/[?&]en=1/.test(location.search))location.replace('/privacy-id.html'+location.hash);else document.addEventListener('DOMContentLoaded',function(){var w=document.querySelector('.wrap');if(w)w.setAttribute('translate','no');});}}catch(e){}</script>
+<script>try{var l=localStorage.getItem('nc_lang');if(l==='id'||l==='pt'){if(!/[?&]en=1/.test(location.search))location.replace('/privacy-'+l+'.html'+location.hash);}}catch(e){}</script>
 <link rel='icon' href='logo.svg' type='image/svg+xml'>
 
 <!-- WHY THIS PAGE READS THE WAY IT DOES
@@ -143,6 +144,7 @@ a.back { margin-bottom:0; }
 </head>
 <body>
 <div class='wrap'>
+<script>/* Asked for in English: keep it, before nova.js can swap a word. */ if(/[?&]en=1/.test(location.search))document.currentScript.parentNode.setAttribute('translate','no');</script>
 
   <div class='top'>
     <a class='back' href='/'>← Back to NovaClip</a>
@@ -152,7 +154,7 @@ a.back { margin-bottom:0; }
   <h1>Privacy</h1>
   <p class='lede big'>Most people using NovaClip are teenagers. This page
      is written to be read by them, not by a lawyer.</p>
-  <p class='updated'>Last updated 28 December 2026 · NovaClip · novaclip.org ·
+  <p class='updated'>Last updated 30 December 2026 · NovaClip · novaclip.org ·
      <a href='/terms.html'>Terms of Use</a></p>
 
   <div class='card'>
@@ -163,12 +165,14 @@ a.back { margin-bottom:0; }
           visited. What it sees is set out below, and you can switch it off.</li>
       <li>An account is <strong>a key this browser keeps</strong>, made the first time there is something
           to save. You can add a username and password if you
-          want one — <strong>we still never ask for your name or your email</strong>, and the
+          want one — <strong>you never need to give a name or an email to have an account</strong>, and the
           password never leaves your device.</li>
       <li>NovaClip <strong>no longer has face, voice or typing-rhythm sign-in</strong>. Those
           features have been removed and the data they stored is deleted — see below.</li>
-      <li><strong>Nothing the camera or microphone sees is uploaded.</strong> The editor, the
-          selfie studio and the voice changer all work inside the page.</li>
+      <li><strong>Nothing from the camera or the microphone is uploaded unless you choose it.</strong> The editor, the
+          selfie studio and the voice changer all work inside the page. Two things send something, and only when
+          you turn them on or press them: asking the AI to look at a clip sends <strong>four still pictures</strong> from it, and
+          posting to YouTube sends your video.</li>
       <li>Almost everything you make is stored <strong>in your own browser</strong>, not on a server.</li>
       <li>We <strong>do not sell anything to anybody</strong>, because we do not hold anything worth selling.</li>
     </ul>
@@ -196,12 +200,13 @@ a.back { margin-bottom:0; }
         account or anything about you, and it stays in the file you download</li>
     <li>A list of sign-in attempts on this device, so you can see anything you do not
         recognise. It stays here and is never sent</li>
-    <li>Parent settings: the screen-time limits, and a <strong>hashed</strong> parent PIN</li>
+    <li>Parent settings: the screen-time limits, and a note that a parent PIN has been set.
+        <strong>The PIN itself is not kept here</strong>: our server checks it, as the table below says</li>
     <li>Who set up the Family Dashboard: <strong>the parent's own name</strong> and whether
         they are a parent, guardian, carer or another responsible adult. The dashboard asks
         for this so it can address them by name instead of writing “the parent” at them,
         and so an alert email is addressed to somebody. It is typed by the adult, about
-        themselves. <strong>It stays on this device with the PIN and is never sent to us</strong> —
+        themselves. <strong>It stays on this device and is never sent to us</strong> —
         there is no account behind the dashboard for it to belong to. Clearing the browser
         clears it, and it is separate from the name a parent gives when they turn on teaching,
         which does go to the server because money is paid to it</li>
@@ -228,7 +233,7 @@ a.back { margin-bottom:0; }
   <p>No API key of any kind is stored here. NovaClip's AI runs through our own
      server, so you never have to hand a key to a web page — and a version of
      this site that asked you to has had that box removed.</p>
-  <p>Clearing your browser data deletes all of it. There is no copy on our side
+  <p>Clearing your browser data deletes all of it. We have no copy of your videos and projects
      to restore it from, which is the trade for not holding your information.</p>
 
   <h2>Accounts, and why they have no name on them</h2>
@@ -317,9 +322,10 @@ a.back { margin-bottom:0; }
   <p>NovaClip can use your camera and microphone for the video editor, the selfie
      studio and the voice changer. Your browser asks permission every time and you
      can refuse; the rest of the site still works.</p>
-  <p><strong>None of it is uploaded.</strong> The video and the audio are processed
+  <p><strong>Recording and editing upload nothing.</strong> The video and the audio are processed
      in the page and stay in your browser.</p>
-  <p>There is <strong>one exception, and you have to switch it on yourself</strong>.
+  <p>There are <strong>three times something is sent, and you choose every one of them</strong>.
+     The first is the AI check in the editor.
      The editor checks every clip you drop in — how fast it flashes, whether it is
      blank — and all of that happens on your device. It can also ask the AI to look
      at the clip and say whether there is nudity in it, which is more accurate than
@@ -328,6 +334,10 @@ a.back { margin-bottom:0; }
      turn it on, it says exactly that before it sends anything, and you can turn it
      off again in the same place. Nothing it answers is reported to anybody, no
      account is flagged, and nothing is ever blocked.</p>
+  <p>The second is <strong>“Ask the AI to write the words”</strong> in Hype Lab, which also
+     sends four still frames, and only when you press it. The third is
+     <strong>Post everywhere</strong>: if you connect YouTube and post, the video goes to
+     YouTube, because that is what posting is.</p>
   <p>NovaClip used to have <strong>voice commands</strong>, which relied on your
      browser's own speech recognition — and in Chrome that sends the audio to
      Google to turn into text. That feature has been removed along with voice
@@ -358,7 +368,7 @@ a.back { margin-bottom:0; }
     <tr><td>Earn a certificate</td><td>The name that goes on it — your connected channel's name, or your display name if you have no channel — together with which certificate it is and the date</td><td>Our Cloudflare Worker, which signs the certificate and keeps that record so the number on it can be checked later. It is the only way a certificate can be told apart from a document somebody typed themselves</td></tr>
     <tr><td>Answering the age question while signed in</td><td>The age you chose on the wheel</td><td>Our Cloudflare Worker, stored against your account. Under 13 the account is closed to NovaClip wherever it signs in — not just in this browser, which is the point: clearing a browser used to clear the answer. A second, older answer does not reopen it</td></tr>
     <tr><td>A parent saves rules, or approves a purchase, with the Family Dashboard PIN</td><td>The daily limit, the quiet hours and your time zone, which parts of NovaClip are switched off, and the <b>PIN</b>, so our server can check it</td><td>The same worker, so the rules apply on every device the account signs in on. It keeps the PIN only as a scramble made with a secret key, and counts wrong guesses: five close it for a while. The PIN is not kept in the browser</td></tr>
-    <tr><td>Confirming the parent's email in the Family Dashboard</td><td><b>The parent's email address</b>, and a six-digit code</td><td>Our Cloudflare Worker, which emails the code to that address through an email provider and keeps only a one-way hash of it for twenty minutes. <b>The code is never shown on the screen and never sent to the browser</b> — that is the whole point of the step, since the person it exists to keep out is the one holding the device. The address itself is kept so the dashboard knows which one was confirmed, and so a parent who sets up on a second device is not asked again. It is where a new code goes if the PIN is forgotten, and once it is there only somebody with the PIN can change it. It goes on no mailing list</td></tr>
+    <tr><td>Confirming the parent's email in the Family Dashboard</td><td><b>The parent's email address</b>, and a six-digit code</td><td>Our Cloudflare Worker, which emails the code to that address through an email provider and keeps only a one-way hash of it for twenty minutes. <b>The code is never shown on the screen and never sent to the browser</b> — that is the whole point of the step, since the person it exists to keep out is the one holding the device. The code proves that somebody can open that address. It does not prove who they are, so a parent should use an address their child cannot open. The address itself is kept so the dashboard knows which one was confirmed, and so a parent who sets up on a second device is not asked again. It is where a new code goes if the PIN is forgotten, and once it is there only somebody with the PIN can change it. It goes on no mailing list</td></tr>
     <tr><td>A parent turns on teaching in the Family Dashboard</td><td><b>The parent's own name and email address</b>, and the child's age — not a birthday, just the number</td><td>Our Cloudflare Worker. The name and email are there because any money a lesson earns is paid to the parent and not to the child, and the age is there because below 16 no money may be earned at all. It takes the parent's PIN, and the email address is the one that parent confirmed. Turning teaching off deletes the record</td></tr>
     <tr><td>Paying for a plan with GoPay, OVO, DANA, ShopeePay, QRIS or a bank transfer</td><td>Which plan, the amount in rupiah, whether it is one month or one year, and a ticket that lets the payment reach your account (not your account code). <b>How you pay is typed on Xendit's own page and never reaches NovaClip</b></td><td>Our payment worker on Cloudflare, which asks <b>Xendit</b>, the Indonesian payment company, to open that page. Xendit tells the worker when it is paid, and the plan is added to your account for the period paid for</td></tr>
     <tr><td>Buying NovaCoins</td><td>Which pack, and your account number so the coins reach the right account. That number cannot open the account. The card details go to the payment processor and never to us</td><td>Our Cloudflare Worker, which adds the coins when the processor confirms the payment. Coins bought are held on the server rather than in this browser, because a balance kept in a browser is a number anybody can edit</td></tr>
@@ -410,7 +420,7 @@ a.back { margin-bottom:0; }
      your card, your email or the payment's own number). The page address it is given never
      includes anything after a question mark.</p>
   <p><strong>What it cannot record:</strong> your name, your email or your account
-     code, because NovaClip never asks for the first two and never sends the
+     code, because NovaClip never gives the first two to Google Analytics and never sends the
      third. Nothing you type — not a message you check for scams, not an AI
      prompt, not a video — reaches it.</p>
   <p><strong>Nothing is counted until you say yes.</strong> The first time you open
@@ -508,18 +518,27 @@ a.back { margin-bottom:0; }
      code and nothing about you is kept with it; our server holds it for up to
      seven days, or until it is used.</p>
   <p>If you are a parent and believe a child under 13 has used NovaClip anyway,
-     email us at the address below and we will remove anything connected to
-     their code.</p>
+     email us at the address below with the child's username or display name, and we will
+     remove what is connected to that account. Please do not send a password, a recovery
+     code or a PIN.</p>
 
   <h2>Your choices</h2>
+  <p><strong>Never send anybody a password, a recovery code or a parent PIN. Not even us.</strong>
+     Whoever has the recovery code can open the account. We will never ask for any of the three,
+     so a message that does is not from NovaClip. If you already sent one, make a new recovery
+     code on <a href='/profile.html'>your profile page</a>: the old one stops working.</p>
   <ul>
     <li><strong>Delete everything:</strong> clear this site's data in your browser
         settings. Everything on this device goes.</li>
-    <li><strong>Delete a saved account:</strong> email us your code and ask. We
-        will delete what is stored against it.</li>
+    <li><strong>Delete a saved account:</strong> open <a href='/profile.html'>your profile page</a>
+        and press <b>Delete my account</b>. You are already signed in there, so there is nothing to
+        send us.</li>
     <li><strong>Refuse the camera or microphone:</strong> say no to the browser's
         prompt, or turn the feature off. Nothing else breaks.</li>
-    <li><strong>Ask what we hold:</strong> email us with your code. Under the GDPR
+    <li><strong>Ask what we hold:</strong> email us, or use the <a href='/report.html'>report page</a>,
+        and give your username or display name. Those are not secret. Before we send or change
+        anything we check the account is yours by asking you to do one small thing while signed in,
+        such as changing your display name for a moment. Under the GDPR
         and the UK GDPR you have the right to see it, correct it, or have it
         deleted, and we will answer within 30 days.</li>
     <li><strong>Take back the consent you gave:</strong> the two buttons in the
@@ -531,7 +550,7 @@ a.back { margin-bottom:0; }
   <p>NovaClip is served over HTTPS everywhere. API keys live on the server and
      are never sent to your browser — there is no box anywhere on this site that
      asks you for one. Passwords are put through 600,000 rounds of PBKDF2 in your
-     browser and never arrive here at all. The parent PIN is stored hashed. The
+     browser and never arrive here at all. The parent PIN is kept on our server only, scrambled with a secret key, and never in the browser. The
      leaderboard's record of who claimed a name is hashed with a server-side
      secret. Requests to save progress are rate-limited.
      No system is perfect, and we would rather say that plainly than claim

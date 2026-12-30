@@ -78,7 +78,7 @@
       tip: 'The same 1–10 scale is used here and in the Studio, so the number before you post and the number after mean the same thing.'
     },
     'analytics.html': {
-      title: 'Studio',
+      title: 'Analytics',
       what: 'Your channel, scored. Every upload with the reasons behind its number.',
       steps: [
         'Connect a channel if you have one, or look at the sample data first.',

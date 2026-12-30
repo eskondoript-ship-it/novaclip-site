@@ -558,4 +558,16 @@
   if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
 
   window.NC_VOICE = { open: open, close: close };
+
+  /* SENT HERE FOR THE VOICE TOOL (Start here, "Text to speech"): open it once
+     the editor is on screen and nothing that has to be answered first, such as
+     the age question, is in front of it. Two minutes, then it gives up. */
+  if (/[?&]voice=1(&|$)/.test(location.search)) {
+    var tries = 0, wait = setInterval(function () {
+      if (++tries > 480) { clearInterval(wait); return; }
+      if (!document.querySelector('input[type="file"]')) return;   /* the editor has not drawn itself yet */
+      if (window.ncWalled && window.ncWalled()) return;
+      clearInterval(wait); open();
+    }, 250);
+  }
 }());

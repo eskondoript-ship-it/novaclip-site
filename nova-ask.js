@@ -82,7 +82,9 @@
       when: /\b(bull(y|ied|ying|ies)|harass\w*|threat\w*|blackmail\w*|creep(y|s)?|stalk\w*|groom(ed|ing|er)|unsafe|scared|report|abus(e|ed|ive)|hate comments?|mean to me|being mean|dibully|bully\w*|dirundung|perundungan|diancam|ancam\w*|diperas|dilecehkan|pelecehan|laporkan|lapor|takut|melapor|denunciar|ameac\w*|assedi\w*|acos\w*|amenaz\w*)\b/ },
     { id: 'bug',      page: 'report.html?about=bug', say: 'Opening the report page.',
       when: /\b(broken|bug|does ?n.?t work|not working|won.?t (load|open|work|export)|crash\w*|error|rusak|error|ga bisa|gak bisa|tidak bisa|nao funciona|no funciona)\b/ },
-    { id: 'studio',   page: 'analytics.html', say: 'Opening Studio.',
+    { id: 'make',     page: 'trends.html', say: 'Opening Studio.',
+      when: /^\W*(open |go to |the |buka )*studio\W*$/ },
+    { id: 'studio',   page: 'analytics.html', say: 'Opening your channel analytics.',
       when: /\b(studio|analytics|stats|how did.*do|views|score my|channel|statistik|penonton|estatisticas|canal)\b/ },
     /* Before the plain Editor, not after it. First match wins, and "edit" on
        its own belongs to the Editor — so "ai edit this" was opening the manual

@@ -339,6 +339,10 @@
      not on a blank screen. A hash rather than a page, so it stays inside
      Studio and opens the Editor panel here. */
   var LEAVE = { '/voice': '#/editor' };
+  /* And with the voice tool open in it, or "Text to speech" lands on a general
+     editor and leaves the reader to find the tool. Set by route(), used once
+     by editorPanel(). */
+  var wantVoice = false;
   /* THE BUNDLE'S OWN "PUBLISH" ROW IS DROPPED, ON PURPOSE.
      It was once relabelled "AI Editor" and opened publish.html in a frame: a
      page that looks at a FINISHED video and suggests improvements. The owner
@@ -1375,7 +1379,20 @@
         '<div class="nc-scan-status">' +
           '<div class="nc-scan-message"><span class="nc-spinner"></span>' + esc(tr(key)) + '</div>' +
           '<div class="nc-scan-track"><div class="nc-scan-fill" style="width:' + step + '%"></div></div>' +
+          '<div class="nc-scan-secs" style="margin-top:10px;font-size:.8rem;text-align:center;color:var(--nc-soft)"></div>' +
         '</div>';
+      tick();
+    }
+
+    /* ---- STOPPING A SCAN --------------------------------------------------
+       `scan` is the one running, or null. An answer that arrives after it was
+       stopped has nothing to land on: the race below is already over. What
+       was sent cannot be called back, but the second request is never made. */
+    var scan = null, STOPPED = {};
+    function scanStop() { if (scan) scan.end(STOPPED); stageClose(); }
+    function tick() {
+      var s = barHost.querySelector('.nc-scan-secs');
+      if (s && scan) s.textContent = tr('ts_secs').replace('{s}', Math.round((Date.now() - scan.t0) / 1000));
     }
 
     /* ---- THE SCAN, FULL SCREEN --------------------------------------------
@@ -1405,7 +1422,7 @@
        exact gap the node left. */
     var stage = null, stageBack = [], stageScroll = 0;
 
-    function stageKey(e) { if (e.key === 'Escape') stageClose(); }
+    function stageKey(e) { if (e.key === 'Escape') scanStop(); }
 
     function stageOpen(what) {
       if (stage) return;
@@ -1417,14 +1434,16 @@
       stage.setAttribute('aria-modal', 'true');
       stage.setAttribute('aria-label', tr('ts_radar'));
 
-      /* A way out of a full-screen thing, always. The scan behind it keeps
-         running and still draws into the page when it lands — this hands the
-         screen back, it does not cancel the work. */
+      /* A way out of a full-screen thing, always, and it stops the scan. It
+         used to hand the screen back and leave the scan running, with the Scan
+         button dead until it landed: reported as "closing it left the button
+         disabled". */
       var exit = document.createElement('button');
       exit.type = 'button';
       exit.className = 'ncxs-out';
-      exit.textContent = tr('ts_close');
-      exit.addEventListener('click', stageClose);
+      exit.setAttribute('data-t', 'ui_cancel');
+      exit.textContent = tr('ui_cancel');
+      exit.addEventListener('click', scanStop);
 
       var tag = document.createElement('div');
       tag.className = 'ncxs-niche';
@@ -1522,7 +1541,13 @@
 
       if (scanCache[key]) { draw(scanCache[key], t); return; }
 
+      if (scan) return;
       btn.disabled = true;
+      var me = scan = { t0: Date.now() };
+      var halt = new Promise(function (go, no) { me.end = no; });
+      halt.catch(function () {});
+      var late = setTimeout(function () { me.end(new Error(tr('ts_slow'))); }, window.__ncScanWait || 90000);
+      var beat = setInterval(tick, 1000);
       setAi('scanning', 'ts_ai_scanning');
       /* Both of these put the attribute back, because both are a plain key
          with nothing to interpolate — so the dictionary pass re-translating
@@ -1535,14 +1560,18 @@
       stageOpen(t);
       meter(30, 'ts_step1');
       try {
-        var found = await passOne(t, when, size);
+        var found = await Promise.race([passOne(t, when, size), halt]);
+        clearTimeout(late);
         if (!found.length) throw new Error(tr('st_scan_none'));
         meter(70, 'ts_step2');
         /* Pass two is allowed to fail. What it adds is worth having and is
            not worth losing pass one over, so its result is optional and the
            draw below simply leaves those sections out. */
         var extra = null;
-        try { extra = await passTwo(t, found); } catch (e2) { extra = null; }
+        try {
+          extra = await Promise.race([passTwo(t, found), halt,
+            new Promise(function (go) { late = setTimeout(go, window.__ncScanWait || 45000, null); })]);
+        } catch (e2) { extra = null; }
         meter(100, 'ts_step3');
         /* The language goes on the result, not in a variable beside it, so a
            replay out of scanCache knows what language the words it is handing
@@ -1572,11 +1601,13 @@
           }
         } catch (e) {}
       } catch (e) {
-        err((e && e.message) || tr('st_no_reach'));
-        setAi('error', 'ts_ai_error');
+        if (e === STOPPED) setAi('', 'ts_ai_ready');
+        else { err((e && e.message) || tr('st_no_reach')); setAi('error', 'ts_ai_error'); }
         radarHint.setAttribute('data-t', 'ts_radar_idle');
         radarHint.textContent = tr('ts_radar_idle');
       }
+      clearTimeout(late); clearInterval(beat);
+      scan = null;
       meter(-1);
       stageClose();
       btn.disabled = false;
@@ -1747,7 +1778,12 @@
         'not a neighbouring hobby, not a general platform trend that happens to be popular. ' +
         'If you cannot find six real ones inside that niche, return fewer — an honest three ' +
         'beats six padded out with things from somewhere else.\n\n' +
-        'Use the search results you have. Do not invent view counts or dates.\n\n' +
+        'ONE WORD CAN MEAN TWO THINGS. "Football" is association football (soccer) unless the ' +
+        'creator wrote American football or NFL' + (usa() ? ', or the results are plainly about the NFL' : '') + '. Decide which meaning is meant, ' +
+        'and ignore every search result about the other one.\n\n' +
+        'Use the search results you have. Do not invent view counts or dates. Every name, number ' +
+        'and event you mention must be in one of them. In "src" put the full web address of each ' +
+        'result the trend comes from, copied exactly. If none of them supports it, leave the trend out.\n\n' +
         'For each one, judge three things on a 0-100 scale and be willing to use the low end:\n' +
         '  momentum   — how fast it is climbing right now\n' +
         '  crowding   — how thoroughly the big channels have already covered it. ' +
@@ -1761,7 +1797,8 @@
         '"momentum":<0-100>,"crowding":<0-100>,"fit":<0-100>,' +
         '"series":[<7 numbers, oldest to newest, the shape of its rise>],' +
         '"platform":"<YouTube|TikTok|Shorts|Instagram>",' +
-        '"angle":"<one video this creator could make from it, max 16 words>"}]}\n' +
+        '"angle":"<one video this creator could make from it, max 16 words>",' +
+        '"src":["<web address of the result it comes from>" …up to 2]}]}\n' +
         'The "badge" value stays one of those four English words whatever language the rest ' +
         'is in — the page colours the pill from it.' + langNote(),
         /* searchQuery is what actually goes to the search engine. The prompt
@@ -1788,7 +1825,7 @@
              query is losing the trends that are a video style rather than an
              event: "minecraft news trending" returned the Switch 2 version
              announcement from GameRant, not listicles. Both get real news. */
-          searchQuery: t + ' news trending',
+          searchQuery: plainWord(t) + ' news trending',
           /* The second shape. News finds events; this finds the formats —
              the sound, the edit, the challenge that is everywhere and that
              nobody has written an article about yet. On "minecraft" the news
@@ -1805,7 +1842,7 @@
              that happens, and nothing should: the page does not know the
              allowance and must not be trusted to ration it. /health on the
              AI worker reports which mode it is in. */
-          searchQuery2: t + ' tiktok trend viral',
+          searchQuery2: plainWord(t) + ' tiktok trend viral',
           /* The window the reader picked, as a date filter rather than words
              in the query. Brave ranks on authority by default and hands back
              the evergreen pages — a player's ESPN hub, a game's wiki — which
@@ -1829,10 +1866,12 @@
          whether it saw the web. */
       list.forEach(function (x) {
         x.sources = raw && raw.sources;
+        x.from = matched(x.src, x.sources);
         x.ungrounded = !!(raw && raw.searchFailed);
         x.ungroundedWhy = (raw && raw.searchFailedWhy) || '';
       });
-      return list;
+      /* The ones with an article behind them first. */
+      return list.filter(function (x) { return x.from.length; }).concat(list.filter(function (x) { return !x.from.length; }));
     }
 
     /* ---- PASS TWO: what to actually make of them -------------------------- */
@@ -1928,6 +1967,7 @@
                 'style="width:' + pct(it.crowding) + '%"></span></span>' +
               '<span class="nc-bar-value">' + pct(it.crowding) + '</span>' +
             '</div>' +
+            fromHTML(it) +
             '<div class="nc-trend-foot">' +
               '<span class="nc-tag">' + esc(it.platform || '') + '</span>' +
               '<button type="button" class="nc-btn nc-btn-soft nc-btn-sm" data-open="' + i + '" ' +
@@ -1972,7 +2012,9 @@
           }).join('') + '</div>';
       }
 
-      html += sourcesHTML(list[0] && list[0].sources);
+      /* Every card names its own article now. The list under them is for a scan
+         kept from before that, and for one where no card could name any. */
+      if (!list.some(function (x) { return x.from && x.from.length; })) html += sourcesHTML(list[0] && list[0].sources);
       /* Prepended, so it is the first thing read rather than the last. */
       out.innerHTML = groundNote(list[0] && list[0].ungrounded,
                                  list[0] && list[0].ungroundedWhy) + html;
@@ -1984,7 +2026,7 @@
         });
       });
       out.querySelectorAll('.nc-trend-card').forEach(function (c) {
-        c.addEventListener('click', function () { openModal(list[+c.dataset.i]); });
+        c.addEventListener('click', function (e) { if (!e.target.closest('a')) openModal(list[+c.dataset.i]); });
       });
     }
 
@@ -2006,7 +2048,7 @@
           '</div>' +
           '<div class="nc-modal-section">' +
             '<div class="nc-modal-section-title" data-t="ts_why">' + esc(tr('ts_why')) + '</div>' +
-            '<p class="nc-soft">' + esc(it.why || '') + '</p>' +
+            '<p class="nc-soft">' + esc(it.why || '') + '</p>' + fromHTML(it) +
           '</div>' +
           '<div class="nc-modal-section">' +
             '<div class="nc-modal-section-title" data-t="ts_numbers">' + esc(tr('ts_numbers')) + '</div>' +
@@ -2111,20 +2153,42 @@
            'font-size:.9rem;line-height:1.55">' + body + '</p>';
   }
 
+  /* A bare "football" sent to a search engine comes back as the NFL. Said the
+     long way for everybody whose device is not set to American English. */
+  function usa() { return /^en-US$/i.test(navigator.language || '') && nowLang() === 'en'; }
+  function plainWord(t) { return /^football$/i.test(t) && !usa() ? 'football soccer' : t; }
+
+  /* THE ARTICLES ONE TREND CAME FROM. The model is asked for the address of the
+     result it used, and only an address that is really in the results counts:
+     one it made up matches nothing and is not shown. */
+  function bareUrl(u) { return String(u || '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''); }
+  function matched(src, sources) {
+    var want = (Array.isArray(src) ? src : [src]).map(bareUrl).filter(Boolean);
+    return (sources || []).filter(function (s) { return s && /^https?:/.test(s.uri || '') && want.indexOf(bareUrl(s.uri)) >= 0; }).slice(0, 2);
+  }
+  /* The search engine's own date: a day is written the reader's way, words
+     such as "3 days ago" as they came. */
+  function sourceDate(d) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return d || '';
+    try { return new Date(d + 'T12:00:00').toLocaleDateString(nowLang(), { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return d; }
+  }
+  function sourceLink(s) {
+    var site = s.uri.replace(/^https?:\/\/(www\.)?/, '').split('/')[0], day = sourceDate(s.date);
+    return '<a href="' + esc(s.uri) + '" target="_blank" rel="noopener" style="overflow-wrap:anywhere">' + esc(s.title || site) + '</a>' +
+           '<span style="opacity:.75"> &middot; ' + esc(site) + (day ? ' &middot; ' + esc(day) : '') + '</span>';
+  }
+  function fromHTML(it) {
+    if (!it.from || it.ungrounded) return '';
+    var css = '<div class="nc-trend-from" style="font-size:.78rem;line-height:1.5;margin-top:8px">';
+    if (!it.from.length) return css + '<span data-t="ts_nosrc" style="opacity:.8">' + esc(tr('ts_nosrc')) + '</span></div>';
+    return css + '<span data-t="st_sources">' + esc(tr('st_sources')) + '</span> ' + it.from.map(sourceLink).join('<br>') + '</div>';
+  }
+
   function sourcesHTML(list) {
-    if (!list || !list.length) return '';
-    var seen = {}, out = [];
-    for (var i = 0; i < list.length && out.length < 6; i++) {
-      var u = list[i] && (list[i].uri || list[i].url || list[i]);
-      if (typeof u !== 'string' || !/^https?:/.test(u)) continue;
-      var host2 = u.replace(/^https?:\/\//, '').split('/')[0];
-      if (seen[host2]) continue;
-      seen[host2] = 1;
-      out.push('<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(host2) + '</a>');
-    }
+    var out = (list || []).filter(function (s) { return s && /^https?:/.test(s.uri || ''); }).slice(0, 6);
     if (!out.length) return '';
-    return '<p class="foot" style="margin-top:26px"><span data-t="st_sources">' + tr('st_sources') + '</span> ' +
-           out.join(' &middot; ') + '</p>';
+    return '<div class="foot" style="margin-top:26px"><span data-t="st_sources">' + tr('st_sources') + '</span><br>' +
+           out.map(sourceLink).join('<br>') + '</div>';
   }
 
 
@@ -3140,14 +3204,18 @@
   }
 
   function editorPanel(box) {
-    if (box.dataset.view === 'editor') return;
+    var voice = wantVoice; wantVoice = false;
+    if (box.dataset.view === 'editor') {
+      if (voice) { try { box.querySelector('#ncxEditor').contentWindow.NC_VOICE.open(); } catch (e) {} }
+      return;
+    }
     box.dataset.view = 'editor';
     box.innerHTML =
       exitBar(tr('editor') || 'Editor', 'editor.html') +
       '<h1 data-t="editor">' + tr('editor') + '</h1>' +
       '<p class="lede" data-t="st_editor_p">' + tr('st_editor_p') + '</p>' +
       '<div class="frame tall"><iframe id="ncxEditor" title="Editor" ' +
-        'src="editor.html?embed=1" loading="lazy" ' +
+        'src="editor.html?embed=1' + (voice ? '&amp;voice=1' : '') + '" loading="lazy" ' +
         'allow="camera; microphone; clipboard-write"></iframe></div>' +
       '<p class="foot"><a href="editor.html" data-t="st_editor_own">' + tr('st_editor_own') + '</a></p>';
     wireExit(box);
@@ -3220,7 +3288,7 @@
 
     /* Somebody with an old bookmark for a route that has moved. replace(),
        so the back button does not bounce them straight back here. */
-    if (LEAVE[h]) { location.replace(LEAVE[h]); return; }
+    if (LEAVE[h]) { if (h === '/voice') wantVoice = true; location.replace(LEAVE[h]); return; }
 
     var main = $('main.nc-main');
     if (!main) return;

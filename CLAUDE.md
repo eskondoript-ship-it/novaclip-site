@@ -87,6 +87,8 @@ found, so redo the research when it is more than six months old.
   loops into the start. The product is part of the story, never the subject.
 - **Comment question:** one people can argue about or answer with a story from
   their own life, not a choice between our features.
-- **No more videos set in the NovaClip Roblox game.** The owner asked for actual
-  content: a story or a joke that stands on its own, for people who have never
-  heard of NovaClip. The brand is at most a small line at the end.
+- **Normal marketing videos** (owner, 30 December 2026; replaces the older "no
+  videos set in the game" rule). Show what NovaClip does. No cartoons and no
+  film scenes.
+- **The Roblox channel shows only the Roblox game.** Site screens and the site's
+  tools go on the site channel.
