@@ -21,3 +21,7 @@ test('R4SITE-03 the policy says what the server keeps for an account', () => {
   const window = {}, document = { documentElement: { lang: 'en' }, querySelector: () => null, getElementById: () => null }; new Function('window', 'document', 'MutationObserver', 'location', raw('policy-short.js'))(window, document, class { observe() {} }, { pathname: '/' });
   const all = Object.values(window.NC_POLICY_SHORT).map((d) => d.t[6]); assert.equal(new Set(all).size, 18); for (const w of ['我们这边没有副本', 'मिटाया तो सब गया', 'no tenemos copia.', 'nous n\'avons pas de copie.', 'não temos cópia.', 'Wir haben keine Kopie.', 'copia.']) assert.ok(!all.some((x) => x.includes(w)), w);
 });
+test('R4SITE-04 the outside services named are the ones contacted, and all of them', () => {
+  const used = code.filter(([f]) => !/worker\.js$/.test(f)).map(([, s]) => s.replace(/http-equiv="Content-Security-Policy"[^>]*>/g, '')).join('\n'); assert.match(used, /api\.imgflip\.com/); assert.match(used, /cdn\.jsdelivr\.net/); assert.doesNotMatch(used, /https:\/\/unpkg\.com|arcgisonline|maps\.googleapis\.com\/maps/);
+  for (const f of PRIV) { const s = read(f); assert.doesNotMatch(s, /unpkg|ArcGIS|Google Maps/, f); assert.match(s, /imgflip/, f); assert.match(s, /jsDelivr/, f); } for (const f of TERMS) assert.doesNotMatch(read(f), /map providers|penyedia peta/, f);
+});
