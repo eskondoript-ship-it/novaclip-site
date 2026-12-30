@@ -836,11 +836,11 @@ addEventListener('scroll',()=>{ sf.style.transform='translateY('+(scrollY*-0.25)
 
 // TYPING CONSOLE (language aware)
 const linesByLang = {
-  en:['booting creator console…','ask the AI → get a viral title in seconds','cut a clip → drop a transition → export','win a duel → +20 XP → unlock rewards','ready when you are.'],
-  pt:['a iniciar consola de criador…','pergunta à IA → título viral em segundos','corta um clip → mete uma transição → exporta','ganha um duelo → +20 XP → desbloqueia recompensas','pronto quando tu estiveres.'],
-  fr:['démarrage de la console créateur…','demande à l’IA → un titre viral en secondes','coupe un clip → ajoute une transition → exporte','gagne un duel → +20 XP → débloque des récompenses','prêt quand tu l’es.'],
-  de:['Creator-Konsole startet…','frag die KI → viraler Titel in Sekunden','Clip schneiden → Übergang setzen → exportieren','Duell gewinnen → +20 XP → Belohnungen freischalten','bereit, wenn du es bist.'],
-  fa:['کنسول سازنده در حال راه‌اندازی…','از هوش مصنوعی بپرس → عنوان وایرال در چند ثانیه','کلیپ را برش بزن → ترنزیشن بگذار → خروجی بگیر','دوئل را ببر → +۲۰ امتیاز → جوایز را باز کن','هر وقت آماده بودی.']
+  en:['booting creator console…','ask the AI → get a viral title in seconds','cut a clip → drop a transition → export','export your edit → earn coins → make the next one','ready when you are.'],
+  pt:['a iniciar consola de criador…','pergunta à IA → título viral em segundos','corta um clip → mete uma transição → exporta','exporta a tua edição → ganha moedas → faz a próxima','pronto quando tu estiveres.'],
+  fr:['démarrage de la console créateur…','demande à l’IA → un titre viral en secondes','coupe un clip → ajoute une transition → exporte','exporte ton montage → gagne des pièces → passe au suivant','prêt quand tu l’es.'],
+  de:['Creator-Konsole startet…','frag die KI → viraler Titel in Sekunden','Clip schneiden → Übergang setzen → exportieren','Video exportieren → Münzen verdienen → weiter zum nächsten','bereit, wenn du es bist.'],
+  fa:['کنسول سازنده در حال راه‌اندازی…','از هوش مصنوعی بپرس → عنوان وایرال در چند ثانیه','کلیپ را برش بزن → ترنزیشن بگذار → خروجی بگیر','ویدیو را خروجی بگیر → سکه بگیر → بعدی را بساز','هر وقت آماده بودی.']
 };
 function genericLines() {
   const t = (k, fallback) => (typeof tr === 'function' && tr(k)) ? tr(k) : fallback;
