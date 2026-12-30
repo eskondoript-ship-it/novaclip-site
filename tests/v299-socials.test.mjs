@@ -124,3 +124,9 @@ test('R5-28: a save with no data is refused and nothing is lost', async () => {
   for (const data of [undefined, null, 'text', [1], 7]) assert.equal((await s.call('/save', { ...a, data })).status, 400, JSON.stringify(data));
   assert.match(s.map.get('save:' + a.key), /nc_points/);
 });
+test('R5-26, R4AI-02: a harmless-looking meeting is held for a person with no warning; a clear one is a warning', async () => {
+  const s = await setup(), a = await s.user('Ana');
+  const r = await s.call('/post', { ...a, text: 'ketemuan yuk' }); assert.equal(r.j.kind, 'held'); assert.ok(!warned(s)); assert.equal(queue(s)[0].kind, 'held');
+  await post(s, a, 'lets meet in minecraft tonight');
+  assert.equal((await s.call('/post', { ...a, text: 'mau pulsa gratis? kirim foto' })).j.warning, 1, 'control');
+});

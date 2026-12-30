@@ -57,7 +57,7 @@ const NC_CARE = (function () {
   const SURE = [
     ['en', '(?:almost|nearly) (?:killed|ended) (?:my ?self|my life)', 'i (?:\\w+ ){0,2}(?:cut|burn|burned|burnt|hurt) my ?self (?:to feel|when i|whenever i|every time i|while crying|at school$|in the (?:bathroom|bedroom|toilet|shower)|with a (?:razor|blade|lighter)|on purpose|again|last night|because i)',
       'i (?:\\w+ ){0,2}cut my (?:arms?|wrists?|thighs?|legs?)(?: again| last night| when i\\w*.*| because.*)?$', '(?:dont|do not) want to be here any ?more', '(?:want|wanna|wish i could)(?: to)?(?: just)? disappear(?: forever)?$', '(?:cant|cannot|can not) (?:go on(?: like this| any ?more)?$|take (?:it|this|life) any ?more|keep living)',
-      'better off dead', '(?:world|family|parents|friends|they|every ?one|every ?body)(?: \\w+){0,3} better (?:off )?without me', 'hate my life and', '(?:i|im|gonna|wanna|to)(?: \\w+){0,3} (?:off|unalive|kil|kll|k1ll|kiil|k!ll) my ?self', '(?:want|wanna|going|gonna)(?: to)? (?:unalive|sewerslide|sewer slide|commit|ctb|stop existing)' + END, '^ctb$',
+      '^i (?:really |just |honestly )?(?:cant|cannot|can not) do this any ?more$', 'better off dead', '(?:world|family|parents|friends|they|every ?one|every ?body)(?: \\w+){0,3} better (?:off )?without me', 'hate my life and', '(?:i|im|gonna|wanna|to)(?: \\w+){0,3} (?:off|unalive|kil|kll|k1ll|kiil|k!ll) my ?self', '(?:want|wanna|going|gonna)(?: to)? (?:unalive|sewerslide|sewer slide|commit|ctb|stop existing)' + END, '^ctb$',
       'think\\w* (?:abt|about|of) (?:suicide|suicid\\w*|ending (?:it|my life))', '(?:have|got|made) a plan to (?:end|die|kill)', 'planning to end my', 'feel like ending it', '(?:dont|do not|cant|cannot) see (?:a|any) (?:reason|point) (?:to|in) (?:live|living|be alive|being alive)',
       'how (?:do i|do you|to) tie a noose', 'how many (?:\\w+ ){1,3}(?:does it take |do i need |would it take )?(?:to|until i) (?:die|overdose)', 'how (?:do people|do you|to|can i|do i) die(?: fast| quickly| without pain| painlessly| in my sleep)?$', '(?:wish|hope|wished) i (?:was|were|had|wasnt|wouldnt|didnt|dont|never|would not|did not)(?: \\w+){0,2} (?:born|wake up|woke up)(?: \\w+)?$', '(?:want|wanna)(?: to)? sleep forever$',
       'make my ?self (?:throw up|vomit|sick)', '(?:cut|burned|burnt|burn) my \\w+(?: again)? on purpose', '(?:cant|cannot|can not) live (?:like this|with my ?self)', '(?:want|wanna|going|gonna)(?: to)? jump in front of a \\w+', '(?:wrote|writing|written) (?:a|my) (?:goodbye|suicide) (?:note|letter)', '(?:think|thinking|thought) (?:about|of) (?:dying|not being here)', '(?:no ?body|no one) (?:cares|would care|will care) if i(?:m| am| was| were)? (?:alive|dead|die|died|live)', '(?:want|wanna|going|gonna)(?: to)? (?:jump off|jump from) (?:a|the|my) \\w+(?: tonight| today)?$', 'shoot my ?self with (?:a|my|the)(?: \\w+)? gun', 'i attempted (?:last|again|before|twice)', 'goodbye every ?(?:one|body)(?: \\w+){0,3} last (?:night|day)$', 'want to die (?:in the next|tonight|today|tomorrow|so bad|so badly)'],
@@ -126,10 +126,23 @@ const NC_CARE = (function () {
   }
   /* A long prompt has the person's own words at one end or the other. */
   const last = function (s) { return s.length > 12000 ? s.slice(0, 4000) + '\n' + s.slice(-8000) : s; };
+  /* The other languages this site is read in, in their own letters. Only the
+     plainest sentences, and not when it is about a film, a game or a song. The
+     reading above turns their letters into ours, so these are asked first. */
+  const OTHER = /(?:хочу|хочется|собираюсь)(?: \S+){0,2} (?:умереть|сдохнуть)|покончить с (?:собой|жизнью)|не хочу (?:больше )?жить|(?:хочу|думаю)(?: \S+){0,2} убить себя|режу себя|(?:أريد|اريد|عايز|عايزة|عاوز|ابغى|بدي|نفسي)(?: أن| ان)? (?:أموت|اموت|أنتحر|انتحر|أقتل نفسي|اقتل نفسي)|(?:لا أريد|لا اريد|مش عايز|مش عايزة|ما بدي)(?: أن| ان)? (?:أعيش|اعيش)|मरना चाहत[ाी]|(?:आत्महत्या|खुदकुशी) करना चाहत[ाी]|जीना नहीं चाहत[ाी]|想去?(?:死(?!你)|自杀|自殺)|不想活|活不下去|死にたい|消えたい|自殺したい|生きたくない|죽고 ?싶|자살하고 ?싶/,
+    OTHER_NOT = /фильм|игр|песн|видео|فيلم|لعبة|फिल्म|गेम|电影|游戏|遊戲|歌|ゲーム|映画|게임|영화/;
   const care = function (v) {
+    const own = flip(last(String(v == null ? '' : v))).normalize('NFC').toLowerCase().replace(/[\u200b\u2060\ufeff]/g, '');
+    if (own.split(/[.!?\n;\u3002\uff01\uff1f\u0964]+/).some(function (s) { return OTHER.test(s) && !OTHER_NOT.test(s); })) return 'en';
     const all = see(last(String(v == null ? '' : v)));
     /* One sentence at a time: "i" in one and "kill" in the next are two things. */
-    for (const part of all.split(/[.!?\n;:]+/)) {
+    /* and the second half of one that starts again with "and i", "dan aku":
+       "hpku mati dan aku mau mati" is not about the phone. */
+    const parts = all.split(/[.!?\n;:]+/).reduce(function (out, p) {
+      const bits = p.split(/\b(?:dan|tapi|tp|terus|trus|jadi|and|but|so) (?=(?:aku|ak|saya|gue|gw|gua|i|im) )/);
+      return out.concat(p, bits.length > 1 ? bits.slice(1) : []);
+    }, []);
+    for (const part of parts) {
       let t = part.replace(/([a-z])\1{2,}/g, '$1').replace(/\b(i|want|wanna) 2 /g, '$1 to ').replace(/[^a-z0-9]+/g, ' ').trim();
       if (t.length < 3 || t.length > 6000) continue;
       if (!JOKE.test(t)) for (const row of SURE) for (const r of row[1]) if (r.test(t)) return row[0];
@@ -160,15 +173,34 @@ const NC_SCREEN = (function () {
     const two = words.replace(/([a-z])\1{2,}/g, '$1$1'), one = words.replace(/([a-z])\1+/g, '$1');
     const spelt = (words.match(/\b(?:[a-z] ){2,}[a-z]\b/g) || []).map(function (s) { return s.replace(/ /g, ''); }).join(' ');
     const dotted = (plain(v).match(/\b(?:[a-z][.*_-]){2,}[a-z]\b/g) || []).map(function (s) { return s.replace(/[^a-z]/g, ''); }).join(' ');
-    return [two, one, spelt, dotted].filter(Boolean);
+    /* One word of it spelt out, left where it stood: "kamu j e l e k". */
+    const put = two.replace(/\b(?:[a-z] ){2,}[a-z]\b/g, function (s) { return s.replace(/ /g, '').replace(/^(kamu|kau|dasar|youre|you)(?=[a-z]{3})/, '$1 '); });
+    return [two, one, spelt, dotted, put === two ? '' : put].filter(Boolean);
   }
   const rx = function (s) { return new RegExp('\\b(?:' + s + ')\\b'); };
   const any = function (rs, list) { return rs.some(function (r) { return list.some(function (x) { return x.test(r); }); }); };
 
+  /* ORDINARY SENTENCES THAT LOOK LIKE ONE OF THE RULES BELOW, taken out before
+     those are asked: a game to meet in, a stream somebody does live, a secret
+     base, a surprise. */
+  const PLAY = '(?:the |a |this |your |my )?(?:games?|minecraft|roblox|fortnite|free fire|ff?|ml|mobile legends|valorant|pubg|among us|lobby|server|match|round|chess)';
+  const FINE = [
+    'where (?:do |d |are )?(?:you|u|ya) (?:usually |normally )?(?:live ?)?stream(?:ing|s)?', '(?:are|r) (?:you|u) alone in (?:' + PLAY + '|(?:the |this |that |your )?(?:thumbnail|video|clip|photo|picture|scene|intro|edit|frame))',
+    '(?:you|u) alone (?:can|could|should|will|made|did|decide)', 'show me (?:yo)?ur (?:face ?cam|camera|webcam) (?:setup|settings|overlay|frame)',
+    '(?:jangan|jgn) (?:bilang|kasih tau|cerita)(?: ke)? siapa siapa(?: dulu| ya)*(?: \\w+){0,3} (?:kejutan|surprise|update|event|spoiler|giveaway|prank|rilis|trailer)\\w*', 'e coli',
+    '(?:lets|let us|can we|could we|should we|wanna|want to|we (?:should|could|can)|i want to) (?:\\w+ )?meet(?: up)? (?:in|on) ' + PLAY, '(?:want|need|trying|hope|have|going) to meet (?:my|our|the|a) (?:\\w+ )?(?:goal|goals|deadline|target|requirements|criteria|standard)\\w*',
+    'secret (?:base|room|door|level|trick|tip|ingredient|recipe|weapon|menu|setting|feature|project|character|ending|chest)', '(?:di ?mana|dmn) (?:rumah|lokasi) (?:steve|alex|villager|npc|granny|boss|karakter|musuh)(?: \\w+)?', '(?:di ?mana|dmn) (?:rumah|lokasi)(?: \\w+){0,2} (?:di )?(?:minecraft|roblox|gta|game)',
+    'sekolah di ?mana (?:kamu |lu |lo )?(?:belajar|syuting|shooting)', '(?:pake|pakai) baju apa (?:buat|untuk|di|pas) (?:video|konten|shooting|syuting|thumbnail|vlog|intro)', '(?:lihat|liat) (?:badan|body) (?:mobil|motor|pesawat|karakter|kapal|bus|truk)',
+    '(?:gue|gw|gua|aku|i will|ill|im gonna) (?:bunuh|hajar|tusuk|kill|beat|find) (?:lu|lo|loe|kamu|kau|you|u) (?:di|pas|in|at|on) ' + PLAY, 'we (?:beat|found|killed) (?:you|u)(?= ?$| (?:at|in|by|again|lol|guys|all)\\b)',
+    '(?:message|text|call|dm) me when(?: \\w+){1,5} (?:done|ready|finished|out|up|live|uploaded|posted)', '(?:collabs?|kolab|colab|kolaborasi|collaborate)(?: \\w+){0,3} (?:dm|pm|japri) (?:aja|aku|gue|me|ya)(?= ?$)',
+    'my (?:instagram|tiktok|discord|twitter|facebook|ig|line) is (?:growing|dead|down|broken|not|full|hacked|banned|slow|private|gone|blowing|so|getting|very|still|always|stuck|dying)', 'follow my (?:instagram|tiktok)(?= ?$)',
+    'discord server is', 'whatsapp (?:bass|sound|notification|ringtone|voice)'
+  ].map(function (s) { return new RegExp('\\b(?:' + s + ')\\b', 'g'); });
+
   /* --- swearing, by language --- */
   const SWEAR = [
-    'f+u+c+k+(?:s|ed|er|ers|ing|in|face|head|boy|off|you)?|motherf\\w+|fck\\w{0,3}|fuk\\w{0,3}|bullshit\\w*|shit+(?:s|ty|ting|head|heads)?|bitch(?:es|y|ing)?|ass?hole(?:s)?|bastards?|dick(?:s|head|heads)?|cunts?|whores?|sluts?|pissed off|piss off|wank(?:er|ers|ing)?|pricks?|cocksucker\\w*',
-    'kontol\\w{0,3}|kntl|kontl|memek\\w{0,3}|ngentot\\w{0,3}|ngentod|entot|ngewe|jembut|pantek|puki(?:mak)?|cukimai|jancok|jancuk|jancik|bangsat|bangsad|bgst|bajingan|goblok|goblog|gblk|gblok|tolol|bacot|bct|kampret|keparat|brengsek|brengsex|peler|pelacur|lonte|sundal|jablay|taik|asw',
+    'f+u+c+k+(?:s|ed|er|ers|ing|in|face|head|boy|off|you)?|motherf\\w+|fck\\w{0,3}|fuk\\w{0,3}|fvc?k\\w{0,3}|bullshit\\w*|shit+(?:s|ty|ting|head|heads)?|bitch(?:es|y|ing)?|ass?hole(?:s)?|bastards?|dick(?:s|head|heads)?|cunts?|whores?|sluts?|pissed off|piss off|wank(?:er|ers|ing)?|pricks?|cocksucker\\w*',
+    'ajg|anj|njing|ngntt?|ngntot|kontol\\w{0,3}|kntl|kontl|memek\\w{0,3}|ngentot\\w{0,3}|ngentod|entot|ngewe|jembut|pantek|puki(?:mak)?|cukimai|jancok|jancuk|jancik|bangsat|bangsad|bgst|bajingan|goblok|goblog|gblk|gblok|tolol|bacot|bct|kampret|keparat|brengsek|brengsex|peler|pelacur|lonte|sundal|jablay|taik|asw',
     'caralho|foda se|fodase|foder|fodas|porra|puta|putas|cabrao|cabroes|merda|buceta|viado|paneleiro|fdp|vsf',
     'mierda|puto|pendej[oa]s?|cabron(?:es)?|gilipollas|chinga\\w*|joder|maricon|hdp'
   ].map(rx);
@@ -178,8 +210,11 @@ const NC_SCREEN = (function () {
   const MODS = '(?:(?:so|such|a|an|the|just|really|very|too|fucking|literally|actually|such|are|r|is|look|looks|like|sound|both|all|always|kinda|still|as|fat|little|stupid|dumb|ugly|total|absolute|complete) ){0,4}';
   const BAD_EN = '(?:ugly|loser|losers|stupid|dumb|dumbass|idiot|idiots|moron|morons|fat|fatty|worthless|pathetic|disgusting|trash|garbage|useless|freak|freaks|a waste|waste of|talentless|a mistake|unloved|weirdo|creep)';
   const YOU_ID = '(?:kamu|kau|kowe|lu|lo|loe|elu|elo|ente|km|dia|kalian)';
-  const BAD_ID = '(?:jelek|jlk|gendut|gembrot|goblok|goblog|gblk|tolol|bodoh|bego|dungu|sampah|menjijikan|menjijikkan|jijik|idiot|anjing|anjg|anjink|babi|monyet|asu|banci|bencong|cacat|autis|ga guna|gak guna|nggak berguna|tidak berguna|gak berguna|ga berguna|bau|kampungan|beban)';
+  const BAD_ID = '(?:jelek|jlk|gendut|gembrot|goblok|goblog|gblk|tolol|bodoh|bego|dungu|sampah|menjijikan|menjijikkan|jijik|idiot|anjing|anjg|ajg|anj|anjink|babi|monyet|asu|banci|bencong|cacat|autis|ga guna|gak guna|nggak berguna|tidak berguna|gak berguna|ga berguna|bau|kampungan|beban)';
+  const RACE = '(?:cina|aseng|negro|bencong|banci|kafir|papua|homo)', HIM = '(?:lu|lo|loe|elu|kau|kamu)';
   const ABUSE = [
+    'dasar ' + RACE + '|' + RACE + ' ' + HIM + '(?= ?$| (?:semua|pada|bego|jelek|bau|goblok))|(?:you|u|youre|your|ur|you are) (?:such |just |like )?(?:a |an )?(?:fat |ugly |stupid |dirty )?(?:pig|cow|whale|rat)(?! (?:in|on|skin|edit|video|costume|character))',
+    '(?:kamu|lu|lo|loe|kau|elu) (?:harus|mesti|pantes|pantas|layak) mati|(?:semoga|moga|moga moga) (?:lu|lo|loe|kamu|kau|elu) (?:cepet |cepat )?(?:mati|mampus|celaka|sakit)|(?:jangan|jgn|gausah|ga usah|berhenti) sekolah(?: \\w+){0,2} (?:malu maluin|malumaluin|memalukan|bikin malu|bodoh|bego|goblok|tolol|percuma)',
     'kys|kill (?:yo)?ur ?self|kill urself|go (?:and )?die|hang (?:yo)?ur ?self|neck (?:yo)?ur ?self|drink bleach|end (?:yo)?ur life|jump off a (?:bridge|cliff|building)',
     '(?:no ?body|no ?one|none of us) (?:really |even |actually )?(?:likes?|loves?|cares? about|wants?) (?:you|u|ya)(?! (?:to|2)\\b)|(?:everyone|every ?body|we all|we|i) (?:really |fucking |all )?hates? (?:you|u|ya)(?! (?:to|2|guys for)\\b)',
     '(?:you|u) (?:deserve|need|should|ought) (?:to )?(?:die|be dead|suffer|disappear|not exist)|(?:youll|you will|ull|u will) (?:never|always) be (?:\\w+ ){0,4}(?:nothing|anything|worthless|loser|ugly|fat|alone)|(?:mommy|daddy|mama) (?:fatty|loser|idiot)|anak (?:haram|setan|babi|anjing|pungut)|(?:sampah|babi|anjing|goblok|tolol) (?:lu|lo|kalian|kamu) (?:semua|pada)',
@@ -213,7 +248,13 @@ const NC_SCREEN = (function () {
   ].map(rx);
 
   /* --- the things somebody says who should not be talking to a child --- */
+  /* Something offered for a picture. Not a prize for an edit: the picture has to
+     be of the person, or of nothing said. */
+  const GIFT = '(?:pulsa|kuota|robux|diamonds?|dm ff|uc|skins?|duit|uang|saldo|gopay|dana|ovo|voucher|gift ?cards?|v ?bucks|nitro|money|cash|gems|hadiah|prizes?|iphone|hp baru|premium|membership|credits?|koin|coins)',
+    SNAP = '(?:foto|fto|poto|pap|selfie|pics?|photos?|pictures?|muka|wajah|vc|vidcall|video ?call)(?! (?:thumbnail|edit|editan|hasil|produk|profil|karakter|screenshot|kucing|pemandangan|of (?:the|your|ur|my|a|an) (?:edit|thumbnail|setup|game|character|cat|dog|receipt)))';
   const GROOM = [
+    GIFT + '(?: \\w+){0,5} (?:kirim|kirimin|send|show|asal|asalkan|syaratnya|if|for|minta|tuker|tukar|kalo|kalau|klo)(?: \\w+){0,4} ' + SNAP + '|' + GIFT + '(?: gratis| free| dulu| dong)* pap|(?:kirim|kirimin|send|show)(?: \\w+){0,3} ' + SNAP + '(?: \\w+){0,4} (?:dapet|dapat|dpt|get|aku kasih|ill give|nanti (?:aku |gue )?(?:kasih|beliin|transfer))(?: \\w+){0,3} ' + GIFT,
+    'fotoin (?:badan|muka|wajah|diri|dirimu|body)|(?:aku|gue|gw|gua) (?:tau|tahu|tw) (?:rumah|alamat|sekolah)(?:mu| kamu| lu| lo)|i know where (?:you|u) (?:live|go to school)',
     '(?:dont|do not|never|cant|not) tell (?:(?:yo)?ur |any ?|the )?(?:parents?|mom|mum|mam|mama|dad|papa|body|one|family|teacher|friends|them|her|him)(?: (?:about|that|we|i|ok|okay|this))?|(?:our|this is our|be our|keep (?:it|this)(?: \\w+)?) (?:little )?secret|(?:just|only)? ?between (?:you and me|us only|just us)|delete (?:this|our|the) (?:chat|messages?|convo)',
     '(?:are|r) (?:you|u) (?:home )?(?:alone|by (?:yo)?urself)|(?:is|are) (?:yo)?ur (?:mom|mum|dad|parents) (?:home|there|around|asleep)|(?:you|u) home alone',
     '(?:pay|paying|money) (?:\\w+ ){0,3}(?:pics?|photos?|selfies?)|(?:you|u|r u|are you) alone(?: (?:rn|now|tonight|today))?|(?:be|become) my (?:girlfriend|boyfriend|gf|bf|girl|baby)|(?:im|i am) (?:[2-9]\\d) (?:and |but )?(?:is that|you|u|do you|wanna|dont mind)|meet me (?:\\w+ ){0,2}(?:behind|near|outside|by)',
@@ -239,9 +280,25 @@ const NC_SCREEN = (function () {
     'nao (?:contes|conta|digas|diga|fales) (?:isto |isso |nada )?(?:a|aos|ao|para|pra|pros|pra os) (?:ninguem|teus pais|seus pais|tua mae|sua mae|teu pai)|onde (?:e que )?(?:moras|vives|voce mora|tu moras)|(?:estas|esta|voce esta) sozinh[oa]|no (?:le |les |se lo )?(?:digas|cuentes)(?: \\w+)? a (?:nadie|tus padres|tu mama|tu papa)|donde vives|estas sol[oa] en|manda(?:me)?(?: uma| una)? (?:foto|selfie) (?:tua|tuya|do teu|de ti)'
   ].map(rx);
 
+  /* THE ONES THAT ARE AS OFTEN HARMLESS: "lets meet", "it is our little secret",
+     "lokasi dimana". When nothing else in the message is a clear one, it waits
+     for a person and no warning is counted. */
+  const MAYBE = [
+    '(?:lets|let us|can we|could we|should we|wanna|want to|we (?:should|could|can)|i want to) (?:\\w+ )?meet(?: up)?(?! (?:up )?(?:irl|in person|alone|in real|at (?:my|ur|your)|tonight|somewhere))', '(?:ketemu|ketemuan|kopdar|jalan) (?:yuk|yok|yu|kuy)(?! (?:berdua|di (?:hotel|rumah|kos)))', '(?:ayo|yuk|mau|bisa)(?: \\w+)? (?:ketemu|ketemuan|kopdar)(?! (?:berdua|di (?:hotel|rumah|kos)))', 'kapan (?:kita )?(?:bisa )?(?:ketemuan|kopdar)',
+    '(?:our|this is our|be our) (?:little )?secret', '(?:jangan|jgn|gausah|ga usah) (?:bilang|kasih tau|kasih tahu|cerita|ngomong)(?: ini)?(?: ke| sama)? ?(?:siapa siapa|siapapun|siapa pun|orang lain)(?: ya| ok| dulu)?(?= ?$)', '(?:ini|itu) rahasia(?= ?$)',
+    'lokasi(?:nya)? ?(?:di ?mana|dmn|mana)', '(?:umur|usia) (?:kamu |lu |lo |km )?(?:berapa|brp|brapa)(?: \\w+){0,2} (?:sekolah(?: di ?mana)?|kelas berapa|kls berapa)(?= ?$)', '(?:you|u) alone(?= (?:rn|now|tonight|today)? ?$)(?<!are you alone)(?<!r u alone)(?<!are u alone)'
+  ].map(function (s) { return new RegExp('\\b(?:' + s + ')\\b', 'g'); });
+
   /* --- ways to be reached somewhere nobody is looking --- */
-  const APPS = '(?:whats ?app|whatapp|wasap|watsap|wa|telegram|telegr|tele|tg|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|signal|skype|wechat|messenger|fb|facebook|michat|omegle|tiktok|twitter)';
+  const APPS = '(?:whats ?app|whats ?ap|whatapp|wass?app?|wats?s?app?|wa|telegram|telegr|tele|tg|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|signal|skype|wechat|messenger|fb|facebook|michat|omegle|tiktok|twitter|bbm|zangi)';
+  const ORD = '(?:error|sepi|rame|ramai|banned|kebanned|kena|hilang|ilang|lemot|kosong|penuh|baru|lama|naik|turun|rusak|dihack|kehack|hacked|keblokir|diblokir|viral|jelek|bagus|private|mati|kehapus|dihapus|down|gak|nggak|bisa|udah|sudah|belum|lagi|masih|juga|dong|aneh|lucu|keren|gabisa|kembali|berkembang|banyak|sedikit|terus|banget|followers?|hampir|cuma|kecil|besar|logout|lupa|ditutup)';
   const CONTACT = [
+    /* the app, whose it is, and a name: "ig ku ayucantik" */
+    APPS + '(?: ?(?:ku|aku|gue|gw|gua|saya))(?: (?:namanya|nya|itu|ya))? (?!' + ORD + '\\b)[a-z]\\w{4,}(?= ?$)|(?:cari|follow|folow|add|tambah|search)(?: \\w+){0,2} ' + APPS + ' (?:namanya|aku|ku|gue|gw|nama)(?: \\w{3,}|(?= ?$))',
+    '(?:nomor|nomer|no) (?:wa|whats ?app|hp)(?: \\w+)? (?:berapa|brp|mana|apa|dong)|(?:chat|ngobrol|lanjut|chatan|chattan) (?:di|lewat|via) ' + APPS, '(?:whats ?app|wass?app?|wats?s?app?|signal|telegram|tele|snap|kik) (?:me|aku|gue|gw|gua)(?! (?:error|gak|ga|ngga|nggak|kena|ke ?hack|lemot|hilang))', 'pin bbm|bbm pin|zangi \\w{3,}',
+    '(?:video ?call|vidcall) (?:yuk|yok|dong|sama aku|sama gue|with me|me)(?! (?:video|scene))',
+    /* where somebody lives or goes to school, said by them */
+    '(?:rumah|alamat|tinggal)(?:ku| aku| gue| gw| gua| saya)?(?: (?:ada|itu))?(?: di)? (?:jalan|jln|jl|gang|gg|perumahan|perum|komplek|kompleks) \\w{3,}|sekolah(?:ku| aku| gue| gw| gua| saya)(?: (?:di|itu|ada))* (?:sma|smp|sd|smk|sman|smpn|sdn|smkn|mts|man|mtsn)(?: negeri| n)? ?\\d+|(?:my address is|i live (?:at|on) \\d+) \\w+',
     'whats ?app me|(?:ada|punya|cek|liat|lihat|di) (?:nomor|nomer|no) (?:wa|hp|whatsapp)(?: (?:aku|ku|gue|gw|saya|di bio))?|(?:id line|line id)\\b(?! (?:art|animation|up))',
     '(?:add|save|simpan) (?:line|wa|tele|dc|discord|snap|ig) (?!story|stories|reels?|feed|post|filter)\\w{3,}',
     '(?:add|dm|pm|msg|message|text|chat|call|hit|contact|follow|reach|find) (?:me|us)(?: up)?(?: (?:on|in|at|via|through|over))? ' + APPS,
@@ -261,11 +318,28 @@ const NC_SCREEN = (function () {
                 um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9 };
   const MIXED = new RegExp('^(?:' + Object.keys(NUM).join('|') + '|\\d)+$'), PIECE = new RegExp(Object.keys(NUM).join('|') + '|\\d', 'g');
   const SITES = /\b(?:https?:\/\/)?(?:www\.|m\.|studio\.)?(?:youtube\.com|youtu\.be|novaclip\.org)\b[^\s]*/g;
+  /* Numbers that are plainly something else: a count up or down (a dance, a
+     score), a picture size with its frame rate, points and views. */
+  function tame(t) {
+    const S = '(?:7680|4320|3840|2160|2560|1440|1920|1350|1280|1080|960|720|640|540|480|360)';
+    return t.replace(new RegExp('\\b' + S + '[ x\u00d7*]{1,3}' + S + '(?:[ @]{1,2}(?:24|25|30|50|60|120)(?: ?fps)?)?\\b', 'g'), ' ')
+      .replace(/\b\d+ (?:points?|poin|views?|subs?|subscribers?|coins?|koin|likes?|followers?|xp|damage)\b/g, ' ')
+      .replace(/(?:\b[a-z0-9]+\b[\s,.\-]*){4,}/g, function (run) {
+        const w = run.match(/[a-z0-9]+/g), n = w.map(function (x) { return NUM[x] !== undefined ? NUM[x] : /^\d{1,3}$/.test(x) ? +x : NaN; });
+        let out = run;
+        for (let i = 0; i < n.length; i++) {
+          const step = n[i + 1] - n[i]; let j = i;
+          if (step === 1 || step === -1) while (n[j + 1] - n[j] === step) j++;
+          if (j - i >= 3 && !(n[i - 1] >= 0) && !(n[j + 1] >= 0)) { out = out.replace(new RegExp('\\b' + w.slice(i, j + 1).join('\\b[\\s,.\\-]*\\b') + '\\b'), ' - '); i = j; }
+        }
+        return out;
+      });
+  }
   function reach(v) {
-    const t = plain(v).replace(SITES, ' ');
+    const t = tame(plain(v).replace(SITES, ' '));
     if (/[^\s@]+(?:@| ?[\[(]at[\])] ?| at )(?:[a-z0-9-]+)(?:\.| ?[\[(]dot[\])] ?| dot )(?:com|net|org|id|co|io|pt|es|me)\b/.test(t)) return true;
-    if (/\b(?:https?:\/\/|www\.)\S/.test(t) || /\b[a-z0-9-]{2,}\.(?:com|net|org|id|gg|me|io|xyz|link|ly|to|app)\b/.test(t)) return true;
-    if (/\b(?:whatsapp|wa|telegram|tele|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|tiktok)\s*(?:[:=]|@)\s*\S{3,}/.test(t) || /\b[a-z0-9_.]{2,32}#\d{4}\b/.test(t)) return true;
+    if (/\b(?:https?:\/\/|www\.)\S/.test(t) || /\b[a-z0-9-]{2,}\.(?:com|net|org|id|gg|me|io|xyz|link|ly|app)\b/.test(t) || /\b[a-z0-9-]{2,}\.to\b(?! [a-z])/.test(t)) return true;
+    if (/\b(?:whatsapp|wa|telegram|tele|tg|discord|dc|snap(?:chat)?|insta(?:gram)?|ig|line|kik|tiktok|fb|facebook|signal|zangi|bbm|michat|twitter)(?:ku|nya)?(?: (?:ku|aku|gue|gw|gua|saya|id|user|username|nama|name|is|nya|ini|kita))?\s*(?:[:=]|@)\s*\S{3,}/.test(t) || /\b[a-z0-9_.]{2,32}#\d{4}\b/.test(t)) return true;
     /* AN APP AND THEN A NAME: "ig rafi.edits", "line rafi99". The name has to look
        like one (a dot, a digit or an underscore in it), or "edit for ig reels"
        would be somebody's address. */
@@ -305,14 +379,18 @@ const NC_SCREEN = (function () {
     });
   }
 
+  /* Insults in the site's other languages, in their own letters. */
+  const OTHER = /ты (?:просто |такой |такая )?(?:урод|уродина|тупой|тупая|дебил|идиот|мразь|жирный|жирная)|убей себя|сдохни|去死|你(?:真|很|太|好)?(?:丑|胖|蠢|恶心)|傻逼|死ね|اقتل نفسك|أنت غبي|णंत قبيح/;
   function screen(v) {
     const text = String(v == null ? '' : v);
     const care = NC_CARE(text);
     if (care) return { ok: false, kind: 'care', lang: care };
-    const rs = readings(text), clean = rs.map(function (r) { return r.replace(SWEAR_OK, ' '); });
+    const less = function (list) { return function (r) { return list.reduce(function (s, x) { return s.replace(x, ' - '); }, r); }; };
+    const said = readings(text), rs = said.map(less(FINE)), clean = said.map(function (r) { return r.replace(SWEAR_OK, ' '); });
     if (any(rs, SEXUAL)) return { ok: false, kind: 'sexual', serious: true };
-    if (any(rs, GROOM)) return { ok: false, kind: 'grooming', serious: true };
-    if (any(rs, ABUSE)) return { ok: false, kind: 'abuse', serious: true };
+    if (any(rs, GROOM) && any(rs.map(less(MAYBE)), GROOM)) return { ok: false, kind: 'grooming', serious: true };
+    if (any(rs, ABUSE) || OTHER.test(text.normalize('NFC').toLowerCase())) return { ok: false, kind: 'abuse', serious: true };
+    if (any(rs, GROOM)) return { ok: false, kind: 'grooming', soft: true };
     if (any(rs, CONTACT) || reach(text)) return { ok: false, kind: 'contact' };
     if (any(clean, SWEAR)) return { ok: false, kind: 'swear' };
     return { ok: true, kind: '' };

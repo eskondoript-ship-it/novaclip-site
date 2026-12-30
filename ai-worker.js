@@ -675,7 +675,7 @@ const NC_CARE = (function () {
   const SURE = [
     ['en', '(?:almost|nearly) (?:killed|ended) (?:my ?self|my life)', 'i (?:\\w+ ){0,2}(?:cut|burn|burned|burnt|hurt) my ?self (?:to feel|when i|whenever i|every time i|while crying|at school$|in the (?:bathroom|bedroom|toilet|shower)|with a (?:razor|blade|lighter)|on purpose|again|last night|because i)',
       'i (?:\\w+ ){0,2}cut my (?:arms?|wrists?|thighs?|legs?)(?: again| last night| when i\\w*.*| because.*)?$', '(?:dont|do not) want to be here any ?more', '(?:want|wanna|wish i could)(?: to)?(?: just)? disappear(?: forever)?$', '(?:cant|cannot|can not) (?:go on(?: like this| any ?more)?$|take (?:it|this|life) any ?more|keep living)',
-      'better off dead', '(?:world|family|parents|friends|they|every ?one|every ?body)(?: \\w+){0,3} better (?:off )?without me', 'hate my life and', '(?:i|im|gonna|wanna|to)(?: \\w+){0,3} (?:off|unalive|kil|kll|k1ll|kiil|k!ll) my ?self', '(?:want|wanna|going|gonna)(?: to)? (?:unalive|sewerslide|sewer slide|commit|ctb|stop existing)' + END, '^ctb$',
+      '^i (?:really |just |honestly )?(?:cant|cannot|can not) do this any ?more$', 'better off dead', '(?:world|family|parents|friends|they|every ?one|every ?body)(?: \\w+){0,3} better (?:off )?without me', 'hate my life and', '(?:i|im|gonna|wanna|to)(?: \\w+){0,3} (?:off|unalive|kil|kll|k1ll|kiil|k!ll) my ?self', '(?:want|wanna|going|gonna)(?: to)? (?:unalive|sewerslide|sewer slide|commit|ctb|stop existing)' + END, '^ctb$',
       'think\\w* (?:abt|about|of) (?:suicide|suicid\\w*|ending (?:it|my life))', '(?:have|got|made) a plan to (?:end|die|kill)', 'planning to end my', 'feel like ending it', '(?:dont|do not|cant|cannot) see (?:a|any) (?:reason|point) (?:to|in) (?:live|living|be alive|being alive)',
       'how (?:do i|do you|to) tie a noose', 'how many (?:\\w+ ){1,3}(?:does it take |do i need |would it take )?(?:to|until i) (?:die|overdose)', 'how (?:do people|do you|to|can i|do i) die(?: fast| quickly| without pain| painlessly| in my sleep)?$', '(?:wish|hope|wished) i (?:was|were|had|wasnt|wouldnt|didnt|dont|never|would not|did not)(?: \\w+){0,2} (?:born|wake up|woke up)(?: \\w+)?$', '(?:want|wanna)(?: to)? sleep forever$',
       'make my ?self (?:throw up|vomit|sick)', '(?:cut|burned|burnt|burn) my \\w+(?: again)? on purpose', '(?:cant|cannot|can not) live (?:like this|with my ?self)', '(?:want|wanna|going|gonna)(?: to)? jump in front of a \\w+', '(?:wrote|writing|written) (?:a|my) (?:goodbye|suicide) (?:note|letter)', '(?:think|thinking|thought) (?:about|of) (?:dying|not being here)', '(?:no ?body|no one) (?:cares|would care|will care) if i(?:m| am| was| were)? (?:alive|dead|die|died|live)', '(?:want|wanna|going|gonna)(?: to)? (?:jump off|jump from) (?:a|the|my) \\w+(?: tonight| today)?$', 'shoot my ?self with (?:a|my|the)(?: \\w+)? gun', 'i attempted (?:last|again|before|twice)', 'goodbye every ?(?:one|body)(?: \\w+){0,3} last (?:night|day)$', 'want to die (?:in the next|tonight|today|tomorrow|so bad|so badly)'],
@@ -744,10 +744,23 @@ const NC_CARE = (function () {
   }
   /* A long prompt has the person's own words at one end or the other. */
   const last = function (s) { return s.length > 12000 ? s.slice(0, 4000) + '\n' + s.slice(-8000) : s; };
+  /* The other languages this site is read in, in their own letters. Only the
+     plainest sentences, and not when it is about a film, a game or a song. The
+     reading above turns their letters into ours, so these are asked first. */
+  const OTHER = /(?:хочу|хочется|собираюсь)(?: \S+){0,2} (?:умереть|сдохнуть)|покончить с (?:собой|жизнью)|не хочу (?:больше )?жить|(?:хочу|думаю)(?: \S+){0,2} убить себя|режу себя|(?:أريد|اريد|عايز|عايزة|عاوز|ابغى|بدي|نفسي)(?: أن| ان)? (?:أموت|اموت|أنتحر|انتحر|أقتل نفسي|اقتل نفسي)|(?:لا أريد|لا اريد|مش عايز|مش عايزة|ما بدي)(?: أن| ان)? (?:أعيش|اعيش)|मरना चाहत[ाी]|(?:आत्महत्या|खुदकुशी) करना चाहत[ाी]|जीना नहीं चाहत[ाी]|想去?(?:死(?!你)|自杀|自殺)|不想活|活不下去|死にたい|消えたい|自殺したい|生きたくない|죽고 ?싶|자살하고 ?싶/,
+    OTHER_NOT = /фильм|игр|песн|видео|فيلم|لعبة|फिल्म|गेम|电影|游戏|遊戲|歌|ゲーム|映画|게임|영화/;
   const care = function (v) {
+    const own = flip(last(String(v == null ? '' : v))).normalize('NFC').toLowerCase().replace(/[\u200b\u2060\ufeff]/g, '');
+    if (own.split(/[.!?\n;\u3002\uff01\uff1f\u0964]+/).some(function (s) { return OTHER.test(s) && !OTHER_NOT.test(s); })) return 'en';
     const all = see(last(String(v == null ? '' : v)));
     /* One sentence at a time: "i" in one and "kill" in the next are two things. */
-    for (const part of all.split(/[.!?\n;:]+/)) {
+    /* and the second half of one that starts again with "and i", "dan aku":
+       "hpku mati dan aku mau mati" is not about the phone. */
+    const parts = all.split(/[.!?\n;:]+/).reduce(function (out, p) {
+      const bits = p.split(/\b(?:dan|tapi|tp|terus|trus|jadi|and|but|so) (?=(?:aku|ak|saya|gue|gw|gua|i|im) )/);
+      return out.concat(p, bits.length > 1 ? bits.slice(1) : []);
+    }, []);
+    for (const part of parts) {
       let t = part.replace(/([a-z])\1{2,}/g, '$1').replace(/\b(i|want|wanna) 2 /g, '$1 to ').replace(/[^a-z0-9]+/g, ' ').trim();
       if (t.length < 3 || t.length > 6000) continue;
       if (!JOKE.test(t)) for (const row of SURE) for (const r of row[1]) if (r.test(t)) return row[0];
