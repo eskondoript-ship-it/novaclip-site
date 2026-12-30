@@ -12532,6 +12532,32 @@ function ncCookieWait() {
     ncCookieBanner();
   }, 700);
 }
+/* THE QUESTION, IN EVERY LANGUAGE OF THE SITE: question, link, yes, no. A yes to
+   a question somebody could not read is not a yes. Written here and not looked
+   up, so that it is never the English one for want of a file that has not
+   arrived. A new language needs its own line here. */
+const NC_ASK = {
+  en: ["Can we count which pages get visited? It is one tool, Google Analytics, and it never sees your name, your account code or anything you type. Nothing is counted until you say yes.", "What it records", "Yes, that is fine", "No thanks"],
+  id: ["Boleh kami menghitung halaman mana yang dikunjungi? Alatnya satu, Google Analytics, dan alat itu tidak pernah melihat namamu, kode akunmu, atau apa pun yang kamu ketik. Tidak ada yang dihitung sampai kamu menjawab ya.", "Apa yang dicatat", "Ya, boleh", "Tidak, terima kasih"],
+  pt: ["Podemos contar que páginas são visitadas? É uma só ferramenta, o Google Analytics, e nunca vê o teu nome, o código da tua conta nem nada do que escreves. Nada é contado até dizeres que sim.", "O que regista", "Sim, tudo bem", "Não, obrigado"],
+  zh: ["我们可以统计哪些页面被访问吗？只有一个工具，即 Google Analytics，它看不到你的姓名、账号代码或你输入的任何内容。在你同意之前，不会统计任何东西。", "它记录什么", "可以，没问题", "不用了"],
+  hi: ["क्या हम गिन सकते हैं कि कौन से पेज देखे जाते हैं? साधन एक ही है, Google Analytics, और उसे आपका नाम, आपका अकाउंट कोड या आपका लिखा कुछ भी नहीं दिखता। जब तक आप हाँ नहीं कहते, कुछ नहीं गिना जाता।", "यह क्या दर्ज करता है", "हाँ, ठीक है", "नहीं, धन्यवाद"],
+  es: ["¿Podemos contar qué páginas se visitan? Es una sola herramienta, Google Analytics, y nunca ve tu nombre, el código de tu cuenta ni nada de lo que escribes. No se cuenta nada hasta que digas que sí.", "Qué registra", "Sí, de acuerdo", "No, gracias"],
+  ar: ["هل يمكننا إحصاء الصفحات التي تتم زيارتها؟ إنها أداة واحدة هي Google Analytics، وهي لا ترى اسمك ولا رمز حسابك ولا أي شيء تكتبه. لا يُحصى أي شيء حتى توافق.", "ما الذي تسجله", "نعم، لا بأس", "لا، شكرًا"],
+  fr: ["Pouvons-nous compter les pages visitées ? C'est un seul outil, Google Analytics, et il ne voit jamais ton nom, le code de ton compte ni ce que tu écris. Rien n'est compté tant que tu n'as pas dit oui.", "Ce qu'il enregistre", "Oui, d'accord", "Non merci"],
+  bn: ["কোন পেজগুলো দেখা হয় তা কি আমরা গুনতে পারি? টুল একটাই, Google Analytics, আর সেটা কখনো তোমার নাম, তোমার অ্যাকাউন্ট কোড বা তুমি যা লেখো তা দেখে না। তুমি হ্যাঁ না বলা পর্যন্ত কিছুই গোনা হয় না।", "এটি কী নথিভুক্ত করে", "হ্যাঁ, ঠিক আছে", "না, ধন্যবাদ"],
+  ru: ["Можно нам считать, какие страницы посещают? Это один инструмент, Google Analytics, и он никогда не видит твоё имя, код аккаунта и то, что ты печатаешь. Ничего не считается, пока ты не ответишь «да».", "Что он записывает", "Да, хорошо", "Нет, спасибо"],
+  ur: ["کیا ہم گن سکتے ہیں کہ کون سے صفحات دیکھے جاتے ہیں؟ ٹول ایک ہی ہے، Google Analytics، اور وہ کبھی آپ کا نام، آپ کا اکاؤنٹ کوڈ یا آپ کی لکھی کوئی چیز نہیں دیکھتا۔ جب تک آپ ہاں نہ کہیں، کچھ نہیں گنا جاتا۔", "یہ کیا ریکارڈ کرتا ہے", "ہاں، ٹھیک ہے", "نہیں، شکریہ"],
+  de: ["Dürfen wir zählen, welche Seiten besucht werden? Es ist ein einziges Werkzeug, Google Analytics, und es sieht nie deinen Namen, deinen Kontocode oder etwas, das du tippst. Gezählt wird nichts, bis du Ja sagst.", "Was es aufzeichnet", "Ja, ist in Ordnung", "Nein, danke"],
+  ja: ["どのページが見られたかを数えてもいいですか？使うのは Google Analytics だけで、あなたの名前、アカウントコード、入力した内容を見ることはありません。「はい」と答えるまで何も数えません。", "記録する内容", "はい、かまいません", "いいえ、結構です"],
+  tr: ["Hangi sayfaların ziyaret edildiğini sayabilir miyiz? Tek bir araç var, Google Analytics, ve adını, hesap kodunu ya da yazdığın hiçbir şeyi görmez. Sen evet demeden hiçbir şey sayılmaz.", "Neyi kaydediyor", "Evet, olur", "Hayır, teşekkürler"],
+  ko: ["어떤 페이지가 방문되는지 세어도 될까요? 도구는 Google Analytics 하나이고, 이름이나 계정 코드, 입력한 내용은 전혀 보지 않습니다. 동의하기 전에는 아무것도 세지 않습니다.", "무엇을 기록하나요", "네, 괜찮아요", "괜찮습니다"],
+  fa: ["می‌توانیم بشماریم کدام صفحه‌ها دیده می‌شوند؟ فقط یک ابزار است، Google Analytics، و هرگز نام تو، کد حسابت یا چیزی را که می‌نویسی نمی‌بیند. تا وقتی بله نگویی چیزی شمرده نمی‌شود.", "چه چیزی را ثبت می‌کند", "بله، اشکالی ندارد", "نه، ممنون"],
+  uk: ["Можна нам рахувати, які сторінки відвідують? Це один інструмент, Google Analytics, і він ніколи не бачить твоє ім'я, код акаунта чи те, що ти вводиш. Нічого не рахується, доки ти не скажеш «так».", "Що він записує", "Так, гаразд", "Ні, дякую"],
+  it: ["Possiamo contare quali pagine vengono visitate? È un solo strumento, Google Analytics, e non vede mai il tuo nome, il codice del tuo account o quello che scrivi. Non si conta nulla finché non dici di sì.", "Che cosa registra", "Sì, va bene", "No, grazie"],
+  pl: ["Czy możemy liczyć, które strony są odwiedzane? To jedno narzędzie, Google Analytics, i nigdy nie widzi twojego imienia, kodu konta ani tego, co piszesz. Nic nie jest liczone, dopóki się nie zgodzisz.", "Co zapisuje", "Tak, w porządku", "Nie, dziękuję"],
+  vi: ["Chúng tôi có thể đếm những trang nào được truy cập không? Chỉ có một công cụ, Google Analytics, và nó không bao giờ thấy tên, mã tài khoản hay bất cứ điều gì bạn gõ. Không có gì được đếm cho đến khi bạn đồng ý.", "Nó ghi lại những gì", "Được, không sao", "Không, cảm ơn"]
+};
 function ncCookieBanner() {
   if (NC_EMBED) return;                       // inside a tab host, the host asks
   if (ncConsent()) return;                    // already answered, on any page
@@ -12566,27 +12592,13 @@ function ncCookieBanner() {
   box.id = 'nccookie';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'Cookies');
-  /* ASKED IN THE LANGUAGE OF THE PAGE. It was English for everybody, and most of
-     the people asked are in Indonesia. A yes to a question somebody could not
-     read is not a yes. Written here and not looked up, so that it is never the
-     English one for want of a file that has not arrived. */
-  if (lang() === 'id') box.innerHTML =
-    '<p>Boleh kami menghitung halaman mana yang dikunjungi? Alatnya satu, Google Analytics, ' +
-    'dan alat itu tidak pernah melihat namamu, kode akunmu, atau apa pun yang kamu ketik. ' +
-    'Tidak ada yang dihitung sampai kamu menjawab ya. ' +
-    '<a href="/privacy-id.html">Apa yang dicatat</a>.</p>' +
+  /* ASKED IN THE LANGUAGE OF THE PAGE: see NC_ASK. */
+  const l = NC_ASK[lang()] ? lang() : 'en', ask = NC_ASK[l];
+  box.innerHTML =
+    '<p>' + ask[0] + ' <a href="/privacy' + (l === 'id' || l === 'pt' ? '-' + l : '') + '.html">' + ask[1] + '</a></p>' +
     '<div class="ncbtns">' +
-      '<button type="button" class="yes" id="nccookieyes">Ya, boleh</button>' +
-      '<button type="button" class="no" id="nccookieno">Tidak, terima kasih</button>' +
-    '</div>';
-  else box.innerHTML =
-    '<p>Can we count which pages get visited? It is one tool, Google Analytics, ' +
-    'and it never sees your name, your account code or anything you type. ' +
-    'Nothing is counted until you say yes. ' +
-    '<a href="/privacy.html">What it records</a>.</p>' +
-    '<div class="ncbtns">' +
-      '<button type="button" class="yes" id="nccookieyes">Yes, that is fine</button>' +
-      '<button type="button" class="no" id="nccookieno">No thanks</button>' +
+      '<button type="button" class="yes" id="nccookieyes">' + ask[2] + '</button>' +
+      '<button type="button" class="no" id="nccookieno">' + ask[3] + '</button>' +
     '</div>';
   document.body.appendChild(box);
   document.getElementById('nccookieyes').addEventListener('click', () => ncSetConsent('yes'));
