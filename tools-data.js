@@ -583,7 +583,7 @@
       return {
         html:
           "<div class='field'><label>Base-" + fb + " number</label>" +
-          "<input id='v' value='" + (fb === 2 ? '1010' : fb === 16 ? 'ff' : '255') + "'></div>" +
+          "<input id='v' value='" + (fb === 2 ? '1010' : fb === 16 ? 'ff' : fb < 6 ? '102' : '255') + "'></div>" +
           "<div class='out' id='o'></div><p class='note' id='wk'></p>",
         wire: function () {
           var v = document.getElementById('v'), o = document.getElementById('o'),

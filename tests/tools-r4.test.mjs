@@ -75,3 +75,7 @@ test('R4TOOL-11 the chapters box holds only the chapters', () => {
   assert.equal(EN.use('chapters', { t: '0:05 A\n1:00 B' }), '0:05 A\n1:00 B'); assert.match(EN.$('chk').textContent, /will NOT work[\s\S]*must start at 0:00[\s\S]*at least three/);
   EN.use('chapters', { t: 'nothing' }); assert.equal(EN.$('chk').textContent, '');
 });
+test('R4TOOL-13 no number-base tool opens on a mistake', () => {
+  let n = 0; for (const t of EN.T.ALL()) if (t.gen === 'base') { n++; EN.T.open(t.id, true); assert.match(EN.$('wk').textContent, /in decimal/, t.id); }
+  assert.ok(n > 300); assert.match(EN.use('base-3-10', { v: '3' }), /not a base-3/);
+});
