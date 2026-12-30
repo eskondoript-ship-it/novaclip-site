@@ -404,7 +404,7 @@
       f = ns / (drag.fromS || 1);
       drag.moved = true;
       s.getState().updateClipTransform(drag.id, { scale: +ns.toFixed(4) });
-      if (drag.keys.scale && drag.keys.scale.length) {
+      if (drag.fromS && drag.keys.scale && drag.keys.scale.length) {
         var rk = copyKeys(drag.keys);
         rk.scale.forEach(function (q) { q.value = +(q.value * f).toFixed(4); });
         setKeys(drag.id, rk);

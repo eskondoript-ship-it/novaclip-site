@@ -105,6 +105,10 @@
     });
     return out;
   }
+  /* A slider at 0 makes every value 0; what each was worth at 1 is kept in v0
+     (editor-core.js), and a cut or a mirror has to carry it along. */
+  function shapeOf(list) { return list.some(function (k) { return k.v0 != null; }) ? list.map(function (k) { return k.v0 == null ? k : Object.assign({}, k, { value: k.v0 }); }) : null; }
+  function withShape(k, list, t) { var s = shapeOf(list); if (s) k.v0 = valueAt(s, t, 0); return k; }
   /* The part of an animation between two moments of a clip, as its own
      animation starting at zero. */
   function sliceKeys(keys, from, to) {
@@ -112,11 +116,11 @@
     Object.keys(keys || {}).forEach(function (prop) {
       var list = keys[prop];
       if (!list || !list.length) return;
-      var rows = [kf(0, valueAt(list, from, list[0].value), 'linear')];
+      var rows = [withShape(kf(0, valueAt(list, from, list[0].value), 'linear'), list, from)];
       list.slice().sort(function (a, b) { return a.time - b.time; }).forEach(function (k) {
         if (k.time > from + 1e-4 && k.time < to - 1e-4) { var c = clone(k); c.id = uid('kf'); c.time = +(k.time - from).toFixed(4); rows.push(c); }
       });
-      rows.push(kf(to - from, valueAt(list, to, list[0].value), 'linear'));
+      rows.push(withShape(kf(to - from, valueAt(list, to, list[0].value), 'linear'), list, to));
       out[prop] = rows;
     });
     return out;
@@ -134,7 +138,7 @@
       for (var j = 0; j < r.length; j++) {
         var src = r[r.length - 1 - j], arrive = j > 0 ? r[r.length - j] : null;
         var e = arrive ? (arrive.easing === 'bezier' ? 'easeInOut' : (FLIP[arrive.easing] || arrive.easing)) : 'linear';
-        m.push(kf(D - src.time, src.value, e));
+        m.push(kf(D - src.time, src.value, e)); if (src.v0 != null) m[j].v0 = src.v0;
       }
       out[prop] = m;
     });
@@ -209,7 +213,7 @@
   }
   function base(c) {
     var t = c.transform || {};
-    return { x: t.positionX || 0, y: t.positionY || 0, z: t.scale == null ? 1 : t.scale, r: t.rotation || 0, o: t.opacity == null ? 1 : t.opacity };
+    return { x: t.positionX || 0, y: t.positionY || 0, z: t.scale == null || +t.scale === 0 ? 1 : t.scale, r: t.rotation || 0, o: t.opacity == null || +t.opacity === 0 ? 1 : t.opacity };
   }
   function beatsIn(st, c) {
     var out = [];
@@ -374,6 +378,8 @@
     Object.keys(made).forEach(function (prop) {
       if (keys[prop] && keys[prop].length) replaced.push(prop);
       keys[prop] = rowsToKeys(D, made[prop]);
+      /* put on while that slider is at 0: still nothing to see, until it comes up */
+      if ((prop === 'opacity' || prop === 'scale') && c.transform && +c.transform[prop] === 0) keys[prop].forEach(function (k) { k.v0 = k.value; k.value = 0; });
     });
     commit({ clips: st.clips.map(function (x) { if (x.id !== c.id) return x; var n = clone(x); n.keyframes = keys; return n; }) });
     return ok(m[1] + ' is on the clip.' + (replaced.length ? ' It replaced the move that was using the same control.' : '') +

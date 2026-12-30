@@ -364,6 +364,7 @@
   function close() {
     if (unwatch) { try { unwatch(); } catch (e) {} unwatch = null; }
     if (panel) { panel.remove(); panel = null; }
+    wantPlace = false;
   }
 
   function el(tag, cls, text) {
@@ -542,8 +543,11 @@
       if (loose) { if (place(loose)) say(t('placed'), 'ok'); return; }
       var inp = uploadInput();
       if (!inp) return;
-      wantPlace = true;
+      /* only the picker this button opened: one that is cancelled, or opened
+         again from the Media panel, has not asked for anything on the timeline */
+      if (!inp.__ncDir) { inp.__ncDir = 1; inp.addEventListener('cancel', function () { wantPlace = false; }); inp.addEventListener('click', function () { wantPlace = false; }); }
       inp.click();
+      wantPlace = true;
     };
     sync();
     try { if (store() && store().subscribe) unwatch = store().subscribe(sync); } catch (e) {}

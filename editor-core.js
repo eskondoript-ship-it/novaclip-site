@@ -949,6 +949,37 @@
     try { store().setState({ clips: next }); } finally { mending = false; }
   }
 
+  /* A MOVE AT THE END STAYS AT THE END. Fade out, Slide out and the rest are a
+     long hold and then a last stretch that arrives exactly where the clip
+     stops. When the end is dragged, that last stretch goes with it: a clip made
+     shorter still fades, and one made longer is not black for the rest of its
+     length. Its own length is written on its first point (tail), so a clip
+     pulled very short and back out ends up as it was. A move in the middle, at
+     the start or over the whole clip is not touched. */
+  function closing(id, was) {
+    var c = clipOf(id), out = null;
+    if (!c || !isObj(c.keyframes) || Math.abs(c.duration - was) < 1e-9) return;
+    Object.keys(c.keyframes).forEach(function (p) {
+      var list = c.keyframes[p];
+      if (!Array.isArray(list) || list.length < 3 || !list.every(function (f) { return f && isFinite(f.time) && typeof f.value === 'number'; })) return;
+      var r = list.slice().sort(function (a, b) { return a.time - b.time; }), last = r[r.length - 1], from = null, shape = function (f) { return f.v0 != null ? f.v0 : f.value; };
+      if (Math.abs(last.time - was) > .02) return;
+      r.forEach(function (f) { if (f !== last && f.tail > 0 && Math.abs(last.time - f.tail - f.time) < 2e-3) from = f; });
+      if (!from) {
+        var a = r[r.length - 2], b = r[r.length - 3];
+        if (Math.abs(shape(a) - shape(b)) > 1e-6 || Math.abs(shape(last) - shape(a)) < 1e-9) return;
+        from = a;
+      }
+      var tail = from.tail > 0 && Math.abs(last.time - from.tail - from.time) < 2e-3 ? from.tail : +(last.time - from.time).toFixed(4);
+      out = out || Object.assign({}, c.keyframes);
+      out[p] = list.map(function (f) {
+        return f === last ? Object.assign({}, f, { time: +c.duration.toFixed(4) }) : f === from ? Object.assign({}, f, { time: +(c.duration - tail).toFixed(4), tail: tail }) : f;
+      });
+    });
+    if (out) store().setState({ clips: state().clips.map(function (x) { return x.id === id ? Object.assign({}, x, { keyframes: out }) : x; }) });
+  }
+
+  var AFTER = .002;        /* seconds: a clip that starts this little before another one's end comes after it */
   /* ---- the replacements ---------------------------------------------------- */
   function install() {
     var st = state();
@@ -1075,7 +1106,7 @@
           }
           return y;
         }) });
-      }
+      } else closing(id, c.duration);
     }; });
 
     wrap('splitClip', function (orig) { return function (id, at) {
@@ -1118,13 +1149,18 @@
         var s2 = state(), copy = null, i;
         for (i = 0; i < s2.clips.length; i++) if (s2.clips[i].id === s2.selectedClipId) copy = s2.clips[i];
         if (!c || !copy || copy.id === id) return r;
-        var end = copy.start + copy.duration, hit = false;
+        /* "after the clip" allows for the rounding older projects were saved
+           with: a neighbour that starts a hair early is still a neighbour */
+        var end = copy.start + copy.duration, hit = false, first = Infinity;
         for (i = 0; i < s2.clips.length; i++) {
           var x = s2.clips[i];
-          if (x.id !== copy.id && x.trackId === copy.trackId && x.start < end - 1e-6 && x.start + x.duration > copy.start + 1e-6 && x.start >= copy.start - 1e-6) hit = true;
+          if (x.id === copy.id || x.trackId !== copy.trackId || x.start < copy.start - AFTER) continue;
+          first = Math.min(first, x.start);
+          if (x.start < end - 1e-6 && x.start + x.duration > copy.start + AFTER) hit = true;
         }
+        var push = Math.max(copy.duration, end - first);
         if (hit) store().setState({ clips: s2.clips.map(function (x) {
-          return (x.id !== copy.id && x.trackId === copy.trackId && x.start >= copy.start - 1e-6) ? Object.assign({}, x, { start: +(x.start + copy.duration).toFixed(5) }) : x;
+          return (x.id !== copy.id && x.trackId === copy.trackId && x.start >= copy.start - AFTER) ? Object.assign({}, x, { start: +(x.start + push).toFixed(5) }) : x;
         }) });
       } catch (e) {}
       return r;
@@ -1362,10 +1398,21 @@
             if (!Array.isArray(rows) || !rows.length || !(KF_ADD[p] || KF_MUL[p])) return;
             var old = was[p] == null ? (KF_MUL[p] ? 1 : 0) : +was[p], now = +patch[p];
             if (!isFinite(now) || !isFinite(old) || now === old) return;
+            /* DOWN TO NOTHING AND BACK. At 0 every point is 0 and the shape would
+               be gone, so each one keeps what it was worth at 1 (v0) until the
+               slider comes up again. It is saved with the project. */
+            if (Math.abs(old) < 1e-6 && Math.abs(now) < 1e-6 && KF_MUL[p]) return;
+            var none = KF_MUL[p] && Math.abs(old) < 1e-6, kept = none && rows.some(function (f) { return f && f.v0 != null; });
+            if (none && !kept && rows.some(function (f) { return f && f.value; })) return;
             moved = moved || {};
             moved[p] = rows.map(function (f) {
               if (!f || typeof f.value !== 'number') return f;
-              return Object.assign({}, f, { value: +(KF_ADD[p] ? f.value + (now - old) : Math.abs(old) > 1e-6 ? f.value * now / old : now).toFixed(5) });
+              var n = Object.assign({}, f);
+              if (KF_ADD[p]) n.value = +(f.value + (now - old)).toFixed(5);
+              else if (Math.abs(now) < 1e-6) { n.value = 0; n.v0 = f.value / old; }
+              else if (!none) n.value = +(f.value * now / old).toPrecision(9);
+              else { n.value = kept ? (f.v0 != null && !f.value ? +(f.v0 * now).toPrecision(9) : f.value) : now; delete n.v0; }
+              return n;
             });
           });
         }
@@ -1417,7 +1464,8 @@
             }
             var by = dur - c.duration;
             if (Math.abs(by) > 1e-6) {
-              var s2 = state(), end = c.start + c.duration, kk = dur / c.duration;
+              var s2 = state(), end = c.start + c.duration, kk = dur / c.duration, early = 0;
+              s2.clips.forEach(function (x) { if (x.id !== id && x.trackId === c.trackId && x.start >= end - AFTER) early = Math.max(early, end - x.start); });
               store().setState({ clips: s2.clips.map(function (x) {
                 if (x.id === id) {
                   var y = Object.assign({}, x, { duration: +dur.toFixed(5) });
@@ -1438,7 +1486,7 @@
                   }
                   return y;
                 }
-                if (x.trackId === c.trackId && x.start >= end - 1e-4) return Object.assign({}, x, { start: +Math.max(0, x.start + by).toFixed(5) });
+                if (x.trackId === c.trackId && x.start >= end - AFTER) return Object.assign({}, x, { start: +Math.max(0, x.start + by + early).toFixed(5) });
                 return x;
               }) });
             }
