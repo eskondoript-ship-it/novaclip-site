@@ -42,3 +42,10 @@ test('R4TOOL-05 the JSON formatter changes the spaces and nothing else', () => {
   const same = { a: [1, { b: null, c: 'x\n"y"' }], d: true }; assert.equal(EN.use('json-formatter', { t: JSON.stringify(same) }), JSON.stringify(same, null, 2));
   for (const [bad, at] of [['{"a": tru}', 'Line 1, column 7'], ['{\n "a": 1,\n}', 'Line 3, column 1'], ['[1 2]', 'Line 1, column 4'], ['{a:1}', 'Line 1, column 2'], ['{"a":"b', 'Line 1, column 6']]) assert.ok(EN.use('json-formatter', { t: bad }).includes(at), bad + ': ' + EN.use('json-formatter', { t: bad }));
 });
+test('R4TOOL-04 CPM is before the cut of YouTube, and small money is not nothing', () => {
+  EN.T.open('cpm', true); const run = (v, e, m) => { EN.$('v').value = v; EN.$('e').value = e; EN.$('m').value = m; EN.$('m').oninput(); return EN.$('st').textContent; };
+  assert.match(run('1000', '5', '1000'), /\$9\.09.*CPM/); assert.match(run('1000', '5', '1000'), /\$5RPM/); assert.match(run('50000', '120', ''), /\$0\.0024per view/); assert.match(EN.$('out').textContent, /RPM/);
+  run('1000', '5', '1000'); assert.match(EN.$('out').textContent, /55%/); assert.match(EN.$('out').textContent, /Shorts/);
+  EN.T.open('calc-cost-per-click', true); EN.$('i0').value = '1'; EN.$('i1').value = '1000'; EN.$('i0').oninput(); assert.match(EN.$('st').textContent, /\$0\.001per click/);
+  EN.$('i0').value = '50'; EN.$('i0').oninput(); assert.match(EN.$('st').textContent, /\$0\.05per click/);
+});

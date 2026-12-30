@@ -1492,11 +1492,11 @@ const IMPL = {
       const run=()=>{
         const v=+$('v').value||0, e=+$('e').value||0, m=+$('m').value||0;
         if(!v) return setOut('Views cannot be zero.',true);
-        const rpm=e/v*1000, cpm=m?e/m*1000:0;
-        const r=x=>'$'+(Math.round(x*100)/100);
+        const rpm=e/v*1000, cpm=m?e/0.55/m*1000:0;
+        const r=money;
         $('st').innerHTML=stat(r(rpm),'RPM')+(m?stat(r(cpm),'CPM'):'')+stat(r(e/v),'per view');
         setOut('RPM is what YOU keep per 1,000 views — earnings divided by all views.'+
-          (m?'\nCPM is what advertisers paid per 1,000 monetised playbacks, before YouTube\'s 45% cut.':
+          (m?'\nCPM is what advertisers paid per 1,000 monetised playbacks, before YouTube\'s 45% cut. Your earnings are the 55% you keep of a normal video, so they are divided by 0.55. Shorts are shared out differently: this does not fit them.':
              '\n\nAdd monetised playbacks (Analytics shows it) to get CPM too.')+
           '\n\nA sponsor slot on this video: roughly '+r(v/1000*15)+' to '+r(v/1000*40)+
           ' at the usual $15-40 per 1,000 views.');
@@ -2739,6 +2739,8 @@ function small(n) {
   if (n && Math.abs(n) < 1e-3) return String(parseFloat(n.toPrecision(6)));
   return String(Math.round(n * 1e6) / 1e6);
 }
+/* Cents, and for less than a cent the first two figures that say something. */
+function money(v) { return '$' + (v && Math.abs(v) < 0.01 ? String(parseFloat(v.toPrecision(2))) : (Math.round(v * 100) / 100).toLocaleString()); }
 function fmtMin(m){ const s=Math.round(m*60); return s<60? s+'s' : Math.floor(s/60)+'m '+(s%60)+'s'; }
 
 function stat(v, label) { return '<div class="stat"><b>' + v + '</b><span>' + label + '</span></div>'; }
@@ -2949,7 +2951,7 @@ const UNIT_TABLES = {
           const res = fn(a, isNaN(b) ? 0 : b);
           if (!res) return $('st').innerHTML = '<p class="note">The second number cannot be zero.</p>';
           $('st').innerHTML = res.map(([v, unit, label]) => {
-            const shown = unit === '$' ? '$' + (Math.round(v * 100) / 100).toLocaleString()
+            const shown = unit === '$' ? money(v)
                                        : (Math.round(v * 100) / 100).toLocaleString() + unit;
             return stat(shown, label);
           }).join('');
