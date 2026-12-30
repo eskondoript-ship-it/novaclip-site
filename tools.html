@@ -485,7 +485,9 @@ $('q').oninput = e => { q = e.target.value; render(); };
    Each returns markup plus a wire() that binds it. Kept in one shape so adding
    one is a single entry rather than a new pattern.
    --------------------------------------------------------------------------- */
-const esc = s => window.ncEscape(s);
+/* ncEscape lives in nova.js, which comes after this script. A tool opened by its
+   link is drawn before that, so until then the marks are written as numbers. */
+const esc = s => window.ncEscape ? window.ncEscape(s) : String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ta = (id, ph) => '<div class="field"><label>Input</label><textarea id="' + id + '" placeholder="' + ph + '"></textarea></div>';
 const outBox = '<div class="out" id="out"></div>';
 function setOut(v, isErr) { const o = $('out'); o.textContent = v; o.className = 'out' + (isErr ? ' err' : ''); }

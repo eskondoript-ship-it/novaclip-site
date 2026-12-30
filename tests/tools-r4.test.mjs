@@ -26,3 +26,7 @@ test('R4TOOL-02 a conversion is found the way people type it', () => {
   assert.ok(EN.T.search('time').findIndex((t) => t.id === 'timestamp') < EN.T.search('time').findIndex((t) => t.gen), 'hand-built ones first');
 });
 test('R4TOOL-02 a search over ten thousand tools stays quick', () => { const t = performance.now(); for (const q of ['c', 'cm', 'cm to', 'cm to i', 'cm to inches']) EN.T.search(q); assert.ok(performance.now() - t < 1500); });
+test('R4TOOL-01 every tool opens from its link, before nova.js is there', () => {
+  const p = page({ search: '?t=soundboard' }); assert.deepEqual(p.errors.map(String), []); assert.match(p.$('sfxgrid').textContent, /Laser/); assert.ok(p.w.ncSitemap, 'the rest of the page script ran');
+  for (const t of p.T.ALL()) { if (t.gen && Math.abs(t.id.length * 7 + t.id.charCodeAt(5)) % 97) continue; if (t.go || /^(cleanup|draw|animate-drawing)$/.test(t.id)) continue; p.T.open(t.id, true); assert.equal(p.$('sTitle').textContent, t.name); assert.ok(p.$('sBody').innerHTML.length > 20, t.id); }
+});

@@ -322,7 +322,7 @@
     });
 
   add('escape-string', 'developer', 'String escaper', 'Escape text for JSON, JS, SQL or a shell.',
-    ta('t', "it's a \"test\"") + field('For', sel('m', ['JSON', 'JavaScript', 'SQL', 'Shell'])) + OUT + NOTE,
+    ta('t', 'it&#39;s a "test"') + field('For', sel('m', ['JSON', 'JavaScript', 'SQL', 'Shell'])) + OUT + NOTE,
     function () {
       live(['t', 'm'], function () {
         var v = $('t').value || '', m = $('m').value;
