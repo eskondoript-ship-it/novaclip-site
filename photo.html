@@ -230,6 +230,20 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 .hint{font-size:.72rem;color:var(--dim);line-height:1.55;margin-top:8px}
 .hint kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;
   padding:0 4px;font-size:.68rem;font-family:ui-monospace,monospace}
+/* For a finger: seventeen buttons were as small as 22 pixels. */
+@media (max-width:760px),(pointer:coarse){
+  .rail button,.dock button{min-height:38px;min-width:38px}
+  .layer .eye,.layer .mask{width:38px;height:38px}
+  .sect>h3{padding-top:6px;padding-bottom:4px}
+  .sect>h3 button{font-size:.78rem}
+  .chips{gap:7px}
+  .chips button{padding:4px 12px}
+  .swatches{gap:7px}
+  .swatches i{width:36px;height:36px}
+  .dock input[type=color]{height:38px}
+  .dock input[type=range]{height:32px}
+  .dock input[type=checkbox]{width:22px !important;height:22px;vertical-align:middle}
+}
 </style>
 </head>
 <body>
@@ -635,9 +649,19 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   /* let go: all of it, if what is on the screen was the small copy */
   function settle() { if (rough) render(); }
 
+  /* The panel under the picture changes height with the tool, and a phone is
+     turned on its side: the picture stays in the middle of what is left, and
+     whole, unless it was zoomed or moved by hand. */
+  var fitted = true;
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    if (!loaded || drag) return;
+    if (fitted) fitZoom(); else present();
+  }).observe($('stage'));
+
   /* To a zoom, with the picture under (cx, cy) staying where it is. */
   function zoomTo(z, cx, cy) {
     var r = $('stage').getBoundingClientRect(), was = zoom;
+    fitted = false;
     zoom = Math.min(8, Math.max(Math.min(.05, zoom), z));
     var dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2), k = zoom / was;
     panX = dx - (dx - panX) * k; panY = dy - (dy - panY) * k;
@@ -995,7 +1019,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     var st = $('stage').getBoundingClientRect();
     zoom = Math.min((st.width - 48) / doc.w, (st.height - 48) / doc.h, 1);
     if (!isFinite(zoom) || zoom <= 0) zoom = 1;
-    panX = panY = 0;
+    panX = panY = 0; fitted = true;
     render(); syncBar();
   }
   $('fit').addEventListener('click', fitZoom);
@@ -1148,6 +1172,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     }
 
     if (drag.mode === 'pan') {
+      fitted = false;
       panX += e.clientX - drag.sx; panY += e.clientY - drag.sy;
       drag.sx = e.clientX; drag.sy = e.clientY;
       present();
