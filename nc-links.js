@@ -66,7 +66,7 @@
 
   var CSS =
     '.nc-find{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0;padding:0;list-style:none;width:100%}' +
-    '.nc-find .nc-find-h{font:800 11px/1 Inter,system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;opacity:.7;margin-right:4px}' +
+    '.nc-find .nc-find-h{font:800 11px/1 Inter,system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;opacity:.9;margin-right:4px}' +
     '.nc-find a{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 14px;border-radius:999px;' +
       'border:1px solid rgba(127,127,160,.38);background:rgba(127,127,160,.1);color:inherit;text-decoration:none;' +
       'font:700 13px/1.2 Inter,system-ui,sans-serif;max-width:100%}' +

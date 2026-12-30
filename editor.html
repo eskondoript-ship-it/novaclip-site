@@ -58,7 +58,7 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
       #root { direction: ltr; }
       #ncpts { top: auto !important; bottom: 12px !important; right: 12px !important; font-size: .78rem; }
       .themewrap { left: auto !important; right: 12px !important; bottom: 54px !important;
-                   width: 168px !important; opacity: .45; transition: opacity .18s; }
+                   width: 168px !important; opacity: .95; transition: opacity .18s; }
       .themewrap:hover { opacity: 1; }
     </style>
     <!-- How long is this file. The bundle below delegates its two probes to
@@ -704,8 +704,11 @@ html[data-theme="light"] .glass-strong{background:#FBFCFEe6;border-color:rgba(16
 html[data-theme="light"] .text-ink-100{color:#101828}
 html[data-theme="light"] .text-ink-200{color:#28303F}
 html[data-theme="light"] .text-ink-300{color:#48536A}
-html[data-theme="light"] .text-ink-400{color:#606B82}
-html[data-theme="light"] .text-ink-500{color:#7C8699}
+html[data-theme="light"] .text-ink-400{color:#566078}
+html[data-theme="light"] .text-ink-500{color:#626D85}
+/* The hints and small labels were 1.9 to 2.9 to 1 on the dark editor. */
+html:not([data-theme="light"]) .text-ink-400{color:#8994AF}
+html:not([data-theme="light"]) .text-ink-500{color:#7E89A3}
 
 html[data-theme="light"] .border-ink-600{border-color:rgba(16,24,44,.16)}
 html[data-theme="light"] .border-ink-500{border-color:rgba(16,24,44,.24)}

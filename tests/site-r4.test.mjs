@@ -106,3 +106,6 @@ test('R4SITE-26 small faults', () => {
     for (const l of LG) { const r = run(l, ['en']); assert.equal(r.lang, l, f); assert.equal(r.said.length, n, f + ' ' + l); } assert.equal(run(null, ['id-ID']).lang, 'id', f + ': the browser\'s language when none is stored'); assert.equal(run(null, ['in']).lang, 'id'); assert.equal(run('en', ['id']).lang, 'en', 'English was chosen'); assert.equal(run(null, ['ca', 'es']).lang, 'es');
   }
 });
+test('R4SITE-22 words that were white or pale on a light page take the page\'s own colour', () => {
+  assert.doesNotMatch(read('teenverse.js'), /color:#fff/); assert.equal((read('theme-teenverse.css').match(/--tv-ink:/g) || []).length, 2); for (const f of ['privacy.html', 'terms.html', 'privacy-id.html', 'privacy-pt.html', 'terms-id.html']) assert.match(read(f), /html\[data-theme="light"\] a \{ color:#00667A; \}/, f);
+});

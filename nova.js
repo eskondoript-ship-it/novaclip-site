@@ -2843,7 +2843,7 @@ function ncBuildBar() {
        nova.js is what puts these on the page, so nova.js is what should take
        them off it. Every page gets a printable version for free, and a new
        piece of furniture added later only has to be hidden once. */
-    '@media print{#ncbar,#ncgear,#ncpts,#ncst,#nctoast,#nccookie,' +
+    '@media print{#ncbar,#ncgear,html:root body #ncpts,#ncst,#nctoast,#nccookie,#nchq-btn,' +
       '.nca,.sidebar,.nc-sidebar{display:none !important}' +
       'body{padding-top:0 !important}}';
   document.head.appendChild(css);
@@ -12335,6 +12335,7 @@ function ncPairTabs() {
       'color:var(--nc-dim,#8c96ad);white-space:nowrap;min-height:38px;display:flex;align-items:center}' +
     '#ncpairtabs .ncpt:hover{color:var(--nc-text,#EAF2FF)}' +
     '#ncpairtabs .ncpt.on{background:var(--nc-cyan,#00F0FF);color:#04121a}' +
+    'html[data-theme="light"] #ncpairtabs .ncpt.on{color:#fff}' +
     /* editor.html has no content column to sit inside, so there it floats. */
     '#ncpairtabs.float{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99991;' +
       'background:var(--nc-bg,#0a0d16);box-shadow:0 6px 22px rgba(0,0,0,.45)}' +

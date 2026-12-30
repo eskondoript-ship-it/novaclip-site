@@ -103,6 +103,7 @@
 
   var CSS = [
     '.ncrail-i{color:#8B93AD;cursor:pointer;border:0;background:none}',
+    'html[data-theme="light"] .ncrail-i{color:#566078}',
     '.ncrail-i:hover{background:rgba(255,255,255,.06);color:#E6E9F2}',
     '.ncrail-i.on{background:rgba(124,92,255,.16);color:#C4B5FD}',
     '.ncrail-i span.lbl{font:600 9px/1.1 system-ui;text-align:center}',

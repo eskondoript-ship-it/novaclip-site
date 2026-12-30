@@ -19,6 +19,21 @@
    ========================================================================= */
 (function () {
   var M = {
+ "unstoppable": "tanpa henti",
+ "precise": "teliti",
+ "focused": "fokus",
+ "unbothered": "santai",
+ "faster": "lebih cepat",
+ "Rest is part of the work, not a break from it.": "Istirahat adalah bagian dari berkarya, bukan jeda darinya.",
+ "The people who got good at this were bad at it for longer than you think.": "Orang yang sekarang jago dulu payah lebih lama dari yang kamu kira.",
+ "Asking for help early is a skill, not an admission.": "Meminta bantuan sejak awal itu keterampilan, bukan tanda menyerah.",
+ "Comparing your behind-the-scenes to somebody else’s highlight reel is a rigged game.": "Membandingkan balik layarmu dengan momen terbaik orang lain itu permainan yang tidak adil.",
+ "You are allowed to make things that are only for you.": "Kamu boleh membuat sesuatu yang hanya untuk dirimu sendiri.",
+ "Somebody out there is stuck on exactly the thing you worked out last week.": "Di luar sana ada yang sedang mentok persis di hal yang kamu pecahkan minggu lalu.",
+ "Forgotten it? Sign in with your recovery code instead, below.": "Lupa? Masuk dengan kode pemulihanmu saja, di bawah.",
+ "Your account was given a new lock on another device, so this one has to sign in once more. Nothing is lost. Use your username and password, or the recovery code shown on that device.": "Akunmu mendapat kunci baru di perangkat lain, jadi perangkat ini harus masuk sekali lagi. Tidak ada yang hilang. Pakai nama pengguna dan kata sandimu, atau kode pemulihan yang ditampilkan di perangkat itu.",
+ "Quiet hours may cross midnight — 22 to 7 is the usual one. Fill in both, or leave both empty for none.": "Jam tenang boleh melewati tengah malam — biasanya dari jam 22 sampai 7. Isi keduanya, atau kosongkan keduanya kalau tidak perlu.",
+ "Your comments, who your friends are and which groups you are in live on NovaClip's server, because there is no other way for another person to see them. Your videos and everything in the Editor stay on your device as before. Anyone you add can see your display name and picture — that is the whole point of a friends list, and it is worth knowing before you add someone you have not met.": "Komentarmu, siapa temanmu dan di grup mana kamu berada tersimpan di server NovaClip, karena tidak ada cara lain supaya orang lain bisa melihatnya. Video dan semua yang ada di Editor tetap di perangkatmu seperti sebelumnya. Siapa pun yang kamu tambahkan bisa melihat nama tampilan dan gambarmu — memang itulah gunanya daftar teman, dan ada baiknya kamu tahu sebelum menambahkan orang yang belum pernah kamu temui.",
  "10,000 free online tools": "10.000 alat online gratis",
  "Zoom": "Zoom",
  "Community: back to the feed": "Komunitas: kembali ke feed",
@@ -1826,6 +1841,7 @@
   var NEW = [
     { re: new RegExp("^Resize: (.+)$"), id: "Ubah ukuran: $1" },
     { re: /^(\d+) videos$/, id: "$1 video" },
+    { re: /^Save (\D{0,6}\d[\d.,\s]*\D{0,6}) every month$/, id: "Hemat $1 setiap bulan" },
     { re: /^Caption for (.+)$/, id: "Teks untuk $1" },
     { re: /^Posted on (.+)$/, id: "Sudah diposting di $1" },
     { re: /^([\d.,]+) coins per euro, charged in euros$/, id: "$1 koin per euro, dibayar dalam euro" },

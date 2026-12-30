@@ -104,6 +104,7 @@ h1 .g { background: linear-gradient(90deg,var(--nc-cyan,#00F0FF),var(--nc-pink,#
 .bt:hover { color: #fff; }
 .bt.active { background: linear-gradient(90deg,var(--nc-cyan,#00F0FF),var(--nc-blue,#4CC9F0)); color: #04121a; }
 .btsave { font-size: .66rem; background: var(--nc-lime,#B6FF3C); color: #0a2000; padding: 2px 8px; border-radius: 20px; font-weight: 900; }
+html[data-theme="light"] .btsave { color: #fff; }
 .bt.active .btsave { background: #0a2a33; color: var(--nc-lime,#B6FF3C); }
 /* On the narrowest phones three wrapped rows of pill is most of the screen
    before the prices start, so the badges go and the padding tightens: the
@@ -359,7 +360,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
   <p class='sub' id='manageLine' style='display:none'><button type='button' id='manageGo' style='background:none;border:0;padding:0;font:inherit;color:#00F0FF;text-decoration:underline;cursor:pointer'>Change the card or cancel your plan</button> <span id='manageSay' role='status'></span></p>
 
   <div style='margin-bottom:30px'>
-    <label style='font-size:0.85rem; color:#7E8AA6; margin-right:8px' data-t='currency'>Currency</label>
+    <label style='font-size:0.85rem; color:var(--nc-dim,#7E8AA6); margin-right:8px' data-t='currency'>Currency</label>
     <select id='curpick' style='padding:9px 14px; border-radius:10px; background:#0A0C14; color:#EAF2FF; border:1px solid rgba(0,240,255,0.4); font-size:0.95rem;'>
       <option value='eur'>€ Euro</option>
       <option value='usd'>$ US Dollar</option>
@@ -395,7 +396,7 @@ html.nc-co-open, body.nc-co-open { overflow: hidden !important; }
   <button class='bt' data-cycle='year'><span data-t='yearly'>Yearly</span> <span class='btsave' data-t='twomonths'>2 months free</span></button>
   <button class='bt' data-cycle='once'><span data-t='onetime'>One-time</span> <span class='btsave' data-t='certs'>certificates</span></button>
 </div>
-<p id='billnote' style='text-align:center;color:#7E8AA6;font-size:0.85rem;margin:-6px auto 22px;max-width:52ch;line-height:1.6'></p>
+<p id='billnote' style='text-align:center;color:var(--nc-dim,#7E8AA6);font-size:0.85rem;margin:-6px auto 22px;max-width:52ch;line-height:1.6'></p>
 
 <div class='grid'>
     <div class='plan' data-plan='family' data-kind='sub'>

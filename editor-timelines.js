@@ -337,7 +337,7 @@
       '  font:700 12px system-ui,sans-serif;color:inherit;opacity:.72;background:transparent;',
       '  border:1px dashed color-mix(in srgb,currentColor 26%,transparent)}',
       '.nc-tl-add:hover{opacity:1;border-style:solid;background:color-mix(in srgb,currentColor 9%,transparent)}',
-      '.nc-tl-hint{margin-left:auto;flex:0 0 auto;font:600 10px system-ui,sans-serif;opacity:.4;',
+      '.nc-tl-hint{margin-left:auto;flex:0 0 auto;font:600 10px system-ui,sans-serif;opacity:.75;',
       '  white-space:nowrap;padding-left:10px}'
     ].join('');
     document.head.appendChild(s);

@@ -147,6 +147,9 @@ h1 .grad { background: linear-gradient(90deg, var(--nc-mag,#F72585), var(--nc-vi
 .ynote { border-left: 3px solid var(--c,#00E5FF); padding: 2px 0 2px 11px; }
 .ynote b { display: block; font-size: .76rem; letter-spacing: .06em; text-transform: uppercase;
   color: var(--c,#00E5FF); margin-bottom: 3px; }
+/* The colour of the line is for a dark page; on a light one the word takes the
+   text's colour and the stripe beside it still says which line it is. */
+html[data-theme="light"] .ynote b { color: var(--nc-text,#0B0E16); }
 .ynote span { display: block; font-size: .78rem; line-height: 1.55; color: var(--nc-dim,#9fb0cc); }
 .ynote i { font-style: normal; color: var(--nc-text,#EAF2FF); font-weight: 600; }
 /* Below ~900px the notes column would squeeze the chart to nothing, so it

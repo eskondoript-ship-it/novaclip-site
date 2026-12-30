@@ -45,6 +45,7 @@
 }
 
 .tv {
+  --tv-ink:     #ffffff;   /* the brightest text, where the page writes it itself */
   --tv-bg:      #050505;
   --tv-bg2:     #0a0a0a;
   --tv-hero:    #0d0d0d;
@@ -789,6 +790,7 @@ body.tv .sidebar #ncfoot .ncfi {
    ============================================================================ */
 html[data-theme="light"] .tv,
 html[data-theme="light"] body.tv {
+  --tv-ink:     #0B0E16;   /* was #ffffff */
   --tv-bg:      #F5F7FB;   /* was #050505 — the page */
   --tv-bg2:     #EDF1F8;   /* was #0a0a0a — the footer */
   --tv-hero:    #FFFFFF;   /* was #0d0d0d */
@@ -798,7 +800,7 @@ html[data-theme="light"] body.tv {
   --tv-n800:    #DFE4EC;   /* the border everything uses */
   --tv-n700:    #C6CDD9;
   --tv-n600:    #8A93A3;
-  --tv-n500:    #6B7480;   /* dim text — the one grey that worked on both */
+  --tv-n500:    #5F6874;   /* dim text — the one grey that worked on both */
   --tv-n400:    #4A525F;   /* was #a3a3a3 */
   --tv-n300:    #1A1F27;   /* was #d4d4d4 — brightest text, now the darkest */
   --tv-green:   #4F7A00;   /* TEXT green. The fills are restated below. */
@@ -943,3 +945,6 @@ html[data-theme="light"] .tv-reply .ra button,
 html[data-theme="light"] .tv-thread .none,
 html[data-theme="light"] .tv-replybox .left,
 html[data-theme="light"] .tv-reply .rh .when { color: #4a5266; }
+/* Two that keep a dark or strong ground in light mode and so need their own ink. */
+html[data-theme="light"] .tv-btn-mag { color: #fff; }
+html[data-theme="light"] .tv-hero .kick { color: #7DFF00; }

@@ -427,7 +427,7 @@
               "cursor:pointer;padding:8px 0;text-align:left;color:inherit'>" +
               "<span style='font-size:22px;padding:4px;background:#000;border-radius:8px;" +
               "border:1px solid var(--tv-n800)'>" + (c.icon || '🎯') + '</span>' +
-              "<span><b style='display:block;font-size:13px;color:#fff'>" + esc(c.name) + '</b>' +
+              "<span><b style='display:block;font-size:13px;color:var(--tv-ink)'>" + esc(c.name) + '</b>' +
               "<span class='tv-mono'>" + (c.members || 1) + ' members</span></span></button>';
           }).join('')
         : "<p class='none'>No clubs yet. Start one from the Clubs tab.</p>") + '</div></div>';
@@ -454,7 +454,7 @@
     ];
     var day = Math.floor(Date.now() / 86400000) % VIBES.length;
     return "<div class='tv-widget'><div class='hd'>" + I.spark + '<h3>Vibe of the day</h3></div>' +
-      "<div class='in'><p style='font-size:14px;color:#fff;line-height:1.6;margin:0;font-weight:600'>" +
+      "<div class='in'><p style='font-size:14px;color:var(--tv-ink);line-height:1.6;margin:0;font-weight:600'>" +
       esc(VIBES[day]) + '</p></div></div>';
   }
   function widgetTags() {
@@ -480,7 +480,7 @@
       "<div style='display:flex;align-items:flex-end;justify-content:space-between;gap:16px;" +
       "flex-wrap:wrap;margin-bottom:20px'>" +
         '<div><h1 style="font-family:var(--tv-head);font-weight:900;text-transform:uppercase;' +
-        'font-size:clamp(1.5rem,3.6vw,2.25rem);color:#fff;letter-spacing:-.02em">Clubs</h1>' +
+        'font-size:clamp(1.5rem,3.6vw,2.25rem);color:var(--tv-ink);letter-spacing:-.02em">Clubs</h1>' +
         "<p style='font-size:13px;color:var(--tv-n400);margin:4px 0 0'>Small groups with their own " +
         'feed. Join one, or start the one that should exist.</p></div>' +
         "<button class='tv-btn tv-btn-green tv-skew6' id='tvNewClub' type='button'>" +
@@ -493,7 +493,7 @@
               "<div style='display:flex;align-items:center;gap:12px;margin-bottom:10px'>" +
               "<span style='font-size:30px'>" + (c.icon || '🎯') + '</span>' +
               "<div><h3 style='font-family:var(--tv-head);font-weight:900;text-transform:uppercase;" +
-              "font-size:15px;color:#fff'>" + esc(c.name) + '</h3>' +
+              "font-size:15px;color:var(--tv-ink)'>" + esc(c.name) + '</h3>' +
               "<span class='tv-mono'>" + (c.members || 1) + ' members</span></div></div>' +
               "<p style='font-size:13px;color:var(--tv-n300);line-height:1.6;margin:0 0 14px'>" +
               esc(c.about || 'No description yet.') + '</p>' +
@@ -512,7 +512,7 @@
     return (
       "<div style='margin-bottom:20px'>" +
       '<h1 style="font-family:var(--tv-head);font-weight:900;text-transform:uppercase;' +
-      'font-size:clamp(1.5rem,3.6vw,2.25rem);color:#fff;letter-spacing:-.02em">Showcase</h1>' +
+      'font-size:clamp(1.5rem,3.6vw,2.25rem);color:var(--tv-ink);letter-spacing:-.02em">Showcase</h1>' +
       "<p style='font-size:13px;color:var(--tv-n400);margin:4px 0 0'>Finished things, and things " +
       'that are not finished but are worth looking at anyway.</p></div>' +
       (shows.length
@@ -560,7 +560,7 @@
     return (
       "<div style='margin-bottom:20px'>" +
       '<h1 style="font-family:var(--tv-head);font-weight:900;text-transform:uppercase;' +
-      'font-size:clamp(1.5rem,3.6vw,2.25rem);color:#fff;letter-spacing:-.02em">Study lounge</h1>' +
+      'font-size:clamp(1.5rem,3.6vw,2.25rem);color:var(--tv-ink);letter-spacing:-.02em">Study lounge</h1>' +
       "<p style='font-size:13px;color:var(--tv-n400);margin:4px 0 0'>Twenty-five on, five off. " +
       'Everything here stays on this device.</p></div>' +
       "<div style='display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));" +
@@ -582,11 +582,11 @@
           '</div>' +
         '</div>' +
         "<div class='tv-card' style='padding:22px'>" +
-          "<h3 class='tv-lab' style='color:#fff;margin-bottom:12px'>This session</h3>" +
+          "<h3 class='tv-lab' style='color:var(--tv-ink);margin-bottom:12px'>This session</h3>" +
           "<div style='display:flex;gap:8px;margin-bottom:12px'>" +
             "<input id='tvGoal' placeholder='What are you getting through?' " +
             "style='flex:1;min-width:0;padding:10px 12px;border-radius:8px;background:var(--tv-bg2);" +
-            "border:1px solid var(--tv-n800);color:#fff;font-family:var(--tv-sans);font-size:13px'>" +
+            "border:1px solid var(--tv-n800);color:var(--tv-ink);font-family:var(--tv-sans);font-size:13px'>" +
             "<button class='tv-btn tv-btn-green tv-btn-sm' id='tvGoalAdd' type='button'><span>+</span></button>" +
           '</div>' +
           "<div id='tvGoals'></div>" +
@@ -642,7 +642,7 @@
     return (
       "<div style='margin-bottom:20px'>" +
       '<h1 style="font-family:var(--tv-head);font-weight:900;text-transform:uppercase;' +
-      'font-size:clamp(1.5rem,3.6vw,2.25rem);color:#fff;letter-spacing:-.02em">Gifts</h1>' +
+      'font-size:clamp(1.5rem,3.6vw,2.25rem);color:var(--tv-ink);letter-spacing:-.02em">Gifts</h1>' +
       "<p style='font-size:13px;color:var(--tv-n400);margin:4px 0 0'>What your NovaCoins have " +
       'unlocked, and the moderator queue if you are one.</p></div>' +
 
@@ -662,7 +662,7 @@
           "margin-bottom:28px'>" + unlocked.map(function (u) {
             return "<div class='tv-card' style='padding:14px;display:flex;align-items:center;gap:10px'>" +
               "<span style='font-size:22px'>🎁</span>" +
-              "<b style='font-size:13px;color:#fff'>" + esc(u) + '</b></div>';
+              "<b style='font-size:13px;color:var(--tv-ink)'>" + esc(u) + '</b></div>';
           }).join('') + '</div>'
         : "<div class='tv-empty' style='margin-bottom:28px'><h3>Nothing unlocked yet</h3>" +
           '<p>NovaCoins come from finishing things — exports, trend scans, games, study ' +
