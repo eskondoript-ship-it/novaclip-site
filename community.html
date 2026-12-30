@@ -259,11 +259,11 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       <div id='groups'></div>
     </div>
 
-    <p class='note'><b>What the server knows.</b> Your comments, who your friends are and which
+    <p class='note'><b>What the server knows.</b> <span>Your comments, who your friends are and which
       groups you are in live on NovaClip's server, because there is no other way for another person
       to see them. Your videos and everything in the Editor stay on your device as
-      before. Anyone you add can see your display name and picture — that is the whole point of
-      a friends list, and it is worth knowing before you add someone you have not met.</p>
+      before.</span> <span>Anyone you add can see your display name and picture — that is the whole point of
+      a friends list, and it is worth knowing before you add someone you have not met.</span></p>
   </div>
 </div>
 
@@ -392,7 +392,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         '<span class="nm">' + esc(p.name) + '</span>' +
         (p.mine ? '<span class="tag">YOU</span>' : '') +
         '<span class="when">' + ago + '</span></div>' +
-        '<div class="tx">' + esc(p.text) + '</div></div>' +
+        '<div class="tx" translate="no">' + esc(p.text) + '</div></div>' +
         (p.mine ? '<button class="del" data-id="' + esc(p.id) + '" title="Delete">×</button>'
           : '<button class="mini rep" data-id="' + esc(p.id) + '">Report</button>') +
         '</div>';
@@ -572,7 +572,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     try {
       const out = await api('/groups/join', { group: id });
       $('grJoin').value = '';
-      say('grSay', 'yes', 'Joined ' + out.name, 'Its feed is in the dropdown on the Comments tab.');
+      say('grSay', 'yes', 'Joined', 'Its feed is in the dropdown on the Comments tab.');
       loadGroups();
     } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not join', e.error || ''); }
   };

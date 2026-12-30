@@ -51,3 +51,21 @@ test('R4SOC-25, 28: the typing engine: Enter is the end of a line, and a correct
   const m = new E('abcdefghij', { mode: 'words' }); m.start(1000); type(m, 'x', 1000); m.backspace(); type(m, 'abcdefghij', 1200);
   const w = m.getSnapshot(3000); assert.equal(w.errors, 1); assert.ok(w.accuracy < 100, String(w.accuracy)); assert.ok(w.accuracy > 85);
 });
+import vm from 'node:vm';
+test('R4SOC-36: what the check saw in English on Indonesian pages has Indonesian', () => {
+  const w = { addEventListener() {} }; w.window = w; const c = vm.createContext({ window: w, document: { addEventListener() {} } });
+  for (const f of ['i18n-ui.js', 'i18n-id.js']) vm.runInContext(file(f), c);
+  const id = (k) => { if (w.NC_PHRASES[k]?.id) return w.NC_PHRASES[k].id; const p = w.NC_PHRASE_PATTERNS.find((x) => x.re.test(k)); return p && p.id; };
+  for (const k of ['Accept', 'Ignore', 'Report', 'Remove', 'Community', 'Nothing here yet. Say the first thing.', 'No requests.', 'Could not join', 'no group with that code', 'Request sent',
+    'Report this lesson', 'New teacher', 'new', 'Holds the Basic certificate, checked by NovaClip.', 'Reported. A person will look at it.', 'A parent has to switch this on',
+    'Nobody has posted a score yet. Be the first.', 'Your score was not posted.', 'A name for the board', 'I cannot build that', '5 min ago', '2 players', 'Finish', 'Write the rest'])
+    assert.ok(id(k), k);
+  assert.equal(id('From my house'), undefined, 'what people write is not turned into something else');
+  assert.doesNotMatch(file('community.html'), /The <span class='g'>community/);
+  const s = file('coder.html'), rules = new Function('return ' + s.slice(s.indexOf('const REFUSALS = [') + 17, s.indexOf('  ];', s.indexOf('const REFUSALS = [')) + 3))();
+  for (const r of rules) { assert.ok(id(r.why), r.why); assert.ok(id(r.alt), r.alt); }
+  for (const p of w.NC_PHRASE_PATTERNS) if (p.id) for (const m of p.id.matchAll(/\$(\d)/g)) assert.ok(+m[1] <= new RegExp(p.re.source + '|').exec('').length - 1, p.re.source);
+  /* every sentence of the privacy paragraph is short enough to be looked up */
+  const note = file('community.html').match(/<p class='note'>([\s\S]*?)<\/p>/)[1].split(/<[^>]*>/).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  for (const n of note) { assert.ok(n.length <= 400, String(n.length)); assert.ok(id(n), n); }
+});

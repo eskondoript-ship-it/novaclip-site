@@ -387,6 +387,8 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       if (it.k === 'points') pts += +it.v || 0;
       if ((it.k === 'note' || it.k === 'reason' || it.k === 'dare') && !String(it.v).trim())
         return fail('One of the notes is still blank.');
+      /* copied out of an address bar, it comes without the https:// */
+      if (it.k === 'song' && !isSong(it.v) && isSong('https://' + String(it.v).trim())) it.v = 'https://' + String(it.v).trim();
       if (it.k === 'song' && !isSong(it.v))
         return fail('The song needs to be a YouTube link, or take it out of the box.');
       if (it.k === 'doodle' && !it.s.length) return fail('The doodle is still blank.');
@@ -399,17 +401,6 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
     if (pts > have && !again) return fail('You are gifting ' + pts + ' NovaCoins but you have ' + have + '.');
 
     if (pts > 200) return fail('A box can hold up to 200 NovaCoins.');
-    /* The coins get a number from the server, so whoever opens the box first
-       gets them and a forwarded link is not a coin machine. */
-    let gid = '';
-    if (again) gid = wrapped.gid;
-    else if (pts) {
-      $('wrapit').disabled = true;
-      try { gid = (await ncParentApi('/gift/new', { pts: pts })).id; }
-      catch (e) { return fail('The coins could not be wrapped: ' + e.message + '. Try again, or take them out of the box.'); }
-      finally { $('wrapit').disabled = false; }
-    }
-
     const box = {
       t: to,
       f: (window.ncName && ncName()) || 'A friend',
@@ -419,18 +410,31 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       i: Math.random().toString(36).slice(2, 10),
       it: items.map(x => x.k === 'doodle' ? { k: 'doodle', s: x.s } : { k: x.k, v: x.v })
     };
-    if (gid) box.g = gid;
     /* an uploaded profile picture is a data URL, far too big for a link */
     if (box.a.startsWith('data:')) box.a = '⭐';
 
-    const url = location.origin + location.pathname + '#g=' + pack(box);
+    /* Measured before the coins are asked for, with a stand-in as long as the
+       real number: a box that did not fit used up one of the day's three. */
+    if (pts) box.g = 'x'.repeat(16);
+    const link = () => location.origin + location.pathname + '#g=' + pack(box);
+    let url = link();
     if (url.length > MAX_LINK) {
       return fail('That box makes a link ' + url.length + ' characters long, and chat apps start ' +
         'cutting links around ' + MAX_LINK + '. Shorten a note or simplify the doodle.');
     }
 
-    if (again) wrapped.to = to;
-    else if (pts) { if (window.addPts) addPts(-pts); wrapped = { gid: gid, pts: pts, to: to }; }
+    /* The coins get a number from the server, so whoever opens the box first
+       gets them and a forwarded link is not a coin machine. */
+    if (again) { box.g = wrapped.gid; url = link(); wrapped.to = to; }
+    else if (pts) {
+      $('wrapit').disabled = true;
+      try { box.g = (await ncParentApi('/gift/new', { pts: pts })).id; }
+      catch (e) { return fail('The coins could not be wrapped: ' + e.message + '. Try again, or take them out of the box.'); }
+      finally { $('wrapit').disabled = false; }
+      url = link();
+      if (window.addPts) addPts(-pts);
+      wrapped = { gid: box.g, pts: pts, to: to };
+    }
 
     $('url').value = url;
     $('link').style.display = 'block';
@@ -468,7 +472,7 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       $('make').style.display = 'none';
       $('open').style.display = 'block';
       $('oTitle').innerHTML = (box.t ? esc(box.t) + ', someone left you ' : 'Someone left you ') + '<span class="g">a NovaGift</span>';
-      $('oFrom').textContent = 'From ' + box.a + ' ' + box.f;
+      $('oFrom').innerHTML = '<span>From</span> <span translate="no">' + esc(box.a) + ' ' + esc(box.f) + '</span>';
 
       let opened = false;
       $('box').onclick = () => {
@@ -529,11 +533,16 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       const say = t => document.querySelectorAll('.gsay').forEach(el => { el.textContent = t; });
       const keep = () => { claimed.push(box.i); try { localStorage.setItem(claimedKey, JSON.stringify(claimed.slice(-60))); } catch (e) {} };
       if (!box.g) { say('These coins have expired.'); return; }
-      ncParentApi('/gift/take', { id: box.g }).then(r => {
+      /* A word of this device's own goes with the question. If the answer is lost
+         on the way, the same word asked again gets the same coins. */
+      let tries = {}; try { tries = JSON.parse(localStorage.getItem('nc_gift_try') || '{}') || {}; } catch (e) {}
+      const word = tries[box.g] || (tries[box.g] = Array.from(crypto.getRandomValues(new Uint8Array(12)), n => (n % 36).toString(36)).join(''));
+      try { localStorage.setItem('nc_gift_try', JSON.stringify(Object.fromEntries(Object.entries(tries).slice(-20)))); } catch (e) {}
+      ncParentApi('/gift/take', { id: box.g, word: word }).then(r => {
         if (window.addPts) addPts(r.pts, 'gift');
         say('Added to your balance.'); keep();
       }).catch(e => {
-        say(e.status === 404 ? 'These coins have expired.' : e.status === 409 ? 'Somebody opened this box before you, so the coins are theirs.'
+        say(e.status === 404 ? 'These coins have expired.' : e.status === 409 ? e.body && e.body.mine ? 'You have already had the coins from this box.' : 'Somebody opened this box before you, so the coins are theirs.'
           : e.status === 403 ? 'You made this box, so the coins are for whoever you send it to.' : 'The coins could not be added just now. Open the link again later.');
       });
     }
