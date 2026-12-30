@@ -67,10 +67,16 @@
     fill();
     return true;
   }
+  /* What each box starts with. A slider moved before its box is ticked starts
+     from this too, so what is drawn is what the sliders show. */
+  var START = {
+    shadow: { c: '#000000', a: .5, blur: 28, x: 0, y: 14 }, long: { c: '#000000', a: .38, len: 90, deg: 45 },
+    glow: { c: '#ffffff', a: .9, size: 30 }, outline: { c: '#ffffff', w: 6 }
+  };
   function patch(key, values) {
     var c = selected(); if (!c) return;
     var s = Object.assign({}, c.ncStyle);
-    if (values === null) delete s[key]; else s[key] = Object.assign({}, s[key], values);
+    if (values === null) delete s[key]; else s[key] = Object.assign({}, s[key] || START[key], values);
     setStyle(s);
   }
 
@@ -230,17 +236,17 @@
     });
     panel.appendChild(list);
 
-    section('Shadow', 'shadow', { c: '#000000', a: .5, blur: 28, x: 0, y: 14 }, function (d) {
+    section('Shadow', 'shadow', START.shadow, function (d) {
       colour(d, 'Colour', 'shadow', '#000000'); slider(d, 'Strength', 'shadow', 'a', 0, 1, .05, .5); slider(d, 'Softness', 'shadow', 'blur', 0, 120, 1, 28);
       slider(d, 'Across', 'shadow', 'x', -120, 120, 1, 0); slider(d, 'Down', 'shadow', 'y', -120, 120, 1, 14);
     });
-    section('Long shadow', 'long', { c: '#000000', a: .38, len: 90, deg: 45 }, function (d) {
+    section('Long shadow', 'long', START.long, function (d) {
       colour(d, 'Colour', 'long', '#000000'); slider(d, 'Strength', 'long', 'a', 0, 1, .05, .38); slider(d, 'Length', 'long', 'len', 0, 300, 1, 90); slider(d, 'Angle', 'long', 'deg', 0, 360, 5, 45);
     });
-    section('Glow', 'glow', { c: '#ffffff', a: .9, size: 30 }, function (d) {
+    section('Glow', 'glow', START.glow, function (d) {
       colour(d, 'Colour', 'glow', '#ffffff'); slider(d, 'Strength', 'glow', 'a', 0, 1, .05, .9); slider(d, 'Size', 'glow', 'size', 2, 160, 1, 30);
     });
-    section('Outline', 'outline', { c: '#ffffff', w: 6 }, function (d) {
+    section('Outline', 'outline', START.outline, function (d) {
       colour(d, 'Colour', 'outline', '#ffffff'); slider(d, 'Width', 'outline', 'w', 1, 30, 1, 6);
     });
     var off = el('button', 'off', 'Take shadow, glow and outline off'); off.type = 'button';

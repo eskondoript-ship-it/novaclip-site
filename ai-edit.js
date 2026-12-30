@@ -154,8 +154,10 @@
   function store() { return window.__ncStore || null; }
   function secs(at) {
     if (typeof at === 'number') return Math.max(0, at);
-    var m = String(at || '').match(/^(\d+):(\d+(?:\.\d+)?)$/);
-    if (m) return (+m[1]) * 60 + (+m[2]);
+    /* "0:04", "0:04 - 0:05", "at 1:02:03.5": the first time in it counts. A range
+       and hours used to be read as the very start of the video. */
+    var m = String(at || '').match(/(\d+):(\d+)(?::(\d+))?(\.\d+)?/);
+    if (m) return (m[3] ? m[1] * 3600 + m[2] * 60 + +m[3] : m[1] * 60 + +m[2]) + +(m[4] || 0);
     var n = parseFloat(at);
     return isNaN(n) ? 0 : Math.max(0, n);
   }
@@ -164,8 +166,10 @@
     if (isNaN(n)) return dflt;
     return Math.min(hi, Math.max(lo, n));
   }
+  function endOf(st) { return st.clips.reduce(function (n, c) { return Math.max(n, (c.start || 0) + (c.duration || 0)); }, 0); }
+  function lockedTrack(st, c) { return !!c && st.tracks.some(function (t) { return t.id === c.trackId && t.locked; }); }
   function trackOf(st, kind) {
-    var t = st.tracks.filter(function (x) { return x.kind === kind; });
+    var t = st.tracks.filter(function (x) { return x.kind === kind && !x.locked; });
     return t.length ? t[0] : null;
   }
   /* The clip a timestamp lands on. Steps are written against the video, so the
@@ -214,18 +218,45 @@
   }
   var TRANSITIONS = ['fade', 'dissolve', 'wipe', 'slide', 'zoom'];
 
+  /* WHAT SAT OVER A CLIP GOES WITH IT. The clip's own lane is moved along by the
+     editor; a title, a sound or a timed effect over it stayed where it was, and
+     ended up over the next shot or over nothing. The ones that begin after the
+     clip begins move by the same share as the picture under them; one that was
+     already running, such as the music, stays. */
+  function follow(c, was) {
+    var s = store(), st = s.getState(), n = st.clips.filter(function (x) { return x.id === c.id; })[0];
+    if (!n || !(c.duration > 0) || Math.abs(n.duration - c.duration) < 1e-6) return;
+    var a = c.start, k = n.duration / c.duration, by = n.duration - c.duration;
+    var at = function (t) { return t <= a ? t : t < a + c.duration ? a + (t - a) * k : t + by; };
+    var old = {}; was.forEach(function (x) { old[x.id] = x; });
+    s.setState({
+      clips: st.clips.map(function (x) {
+        if (x.trackId === c.trackId || !old[x.id] || old[x.id].start !== x.start || lockedTrack(st, x)) return x;
+        var to = +at(x.start).toFixed(5); return to === x.start ? x : Object.assign({}, x, { start: to });
+      }),
+      tracks: st.tracks.map(function (t) {
+        return !t.ncFxBars || !t.ncFxBars.length ? t : Object.assign({}, t, { ncFxBars: t.ncFxBars.map(function (b) {
+          var from = +at(b.start).toFixed(3); return Object.assign({}, b, { start: from, dur: Math.max(.1, +(at(b.start + b.dur) - from).toFixed(3)) });
+        }) });
+      })
+    });
+  }
+
   /* ---- what each tool does --------------------------------------------- */
   /* Every entry either performs the step and says what it did, or refuses and
      says which tab to open. Nothing returns a vague success. */
   var DO = {
     'text and titles': function (st, s, t, a) {
       var tr = trackOf(st, 'text') || trackOf(st, 'video');
-      if (!tr) return no('This project has no track to put text on.');
+      if (!tr) return no('This project has no track to put text on, or it is locked.');
+      var end = endOf(st);
+      if (t >= end - .05) return no('The video is over at ' + fmt(end) + ', so there is nowhere to put a title at ' + fmt(t) + '.');
       var words = (a.text || guessQuote(s.do) || '').trim();
       if (!words) return no('The step did not say what the text should read.', 'text');
       st.addTextClip(tr.id, t, words);
       var made = store().getState().clips.slice(-1)[0];
-      if (made && a.seconds) store().getState().updateClip(made.id, { duration: clamp(a.seconds, 0.5, 30, 4) });
+      /* not past the end: that would be a title over black, and a longer video */
+      if (made) store().getState().updateClip(made.id, { duration: Math.min(a.seconds ? clamp(a.seconds, 0.5, 30, 4) : made.duration, Math.max(.5, end - t)) });
       return ok('Added the title "' + words + '" at ' + fmt(t) + '.');
     },
     'zoom and reposition a clip': function (st, s, t, a) {
@@ -243,8 +274,9 @@
     'speed up or slow down': function (st, s, t, a) {
       var c = clipAt(st, t);
       if (!c) return no('There is no clip on the timeline at ' + fmt(t) + '.');
-      var rate = clamp(a.rate, 0.1, 4, guessRate(s.do));
+      var rate = clamp(a.rate, 0.1, 4, guessRate(s.do)), was = store().getState().clips;
       st.updateClipSpeed(c.id, { rate: rate });
+      follow(c, was);
       return ok('Set the clip at ' + fmt(t) + ' to ' + rate + '× speed.');
     },
     'crossfade, wipe, slide and zoom transitions': function (st, s, t, a) {
@@ -359,7 +391,7 @@
     var st = s.getState();
     if (!st.clips.length) return { err: 'empty' };
 
-    var before = JSON.parse(JSON.stringify(st.getState ? st.clips : st.clips));
+    var before = JSON.parse(JSON.stringify(st.clips)), tracks = st.tracks, end = endOf(st);
     var results = [];
     /* ONE UNDO FOR THE WHOLE PLAN. Every step used to be its own entry (a
        cut, a title and its three settings were five), so the editor's Undo
@@ -380,7 +412,16 @@
       if (fn) {
         var r;
         /* One bad step must not abandon the other seven. */
-        try { r = fn(store().getState(), step, t, args); }
+        try {
+          var now = store().getState(), title = fn === DO['text and titles'];
+          var on = title ? null : tool === 'volume per clip and fade in / out' ? soundAt(now, step, t, args).clip : clipAt(now, t);
+          if (!title && t > end + 1) r = no('The video is over at ' + fmt(end) + ', so nothing was changed at ' + fmt(t) + '.');
+          else if (lockedTrack(now, on)) r = no('The clip at ' + fmt(t) + ' is on a locked track. Unlock the track and run the plan again.');
+          else {
+            r = fn(now, step, t, args);
+            if (r.done && store().getState().clips === now.clips) r = no('The editor did not take that change at ' + fmt(t) + '.');
+          }
+        }
         catch (e) { r = no('That step could not be carried out (' + e.message + ').'); }
         results.push({ step: step, done: r.done, msg: r.msg, tab: r.tab });
         return;
@@ -395,12 +436,25 @@
     };
     if (window.__ncOneStep) window.__ncOneStep(all); else all();
     results.sort(function (x, y) { return steps.indexOf(x.step) - steps.indexOf(y.step); });
+    ran = { before: before, clips: store().getState().clips, bars: tracks };
     return { results: results, before: before };
   }
 
+  var ran = null;                 /* the last plan: the timeline before it and after it */
   function restore(before) {
     var s = store();
     if (!s || !before) return false;
+    var T = window.ncT || String, mine = ran && ran.before === before ? ran : null, st = s.getState();
+    /* Work done since the plan ran goes too, so ask; and it is a step of Undo
+       like any other, so it can be had back. It could not. */
+    if (mine && st.clips !== mine.clips && typeof confirm === 'function' &&
+        !confirm(T('You have changed the timeline since the plan ran. This puts it back to before the plan, so those changes go too. Undo brings them back.'))) return false;
+    try { st.pushHistory(); } catch (e) {}
+    if (mine) {
+      var bars = {}; mine.bars.forEach(function (t) { bars[t.id] = t.ncFxBars; });
+      if (s.getState().tracks.some(function (t) { return t.id in bars && t.ncFxBars !== bars[t.id]; }))
+        s.setState({ tracks: s.getState().tracks.map(function (t) { return t.id in bars ? Object.assign({}, t, { ncFxBars: bars[t.id] }) : t; }) });
+    }
     /* The selection has to come back with the clips. addTextClip selects what
        it creates, so after putting the timeline back the editor was still
        pointing at a clip that no longer existed — and its inspector panel reads

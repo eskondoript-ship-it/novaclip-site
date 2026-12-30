@@ -127,9 +127,10 @@
     return m + ':' + String(s).padStart(2, '0');
   }
   function tags(c) {
-    return (c.hashtags || []).map(function (t) {
-      return '#' + String(t).replace(/^#/, '');
-    }).join(' ');
+    /* a list, or all of them in one string: "#skate #fail" */
+    var h = c.hashtags; if (!Array.isArray(h)) h = String(h == null ? '' : h).split(/[\s,]+/);
+    return h.map(function (t) { return String(t == null ? '' : t).replace(/^#+/, '').trim(); }).filter(Boolean)
+      .map(function (t) { return '#' + t; }).join(' ');
   }
 
   /* Every shape a teenager will actually paste: the long one, the share one,
@@ -381,7 +382,9 @@
     }).then(function (r) {
       if (!r || r.err) {
         var why = (r && r.err) || 'The AI did not answer.';
-        if (/not.*public|private|unlisted|unavailable|permission/i.test(why)) {
+        /* About the VIDEO. "The model is temporarily unavailable" is not, and it
+           used to blame a video there was nothing wrong with. */
+        if (/\b(?:private|unlisted)\b|\bnot\b[^.]*\bpublic\b|\bvideo\b[^.]*\bunavailable\b|caller does not have permission/i.test(why)) {
           why = 'Google could not open that video. It has to be a PUBLIC YouTube video — ' +
                 'unlisted and private ones are refused, and so are videos that are age-gated ' +
                 'or blocked in some countries.';
@@ -392,7 +395,8 @@
       if (!m) throw new Error('The AI answered, but not in the shape this page can read. Try again.');
       var o;
       try { o = JSON.parse(m[0]); }
-      catch (e) { throw new Error('The AI\u2019s answer was cut off halfway. Try again, or watch fewer hours at once.'); }
+      catch (e) { try { o = JSON.parse(m[0].replace(/,(\s*[}\]])/g, '$1')); } catch (e2) {} }   /* a comma too many is not a missing half */
+      if (!o) { throw new Error('The AI\u2019s answer was cut off halfway. Try again, or watch fewer hours at once.'); }
       return o;
     });
   }
@@ -458,6 +462,7 @@
   }
 
   function run() {
+    if (S.busy) return;                  /* Enter in the link box started a second paid read */
     var id = videoId(S.url);
     if (!id) {
       S.err = linkHelp(S.url);
@@ -473,7 +478,11 @@
     clearInterval(tick);
     /* A second is the right grain: the number is minutes long and a counter
        that flickers reads as noise. */
-    tick = setInterval(function () { if (S.busy) render(); }, 1000);
+    tick = setInterval(function () {
+      /* only the clock: drawing the form again took away what was being typed */
+      var c = S.busy && BOX && BOX.querySelector('.ncclip-secs');
+      if (c) c.textContent = clock((Date.now() - S.t0) / 1000);
+    }, 1000);
     render();
 
     var merged = { video: '', seconds: 0, chapters: [] };
@@ -627,10 +636,14 @@
     return wrap;
   }
 
+  /* One answer that cannot be drawn is one card missing, not all of them. */
+  function put(host, c, rank) { try { host.appendChild(card(c, rank)); } catch (e) {} }
+
   function render() {
     if (!BOX) return;
     var host = BOX.querySelector('.ncclip-body');
     if (!host) return;
+    var typing = document.activeElement, at = typing && typing.type === 'url' && host.contains(typing) ? typing.selectionStart || 0 : -1;
     host.innerHTML = '';
 
     var find = el('div', 'ncclip-find');
@@ -718,6 +731,8 @@
     go.onclick = start;
     input.onkeydown = function (e) { if (e.key === 'Enter') start(); };
 
+    if (at >= 0) { input.focus(); try { input.setSelectionRange(at, at); } catch (e) {} }
+
     if (S.busy) {
       var msg = t('st_clip_busy',
         'Google is watching the whole video. On a long one this takes a minute — ' +
@@ -733,7 +748,7 @@
       }
       var secs = Math.round((Date.now() - S.t0) / 1000);
       host.appendChild(el('p', 'ncclip-msg',
-        esc(msg) + ' <b>' + clock(secs) + '</b> so far.'));
+        esc(msg) + ' <b class="ncclip-secs">' + clock(secs) + '</b> so far.'));
       return;
     }
     /* A pass that failed is said, and the clips the others found are still
@@ -779,8 +794,8 @@
     if (secs > 0 && covered > 0 && covered < secs - 30) {
       host.appendChild(el('div', 'ncclip-note',
         'That video is <b>' + clock(secs) + '</b> long and the <b>first ' + clock(covered) +
-        '</b> were watched. Everything below comes from that part. Raise the hours above and ' +
-        'run it again to reach the rest.'));
+        '</b> were watched. Everything below comes from that part. ' +
+        (S.cap * WINDOW >= secs ? 'Run it again to reach the rest.' : 'Raise the hours above and run it again to reach the rest.')));
     } else if (secs > WINDOW) {
       host.appendChild(el('div', 'ncclip-note',
         'All <b>' + clock(secs) + '</b> watched, in ' + S.passes + ' passes' +
@@ -790,7 +805,7 @@
     if (S.sort === 'score') {
       host.appendChild(el('div', 'ncclip-chap', esc(t('st_clip_best', 'Best first'))));
       flat.slice().sort(function (a, b) { return (b.c.score || 0) - (a.c.score || 0); })
-        .forEach(function (x, i) { host.appendChild(card(x.c, i + 1)); });
+        .forEach(function (x, i) { put(host, x.c, i + 1); });
       return;
     }
 
@@ -799,7 +814,7 @@
       if (!ch.clips || !ch.clips.length) return;
       host.appendChild(el('div', 'ncclip-chap', esc(ch.name || 'Chapter')));
       ch.clips.slice().sort(function (a, b) { return (a.start || 0) - (b.start || 0); })
-        .forEach(function (c) { host.appendChild(card(c, ++n)); });
+        .forEach(function (c) { put(host, c, ++n); });
     });
   }
 

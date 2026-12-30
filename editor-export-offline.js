@@ -185,6 +185,7 @@
      ========================================================================== */
 
   var decoded = {};            /* asset id -> AudioBuffer, for this export */
+  var unread = {};             /* asset id -> name: it has sound, and it could not be read */
 
   function assetById(id) {
     var st = state();
@@ -204,9 +205,15 @@
     return fetch(asset.url).then(function (r) { return r.arrayBuffer(); })
       /* late-sound.js: decodeAudioData, with the silence it drops from the front
          of a sound track that starts late put back. */
-      .then(function (buf) { return window.ncDecodeSound(ctx, buf); })
-      .then(function (b) { decoded[asset.id] = b; return b; })
-      .catch(function () { return null; });   /* a clip with no decodable sound is silent */
+      /* A FILE WITHOUT SOUND IS SILENT. A FILE WHOSE SOUND COULD NOT BE READ
+         IS NOT: that used to end as a silent video with nobody told. The file
+         itself says whether it has a sound track (late-sound.js). */
+      .then(function (buf) {
+        var has = window.ncHasSound ? window.ncHasSound(buf) : null;
+        if (has === null) has = asset.kind === 'audio';
+        return window.ncDecodeSound(ctx, buf).catch(function () { if (has) unread[asset.id] = asset.name || 'a clip'; return null; });
+      }, function () { if (asset.kind === 'audio') unread[asset.id] = asset.name || 'a clip'; return null; })
+      .then(function (b) { if (b) decoded[asset.id] = b; return b; });
   }
 
   /* Everything that makes a noise, with where and how loud. */
@@ -277,6 +284,7 @@
     realAudio = Promise.all(list.map(function (x) { return decodeAsset(ctx, x.asset); }))
       .then(function (bufs) {
         for (var i = 0; i < bufs.length; i++) if (bufs[i] && bufs[i].length) return true;
+        for (var k in unread) return true;      /* there is sound: prepareAudio says what went wrong with it */
         return false;
       })
       .catch(function () { return true; });
@@ -291,102 +299,75 @@
     return 1;
   }
 
+  /* The whole timeline in one go. Only the tests ask for it: the pieces below
+     are checked against it. */
   function renderAudio(totalSeconds) {
-    var list = audible();
-    if (!list.length || typeof OfflineAudioContext !== 'function') return Promise.resolve(null);
-    var frames = Math.max(1, Math.ceil(totalSeconds * AUDIO_RATE));
-    var ctx;
-    try { ctx = new OfflineAudioContext(2, frames, AUDIO_RATE); }
-    catch (e) { return Promise.resolve(null); }
+    return mixRows().then(function (rows) { return rows.length ? mixPiece(rows, 0, totalSeconds) : null; })
+      .then(function (p) { return p && p.buf; });
+  }
 
-    return Promise.all(list.map(function (it) {
-      return decodeAsset(ctx, it.asset).then(function (buf) { return { it: it, buf: buf }; });
-    })).then(function (rows) {
-      var any = false;
-      for (var i = 0; i < rows.length; i++) {
-        var buf = rows[i].buf, c = rows[i].it.clip;
-        if (!buf) continue;
-        try {
-          var src = ctx.createBufferSource();
-          src.buffer = buf;
-          /* SPEED IS AN OBJECT AND ALWAYS HAS BEEN. The store keeps
-             {rate, reverse, freezeFrame, freezeAt}, never a bare number, so
-             `c.speed > 0` compared an object with 0, got false every time,
-             and this read 1 for every clip on every export. Measured in the
-             running editor: after updateClipSpeed(id, {rate: 2}) the field is
-             {"rate":2,...} and the old expression still yielded 1.
+  /* THE STRETCH OF SOUND A CLIP USES, AS SAMPLES: { data, sr, off, take }.
+     `off` and `take` are in seconds of that buffer.
 
-             It is not only the pitch. dur * speed below is how much SOURCE a
-             clip consumes, so a 2x clip took half the audio it should and
-             everything after it in that clip drifted against a picture the
-             bundle had sped up correctly. A number is still accepted in case
-             an older project carries one. */
-          var speed = rateOfClip(c);
-          if (speed !== 1) src.playbackRate.value = speed;
+     A REVERSED CLIP: playbackRate cannot go negative in Web Audio, so the
+     window the clip uses is copied out backwards. Only the window, not the
+     whole file. Where the sound ends before the picture does, the missing part
+     is silence at the FRONT of the reversed clip; left out, the sound came
+     early by that much. Unless the clip already points at a reversed copy:
+     editor-moves.js makes one of the picture AND the sound and leaves `ncRev`
+     on the clip, and reversing that again would play it forwards. */
+  function soundOf(ctx, buf, c) {
+    var off = Math.max(0, c.sourceStart || 0), take = Math.max(0, c.duration || 0) * rateOfClip(c);
+    if (!(c.speed && c.speed.reverse && !c.ncRev)) return { buf: buf, off: off, take: take };
+    var sr = buf.sampleRate, from = Math.floor(off * sr), all = Math.max(1, Math.floor(take * sr));
+    var len = Math.max(0, Math.min(all, buf.length - from)), gap = all - len;
+    var rb = ctx.createBuffer(buf.numberOfChannels, all, sr);
+    for (var ch = 0; ch < buf.numberOfChannels; ch++) {
+      var sd = buf.getChannelData(ch), dd = rb.getChannelData(ch);
+      for (var n = 0; n < len; n++) dd[gap + n] = sd[from + len - 1 - n];
+    }
+    return { buf: rb, off: 0, take: take };
+  }
 
-          var g = ctx.createGain();
-          var vol = (typeof c.volume === 'number') ? c.volume : 1;
-          if (vol < 0) vol = 0;
-          var at = Math.max(0, c.start || 0);
-          var dur = Math.max(0, c.duration || 0);
-          if (!dur) continue;
+  /* FASTER OR SLOWER, AT THE SAME PITCH.
+     The preview plays a sped-up clip through a <video>, which keeps the voice a
+     voice. The file used playbackRate, which does not: a clip at 2x came out an
+     octave higher than the person had heard it. So the sound is stretched here
+     the way the browser does it (WSOLA): short overlapping pieces are taken at
+     the new speed, each one shifted a few milliseconds to where it continues
+     the one before it best.
 
-          /* Fades, written as ramps on the gain rather than baked into the
-             samples, so a fade that is longer than the clip cannot run past
-             its end. */
-          var fi = Math.min(c.fadeIn || 0, dur / 2);
-          var fo = Math.min(c.fadeOut || 0, dur / 2);
-          g.gain.setValueAtTime(fi > 0 ? 0.0001 : vol, at);
-          if (fi > 0) g.gain.linearRampToValueAtTime(vol, at + fi);
-          if (fo > 0) {
-            g.gain.setValueAtTime(vol, at + dur - fo);
-            g.gain.linearRampToValueAtTime(0.0001, at + dur);
-          }
-
-          src.connect(g);
-          /* what the Mixer was set to, on the way out (mixer.js) */
-          if (window.NC_MIX && window.NC_MIX.insert) window.NC_MIX.insert(ctx, c.audio, g, ctx.destination);
-          else g.connect(ctx.destination);
-          /* sourceStart is where in the source the clip begins; the source is
-             played for the clip's own length, scaled by speed because the
-             clip's seconds are not the source's seconds when it is sped up. */
-          var off = Math.max(0, c.sourceStart || 0);
-          var take = dur * speed;
-
-          /* A REVERSED CLIP HAD ITS SOUND RUNNING FORWARDS. Reverse was read
-             nowhere in this file, so the picture played backwards over audio
-             that did not — which is more obviously wrong than silence would
-             have been. playbackRate cannot go negative in Web Audio, so the
-             window the clip uses is copied out backwards and played as its
-             own buffer. Only the window, not the whole file: reversing a
-             four minute song to play two seconds of it is work nobody asked
-             for, and the copy is what bounds the cost. */
-          /* ...UNLESS THE CLIP ALREADY POINTS AT A REVERSED COPY. editor-moves.js
-             makes a backwards copy of the picture AND the sound and leaves
-             `ncRev` on the clip; reversing that again would play the sound
-             forwards under a picture running backwards. */
-          if (c.speed && c.speed.reverse && !c.ncRev) {
-            var sr = buf.sampleRate;
-            var from = Math.max(0, Math.floor(off * sr));
-            var len = Math.min(Math.floor(take * sr), buf.length - from);
-            if (len > 0) {
-              var rb = ctx.createBuffer(buf.numberOfChannels, len, sr);
-              for (var ch = 0; ch < buf.numberOfChannels; ch++) {
-                var sd = buf.getChannelData(ch), dd = rb.getChannelData(ch);
-                for (var nn = 0; nn < len; nn++) dd[nn] = sd[from + len - 1 - nn];
-              }
-              src.buffer = rb;
-              off = 0;
-            }
-          }
-
-          src.start(at, off, take);
-          any = true;
-        } catch (e) { /* one clip failing is a silent clip, not a failed export */ }
+     `picks` remembers where each piece was taken, so that a clip mixed half a
+     minute at a time (below) comes out exactly as one mixed in one go.
+     chans: the source's samples. from: where the clip starts in them.
+     -> outLen samples per channel, starting outAt samples into the clip. */
+  function stretch(chans, sr, from, speed, picks, outAt, outLen) {
+    var HOP = Math.round(sr * .02), TOL = Math.round(sr * .01), len = chans[0].length, two = chans[1] || chans[0];
+    var mono = function (i) { return i >= 0 && i < len ? chans[0][i] + two[i] : 0; };
+    var last = Math.floor((outAt + outLen - 1) / HOP), k, i;
+    function score(a, b, step) {              /* how alike the sound at a and at b are */
+      var dot = 0, e = 1e-9;
+      for (var n = 0; n < HOP; n += step) { var y = mono(a + n); dot += y * mono(b + n); e += y * y; }
+      return dot / Math.sqrt(e);
+    }
+    if (!picks.length) picks.push(Math.round(from));
+    for (k = picks.length; k <= last; k++) {
+      var want = Math.round(from + k * HOP * speed), next = picks[k - 1] + HOP, best = want, top = -Infinity, d, v;
+      for (d = -TOL; d <= TOL; d += 6) { v = score(want + d, next, 6); if (v > top) { top = v; best = want + d; } }
+      var mid = best; top = -Infinity;
+      for (d = -5; d <= 5; d++) { v = score(mid + d, next, 3); if (v > top) { top = v; best = mid + d; } }
+      picks.push(best);
+    }
+    return chans.map(function (x) {
+      var out = new Float32Array(outLen), at = function (j) { return j >= 0 && j < len ? x[j] : 0; };
+      for (i = 0; i < outLen; i++) {
+        var p = outAt + i, h = Math.floor(p / HOP), n = p - h * HOP, now = at(picks[h] + n);
+        if (!h) { out[i] = now; continue; }
+        var w = .5 - .5 * Math.cos(Math.PI * (n + .5) / HOP);
+        out[i] = now * w + at(picks[h - 1] + HOP + n) * (1 - w);
       }
-      if (!any) return null;
-      return ctx.startRendering();
-    }).catch(function () { return null; });
+      return out;
+    });
   }
 
   function encodeAudio(buffer, muxer) {
@@ -499,9 +480,9 @@
   var MIX_PIECE = 30, MIX_LEAD = 2;      /* seconds */
   function mixRows() {
     var list = audible();
-    if (!list.length || typeof OfflineAudioContext !== 'function') return Promise.resolve([]);
+    if (!list.length) return Promise.resolve([]);
     var ctx;
-    try { ctx = new OfflineAudioContext(2, 1, AUDIO_RATE); } catch (e) { return Promise.resolve([]); }
+    try { ctx = new OfflineAudioContext(2, 1, AUDIO_RATE); } catch (e) { return Promise.reject(e); }
     return Promise.all(list.map(function (it) {
       return decodeAsset(ctx, it.asset).then(function (buf) { return { it: it, buf: buf }; });
     })).then(function (rows) {
@@ -510,7 +491,8 @@
   }
   /* The sound from t0 to t1, as { buf, skip }: `skip` frames at the front are
      the lead-in. null when nothing sounds in it. */
-  function mixPiece(rows, t0, t1) {
+  function mixPiece(rows, t0, t1) { try { return mixPieceOf(rows, t0, t1); } catch (e) { return Promise.reject(e); } }
+  function mixPieceOf(rows, t0, t1) {
     var s0 = Math.max(0, t0 - MIX_LEAD), any = false;
     var ctx;
     try { ctx = new OfflineAudioContext(2, Math.max(1, Math.round((t1 - s0) * AUDIO_RATE)), AUDIO_RATE); }
@@ -519,52 +501,44 @@
       var buf = rows[i].buf, c = rows[i].it.clip;
       var at = Math.max(0, c.start || 0), dur = Math.max(0, c.duration || 0), end = at + dur;
       if (!dur || end <= s0 || at >= t1) continue;
-      try {
-        var src = ctx.createBufferSource();
-        src.buffer = buf;
-        var speed = rateOfClip(c);
-        if (speed !== 1) src.playbackRate.value = speed;
-        var g = ctx.createGain();
-        var vol = (typeof c.volume === 'number') ? c.volume : 1;
-        if (vol < 0) vol = 0;
-        /* The same fades as ever, on a clock that starts at s0. A fade that
-           began before this piece is picked up at the level it had reached. */
-        var fi = Math.min(c.fadeIn || 0, dur / 2), fo = Math.min(c.fadeOut || 0, dur / 2);
-        var level = function (t) {
-          if (fi > 0 && t < at + fi) return Math.max(0.0001, vol * (t - at) / fi);
-          if (fo > 0 && t > end - fo) return Math.max(0.0001, vol * (end - t) / fo);
-          return vol;
-        };
-        var begin = Math.max(at, s0);
-        g.gain.setValueAtTime(fi > 0 && begin <= at ? 0.0001 : level(begin), begin - s0);
-        if (fi > 0 && at + fi > begin) g.gain.linearRampToValueAtTime(vol, at + fi - s0);
-        if (fo > 0) {
-          if (end - fo > begin) g.gain.setValueAtTime(vol, end - fo - s0);
-          g.gain.linearRampToValueAtTime(0.0001, end - s0);
-        }
-        src.connect(g);
-        /* what the Mixer was set to, on the way out (mixer.js) */
-        if (window.NC_MIX && window.NC_MIX.insert) window.NC_MIX.insert(ctx, c.audio, g, ctx.destination);
-        else g.connect(ctx.destination);
-        var off = Math.max(0, c.sourceStart || 0), take = dur * speed;
-        /* a reversed clip: its window of the source, copied out backwards (see renderAudio) */
-        if (c.speed && c.speed.reverse && !c.ncRev) {
-          var sr = buf.sampleRate, from = Math.max(0, Math.floor(off * sr));
-          var len = Math.min(Math.floor(take * sr), buf.length - from);
-          if (len > 0) {
-            var rb = ctx.createBuffer(buf.numberOfChannels, len, sr);
-            for (var ch = 0; ch < buf.numberOfChannels; ch++) {
-              var sd = buf.getChannelData(ch), dd = rb.getChannelData(ch);
-              for (var nn = 0; nn < len; nn++) dd[nn] = sd[from + len - 1 - nn];
-            }
-            src.buffer = rb; off = 0;
-          }
-        }
-        /* how far into the clip this piece begins */
-        var into = (begin - at) * speed;
-        src.start(begin - s0, off + into, Math.max(0, take - into));
-        any = true;
-      } catch (e) { /* one clip failing is a silent clip, not a failed export */ }
+      var src = ctx.createBufferSource(), speed = rateOfClip(c);
+      var g = ctx.createGain();
+      var vol = (typeof c.volume === 'number') ? c.volume : 1;
+      if (vol < 0) vol = 0;
+      /* The same fades as ever, on a clock that starts at s0. A fade that
+         began before this piece is picked up at the level it had reached. */
+      var fi = Math.min(c.fadeIn || 0, dur / 2), fo = Math.min(c.fadeOut || 0, dur / 2);
+      var level = function (t) {
+        if (fi > 0 && t < at + fi) return Math.max(0.0001, vol * (t - at) / fi);
+        if (fo > 0 && t > end - fo) return Math.max(0.0001, vol * (end - t) / fo);
+        return vol;
+      };
+      var begin = Math.max(at, s0);
+      g.gain.setValueAtTime(fi > 0 && begin <= at ? 0.0001 : level(begin), begin - s0);
+      if (fi > 0 && at + fi > begin) g.gain.linearRampToValueAtTime(vol, at + fi - s0);
+      if (fo > 0) {
+        if (end - fo > begin) g.gain.setValueAtTime(vol, end - fo - s0);
+        g.gain.linearRampToValueAtTime(0.0001, end - s0);
+      }
+      src.connect(g);
+      /* what the Mixer was set to, on the way out (mixer.js) */
+      if (window.NC_MIX && window.NC_MIX.insert) window.NC_MIX.insert(ctx, c.audio, g, ctx.destination);
+      else g.connect(ctx.destination);
+      /* how far into the clip this piece begins, and how much of it is wanted */
+      var into = begin - at, secs = Math.min(end, t1) - begin;
+      var snd = rows[i].sound || (rows[i].sound = soundOf(ctx, buf, c)), sr = snd.buf.sampleRate;
+      if (speed === 1) {
+        src.buffer = snd.buf;
+        src.start(begin - s0, snd.off + into, Math.max(0, snd.take - into));
+      } else {
+        var chans = []; for (var ch = 0; ch < Math.min(2, snd.buf.numberOfChannels); ch++) chans.push(snd.buf.getChannelData(ch));
+        var n0 = Math.round(into * sr), n = Math.max(1, Math.round(secs * sr));
+        var got = stretch(chans, sr, snd.off * sr, speed, rows[i].picks || (rows[i].picks = []), n0, n), sb = ctx.createBuffer(got.length, n, sr);
+        got.forEach(function (x, q) { sb.getChannelData(q).set(x); });
+        src.buffer = sb;
+        src.start(begin - s0);
+      }
+      any = true;
     }
     if (!any) return Promise.resolve(null);
     return ctx.startRendering().then(function (out) { return { buf: out, skip: Math.round((t0 - s0) * AUDIO_RATE) }; });
@@ -653,10 +627,12 @@
   /* -> { pack } the sound, ready; { none:true } nothing audible came out of
      the mix; { failed: why } there is sound and no way to write it here. */
   function prepareAudio(opusOnly) {
-    var secs = timelineSeconds();
+    /* as much as is exported (editor.html), not the whole timeline */
+    var secs = Math.min(timelineSeconds(), window.__ncExportSecs > 0 ? window.__ncExportSecs : Infinity);
     if (!(secs > 0)) return Promise.resolve({ none: true });
     memStats.soundPiece = 0;
     return mixRows().then(function (rows) {
+      for (var id in unread) return { failed: 'the sound of ' + unread[id] + ' could not be read', unread: unread[id] };
       if (!rows.length) return { none: true };
       /* A WebM holds Opus and not AAC, so for one of those AAC is not tried. */
       return (opusOnly ? Promise.resolve(null) : packPieces(rows, secs, 'aac')).then(function (p) {
@@ -2074,6 +2050,28 @@
     return mbs <= 8704 ? 'avc1.640028' : mbs <= 22080 ? 'avc1.640032' : 'avc1.640033';
   }
 
+  /* ...AND THE LEVEL A FILE THIS FAST NEEDS. The encoder writes the level for
+     the size and forgets the frame rate: 1080p at 60 went out as 4.0, which
+     promises no more than 30, and a strict player may refuse or stutter. The
+     number is a promise and changes nothing about the picture, so it is put
+     right in the file's own description, never lowered. */
+  function levelFor(w, h, fps) {
+    var size = Math.ceil(w / 16) * Math.ceil(h / 16), rate = size * fps;
+    var L = [[31, 3600, 108000], [32, 5120, 216000], [40, 8192, 245760], [42, 8704, 522240], [50, 22080, 589824],
+             [51, 36864, 983040], [52, 36864, 2073600], [60, 139264, 4177920], [61, 139264, 8355840], [62, 139264, 16711680]];
+    for (var i = 0; i < L.length; i++) if (size <= L[i][1] && rate <= L[i][2]) return L[i][0];
+    return 62;
+  }
+  function honestLevel(meta, w, h, fps) {
+    var d = meta && meta.decoderConfig && meta.decoderConfig.description;
+    if (!d || !/^avc1/.test(meta.decoderConfig.codec || 'avc1')) return meta;
+    var b = new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0)), need = levelFor(w, h, fps);
+    if (b[0] !== 1 || b[3] >= need) return meta;
+    b[3] = need;
+    for (var i = 0, p = 6, n = b[5] & 31; i < n && p + 5 < b.length; i++) { var len = b[p] * 256 + b[p + 1]; b[p + 5] = need; p += 2 + len; }
+    return Object.assign({}, meta, { decoderConfig: Object.assign({}, meta.decoderConfig, { description: b }) });
+  }
+
   /* THE CODEC BOX, CONNECTED A SECOND TIME.
      export-fix.js wired the dialog's Codec choice into the real-time
      recorder. Then this file took over every MP4 export and wrote H.264
@@ -2454,7 +2452,7 @@
         muxer = new M.Muxer(cfg);
         encoder = new VideoEncoder({
           output: function (chunk, meta) {
-            try { muxer.addVideoChunk(chunk, meta); written++; }
+            try { muxer.addVideoChunk(chunk, webm ? meta : honestLevel(meta, w, h, fps)); written++; }
             catch (e) { ok = false; if (!encWhy) encWhy = 'writing the file failed: ' + ((e && e.message) || e); }
             if (sink) soundUpTo((chunk.timestamp || 0) + 500000);
           },
@@ -3116,7 +3114,7 @@
       flash = window.NC_FLASH ? NC_FLASH.meter() : null;
       try {
         /* Per export: a project can gain or lose sound between two of them. */
-        realAudio = null; decoded = {};
+        realAudio = null; decoded = {}; unread = {};
         /* WHICH ATTEMPT THIS IS. The bundle runs an export up to three
            times: as normal, then in safe mode, then recorded live. The
            third is not this file's to make. */
@@ -3200,6 +3198,8 @@
           var sup = both[0], sound = both[1] || { none: true };
           if (!sup || !sup.supported) return fallback(isWebm ? 'neither VP9 nor VP8 at this size is encodable here' : 'H.264 at this size is not encodable here');
           if (sound.failed) {
+            /* Said, because the live recording may not be able to play it either. */
+            window.__ncExportSay((window.ncT || String)('The sound of this project could not be prepared here, so the video is being recorded live instead. Keep this tab open, and check that you can hear the sound in the finished file.') + (sound.unread ? ' (' + sound.unread + ')' : ''));
             return fallback('the project has sound and it could not be encoded here (' + sound.failed +
                             ') — a laggy export with audio beats a smooth silent one');
           }
@@ -3256,18 +3256,17 @@
     } catch (e) { try { if (window.toast) window.toast(text); } catch (x) {} }
   };
 
-  /* WHAT HAPPENED, WRITTEN INTO THE FILE ITSELF.
+  /* WHAT HAPPENED, KEPT IN THE BROWSER.
      The export that goes wrong goes wrong on somebody's own laptop, where
-     nothing here can see it, and what comes back is the video. Several
-     uploads of a bad export said "it is still bad" and could say no more.
-     So the file now carries a short note: which path made it, and every
-     reason a faster path stopped on the way. It is a 'free' box on the end
-     of the MP4 — players skip it by definition, and re-uploading to a video
-     site drops it.
+     nothing here can see it. So there is a short note about the last one:
+     which path made it, and every reason a faster path stopped on the way.
+     It used to be put on the end of the MP4 as well, where nobody could see
+     it. The file is only the video now. The note stays on this device, and
+     report.html offers to add it to a report, in plain sight, when somebody
+     says something is broken.
      It says how the export ran. It does not say who made it: no name, no
      account, no address. The browser and core count go in only on a device
-     in owner mode, because that is the one device whose owner is the person
-     reading these. privacy.html says the same. */
+     in owner mode. privacy.html says the same. */
   var BUILD = 'v267';
   /* How much there was to draw — counts only, nothing of what it is. */
   function projectShape() {
@@ -3329,11 +3328,9 @@
       try { if (!flash || !flash.result().over) tellIfSlow(note); } catch (e) {}
       var owner = false; try { owner = !!(window.ncIsOwner && window.ncIsOwner()); } catch (e) {}
       if (owner) { note.cores = navigator.hardwareConcurrency; note.ua = String(navigator.userAgent || '').slice(0, 160); }
-      var text = new TextEncoder().encode('NOVACLIP-EXPORT-NOTE ' + JSON.stringify(note));
-      var box = new Uint8Array(8 + text.length), dv = new DataView(box.buffer);
-      dv.setUint32(0, box.length); box.set([0x66, 0x72, 0x65, 0x65], 4); box.set(text, 8);      /* 'free' */
-      return new Blob([blob, box], { type: blob.type });
-    } catch (e) { return blob; }
+      localStorage.setItem('nc_export_note', JSON.stringify(note).slice(0, 900));
+    } catch (e) {}
+    return blob;
   };
 
   /* THE SAME FRAME IS NOT DRAWN TWICE.
@@ -3425,6 +3422,6 @@
     },
     /* For the tests: the sound of the whole timeline mixed in one go (how it
        was done, and what the pieces are checked against), and in pieces. */
-    _sound: { whole: renderAudio, rows: mixRows, piece: mixPiece, PIECE: MIX_PIECE }
+    _sound: { whole: renderAudio, rows: mixRows, piece: mixPiece, prepare: prepareAudio, PIECE: MIX_PIECE }
   };
 })();

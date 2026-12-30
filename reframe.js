@@ -51,7 +51,7 @@
   /* --------------------------------------------------------------- looking */
   /* Sample frames out of a video and score every column for detail and for
      movement. Returns one array of scores across the width. */
-  function interest(url, duration) {
+  function interest(url, clip) {
     return new Promise(function (ok, no) {
       var v = document.createElement('video');
       v.muted = true;
@@ -62,15 +62,19 @@
       var W = 160, H = 90;
       cv.width = W; cv.height = H;
       var g = cv.getContext('2d', { willReadFrequently: true });
-      var cols = new Float64Array(COLS), prev = null, done = 0, failed = false;
+      var cols = new Float64Array(COLS), rows = new Float64Array(COLS), prev = null, done = 0, failed = false;
 
       function bail(e) { if (!failed) { failed = true; no(e || new Error('no frames')); } }
 
       v.onerror = bail;
       v.onloadedmetadata = function () {
-        var dur = isFinite(v.duration) && v.duration > 0 ? v.duration : (duration || 5);
+        var dur = isFinite(v.duration) && v.duration > 0 ? v.duration : (+clip.duration || 5);
         var times = [];
-        for (var i = 0; i < SAMPLES; i++) times.push(dur * (i + 0.5) / SAMPLES);
+        /* Only the part of the file this clip shows. The whole of it was looked
+           at, so a piece cut from a long video was cropped to where somebody had
+           stood somewhere else in it. */
+        var from = Math.min(+clip.sourceStart || 0, dur), long = Math.min((+clip.duration || dur) * ((clip.speed && +clip.speed.rate) || 1), dur - from) || dur;
+        for (var i = 0; i < SAMPLES; i++) times.push(from + long * (i + 0.5) / SAMPLES);
         var at = 0;
 
         function seek() {
@@ -97,6 +101,17 @@
                  detailed and nobody is looking at it. */
               cols[Math.floor(x * COLS / W)] += detail + move * 2.2;
             }
+            /* and the same down the picture, for one that is taller than the shape */
+            for (var y2 = 0; y2 < H; y2++) {
+              var sum = 0;
+              for (var x2 = 0; x2 < W; x2++) {
+                var q = y2 * W + x2;
+                if (x2 + 1 < W) sum += Math.abs(lum[q + 1] - lum[q]);
+                if (y2 + 1 < H) sum += Math.abs(lum[q + W] - lum[q]);
+                if (prev) sum += Math.abs(lum[q] - prev[q]) * 2.2;
+              }
+              rows[Math.floor(y2 * COLS / H)] += sum;
+            }
             prev = lum;
             done++;
           } catch (e) { /* a tainted frame — carry on, the rest may work */ }
@@ -108,7 +123,7 @@
       function finish() {
         try { v.src = ''; } catch (e) {}
         if (!done) return bail();
-        ok(cols);
+        ok({ across: cols, down: rows });
       }
       setTimeout(function () { if (!failed && !done) bail(); }, 12000);
       v.src = url;
@@ -135,17 +150,18 @@
     return w / h || 16 / 9;
   }
 
-  /* scale that makes a source fill the frame, and the positionX that puts the
-     chosen window in the middle of it. Both derived from measurements of the
+  /* scale that makes a source fill the frame, and the position that puts the
+     chosen window in the middle of it: across for a source wider than the frame,
+     down for a taller one (a phone video made square kept black bars). Both derived from measurements of the
      real renderer — see the header. */
   function fit(srcAspect, frameW, frameH, centre) {
-    var contained = frameW / srcAspect;              /* drawn height at scale 1 */
-    var scale = contained < frameH ? frameH / contained : 1;
+    var tall = srcAspect < frameW / frameH;
+    var scale = tall ? frameW / (frameH * srcAspect) : frameH / (frameW / srcAspect);
     var visible = 1 / scale;                         /* fraction of the source kept */
     var u = Math.max(visible / 2, Math.min(1 - visible / 2, centre));
-    /* positionX is in half-frames, so a shift of d frame-widths needs 2d */
-    var px = scale * (1 - 2 * u);
-    return { scale: +scale.toFixed(4), positionX: +px.toFixed(4), visible: visible, centre: u };
+    /* a position is in half-frames, so a shift of d frame-widths needs 2d */
+    var by = +(scale * (1 - 2 * u)).toFixed(4);
+    return { scale: +scale.toFixed(4), positionX: tall ? 0 : by, positionY: tall ? by : 0, visible: visible, centre: u, tall: tall };
   }
 
   function apply(shapeKey, smart, onStep) {
@@ -168,13 +184,13 @@
       var plain = fit(sa, shape.w, shape.h, 0.5);
       /* Put the safe version in first, so a clip whose frames cannot be read
          still comes out filling the frame rather than letterboxed. */
-      s.getState().updateClipTransform(clip.id, { scale: plain.scale, positionX: plain.positionX });
+      s.getState().updateClipTransform(clip.id, { scale: plain.scale, positionX: plain.positionX, positionY: plain.positionY });
       if (onStep) onStep(i, clips.length);
       if (!smart || !asset || !asset.url || plain.visible >= 0.999) return next();
-      return interest(asset.url, clip.duration).then(function (cols) {
-        var c = window_(cols, plain.visible);
+      return interest(asset.url, clip).then(function (seen) {
+        var c = window_(plain.tall ? seen.down : seen.across, plain.visible);
         var f = fit(sa, shape.w, shape.h, c);
-        s.getState().updateClipTransform(clip.id, { scale: f.scale, positionX: f.positionX });
+        s.getState().updateClipTransform(clip.id, { scale: f.scale, positionX: f.positionX, positionY: f.positionY });
       }).catch(function () { /* keep the centred version */ }).then(next);
     }
     return next();

@@ -37,8 +37,8 @@
  * clip's own effects, with every effect this file manages forced to 0, and
  * the ones whose bar covers the current playhead set to that bar's strength.
  * The real `clip.effects` is put back before the wrapper returns, so nothing
- * is ever written to the store: no re-render, no undo entry, nothing to
- * autosave, and a bar cannot corrupt a project. The substituted object stays
+ * is ever written to the store by drawing: no re-render, no undo entry, nothing to
+ * autosave, and a bar cannot corrupt a clip. The substituted object stays
  * alive because installPainter captures it by reference and reads it later,
  * when the frame is actually composited.
  *
@@ -83,12 +83,8 @@
  *    the hook is called. Those stay whole-clip chips. The FX library's own
  *    effects are all painters, so everything you can drag onto the lane
  *    windows correctly; nothing is offered that will not work.
- * 3. Bars are stored beside the project, not inside it, because the clip
- *    schema is the bundle's and a sidecar cannot add a field to it. They are
- *    under one key for every project, for the reason set out at KEY below —
- *    so opening a second project shows the first one's bars on the lane.
- *    They are visible and one click removes them, which is why this is a
- *    wart and not a bug.
+ * 3. Bars are stored in the project, on its first track (`ncFxBars`): see
+ *    WHERE THE BARS ARE KEPT below.
  */
 (function () {
   'use strict';
@@ -113,48 +109,72 @@
   function pps() { var s = state(); return (s && s.pixelsPerSecond) || 80; }
   function now() { var s = state(); return (s && s.playhead) || 0; }
 
-  /* ---- where the bars are kept -------------------------------------------
-     ONE KEY, NOT ONE PER PROJECT, and that is a deliberate retreat from the
-     first version of this file.
+  /* ---- WHERE THE BARS ARE KEPT: IN THE PROJECT ---------------------------
+     On one of its tracks, as `ncFxBars`. They used to be under one key of this
+     browser for every project: New project opened with the old one's bars, which
+     painted the first clip added to it, and a project opened on another device
+     had lost its own. The tracks are in the saved project, in every timeline
+     tab and in each step of Undo, so the bars now are too.
 
-     Keying on the project looks obviously right and is quietly broken: the
-     bundle exposes no project id, so the only handle is the project's name,
-     and the name arrives from the autosave restore AFTER React has mounted —
-     which is the moment this file finds the timeline and loads. So load()
-     read 'nc_fx_bars:' before the name existed, found nothing, and the bars
-     were gone on every reload that lost the race. Measured: the same test
-     passed and then failed on the next run with nothing changed but timing.
-     Keying on the name also orphans every bar the moment somebody renames
-     their project.
-
-     So: one key, the same choice nc_fx_settings already makes for per-effect
-     parameters. The cost is that a second project opens with the first one's
-     bars still on the lane. That is a real cost and it is the right trade
-     here, because the lane shows them: they are drawn on the timeline with
-     their names on them, and anything you can see and delete is not a
-     mystery. Per-effect parameters are invisible and make the same trade. */
-  var KEY = 'nc_fx_bars';
-  function key() { return KEY; }
-  function load() {
-    bars = [];
-    try {
-      var raw = localStorage.getItem(key());
-      if (!raw) return;
-      var a = JSON.parse(raw);
-      if (!a || !a.length) return;
-      for (var i = 0; i < a.length; i++) {
-        var b = a[i];
-        if (!b || !b.fx || !(b.dur > 0)) continue;
-        bars.push({ iid: b.iid || uid(), fx: b.fx,
-                    start: Math.max(0, +b.start || 0),
-                    dur: Math.max(MIN_DUR, +b.dur),
-                    v: b.v > 0 ? +b.v : DEF_V });
-      }
-    } catch (e) { bars = []; }
+     The list on the track is never changed in place, because the steps of Undo
+     hold on to it. `bars` is a copy to work on, and save() puts a new list on
+     the track. */
+  var OLD_KEY = 'nc_fx_bars', UNTIL = 'nc_fx_bars_until', TAKEN = 'nc_fx_bars_taken';
+  var held = null;                /* the list `bars` was copied from */
+  function carrier(st) { var t = (st && st.tracks) || []; for (var i = 0; i < t.length; i++) if (t[i].ncFxBars) return t[i]; return null; }
+  function clean(a) {
+    var out = [];
+    for (var i = 0; a && i < a.length; i++) {
+      var b = a[i];
+      if (!b || !b.fx || !(b.dur > 0)) continue;
+      var one = { iid: b.iid || uid(), fx: b.fx, start: Math.max(0, +b.start || 0), dur: Math.max(MIN_DUR, +b.dur), v: b.v > 0 ? +b.v : DEF_V };
+      if (b.cfg && b.cfg.params && b.cfg.curve) one.cfg = JSON.parse(JSON.stringify(b.cfg));
+      out.push(one);
+    }
+    return out;
   }
-  function save() {
+  function load() {
+    var c = carrier(state());
+    held = c ? c.ncFxBars : null;
+    bars = clean(held);
+  }
+  try { if (localStorage.getItem(OLD_KEY) && !localStorage.getItem(UNTIL)) localStorage.setItem(UNTIL, Date.now()); } catch (e) {}
+  /* `step`: false when this is not something the person did just now. */
+  function save(step) {
     tidy();
-    try { localStorage.setItem(key(), JSON.stringify(bars)); } catch (e) {}
+    var s = state(); if (!s || !s.tracks || !s.tracks.length) return false;
+    var c = carrier(s) || s.tracks[0], list = clean(bars);
+    try { if (step !== false && typeof s.pushHistory === 'function') s.pushHistory(); } catch (e) {}
+    held = list;
+    store().setState({ tracks: state().tracks.map(function (t) { return t.id === c.id ? Object.assign({}, t, { ncFxBars: list }) : t; }) });
+    return true;
+  }
+  /* The track the bars were on has been deleted: they move to the next one. The
+     deletion is a step of Undo by itself, and undoing it brings the track back
+     with them. Only then: when another project or timeline is opened, none of
+     the tracks is one that was here before. */
+  function moved(st, was) {
+    if (carrier(st) || !was || !st.tracks || !st.tracks.length) return false;
+    var old = carrier(was); if (!old || !old.ncFxBars.length) return false;
+    var here = {}; was.tracks.forEach(function (t) { here[t.id] = 1; });
+    if (st.tracks.some(function (t) { return t.id === old.id; }) || !st.tracks.some(function (t) { return here[t.id]; })) return false;
+    bars = clean(old.ncFxBars);
+    return save(false);
+  }
+  /* THE BARS FROM BEFORE. The old key is read and never deleted. It showed the
+     same bars in every project, so each project that was already there gets them
+     once; one made since does not. A project's id begins with the time it was
+     made. */
+  function adopt() {
+    try {
+      var s = state(), id = window.__ncProjectId && window.__ncProjectId();
+      if (!s || !s.clips || !s.clips.length || carrier(s) || !id) return;
+      var old = clean(JSON.parse(localStorage.getItem(OLD_KEY) || '[]')); if (!old.length) return;
+      var until = +localStorage.getItem(UNTIL), made = parseInt(String(id).slice(1, 9), 36), taken = JSON.parse(localStorage.getItem(TAKEN) || '[]');
+      if (made > until || taken.indexOf(id) > -1) return;
+      localStorage.setItem(TAKEN, JSON.stringify(taken.concat(id)));
+      bars = old; save(false); render();
+    } catch (e) {}
   }
   function uid() { return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -200,7 +220,11 @@
       /* Two bars of the same effect overlapping: the stronger one wins,
          rather than the last one in the list, so the result does not depend
          on the order they happened to be created in. */
-      if (!(out[b.fx] > b.v)) out[b.fx] = b.v;
+      if (out[b.fx] > b.v) continue;
+      out[b.fx] = b.v;
+      /* Its own sliders, for editor-fx.js to hand to the painter. Not a number
+         above 0, so it is not taken for an effect. */
+      if (b.cfg) (out.ncBar || (out.ncBar = {}))[b.fx] = b.cfg;
     }
     return out;
   }
@@ -211,7 +235,7 @@
     var inner = window.__ncGrade;
     if (typeof inner !== 'function') return false;
     window.__ncGrade = function (ctx, clip, parts) {
-      if (!clip || !bars.length) return inner(ctx, clip, parts);
+      if (!clip || !bars.length || clip.kind === 'text') return inner(ctx, clip, parts);
       var own = clip.effects;
       try {
         /* The time of the frame being drawn — see __ncFrameT in
@@ -285,7 +309,7 @@
       '.nc-trbar{background:linear-gradient(180deg,#22D3EE,#0891B2)}',
       '.nc-trbar b{color:#04121a}',
       '.nc-trbar.on{border-color:#fff;box-shadow:0 0 0 1px #fff,0 1px 6px rgba(34,211,238,.7)}',
-      '.nc-trbar{cursor:default}',
+      '.nc-trbar{cursor:pointer}',
       '.nc-trbar i{cursor:ew-resize}',
       '.nc-fxbar u:hover{background:#ff4d6a}'
     ].join('');
@@ -457,7 +481,8 @@
     if (!windowable(fx)) return null;
     var b = { iid: uid(), fx: fx, start: Math.max(0, q(snap(start))), dur: DEF_DUR, v: DEF_V };
     bars.push(b);
-    save(); render(); select(b.iid);
+    if (!save()) { bars.pop(); flash('Put a clip on the timeline first'); return null; }
+    render(); select(b.iid);
     flash(label(fx) + ' — drag the ends to set how long');
     return b;
   }
@@ -480,7 +505,7 @@
     }
   }
 
-  var toast = null, toastT = 0;
+  var toast = null, toastT = 0, adoptT = 0;
   function flash(msg) {
     if (!toast) {
       toast = document.createElement('div');
@@ -525,6 +550,7 @@
       select(b.iid);
       var mode = e.target === l ? 'l' : e.target === r ? 'r' : 'move';
       var t0 = xToTime(e.clientX), s0 = b.start, d0 = b.dur, moved = false;
+      dragging = true;
 
       function move(ev) {
         var dt = xToTime(ev.clientX) - t0;
@@ -546,14 +572,12 @@
       function up() {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up, true);
-        save(); render(); select(b.iid);
+        dragging = false;
+        if (moved) save(); else { b.start = s0; b.dur = d0; }
+        render(); select(b.iid);
         /* A click, not a drag, opens the editor — the same panel the gear on
            the library tile opens, so there is one editor and not two. */
-        if (!moved) {
-          try {
-            if (window.NC_FX_EDIT && window.NC_FX_EDIT.editor) window.NC_FX_EDIT.editor(b.fx, 'fx');
-          } catch (err) {}
-        }
+        if (!moved) edit(b.fx, 'fx', handle(b.iid));
       }
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up, true);
@@ -561,6 +585,20 @@
 
     place(el, b);
     return el;
+  }
+
+  /* The editor lives inside the library, so that is opened first. */
+  function edit(id, kind, on) {
+    try {
+      if (!document.querySelector('.nctr')) window.NC_TRANS_UI.open();
+      setTimeout(function () { try { window.NC_FX_EDIT.editor(id, kind, on); } catch (e) {} }, 90);
+    } catch (e) {}
+  }
+  /* One bar, as the effect's editor sees it: what it is set to, and a way to set
+     it. A slider being dragged is one step of Undo, taken when it starts. */
+  function handle(iid) {
+    function mine() { for (var i = 0; i < bars.length; i++) if (bars[i].iid === iid) return bars[i]; return null; }
+    return { bar: true, get: mine, set: function (v, cfg, step) { var b = mine(); if (!b) return; if (v > 0) b.v = v; if (cfg) b.cfg = cfg; save(step); } };
   }
 
   function place(el, b) {
@@ -621,13 +659,13 @@
     var st = state(), out = [];
     if (!st || !st.clips) return out;
     for (var i = 0; i < st.clips.length; i++) {
-      var c = st.clips[i], a = c.start || 0, d = c.duration || 0;
+      var c = st.clips[i], a = c.start || 0, d = c.duration || 0, L = window.__ncTrSecs ? window.__ncTrSecs(c) : [d, d];
       if (c.transitionIn && c.transitionIn.type && c.transitionIn.duration > 0) {
         out.push({ iid: c.id + ':in', clip: c.id, dir: 'in', fx: c.transitionIn.type,
-                   start: a, dur: Math.min(c.transitionIn.duration, d) });
+                   start: a, dur: Math.min(c.transitionIn.duration, L[0]) });
       }
       if (c.transitionOut && c.transitionOut.type && c.transitionOut.duration > 0) {
-        var td = Math.min(c.transitionOut.duration, d);
+        var td = Math.min(c.transitionOut.duration, L[1]);
         out.push({ iid: c.id + ':out', clip: c.id, dir: 'out', fx: c.transitionOut.type,
                    start: a + d - td, dur: td });
       }
@@ -676,7 +714,7 @@
     var el = document.createElement('div');
     el.className = 'nc-fxbar nc-trbar';
     el.setAttribute('data-iid', b.iid);
-    el.title = trLabel(b.fx) + ' — drag an end to set how long, × to remove';
+    el.title = trLabel(b.fx) + ' — click to edit, drag an end to set how long, × to remove';
 
     var t = document.createElement('b');
     t.textContent = trLabel(b.fx);
@@ -710,6 +748,7 @@
       if (!mode) {
         var s0 = state();
         if (s0 && s0.selectClip) { try { s0.selectClip(b.clip); } catch (err) {} }
+        edit(b.fx, 'tr');
         return;
       }
       var t0 = xToTime(e.clientX), d0 = b.dur, moved = false;
@@ -778,14 +817,23 @@
   /* ==========================================================================
      BOOT
      ========================================================================== */
-  var zoom = 0, subbed = false, lastTrSig = null;
+  var zoom = 0, subbed = false, lastTrSig = null, lastClip = null, dragging = false;
 
   function sub() {
     if (subbed) return;
     var s = store();
     if (!s || !s.subscribe) return;
-    s.subscribe(function (st) {
+    s.subscribe(function (st, was) {
       if (!st) return;
+      /* An Undo, another project, another timeline: the bars that belong to it. */
+      if (st.tracks !== was.tracks && !moved(st, was)) {
+        var c = carrier(st);
+        if ((c ? c.ncFxBars : null) !== held && !dragging) { load(); if (sel && !bars.some(function (b) { return b.iid === sel; })) sel = null; render(); if (sel) select(sel); }
+      }
+      if (!held && st.clips !== was.clips) { clearTimeout(adoptT); adoptT = setTimeout(adopt, 300); }
+      /* Selecting a clip lets go of the bar. Delete then took the bar away and
+         left the clip that was selected. */
+      if (st.selectedClipId !== lastClip) { lastClip = st.selectedClipId; if (lastClip && sel) select(null); }
       /* A zoom change moves every bar, because every bar's position is a
          time multiplied by pixelsPerSecond. */
       if (st.pixelsPerSecond !== zoom) {
@@ -823,7 +871,7 @@
   function boot() {
     var ok = ensureLane();
     chain();
-    if (ok) { load(); zoom = pps(); render(); sub(); return; }
+    if (ok) { load(); zoom = pps(); render(); sub(); adoptT = setTimeout(adopt, 300); return; }
     if (++tries > 160) return;      /* ~40s, then give up quietly */
     setTimeout(boot, 250);
   }
@@ -837,6 +885,7 @@
     add: add,
     remove: remove,
     clear: function () { bars = []; save(); render(); },
+    edit: edit, handle: handle,
     at: function (t) {
       var out = [];
       for (var i = 0; i < bars.length; i++) {

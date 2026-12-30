@@ -141,6 +141,22 @@
     '}\n';
   var ISF_VERT_MAIN = 'void main(){ isf_vertShaderInit(); }\n';
 
+  /* NOTHING HERE MAY FLASH MORE THAN THREE TIMES A SECOND (WCAG 2.3.1).
+     These rolled their dice again on every frame, and from a slider or on a red
+     picture that was five to eleven flashes a second. The dice are now rolled
+     six times a second, which cannot make more than three flashes, and by the
+     place on the screen, not the place in the picture, which slides about; the
+     rest of the effect still moves on every frame. */
+  var SIX = '((floor(TIME * 6.0) + 1.0) / 6.0)';
+  var CALM = {
+    'Convergence': [[/vec2\(TIME,/g, 'vec2(' + SIX + ',']],
+    'Bad TV': [['rand(adjusted * TIME)', 'rand(p * ' + SIX + ')']],
+    'VHS Glitch': [['rand(vec3(x, y, xTime))', '(autoScan ? rand(vec3(isf_FragNormCoord, ' + SIX + ')) : rand(vec3(x, y, xTime)))']]
+  };
+  /* A slider of a transition that must not go as far as its author let it. */
+  var CAPS = { FilmStrip: { frames: 3 }, Curtains: { folds: 3, shading: .5 }, Accordion: { pleats: 7 } };
+  function capped(name, k, v) { var c = CAPS[name]; return c && c[k] < v ? c[k] : v; }
+
   /* Every uniform the shader declares, as a GLSL declaration block. Needed
      in BOTH stages: a paired .vs reads the shader's own inputs — v002 Dilate
      uses `amount` and Mirror Edge uses `angle` in the vertex shader — and
@@ -163,7 +179,7 @@
            (def && def.vs ? def.vs : ISF_VERT_MAIN);
   }
 
-  function isfFrag(def) {
+  function isfFrag(def, calm) {
     var img = def.img || 'inputImage';
     var decl = uniformBlock(def);
     return 'precision highp float;\n' +
@@ -187,7 +203,7 @@
       '#define IMG_NORM_PIXEL(i, uv) texture2D(i, (uv))\n' +
       '#define IMG_PIXEL(i, px) texture2D(i, (px) / RENDERSIZE)\n' +
       '#define IMG_SIZE(i) RENDERSIZE\n' +
-      def.glsl + '\n';
+      calm.reduce(function (code, c) { return code.replace(c[0], c[1]); }, def.glsl) + '\n';
   }
 
   function compile(gl, type, src) {
@@ -219,10 +235,10 @@
     return { pr: pr };
   }
 
-  function isfProgram(gl, def) {
+  function isfProgram(gl, def, name) {
     var v = compile(gl, gl.VERTEX_SHADER, isfVert(def));
     if (v.err) return { err: 'vertex: ' + v.err };
-    var f = compile(gl, gl.FRAGMENT_SHADER, isfFrag(def));
+    var f = compile(gl, gl.FRAGMENT_SHADER, isfFrag(def, CALM[name] || []));
     if (f.err) { gl.deleteShader(v.sh); return { err: f.err }; }
     var pr = gl.createProgram();
     gl.attachShader(pr, v.sh); gl.attachShader(pr, f.sh);
@@ -239,9 +255,23 @@
   /* ---- the renderer ------------------------------------------------------ */
   function Renderer() {
     this.cv = document.createElement('canvas');
-    this.gl = null; this.progs = {}; this.texA = null; this.texB = null;
+    this.gl = null; this.progs = {}; this.texA = null; this.texB = null; this.lost = false;
+    /* THE GRAPHICS CHIP CAN BE TAKEN AWAY, and phones do it to a page in the
+       background. Everything made on it is gone then: nothing is drawn here
+       until it is given back (the caller has its plain fade), and then it is
+       all built again. preventDefault is what asks for it back. */
+    var me = this;
+    this.cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); me.lost = true; me.drop(); });
+    this.cv.addEventListener('webglcontextrestored', function () {
+      me.lost = false; me.drop();
+      /* and draw the frame that is showing once more */
+      try { var g = window.__ncStore.getState(); g.setPlayhead((g.playhead || 0) + 1e-6); } catch (e) {}
+    });
   }
+  Renderer.prototype.drop = function () { this.gl = null; this.progs = {}; this.texA = null; this.texB = null; };
   Renderer.prototype.init = function () {
+    if (this.gl && this.gl.isContextLost()) { this.lost = true; this.drop(); }     /* the event comes a moment later */
+    if (this.lost) return false;
     if (this.gl) return true;
     try {
       this.gl = this.cv.getContext('webgl2', {
@@ -312,6 +342,7 @@
       if (!u) continue;
       var val = spec.d;
       if (params && typeof params[spec.k] !== 'undefined') val = params[spec.k];
+      val = capped(name, spec.k, val);
       switch (spec.t) {
         case 'float': gl.uniform1f(u, +val || 0); break;
         case 'int':   gl.uniform1i(u, Math.round(+val) || 0); break;
@@ -350,7 +381,7 @@
     if (this.cv.width !== w) this.cv.width = w;
     if (this.cv.height !== h) this.cv.height = h;
     var key = 'isf:' + name;
-    if (!this.progs[key]) this.progs[key] = isfProgram(gl, def);
+    if (!this.progs[key]) this.progs[key] = isfProgram(gl, def, name);
     var got = this.progs[key];
     if (got.err) return false;
     var pr = got.pr;
@@ -542,9 +573,13 @@
           var c = window.NC_FX_EDIT && window.NC_FX_EDIT.cfgNow(id);
           if (c && c.params) ps = c.params;
         } catch (e) {}
-        if (!R.draw(name, def.glsl, g.canvas, blank, prog, w, h, ps)) return;
+        var drawn = R.draw(name, def.glsl, g.canvas, blank, prog, w, h, ps);
         g.save();
         g.setTransform(1, 0, 0, 1, 0, 0);
+        if (!drawn) {                        /* no chip just now: a plain fade, not a jump */
+          g.globalCompositeOperation = 'destination-in'; g.globalAlpha = Math.max(0, Math.min(1, 1 - prog)); g.fillRect(0, 0, w, h);
+          g.restore(); return;
+        }
         g.clearRect(0, 0, w, h);
         g.drawImage(R.cv, 0, 0, w, h);
         g.restore();
@@ -569,7 +604,9 @@
       /* The shader's own @range annotations become the editor's sliders, so
          150 of these arrive with real parameters and nobody hand-wrote one. */
       if (def.params && def.params.length && window.NC_FX_EDIT) {
-        try { window.NC_FX_EDIT.PARAMS[id] = def.params.slice(); } catch (e) {}
+        try { window.NC_FX_EDIT.PARAMS[id] = def.params.map(function (q) {
+          var max = capped(name, q.k, q.max); return max === q.max ? q : Object.assign({}, q, { max: max, def: Math.min(q.def, max) });
+        }); } catch (e) {}
       }
       n++;
     });
@@ -606,7 +643,7 @@
          inheriting the job of maintaining them. Registering them anyway
          would put a dozen tiles in the panel that render nothing, which is
          the failure mode this session has spent the most time undoing. */
-      var probe = R.init() && isfProgram(R.gl, def);
+      var probe = R.init() && isfProgram(R.gl, def, name);
       if (!probe || probe.err) { dead.push(name); return; }
       R.progs['isf:' + name] = probe;
       fx.PAINT[id] = function (g, w, h, v) {
@@ -643,7 +680,7 @@
   }
 
   window.NC_WEBGL = {
-    decide: decide, bench: bench, registerISF: registerISF, renderer: function () {
+    decide: decide, bench: bench, register: register, registerISF: registerISF, renderer: function () {
       return R.init() ? rendererString(R.gl) : '';
     },
     state: state, R: R, BUDGET_MS: BUDGET_MS

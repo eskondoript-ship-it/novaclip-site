@@ -45,7 +45,7 @@
     var top = boxes(dv, 0, dv.byteLength), moov = null, moof = [], i, j, k;
     for (i = 0; i < top.length; i++) { if (top[i].type === 'moov') moov = top[i]; else if (top[i].type === 'moof') moof.push(top[i]); }
     var mvhd = find(dv, moov, 'mvhd');
-    if (!mvhd) return 0;
+    if (!mvhd) return NaN;
     var movie = dv.getUint32(mvhd.s + (dv.getUint8(mvhd.s) === 1 ? 20 : 12)) || 1;
     var first = {}, tr = boxes(dv, moov.s, moov.e);
     for (i = 0; i < moof.length; i++) {
@@ -79,7 +79,7 @@
       }
       if (sound < 0) sound = late;
     }
-    return Math.max(0, sound);
+    return sound < 0 ? -1 : sound;
   }
 
   /* ---- WebM and Matroska ------------------------------------------------ */
@@ -117,19 +117,27 @@
       }
       p = h.s + h.size;
     }
-    return firstOf[2] || 0;
+    return hasKind(kinds, 2) ? firstOf[2] || 0 : hasKind(kinds, 1) ? -1 : NaN;
   }
   function hasKind(kinds, t) { for (var n in kinds) if (kinds[n] === t) return true; return false; }
 
-  window.ncSoundOffset = function (buf) {
+  /* when the sound track starts, -1 for a video that has none, NaN if this cannot tell */
+  function start(buf) {
     try {
-      if (!buf || buf.byteLength < 16) return 0;
+      if (!buf || buf.byteLength < 16) return NaN;
       var dv = new DataView(buf), s = dv.getUint32(0) === 0x1A45DFA3 ? webm(dv)
-        : /^(ftyp|moov|styp|free|mdat|wide|skip)$/.test(String.fromCharCode(dv.getUint8(4), dv.getUint8(5), dv.getUint8(6), dv.getUint8(7))) ? mp4(dv) : 0;
-      /* Under a fiftieth of a second nobody hears it, and over ten minutes it is
-         not a late microphone but a number this has misread. */
-      return s > .02 && s < 600 ? s : 0;
-    } catch (e) { return 0; }
+        : /^(ftyp|moov|styp|free|mdat|wide|skip)$/.test(String.fromCharCode(dv.getUint8(4), dv.getUint8(5), dv.getUint8(6), dv.getUint8(7))) ? mp4(dv) : NaN;
+      return s;
+    } catch (e) { return NaN; }
+  }
+  /* Does this file carry sound? true, false, or null when it cannot be told. */
+  window.ncHasSound = function (buf) { var s = start(buf); return s !== s ? null : s >= 0; };
+
+  window.ncSoundOffset = function (buf) {
+    var s = start(buf);
+    /* Under a fiftieth of a second nobody hears it, and over ten minutes it is
+       not a late microphone but a number this has misread. */
+    return s > .02 && s < 600 ? s : 0;
   };
 
   window.ncDecodeSound = function (ctx, buf) {

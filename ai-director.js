@@ -609,6 +609,7 @@
       if (!snapshot) return;
       var okRestore = ed().restore(snapshot);
       say(okRestore ? t('back') : t('not_back'), okRestore ? 'ok' : 'warn');
+      if (!okRestore) return;
       bUndo.disabled = true;
       bDo.disabled = false;
     };

@@ -2267,21 +2267,33 @@
     var amt = v * P('grain', 'amount', 0.5);
     var size = Math.max(1, Math.round(P('grain', 'size', 1.5)));
     var tw = Math.max(8, Math.round(w / (4 * size))), th = Math.max(8, Math.round(h / (4 * size)));
-    var c = sc(3, tw, th), cg = c.getContext('2d');
-    var img = cg.createImageData(tw, th), d = img.data;
+    /* NEW GRAIN ON EVERY FRAME FLASHED FIVE TIMES A SECOND at full strength on a
+       red picture; three is the limit (WCAG 2.3.1). The strong grain changes six
+       times a second, which cannot make more than three flashes, and a faint one
+       on top still moves on every frame. */
+    var t = nowSec();
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'overlay';
+    g.imageSmoothingEnabled = true;
+    [[6, .55], [24, .13]].forEach(function (L) {
+      g.globalAlpha = clamp(amt * L[1], 0, 1);
+      g.drawImage(grainTile(L[0], Math.floor(t * L[0]), tw, th), 0, 0, tw, th, 0, 0, w, h);
+    });
+    g.restore();
+  };
+  var _grain = {};
+  function grainTile(rate, tick, tw, th) {
+    var c = _grain[rate] || (_grain[rate] = document.createElement('canvas')), key = tick + '|' + tw + '|' + th;
+    if (c.__key === key) return c;
+    c.__key = key; c.width = tw; c.height = th;
+    var cg = c.getContext('2d'), img = cg.createImageData(tw, th), d = img.data;
     for (var i = 0; i < d.length; i += 4) {
-      var n = (Math.random() * 255) | 0;
-      d[i] = d[i + 1] = d[i + 2] = n;
+      d[i] = d[i + 1] = d[i + 2] = (Math.random() * 255) | 0;
       d[i + 3] = 255;
     }
     cg.putImageData(img, 0, 0);
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'overlay';
-    g.globalAlpha = clamp(amt * 0.55, 0, 1);
-    g.imageSmoothingEnabled = true;
-    g.drawImage(c, 0, 0, tw, th, 0, 0, w, h);
-    g.restore();
-  };
+    return c;
+  }
 
   /* 3. SHAKE — the handheld punch. Moves the whole frame and scales up just
         enough that the edges never show through. */
