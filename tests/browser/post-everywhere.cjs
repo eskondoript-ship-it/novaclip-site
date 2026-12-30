@@ -181,7 +181,7 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
       say(await p.evaluate(() => (document.querySelector('#peVis') || {}).value) === (i ? 'unlisted' : 'private'), tag + m + ': the choice is still on the screen');
       say(/Hanya/.test(await text(p, '#peVisP')), tag + m + ': and it says what that means', await text(p, '#peVisP'));
       if (!i) { await fits(p, tag); await p.screenshot({ path: SHOTS + '/post-onlyme.png', fullPage: true }); }
-      await p.click('#peGo'); await p.waitForFunction((n) => window.NC_POST._posts().filter((x) => /live|sched|priv|noat/.test(x.st.yt.s)).length > n, i, { timeout: 9000 }).catch(() => {});
+      await p.click('#peGo'); await p.waitForFunction((n) => window.NC_POST._posts().filter((x) => /live|sched|priv|noat/.test((x.st.yt || {}).s)).length > n, i, { timeout: 9000 }).catch(() => {});
       const st = (yt.opens[i] || {}).status || {}; say(st.privacyStatus === (i ? 'unlisted' : 'private') && !('publishAt' in st), tag + m + ': no publish time is sent, so it never turns public', st);
       say((await states(p)).some((x) => x === 'yt:live tt:wait'), tag + m + ': YouTube is done and TikTok still waits', await states(p));
     }
