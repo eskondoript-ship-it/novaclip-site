@@ -2783,7 +2783,7 @@ async function handle(request, env, ctx, tally) {
         const ok = key !== row.key && code ? await env.DB.get('uok:' + code, 'json') : null;
         if (ok && !ok.includes(user)) {
           return json({ error: 'name_held', detail: 'This username is on hold: the account it opens was given a new lock, and '
-            + 'the name was not confirmed as yours. On the device where you are signed in, open Profile and press “It is mine”. '
+            + 'the name was not confirmed as yours. On the device where you are signed in, open Profile, press “Usernames of this account” and then “It is mine”. '
             + 'Or sign in with your recovery code. If you have neither, write to us from the Report page and we will look into it.' }, 403);
         }
         row.key = key; if (code) row.code = code;
