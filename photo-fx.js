@@ -115,6 +115,12 @@
       }
       return t;
     }
+    /* what the two Auto buttons do. An even area has nothing to stretch: a flat
+       sky came out black. */
+    function stretch(hist, n) {
+      var lo = percentile(hist, n, 0.005), hi = percentile(hist, n, 0.995);
+      return hi - lo < 2 ? levelsMap(0, 255, 1) : levelsMap(lo, hi, 1);
+    }
     function applyMaps(mr, mg, mb) {
       pointFilter(function (d, i) {
         d[i] = mr[d[i]]; d[i + 1] = mg[d[i + 1]]; d[i + 2] = mb[d[i + 2]];
@@ -145,16 +151,14 @@
       var h = histogram(); if (!h) return;
       /* Per channel, so a colour cast is corrected rather than preserved —
          this is the difference between auto levels and auto contrast. */
-      var mk = function (ch) {
-        return levelsMap(percentile(ch, h.n, 0.005), percentile(ch, h.n, 0.995), 1);
-      };
+      var mk = function (ch) { return stretch(ch, h.n); };
       applyMaps(mk(h.r), mk(h.g), mk(h.b));
     };
     F['Auto contrast'] = function () {
       var h = histogram(); if (!h) return;
       /* One map for all three channels: the tones are stretched and the colour
          relationship between them is left alone. */
-      var m = levelsMap(percentile(h.l, h.n, 0.005), percentile(h.l, h.n, 0.995), 1);
+      var m = stretch(h.l, h.n);
       applyMaps(m, m, m);
     };
     F['Auto colour'] = function () {
