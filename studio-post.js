@@ -239,19 +239,65 @@
       });
     });
   }
-  function keep(p) {
+  function rowOf(p) {
     var row = {};
     Object.keys(p).forEach(function (k) { if (k.charAt(0) !== '_') row[k] = p[k]; });
-    return run('readwrite', function (s) { return s.put(row); }).then(function () { p._mem = false; return true; }, function () { p._mem = true; return false; });
+    row.st = {};
+    Object.keys(p.st).forEach(function (id) { row.st[id] = Object.assign({}, p.st[id]); });
+    return row;
+  }
+  function absorb(p, row) {
+    Object.keys(p).forEach(function (k) { if (k.charAt(0) !== '_') delete p[k]; });
+    Object.assign(p, row);
+  }
+  /* ONE POST, SEVERAL TABS. The store is what is true: another tab may have
+     finished the upload, or ticked TikTok, since this one last looked. So a
+     change is made to the stored post and not to the copy on the screen, inside
+     one transaction, and every other tab is told. `f` changes the row it is
+     given. A post that another tab removed stays removed, unless `make`.
+     Answers whether it is really in the store. */
+  function change(p, f, make) {
+    function edit(row) { f(row); trim(row); return row; }
+    return db().then(function (d) {
+      return new Promise(function (ok, no) {
+        var tx = d.transaction('posts', 'readwrite'), s = tx.objectStore('posts'), q = s.get(p.id), row = null;
+        q.onsuccess = function () {
+          row = q.result || (make || p._mem ? rowOf(p) : null);
+          if (row) try { s.put(edit(row)); } catch (e) { tx.abort(); }
+        };
+        tx.oncomplete = function () { ok(row); };
+        tx.onerror = tx.onabort = function () { no(tx.error || new Error('db')); };
+      });
+    }).then(function (row) {
+      if (row) { absorb(p, row); p._mem = false; } else POSTS = POSTS.filter(function (q) { return q !== p; });
+      tell(p.id);
+      return true;
+    }, function () { edit(p); p._mem = true; return false; });
   }
   function forget(p) {
     POSTS = POSTS.filter(function (q) { return q !== p; });
-    return run('readwrite', function (s) { return s.delete(p.id); }).catch(function () {});
+    return run('readwrite', function (s) { return s.delete(p.id); }).then(function () { tell(p.id); }, function () {});
   }
+  var others = null;
+  try {
+    others = new BroadcastChannel('nc-post');
+    others.onmessage = function (e) {
+      var id = String(e.data || '');
+      run('readonly', function (s) { return s.get(id); }).then(function (row) {
+        var p = POSTS.filter(function (q) { return q.id === id; })[0];
+        if (!row) POSTS = POSTS.filter(function (q) { return q.id !== id; });
+        else if (p) absorb(p, row);
+        else if (good(row)) POSTS.push(row);
+        list();
+      }, function () {});
+    };
+  } catch (e) {}
+  function tell(id) { try { if (others) others.postMessage(id); } catch (e) {} }
+  function good(p) { return !!(p && p.id && p.st && Array.isArray(p.sites)); }
   var loadedOnce = null;
   function load() {
     if (!loadedOnce) loadedOnce = run('readonly', function (s) { return s.getAll(); }).then(function (all) {
-      POSTS = POSTS.concat((all || []).filter(function (p) { return p && p.id && p.st && Array.isArray(p.sites); }));
+      POSTS = POSTS.concat((all || []).filter(good));
       POSTS.forEach(function (p) { if (p.st.yt && p.st.yt.s === 'up') stale(p); });
     }, function () {});
     return loadedOnce;
@@ -259,7 +305,7 @@
   /* "Sending" found in the store: another tab may still be at it. If nobody
      holds the lock, the page that was sending it is gone. */
   function stale(p) {
-    lock(p, function () { p.st.yt.s = 'fail'; p.st.yt.why = 'stop'; return keep(p).then(list); }, function () {});
+    lock(p, function () { return change(p, function (r) { if (r.st.yt && r.st.yt.s === 'up') { r.st.yt.s = 'fail'; r.st.yt.why = 'stop'; } }).then(list); }, function () {});
   }
   function lock(p, f, busy) {
     if (!navigator.locks || !navigator.locks.request) return Promise.resolve(f());
@@ -283,11 +329,10 @@
   /* YouTube already has it, or is getting it: its words and time are there now,
      not here, so changing them here would be a lie. */
   function fixed(p) { var s = (p.st.yt || {}).s; return s === 'up' || s === 'sched' || OVER[s]; }
-  function settle(p) {
+  function trim(p) {
     /* a video nobody needs any more is a hundred megabytes of a cheap phone */
     var needs = p.sites.some(function (id) { var s = (p.st[id] || {}).s; return s === 'wait' || s === 'up' || s === 'fail'; });
     if (!needs) p.file = null;
-    return keep(p);
   }
 
   /* --------------------------------------------------------------- the captions */
@@ -355,28 +400,37 @@
   /* A video with a time on it becomes public at that time, whatever else was
      chosen. So "Only me" and "Only people with the link" go up with no time. */
   function timed(p) { return (p.vis || 'public') === 'public' && p.when > Date.now() + MIN; }
+  function ytFail(p, why, more) {
+    return change(p, function (r) { var s = r.st.yt; if (!s || fixed(r) && s.s !== 'up') return; s.s = 'fail'; s.why = why; s.more = more || ''; });
+  }
+  function landed(p, r) {
+    return change(p, function (row) {
+      var s = row.st.yt || (row.st.yt = {});
+      s.vid = r.id; s.sess = null; s.why = '';
+      if (r.publishAt) s.s = 'sched';
+      else if (timed(row) && r.privacy === 'private') s.s = 'noat';
+      else if (r.privacy === 'private' && row.vis !== 'private') s.s = 'priv';
+      else s.s = 'live';
+    }).then(function () { mark(p, 'yt'); });
+  }
   function sendYt(p) {
-    var s = p.st.yt;
-    if (!p.file) { s.s = 'fail'; s.why = 'lost'; return keep(p).then(list); }
-    if (!yts()) { s.s = 'fail'; s.why = locked() ? 'lock' : 'auth'; return keep(p).then(list); }
+    if (!p.file) return ytFail(p, 'lost').then(list);
+    if (!yts()) return ytFail(p, locked() ? 'lock' : 'auth').then(list);
     return lock(p, function () {
-      s.s = 'up'; s.why = ''; p._pc = 0; live++; list();
-      return keep(p).then(function () {
+      var go = false;
+      p._pc = 0; live++;
+      return change(p, function (r) { var s = r.st.yt; go = !!s && (!fixed(r) || s.s === 'up'); if (go) { s.s = 'up'; s.why = ''; } }).then(function () {
+        list();
+        if (!go || !p.file) { live--; return; }
+        var s = p.st.yt;
         return Y().upload({ file: p.file, title: p.title, desc: p.caps.yt || '', tags: tagList(p.tags), when: timed(p) ? p.when : 0,
           vis: p.vis, kids: p.kids, ai: p.ai, session: s.sess || null }, {
           progress: function (f) { p._pc = Math.floor(f * 100); pct(p); },
-          session: function (o) { s.sess = o; return keep(p); }
-        });
-      }).then(function (r) {
-        s.vid = r.id; s.sess = null;
-        if (r.publishAt) s.s = 'sched';
-        else if (timed(p) && r.privacy === 'private') s.s = 'noat';
-        else if (r.privacy === 'private' && p.vis !== 'private') s.s = 'priv';
-        else s.s = 'live';
-        mark(p, 'yt');
-      }, function (e) { s.s = 'fail'; s.why = (e && e.code) || 'other'; s.more = (e && e.more) || ''; })
-        .then(function () { live--; return settle(p); }).then(function () { list(); chans(); });
-    }, function () { s.s = 'fail'; s.why = 'busy'; list(); });
+          session: function (o) { return change(p, function (r) { if (r.st.yt) r.st.yt.sess = o; }); }
+        }).then(function (r) { return landed(p, r); }, function (e) { return ytFail(p, (e && e.code) || 'other', e && e.more); })
+          .then(function () { live--; list(); chans(); });
+      });
+    }, function () { say('#peSay', 'no', t('e_busy')); });
   }
   var live = 0;
   try { addEventListener('beforeunload', function (e) { if (live > 0) { e.preventDefault(); e.returnValue = ''; } }); } catch (e) {}
@@ -433,9 +487,9 @@
   function answer(p, yes) {
     var id = p._at, left = waiting(p), i = left.indexOf(id);
     p._sent = false; p._say = null;
-    if (yes) { p.st[id].s = 'done'; mark(p, id); p._at = left[i + 1] || left[0]; }
-    else p._at = left[i + 1] || left[0];
-    (yes ? settle(p) : Promise.resolve()).then(list);
+    p._at = left[i + 1] || left[0];
+    if (yes) mark(p, id);
+    (yes ? change(p, function (r) { if (r.st[id]) r.st[id].s = 'done'; }) : Promise.resolve()).then(list);
   }
 
   /* A reminder that rings with this page shut: the phone's own calendar. */
@@ -713,15 +767,17 @@
     /* the still is worth a moment, never more than its own five seconds */
     Promise.resolve(C._still).then(function () {
       var old = POSTS.filter(function (q) { return q.id === mine.id; })[0];
-      var p = old || { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), made: Date.now(), st: {} };
-      var st = {};
-      list0.forEach(function (id) { st[id] = old && old.st[id] && OVER[old.st[id].s] ? old.st[id] : { s: 'wait' }; });
-      p.title = mine.title.trim(); p.desc = mine.desc; p.tags = mine.tags; p.sites = list0; p.st = st; p.when = when; p.file = mine.file; p.name = mine.file.name || 'video.mp4';
-      p.thumb = mine.thumb; p.vis = mine.vis; p.ai = mine.ai; p.kids = mine.kids ? mine.kids === 'y' : null; p.caps = {};
-      list0.forEach(function (id) { p.caps[id] = capNow(id); });
+      var p = old || { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), made: Date.now(), st: {}, sites: [], when: when };
+      var caps = {};
+      list0.forEach(function (id) { caps[id] = capNow(id); });
       p._at = ''; p._sent = false; p._say = null;
-      if (!old) POSTS.push(p);
-      return keep(p).then(function (ok) {
+      if (POSTS.indexOf(p) < 0) POSTS.push(p);
+      return change(p, function (r) {
+        var st = {};
+        list0.forEach(function (id) { var was = r.st[id]; st[id] = was && (OVER[was.s] || was.s === 'up' || was.s === 'sched') ? was : { s: 'wait' }; });
+        r.title = mine.title.trim(); r.desc = mine.desc; r.tags = mine.tags; r.sites = list0; r.st = st; r.when = when; r.file = mine.file; r.name = mine.file.name || 'video.mp4';
+        r.thumb = mine.thumb; r.vis = mine.vis; r.ai = mine.ai; r.kids = mine.kids ? mine.kids === 'y' : null; r.caps = caps;
+      }, true).then(function (ok) {
         if (!old) { try { localStorage.removeItem(DRAFT); } catch (e) {} }
         C = null; VIEW = 'queue'; shut(); 
         say('#peSay', ok ? 'ok' : 'no', ok ? (when > Date.now() ? t('ready', { when: whenText(when) }) : '') : t('nokeep'));
@@ -781,12 +837,12 @@
     if (now && waiting(p).length) main.appendChild(step(p));
     if (y.s === 'fail') {
       if (y.why !== 'lock') btn('retry', function () { sendYt(p); }, 'go');
-      btn('byhand', function () { y.s = 'wait'; y.sess = null; keep(p).then(list); });
+      btn('byhand', function () { change(p, function (r) { if (r.st.yt.s === 'fail') { r.st.yt.s = 'wait'; r.st.yt.sess = null; } }).then(list); });
     }
     if (y.vid && /^[\w-]{5,20}$/.test(y.vid)) acts.appendChild(el('a', { cls: 'pe-btn', href: 'https://studio.youtube.com/video/' + y.vid + '/edit', target: '_blank', rel: 'noopener noreferrer', text: t('open_yt') }));
     if (!now && waiting(p).length) {
       if (waiting(p).some(function (id) { return id !== 'yt'; })) btn('remind', function () { download(new Blob([ics(p)], { type: 'text/calendar' }), 'novaclip-reminder.ics'); say('#peSay', 'ok', t('remind_p')); });
-      if (!fixed(p)) btn('now_btn', function () { p.when = Date.now(); keep(p).then(function () { if (p.st.yt && p.st.yt.s === 'wait' && yts() && p.kids != null) sendYt(p); list(); }); });
+      if (!fixed(p)) btn('now_btn', function () { change(p, function (r) { if (!fixed(r)) r.when = Date.now(); }).then(function () { if (p.st.yt && p.st.yt.s === 'wait' && yts() && p.kids != null) sendYt(p); list(); }); });
     }
     if (!fixed(p) && !finished(p) && !p.sites.some(function (id) { return (p.st[id] || {}).s === 'done'; })) btn('edit', function () { compose(p); });
     if (y.s !== 'up') {

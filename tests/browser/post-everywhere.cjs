@@ -44,6 +44,7 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
       if (step === 'half') { yt.got = 1000; return q.abort(); }
       if (step === 'lostanswer') { done(); return q.abort(); }
       if (step && step.status) return send(step.status, step.body);
+      if (step && step.slow) await new Promise((k) => setTimeout(k, step.slow));
       if (step === 'slow') await new Promise((k) => setTimeout(k, 1500));
       return send(201, done());
     });
@@ -186,6 +187,22 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
     /* control: "Everyone" is still scheduled */
     await p.click('#peNew'); await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'pick'); const when = await at(p, 6 * 3600e3); await p.click('#peGo'); await until(p, 'yt', 'sched');
     say(new Date(yt.opens[2].status.publishAt).getTime() === when, tag + 'control: "Everyone" with a time still gets the time', yt.opens[2]); return o;
+  });
+
+  await part('tabs', async () => {
+    const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { c, p, yt } = o, tag = 'two tabs: ';
+    await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on'); await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'now');
+    yt.plan = [null, { slow: 9000 }]; await p.click('#peGo'); await until(p, 'yt', 'up'); await p.waitForTimeout(400);
+    const q = await c.newPage(); await q.goto('https://novaclip.org/trends.html#/post'); await q.waitForSelector('.pe-post', { timeout: 30000 }); await q.waitForTimeout(300);
+    say((await states(q)).join() === 'yt:up tt:wait', tag + 'the second tab sees that it is being sent', await states(q));
+    await q.click('.pe-send'); await q.waitForSelector('.pe-yes'); await q.click('.pe-yes'); await q.waitForTimeout(500);
+    say((await states(p)).join() === 'yt:up tt:done', tag + 'the first tab hears that TikTok is done', await states(p));
+    await p.waitForFunction(() => window.NC_POST._posts()[0].st.yt.s === 'live', null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(500);
+    const both = (x) => x.evaluate(() => { const s = window.NC_POST._posts()[0].st; return s.yt.s + ' ' + s.tt.s; });
+    say(await both(p) === 'live done' && await both(q) === 'live done', tag + 'both tabs end with YouTube live and TikTok done', [await both(p), await both(q)]);
+    await p.close(); await q.reload(); await q.waitForSelector('#ncPost'); await q.waitForTimeout(700);
+    say(await both(q) === 'live done' && yt.made.length === 1, tag + 'and so does a reload', await both(q));
+    say(await q.evaluate(() => window.NC_POST._posts()[0].file === null), tag + 'the video is let go of'); return o;
   });
 
   await part('rules', async () => {
