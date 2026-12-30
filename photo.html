@@ -732,6 +732,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   }
 
   function restore(s) {
+    dropBoxes();
     doc.w = s.w; doc.h = s.h; doc.active = Math.min(s.active, s.layers.length - 1);
     sel = s.sel ? Object.assign({}, s.sel) : null;
     doc.layers = s.layers.map(function (l) {
@@ -898,7 +899,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         ctxOf(bg).drawImage(img, 0, 0);
         doc.layers.push(bg); doc.active = 0;
         undoStack.length = 0; redoStack.length = 0;
-        sel = null;
+        sel = null; dropBoxes();
         maskTarget = null;
         loaded = true; fitSizes();
         $('empty').style.display = 'none';
@@ -1606,8 +1607,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       touch(l);
     });
     doc.w = nw; doc.h = nh;
-    sel = null; fitZoom(); render(); syncBar();
+    sel = null; dropBoxes(); fitZoom(); render(); paintDock(); syncBar();
   }
+  /* A crop box and a clone source belong to the picture they were drawn on. After
+     a turn or a new size they pointed somewhere else: Apply crop gave an empty strip. */
+  function dropBoxes() { cropBox = null; cloneSrc = null; }
 
   function flip(axis) {
     push();
@@ -1626,6 +1630,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       }
       touch(l);
     });
+    dropBoxes();
     render();
   }
 
@@ -1649,6 +1654,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     fitZoom(); render(); paintDock(); syncBar();
   }
 
+  var keepShape = true;                  /* width and height change together */
   function resizeDoc(w, h) {
     if (!(w > 0 && h > 0)) return;
     push();
@@ -1663,7 +1669,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       }
       touch(l);
     });
-    doc.w = w; doc.h = h; sel = null;
+    doc.w = w; doc.h = h; sel = null; dropBoxes();
     fitZoom(); render(); syncBar();
   }
 
@@ -2080,6 +2086,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       '<label class="f">Resize</label><div class="row" style="margin-bottom:6px">' +
       '<input type="number" id="rw" value="' + doc.w + '" min="1"><span class="val">×</span>' +
       '<input type="number" id="rh" value="' + doc.h + '" min="1"></div>' +
+      '<label class="f"><input type="checkbox" id="rLock" style="width:auto"' + (keepShape ? ' checked' : '') + '> Keep the shape</label>' +
       '<button id="rGo" type="button" style="width:100%">Resize the document</button>' +
       '<p class="hint"><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo · ' +
       '<kbd>[</kbd> <kbd>]</kbd> brush size · <kbd>Space</kbd>+drag pans · scroll zooms · <kbd>Esc</kbd> clears the selection</p>' +
@@ -2295,6 +2302,9 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     on('rotR', 'onclick', function () { rotate(90); });
     on('flipH', 'onclick', function () { push(); flip('x'); });
     on('flipV', 'onclick', function () { push(); flip('y'); });
+    on('rLock', 'onchange', function () { keepShape = this.checked; });
+    on('rw', 'oninput', function () { if (keepShape && +this.value > 0) $('rh').value = Math.max(1, Math.round(this.value * doc.h / doc.w)); });
+    on('rh', 'oninput', function () { if (keepShape && +this.value > 0) $('rw').value = Math.max(1, Math.round(this.value * doc.w / doc.h)); });
     on('rGo', 'onclick', function () { resizeDoc(+$('rw').value | 0, +$('rh').value | 0); paintDock(); });
   }
 
