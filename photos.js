@@ -110,8 +110,8 @@
 
   function blocked(q) {
     if (window.NC_MEDIA && NC_MEDIA.blocked) return NC_MEDIA.blocked(q);
-    var s = ' ' + String(q || '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' ';
-    for (var i = 0; i < FALLBACK_BLOCK.length; i++) if (s.indexOf(FALLBACK_BLOCK[i]) > -1) return true;
+    var s = ' ' + String(q || '').toLowerCase().replace(/[^a-z-]+/g, ' ') + ' ';
+    for (var i = 0; i < FALLBACK_BLOCK.length; i++) if (s.indexOf(' ' + FALLBACK_BLOCK[i] + ' ') > -1) return true;
     return false;
   }
 
@@ -214,7 +214,9 @@
       action: 'query', format: 'json', origin: '*',
       titles: named.slice(0, 50).map(function (it) { return it.file; }).join('|'),
       prop: 'imageinfo',
-      iiprop: 'extmetadata',
+      /* and the same picture 1920 wide: what fileFor() downloads. 1920 is one
+         of the sizes Wikimedia keeps ready. */
+      iiprop: 'extmetadata|url|size', iiurlwidth: '1920',
       iiextmetadatafilter: 'License|LicenseShortName|LicenseUrl|UsageTerms|Artist|Credit|Restrictions'
     };
     var qs = Object.keys(params).map(function (k) {
@@ -232,14 +234,15 @@
         Object.keys(pages).forEach(function (k) {
           var p = pages[k];
           var ii = p.imageinfo && p.imageinfo[0];
-          if (p.title && ii) byTitle[p.title.replace(/_/g, ' ')] = ii.extmetadata;
+          if (p.title && ii) byTitle[p.title.replace(/_/g, ' ')] = ii;
         });
         var kept = [];
         named.forEach(function (it) {
-          var meta = byTitle[it.file];
+          var ii = byTitle[it.file], meta = ii && ii.extmetadata;
           if (!meta) return;                       // no licence block: not offered
           var lic = NC_MEDIA.licence(meta);
           if (!lic.ok) return;
+          if (ii.thumburl && ii.width > 1920) it.big = ii.thumburl;
           it.licence = lic.name;
           it.licenceUrl = lic.url;
           it.author = lic.author;
@@ -263,14 +266,11 @@
 
      The original can be very large — Commons keeps 6000px scans — and a 20MB
      PNG dropped on the timeline of a phone is its own bug, so anything past
-     about 2000px is taken at 2000 through the same thumbnailer that produced
+     about 2000px is taken at 1920 through the same thumbnailer that produced
      the grid. That is still far more than a 1080p export can use.
      -------------------------------------------------------------------------- */
   function sized(item) {
-    var u = item.full;
-    var m = /\/thumb\/(.+?)\/(\d+)px-/.exec(u);
-    if (m && +m[2] > 2000) return u.replace(/\/(\d+)px-/, '/2000px-');
-    return u;
+    return item.big || item.full;
   }
 
   function fileFor(item) {
