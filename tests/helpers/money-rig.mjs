@@ -12,6 +12,7 @@ export async function setup(o = {}) {
   const penv = { STRIPE_SECRET_KEY: 'rk_live_abc', STRIPE_WEBHOOK_SECRET: HOOK, GRANT_URL: 'https://s.test', GRANT_SECRET: G, XENDIT_SECRET_KEY: 'xnd_development_abcdefghijkl', XENDIT_CALLBACK_TOKEN: 'cb', ...(o.penv || {}) };
   const real = Date.now; let shift = 0;
   const call = async (path, body) => { shift += 20000; const t = Date.now; Date.now = () => t() + shift; try { const r = await srv.fetch(new Request('https://s.test' + path, { method: 'POST', headers: { 'CF-Connecting-IP': '10.1.' + (++ip >> 8) + '.' + (ip & 255) }, body: JSON.stringify(body) }), env, {}); return { status: r.status, j: await r.json() }; } finally { Date.now = t; } };
+  const get = async (path) => (await srv.fetch(new Request('https://s.test' + path, { headers: { 'CF-Connecting-IP': '10.9.0.' + (++ip & 255) } }), env, {})).json();
   const asked = [], xendit = {};
   const pay = async (path, init, e = penv) => { const was = globalThis.fetch;
     globalThis.fetch = async (u, i = {}) => { u = String(u); if (u.startsWith('https://s.test')) return srv.fetch(new Request(u, i), env, {});
@@ -29,7 +30,7 @@ export async function setup(o = {}) {
     await hook('checkout.session.completed', { mode: 'subscription', payment_status: 'paid', subscription: sub, customer: cus, invoice: 'in_' + sub, metadata: { nc_ticket: t, plans: plan, cycle: 'month' } }, at); };
   const course = async (u, pi, plan, cus = 'cus_1', at = sec()) => { const t = (await ticket(u)).j.ticket; await hook('checkout.session.completed', { mode: 'payment', payment_status: 'paid', payment_intent: pi, customer: cus, metadata: { nc_ticket: t, plans: plan } }, at); };
   const renew = (sub, cus, end, at, x = {}) => hook('invoice.paid', { id: 'in_' + (++n), customer: cus, parent: { subscription_details: { subscription: sub, metadata: {} } }, lines: { data: [{ period: { end } }] }, ...x }, at);
-  return { call, pay, user, ticket, buy, hook, plans, start, course, renew, asked, map, env, xendit, penv, bare: (c) => c.replace(/^NOVA|-/g, '') };
+  return { call, get, pay, user, ticket, buy, hook, plans, start, course, renew, asked, map, env, xendit, penv, bare: (c) => c.replace(/^NOVA|-/g, '') };
 }
 /* One real function out of a page or a script, by name. */
 export function cut(file, name) {
