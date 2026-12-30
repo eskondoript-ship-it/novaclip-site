@@ -11,7 +11,7 @@
    Nothing that needs a key, a server or a model download. Everything runs in
    the tab, on the visitor's own data. That is not a limitation being
    worked around, it is the whole promise of the page: "nothing uploads" is
-   only true if it is true of every tool on it.
+   true of every tool in this file. The three marked Assistant are in tools.html.
 
    Which is why the AI category here is small and does what it says. Tools that
    would need a model are not listed as "coming soon" — they are not listed.
@@ -1139,8 +1139,8 @@
         if ($('l').value !== '(none)') p.push('Answer as ' + $('l').value.toLowerCase() + '.');
         p.push('If something important is missing, ask before answering.');
         say(p.join(' '),
-            'This arranges what you typed. It does not talk to a model — nothing on this page does, ' +
-            'which is why nothing on this page uploads.');
+            'This arranges what you typed. It does not talk to a model, so nothing you ' +
+            'type here is sent anywhere.');
       });
     });
 

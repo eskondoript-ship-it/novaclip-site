@@ -1,6 +1,7 @@
 /* The tools page, round four: every check opens the real tools.html (tests/helpers/toolspage.mjs). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { page, indonesian } from './helpers/toolspage.mjs';
 const EN = page({ esc: true }), ID = page({ esc: true, lang: 'id', phrases: indonesian() });
 const names = (p, q) => p.T.search(q).map((t) => t.name);
@@ -85,4 +86,12 @@ test('R4TOOL-12 every tool with an answer can copy it, and shifted subtitles can
   EN.use('gradient'); EN.w.copied = ''; const b = EN.$('copy'); assert.equal(b.textContent, 'Copy CSS'); b.click(); assert.match(EN.w.copied, /^background/); await Promise.resolve(); await Promise.resolve(); assert.equal(b.textContent, 'Copied');
   EN.use('json-to-csv', { t: '{' }); EN.w.copied = ''; EN.$('copy').click(); assert.equal(EN.w.copied, '', 'a dash is not an answer');
   EN.use('srt-shift', { t: '1\n00:00:02,000 --> 00:00:04,000\nHi' }); EN.w.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} }; EN.$('save').click(); assert.equal(EN.saved.at(-1), 'subtitles.srt');
+});
+test('R4TOOL-10 the page says which tools send what is typed', () => {
+  const s = readFileSync(new URL('../tools.html', import.meta.url), 'utf8') + readFileSync(new URL('../tools-extra.js', import.meta.url), 'utf8');
+  for (const old of ['Everything here runs in your browser', 'all of them running in this tab', 'nothing on this page does', 'Nothing uploads, nothing needs an account', 'No signup, nothing uploaded']) assert.ok(!s.replace(/\s+/g, ' ').includes(old), old);
+  const ai = EN.T.ALL().filter((t) => t.ai); assert.equal(ai.length, 3); assert.match(s.replace(/\s+/g, ' '), /three (tools )?marked Assistant/);
+  const I = indonesian(), body = s.slice(s.indexOf('<body>')); for (const m of [/<p class='lede'>([\s\S]*?)<\/p>/, /<b id='toolcount'>0<\/b>([\s\S]*?)<\/p>/]) { const k = m.exec(body)[1].trim().replace(/\s+/g, ' '); assert.ok(I[k] && I[k].id && I[k].pt, k); }
+  EN.T.open('ai-title', true); assert.doesNotMatch(EN.document.querySelector('meta[name="description"]').getAttribute('content'), /runs in your browser/); EN.T.open('uuid', true); assert.match(EN.document.querySelector('meta[name="description"]').getAttribute('content'), /runs in your browser/);
+  assert.match(EN.$('grid').innerHTML, /data-id="editor"/); assert.match(EN.$('grid').innerHTML.split('data-id="aieditor"')[1].split('</button>')[0], /Assistant/); assert.match(EN.$('grid').innerHTML.split('data-id="editor"')[1].split('</button>')[0], /In your browser/);
 });

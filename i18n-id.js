@@ -1580,6 +1580,8 @@
  "Save as a file": "Simpan sebagai file",
  "Copy CSS": "Salin CSS",
  "Copy HTML": "Salin HTML",
+ "10,000 small things that each do one job. They run in your browser: nothing uploads, nothing is saved, and they work with the wifi off. Only the three marked Assistant, and the AI Editor, send what you give them to our AI to be answered.": "10.000 alat kecil yang masing-masing punya satu tugas. Semuanya berjalan di browser-mu: tidak ada yang diunggah, tidak ada yang disimpan, dan tetap jalan tanpa wifi. Hanya tiga alat bertanda Asisten, dan Editor AI, yang mengirim apa yang kamu masukkan ke AI kami untuk dijawab.",
+ "tools. All but the ones marked Assistant run in this tab.": "alat. Semua kecuali yang bertanda Asisten berjalan di tab ini.",
  "Hashtag extractor": "Pengambil hashtag",
  "Pull every #tag out of a caption.": "Ambil semua #tag dari sebuah caption.",
  "Engagement rate by reach": "Tingkat interaksi per jangkauan",

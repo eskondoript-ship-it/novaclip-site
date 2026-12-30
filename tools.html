@@ -45,7 +45,7 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#050505">
 <title>NovaClip — Tools</title>
-<meta name='description' content='Free browser tools for creators: counters, converters, formatters and generators. Nothing uploads, nothing needs an account.'>
+<meta name='description' content='Free browser tools for creators: counters, converters, formatters and generators that run on your own device. No account needed.'>
 <style>
 /* ============================================================================
    NOVATOOLS, AS ONE FILE  —  10,000 tools
@@ -78,7 +78,8 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
    657. Every table below varies a real parameter — a dimension, a cap, a
    factor, a platform rule — never only the title.
 
-   All of it runs in your browser. Nothing uploads, nothing is stored, and it
+   All but the three tools marked Assistant (and the AI Editor, a page of its
+   own) run in your browser. Nothing uploads, nothing is stored, and it
    works with the network off — including the image tools, which is the whole
    reason to crop a thumbnail here rather than on a site that keeps a copy.
    ============================================================================ */
@@ -192,8 +193,8 @@ textarea:focus, .field input:focus { border-color: var(--cyan); }
 
 <div class='wrap'>
   <h1><span class="g">Tools</span></h1>
-  <p class='lede'>10,000 small things that each do one job. Everything here runs in your browser — nothing uploads,
-    nothing is saved, and it all works with the wifi off.</p>
+  <p class='lede'>10,000 small things that each do one job. They run in your browser: nothing uploads, nothing is saved, and they
+    work with the wifi off. Only the three marked Assistant, and the AI Editor, send what you give them to our AI to be answered.</p>
 
   <div class='searchrow'>
     <input id='q' type='search' placeholder='Search tools…' autocomplete='off'>
@@ -202,7 +203,7 @@ textarea:focus, .field input:focus { border-color: var(--cyan); }
   <!-- The count is live: it follows the search and the category filter, so it
        says how many match rather than repeating a marketing number. -->
   <p class='note' id='countline' style='margin:2px 2px 14px'>
-    <b id='toolcount'>0</b> tools, all of them running in this tab.
+    <b id='toolcount'>0</b> tools. All but the ones marked Assistant run in this tab.
   </p>
   <!-- Filled by the block at the end of this file when a category is set,
        and left empty otherwise — so a reader who chose Classic, or who has
@@ -258,7 +259,7 @@ const TOOLS = [
      implementation, which is what keeps every other tool unchanged. */
   { id:'editor', cat:'video', name:'Video editor', go:'editor.html',
     desc:'The full timeline — cut, trim, text, colour, sound and export. Opens as its own page.' },
-  { id:'aieditor', cat:'video', name:'AI Editor', go:'publish.html',
+  { id:'aieditor', cat:'video', name:'AI Editor', go:'publish.html', asks:true,
     desc:'Drop a clip in and it plans the edit, applies it, and writes the title, description and tags.' },
   { id:'soundboard', cat:'audio', name:'Sound effects board',
     desc:'97 effects, every one generated in your browser. Play them, or save any as a WAV.' },
@@ -435,7 +436,7 @@ function matching() {
 function card(t) {
   return '<button class="tool' + (t.ai ? ' ai' : '') + '" data-id="' + t.id + '">' +
     '<b>' + t.name + '</b><p>' + t.desc + '</p>' +
-    '<span class="tag">' + (t.ai ? 'Assistant' : 'In your browser') + '</span></button>';
+    '<span class="tag">' + (t.ai || t.asks ? 'Assistant' : 'In your browser') + '</span></button>';
 }
 
 function render(more) {
@@ -2798,8 +2799,8 @@ function toolUrl(id) { return location.pathname + '?t=' + id; }
 function setMeta(t) {
   document.title = t ? t.name + ' — free online tool' : 'NovaTools — 10,000 free online tools';
   const d = document.querySelector('meta[name="description"]');
-  if (d) d.setAttribute('content', t ? t.desc + ' Free, instant, runs in your browser.' :
-    '10,000 free browser tools: image resizers for every social platform, converters, counters and calculators. No signup, nothing uploaded.');
+  if (d) d.setAttribute('content', t ? t.desc + (t.ai ? ' Free, answered by the NovaClip assistant.' : ' Free, instant, runs in your browser.') :
+    '10,000 free browser tools: image resizers for every social platform, converters, counters and calculators. No signup.');
   let link = document.querySelector('link[rel="canonical"]');
   if (!link) { link = document.createElement('link'); link.rel = 'canonical'; document.head.appendChild(link); }
   link.href = location.origin + (t ? toolUrl(t.id) : location.pathname);
