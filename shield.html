@@ -144,15 +144,16 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
   <p class='sub'>The dashboard decides the rules. This extension is the part that enforces them — a web
   page cannot block anything on youtube.com, only something running inside the browser can. Two steps,
   about two minutes, and it is free. You will not need to copy any codes.</p>
+  <p class='notice' style='margin:-12px 0 22px'><b>It works in Chrome, Edge or Brave on a computer.</b> <span>It does not work on phones or tablets, or in the TikTok, Instagram and YouTube apps.</span></p>
 
   <div class='status' id='shieldStatus'>
     <span class='dot'></span>
-    <span id='statusText'>Looking for the shield…<small>This updates on its own — leave the page open while you install.</small></span>
+    <span id='statusText'>Looking for the shield…<small>This updates on its own — leave the page open while you install. If it does not change, reload this page.</small></span>
   </div>
 
   <div class='card'>
     <h3><span class='n' id='n1'>1</span>Download the shield</h3>
-    <p>One folder, about 40&nbsp;KB. It is not on the Chrome Web Store yet, so it installs the way
+    <p>One folder, about 90&nbsp;KB. It is not on the Chrome Web Store yet, so it installs the way
     extensions are installed before they are listed — nothing unusual, and nothing to pay.</p>
     <div class='btns'>
       <button class='btn' id='dl'>Download the shield</button>
@@ -161,6 +162,7 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
     <p class='hint'>You get a file called <code>novaclip-family-shield.zip</code>. Unzip it — most
     computers do that when you double-click — and you are left with one folder called
     <b>novaclip-family-shield</b>. That folder is the whole thing; there is nothing to find inside it.</p>
+    <p class='hint'><b>Put the folder somewhere it can stay, for example in Documents.</b> <span>Chrome runs the shield from that folder. If the folder is moved or deleted, the shield is gone too.</span></p>
     <details>
       <summary>The download did not work / I would rather get it from GitHub</summary>
       <div class='btns'>
@@ -187,11 +189,11 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
       <li>Turn on <b>Developer mode</b> — the switch in the top right corner.</li>
       <li>Click <b>Load unpacked</b>, and choose the <b>novaclip-family-shield</b> folder you unzipped.</li>
       <li>The shield opens a page of its own and asks for a <b>parent PIN</b>. Choose one your child does not
-        know. Every change to the rules needs it.</li>
+        know. Every change sent from the dashboard needs it.</li>
     </ol>
     <p class='hint'>That is it. The shield tells this page it has arrived, and the strip at the top of
-    this page turns green by itself — you do not have to copy the ID Chrome shows, or come back and
-    paste anything.</p>
+    this page changes by itself — you do not have to copy the ID Chrome shows, or come back and
+    paste anything. YouTube, TikTok, Instagram and Twitch pages that were already open are filtered from then on too.</p>
     <div class='notice'>Edge and Brave work exactly the same way, with
       <code>edge://extensions</code> or <code>brave://extensions</code>. Firefox and Safari use a
       different extension format and are not supported yet.</div>
@@ -228,6 +230,17 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
     </div>
   </div>
 
+  <div class='card' id='update'>
+    <h3>Update the shield</h3>
+    <p>The shield does not update by itself. When this page says yours is old:</p>
+    <ol>
+      <li>Download it again with the button above, and unzip it.</li>
+      <li>Copy the new files over the old ones, in the same folder as before, and choose Replace.</li>
+      <li>On the extensions page, press the round arrow on the NovaClip Family Shield card. Your PIN and your rules stay.</li>
+    </ol>
+    <p class='hint'><b>Is the old folder gone?</b> <span>Then remove the old shield on the extensions page first. Install the new one, choose a PIN and send your rules again. Never keep two: each has its own PIN and rules, and the dashboard reaches only one of them.</span></p>
+  </div>
+
   <div class='card'>
     <h3>What it does, and what it does not</h3>
     <p>The shield reads the text a platform puts on screen — titles, channel names, descriptions,
@@ -237,10 +250,19 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
     <p style='margin-top:10px'>It does not watch the video, so a clean title on a bad video can still
     get through. It is a filter, not a guarantee, and it is not a substitute for knowing what your
     kid watches.</p>
-    <p style='margin-top:10px'>The PIN stops the rules being changed. It cannot stop somebody removing the
-    extension from the browser on a computer they have full control of; no extension can. If you need that,
-    use a child account in Google Family Link or Windows Family Safety, and keep the shield as the filter
-    inside it.</p>
+    <p style='margin-top:10px'><b>Only a managed child account fully prevents removal.</b> <span>Somebody who has
+    full control of the computer can remove the shield, or change what it has stored, without the PIN. No
+    extension can prevent that. The dashboard tells you when the rules were changed without the PIN. If you need
+    more, use a child account in Google Family Link or Windows Family Safety, and keep the shield as the filter
+    inside it.</span></p>
+    <p style='margin-top:10px'>These are not covered either:</p>
+    <ul style='margin:6px 0 0 20px; color:var(--nc-dim,#8b93a7); font-size:.9rem; line-height:1.7'>
+      <li>Incognito windows, unless you open the shield's details on the extensions page and turn on Allow in Incognito.</li>
+      <li>A guest window or a second profile in the same browser.</li>
+      <li>Another browser on the same computer.</li>
+      <li>Phones, tablets and the apps on them.</li>
+      <li>Videos from these four sites shown inside other websites.</li>
+    </ul>
   </div>
 </div>
 
@@ -280,37 +302,54 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
     painting = true;
     var st = { here: false };
     try { if (window.ncShieldState) st = await ncShieldState(); } finally { setTimeout(function () { painting = false; }, 300); }
-    var id = st.here ? st.id : '';
-    if (id && st.asked && !st.hasPin) {
-      strip.className = 'status';
-      stripText.innerHTML = 'The shield is in this browser, but it has no PIN yet.' +
-        '<small>Click its icon in the browser bar and choose one. Until then it uses its starting rules and your dashboard cannot change them.</small>';
-      document.getElementById('n1').className = 'n done';
-      document.getElementById('n2').className = 'n done';
-    } else if (id && st.asked && !st.fromParent) {
-      strip.className = 'status';
-      stripText.innerHTML = 'The shield is installed and filtering with its starting rules.' +
-        '<small>Open the Family Dashboard, choose your own and press Save and send to the shield.</small>';
-      document.getElementById('n1').className = 'n done';
-      document.getElementById('n2').className = 'n done';
-    } else if (id) {
-      strip.className = 'status on';
-      stripText.innerHTML = 'The Family Shield is installed and paired.' +
-        '<small>Rules you set on the dashboard are sent straight to it. ID ' + id.slice(0, 8) + '…</small>';
-      document.getElementById('n1').className = 'n done';
-      document.getElementById('n2').className = 'n done';
-      document.getElementById('n3').className = 'n done';
+    var id = st.here ? st.id : '', on = false, big, small;
+    if (!id) {
+      var before = saved() && tries > 1;
+      big = before ? 'The shield was in this browser before, but it is not answering now.' : 'The shield is not installed in this browser.';
+      small = before ? 'It may have been removed or switched off, or this may be another computer. Nothing is being blocked here until it is back.'
+        : 'This strip changes on its own when it is — leave the page open while you install. If it does not change, reload this page.';
+    } else if (st.ids.length > 1) {
+      big = 'There are two shields in this browser.';
+      small = 'Each has its own PIN and rules, and the dashboard reaches only one of them. Remove the older one on the extensions page, then reload this page.';
+    } else if (st.old) {
+      big = 'The shield in this browser is an old version.';
+      small = 'It misses things the new one stops. Follow the steps under Update the shield on this page.';
+    } else if (!st.hasPin) {
+      big = 'The shield is in this browser, but it has no PIN yet.';
+      small = 'Click its icon in the browser bar and choose one. Until then it uses its starting rules and your dashboard cannot change them.';
+    } else if (st.touched) {
+      big = 'The rules in the shield were changed without the PIN.';
+      small = 'Open the Family Dashboard, check the rules there and press Save and send to the shield.';
+    } else if (!st.fromParent) {
+      big = 'The shield is installed and filtering with its starting rules.';
+      small = 'Open the Family Dashboard, choose your own and press Save and send to the shield.';
+    } else if (!st.enabled) {
+      big = 'The shield is installed, but filtering is switched off.';
+      small = 'Nothing is being blocked. You can switch it on in the Family Dashboard.';
+    } else if (!st.live) {
+      big = 'The shield is installed, but nothing is ticked, so it blocks nothing.';
+      small = 'Open the Family Dashboard and tick at least one site and one category.';
     } else {
-      strip.className = 'status';
-      stripText.innerHTML = saved() && tries > 1 ? 'The shield was in this browser before, but it is not answering now.' +
-        '<small>It may have been removed or switched off, or this may be another computer. Nothing is being blocked here until it is back.</small>'
-        : 'The shield is not installed in this browser.' +
-        '<small>This strip turns green on its own the moment it is — leave the page open while you install.</small>';
+      on = true;
+      big = 'The Family Shield is installed and paired.';
+      small = 'Rules you set on the dashboard are sent straight to it.';
     }
+    strip.className = 'status' + (on ? ' on' : '');
+    if (stripText.getAttribute('data-says') !== big) {
+      stripText.setAttribute('data-says', big);
+      stripText.innerHTML = big + '<small>' + small + '</small>';
+    }
+    ['n1', 'n2'].forEach(function (n) { document.getElementById(n).className = id ? 'n done' : 'n'; });
+    document.getElementById('n3').className = on ? 'n done' : 'n';
   }
+  /* An announcement counts once for each shield: it answers every question this
+     page asks, so painting on every answer would never end. */
+  var met = {};
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) paint(); });
   function pairWith(id, how) {
     if (!/^[a-p]{32}$/.test(id)) return false;
-    if (saved() === id) { if (!strip.classList.contains('on')) paint(); return true; }
+    if (how === 'auto') { if (met[id]) return true; met[id] = 1; }
+    if (saved() === id) { paint(); return true; }
     try { localStorage.setItem(KEY, id); } catch (e) {
       show('This browser is not letting the page save anything, so pairing cannot be remembered.', true);
       return false;
@@ -367,7 +406,7 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
     try { localStorage.removeItem(KEY); } catch (e) {}
     input.value = '';
     paint();
-    show('Forgotten. The shield keeps whatever rules it already had until you pair again.');
+    show('Forgotten. The shield keeps the rules it has.');
   };
 
   /* ---- copy buttons ------------------------------------------------------ */
@@ -401,13 +440,13 @@ summary:hover { color: var(--nc-cyan,#00F0FF); }
   /* A ZIP of the extension folder, built here rather than committed as a binary
      — a checked-in archive is a copy that goes stale the first time anything in
      extension/ changes, and it would have to be rebuilt by hand every release.
-     Store method, no compression: 40KB of source does not need it, and it means
+     Store method, no compression: 90KB of source does not need it, and it means
      no library, no CDN, and about sixty lines. */
   var FILES = [
     /* Must match the contents of extension/. A missing file here produces an
        extension Chrome refuses to load, so the download refuses to build at all
        rather than handing over a broken folder. */
-    'manifest.json', 'background.js', 'block.css', 'block.js',
+    'manifest.json', 'background.js', 'block.css', 'block.js', 'words.js',
     'family-filter.js', 'options.html', 'options.js', 'announce.js', 'README.md'
   ];
   var CRC = (function () {

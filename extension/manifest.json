@@ -1,17 +1,19 @@
 {
   "manifest_version": 3,
   "name": "NovaClip Family Shield",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Blocks unsuitable content on YouTube, TikTok, Instagram and Twitch, using the rules set in the NovaClip Family Dashboard.",
   "minimum_chrome_version": "102",
   "permissions": [
-    "storage"
+    "storage",
+    "scripting"
   ],
   "host_permissions": [
     "*://*.youtube.com/*",
     "*://*.tiktok.com/*",
     "*://*.instagram.com/*",
-    "*://*.twitch.tv/*"
+    "*://*.twitch.tv/*",
+    "https://novaclip.org/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -26,6 +28,7 @@
       ],
       "js": [
         "family-filter.js",
+        "words.js",
         "block.js"
       ],
       "css": [

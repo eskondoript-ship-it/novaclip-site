@@ -38,7 +38,7 @@ const PAGES = {
   const r1 = await send({ type: 'ncfs-settings', pin: '80513', settings: S });
   check('R3S-01 searches are still checked after a parent saves', r1.ok && (await store()).nc_family_settings.safeSearch === true, (await store()).nc_family_settings);
 
-  const y = await ctx.newPage(), cover = () => y.evaluate(() => !!document.getElementById('ncfs-cover'));
+  const y = await ctx.newPage(), cover = () => y.evaluate(() => !!document.querySelector('.ncfs-cover'));
   const old = (await store()).nc_family_settings; delete old.safeSearch; await put({ nc_family_settings: old });
   await y.goto('https://www.youtube.com/results-late?search_query=thinspo'); await wait(500); const c1 = await cover(); await wait(4200); const c2 = await cover();
   check('R3S-01 and rules saved by the old version recover by themselves', c1);
@@ -73,7 +73,8 @@ const PAGES = {
   await o.reload(); await o.fill('#pinOld', '80513'); await o.fill('#pinNew', '90514'); await o.fill('#pinTwo', '90514'); await o.click('#pinForm button'); await wait(700);
   check('R3S-09 the parent still gets in on the shield\'s own page', /Saved/.test(await o.textContent('#pinSay')), await o.textContent('#pinSay'));
 
-  /* what the site says */
+  /* what the site says. The tests above wrote rules straight into the shield, which it now reports, so a parent saves first. */
+  await p.evaluate(([id, S]) => new Promise((r) => chrome.runtime.sendMessage(id, { type: 'ncfs-settings', pin: '90514', settings: S }, r)), [id, S]);
   const seed = (x) => p.evaluate((x) => { localStorage.clear(); for (const k in x) localStorage.setItem(k, x[k]); }, x);
   const base = { nc_consent: 'no', nc_tour_done: '1', nc_category_asked: '1', nc_category: 'gaming' }, ghost = 'a'.repeat(32);
   await seed({ ...base }); await p.goto('https://novaclip.org/shield.html'); await wait(1200);

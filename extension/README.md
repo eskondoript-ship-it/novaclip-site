@@ -20,11 +20,27 @@ Until step 4, the shield runs the default 10-to-13 settings.
 ## Who can change the rules
 
 Only `https://novaclip.org` may send settings, and every message has to carry
-the PIN, which `background.js` checks against its own salted hash. Five wrong
-PINs lock it for fifteen minutes, doubling after that. There is no localhost or
+the PIN, which `background.js` checks against its own salted hash. The fifth
+wrong PIN locks it for a minute, and each one after that for longer: 2, 4, 8 and
+then 15 minutes, never more. There is no localhost or
 preview origin in the manifest on purpose; add one to a private copy to test.
 
-It cannot stop somebody removing the extension. That takes a managed browser.
+The rules are sealed when a PIN saves them. If something else changes what is
+stored, the shield's own page and the dashboard both say so.
+
+**Only a managed child account fully prevents removal.** Somebody with full
+control of the computer can remove the extension or change its storage. The
+dashboard notices; no extension can prevent it.
+
+## Updating
+
+A shield loaded from a folder never updates by itself. Copy the new files over
+the old ones in the same folder and press the round arrow on its card on
+`chrome://extensions`. The PIN and the rules stay. Do not load a second copy: it
+is a second shield, with its own PIN and rules.
+
+When the version changes, change it in `manifest.json`, in `family-filter.js`
+and in `shield-state.js` on the site. `tests/family-server.test.mjs` checks.
 
 ## What it does
 
@@ -34,6 +50,12 @@ It cannot stop somebody removing the extension. That takes a managed browser.
 | A blocked page opened directly | covered, media paused, reason shown |
 | A blocked search term | results page covered |
 | Sites | youtube.com, tiktok.com, instagram.com, twitch.tv |
+
+## Where it does not work
+
+Phones and tablets, the sites' own apps, other browsers, guest windows and
+second profiles, incognito windows unless allowed on the extension's details
+page, and videos from these sites shown inside other websites.
 
 ## What it does not do
 
