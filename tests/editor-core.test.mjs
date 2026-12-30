@@ -54,6 +54,17 @@ test('Duplicate and Speed never put a clip on another after a cut (R4CORE-01)', 
   for (let k = 0; k < 60; k++) { const a = 1 + rnd() * 8, b = a + .2 + rnd() * 9; for (const act of ['duplicateClip', 'updateClipSpeed']) { const [e, one] = cuts(a, b); e.S()[act](one, { rate: .5 }); if (e.over().length) bad.push([act, a, b]); } }
   assert.deepEqual(bad, []);
 });
+const lane = (e) => JSON.parse(JSON.stringify(e.S().clips.filter((c) => c.trackId === e.track('video')).sort((a, b) => a.start - b.start).map((c) => [c.name, c.start])));
+test('Add to timeline takes the first free place, for pictures too (R4CORE-13)', () => {
+  const e = editor(), V = e.track('video'), add = (id, at = 0) => e.S().addClipFromAsset(id, V, at); e.asset('v'); for (const i of ['a', 'b', 'c']) e.asset(i, 5, 'image');
+  add('a'); add('b'); add('c'); assert.deepEqual(lane(e), [['a', 0], ['b', 5], ['c', 10]], 'a slideshow');
+  const f = editor(), W = f.track('video'); f.asset('v'); f.asset('a', 5, 'image'); f.S().addClipFromAsset('v', W, 0); f.S().addClipFromAsset('a', W, 20.1); f.S().addClipFromAsset('v', W, 0); assert.deepEqual(lane(f), [['v', 0], ['a', 20], ['v', 25]], 'a second video goes behind the picture');
+  const g = editor(), X = g.track('video'); g.asset('a', 5, 'image'); for (const at of [0, 12, 30]) g.S().addClipFromAsset('a', X, at); g.S().addClipFromAsset('a', X, 2); assert.deepEqual(lane(g).map((x) => x[1]), [0, 5, 12, 30], 'the first gap it fits in'); g.S().undo(); assert.equal(g.S().clips.length, 3, 'one step to undo');
+});
+test('control: where there is room it goes where it was put, and a meme still lies over the video', () => {
+  const e = editor(), V = e.track('video'); e.asset('v'); e.asset('a', 5, 'image'); e.S().addClipFromAsset('a', V, 7); assert.deepEqual(lane(e), [['a', 7]]);
+  const f = editor(); f.asset('v'); f.asset('meme_1', 5, 'image'); f.S().addTrack('video'); f.S().addClipFromAsset('v', f.track('video'), 0); f.S().addClipFromAsset('meme_1', f.track('video'), 3); const m = f.S().clips[1]; assert.equal(m.start, 3); assert.notEqual(m.trackId, f.track('video'));
+});
 test('control: half opacity halves a fade, and a height still moves it', () => {
   const e = editor(), id = pic(e); e.w.NC_MOVES.run('fadein'); e.S().updateClipTransform(id, { opacity: .5 }); assert.deepEqual(rows(e, id).map((r) => r[1]), [0, .5]);
   e.w.NC_MOVES.run('drop'); const y = rows(e, id, 'positionY'); e.S().updateClipTransform(id, { positionY: .25 }); assert.deepEqual(rows(e, id, 'positionY').map((r, i) => +(r[1] - y[i][1]).toFixed(4)), y.map(() => .25));

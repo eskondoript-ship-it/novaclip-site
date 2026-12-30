@@ -1334,17 +1334,21 @@
       var r = orig.call(this, assetId, trackId, start);
       try {
         var s2 = state(), made = null, asset = assetOf(assetId);
-        if (!asset || asset.kind !== 'video') return r;
+        if (!asset || asset.kind === 'audio') return r;
         for (i = 0; i < s2.clips.length; i++) if (!before[s2.clips[i].id] && s2.clips[i].assetId === assetId) made = s2.clips[i];
         if (!made) return r;
-        var end = 0, hit = false, a0 = made.start, a1 = made.start + made.duration;
-        for (i = 0; i < s2.clips.length; i++) {
-          var x = s2.clips[i], xa = x.assetId ? assetOf(x.assetId) : null;
-          if (x.id === made.id || x.trackId !== made.trackId || !xa || xa.kind !== 'video') continue;
-          end = Math.max(end, x.start + x.duration);
-          if (x.start < a1 - 1e-6 && x.start + x.duration > a0 + 1e-6) hit = true;
+        var spot = null;
+        /* a meme is laid over what is playing: the first lane that is free there */
+        if (/^meme_/.test(assetId)) { spot = place(made.trackId, made.start, made.duration, made.id); if (spot.trackId === made.trackId && spot.start === made.start) spot = null; }
+        /* THE FIRST FREE PLACE, WHATEVER IT IS. Three pictures added one after
+           another all went on the same five seconds, where only the last one
+           could be seen; and a video did not count a picture as in the way. */
+        else {
+          var at = made.start, on = s2.clips.filter(function (x) { return x.id !== made.id && x.trackId === made.trackId; }).sort(function (x, y) { return x.start - y.start; });
+          for (i = 0; i < on.length; i++) if (on[i].start < at + made.duration - AFTER && at < on[i].start + on[i].duration - AFTER) at = on[i].start + on[i].duration;
+          if (at !== made.start) spot = { trackId: made.trackId, start: +at.toFixed(5) };
         }
-        if (hit) store().setState({ clips: s2.clips.map(function (x) { return x.id === made.id ? Object.assign({}, x, { start: +end.toFixed(5) }) : x; }) });
+        if (spot) store().setState({ clips: s2.clips.map(function (x) { return x.id === made.id ? Object.assign({}, x, spot) : x; }) });
         else {
           /* ...and not a hair after one either. The playhead "at the end"
              of the last clip is usually a frame or two past it, and a clip
