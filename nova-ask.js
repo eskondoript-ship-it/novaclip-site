@@ -75,13 +75,37 @@
      Every destination is a real page in this repo. `when` is matched against
      what was typed, lowercased. Order matters: the first match wins, so the
      specific patterns come before the general ones. */
+
+  /* The words of somebody who is making something. "Make a creepy video" is not a
+     cry for help, and "main character edit" is not a wish to play a game. */
+  var MAKING = /\b(videos?|vlog|clips?|klip|montage|edit(s|ing|or)?|ngedit|mengedit|film|konten|make|making|bikin|membuat)\b/;
+  /* Somebody is doing something to them, whatever else is in the sentence: asking
+     for pictures or an address, wanting to meet, threatening, spreading a photo. */
+  var WHO = '\\b(some(one|body)|strangers?|he|she|they|guy|man|boy|girl|adult|person|people|friend|ex|orang|dia|mereka|cowok|cewek|om|kenalan|teman|ada yang|alguem|alguien|um homem|un hombre)\\b';
+  var HURT = {
+    test: function (t) {
+      /* "I want to make a video about bullying" is a topic. It is about them when
+         there is a "me" that is not the one doing the making. */
+      var topic = MAKING.test(t) && /\b(about|tentang|soal|anti|sobre)\b/.test(t) && !/\b(me|to my|ke aku|sama aku|fake)\b/.test(t);
+      if (/\b(nudes?|bugil|telanjang)\b/.test(t)) return true;
+      if (!topic && /\b(bull(y|ied|ying|ies)|harass\w*|threat\w*|blackmail\w*|groom(ed|ing|er)|abus(e|ed|ive)|dibully|bully\w*|dirundung|perundungan|diancam|m?eng?ancam\w*|ngancam\w*|ancam\w*|diperas|dilecehkan|pelecehan|ameac\w*|assedi\w*|acos\w*|amenaz\w*)\b/.test(t)) return true;
+      if (!new RegExp(WHO).test(t)) return false;
+      return new RegExp(WHO + '.*\\b(ask(s|ed|ing)?|want(s|ed)?|send|sent|minta\\w*|(me)?nyuruh|suruh|disuruh|maksa|paksa|pede|pediu|pide|pidio)\\b.*\\b(pic(ture)?s?|photos?|selfies?|foto\\w*|pap|vcs|address|alamat\\w*|phone number|password|nomor\\w*)\\b').test(t) && !/\b(edit\w*|crop|thumbnail|filter|resize|print)\b/.test(t) ||
+        /\b(adult|stranger|strangers|man|orang asing|orang dewasa|om|cowok)\b.*\b(messag(e|es|ed|ing)|text(s|ed|ing)?|dm(s|ed|ing)?|chat\w*|nge(chat|dm)|contact\w*|follow(s|ed|ing)?)\b.*\b(me|aku|gue|gw|saya)\b/.test(t) ||
+        /\b(wants?|asks?|asked|asking|ngajak|ajak|mengajak|quer|quiere)\b.*\b(meet( up)?( with)? me|to meet|ketemu\w*|bertemu|encontrar\w*)\b/.test(t) && !/\b(i want|aku mau|aku pengen|friends? .*(event|party))\b/.test(t) ||
+        /\b(post(s|ed|ing)?|shar(es|ed|ing)|leak(s|ed|ing)?|spread(s|ing)?|mak(es|ing)|made|nyebar\w*|menyebar\w*|sebar\w*|disebar\w*)\b.*\b(fake|of me|(foto|video|pap) ?(aku|ku|gue|gw|saya)|(foto|video)ku)\b/.test(t);
+    }
+  };
   var GO = [
     /* FIRST, BECAUSE NOTHING ELSE ON THIS LIST MATTERS MORE. "Somebody is
        bullying me on youtube" used to open the page for posting to YouTube. */
     { id: 'unsafe',   page: 'report.html?about=unsafe', say: 'Opening the report page. A person reads these.',
-      when: /\b(bull(y|ied|ying|ies)|harass\w*|threat\w*|blackmail\w*|creep(y|s)?|stalk\w*|groom(ed|ing|er)|unsafe|scared|report|abus(e|ed|ive)|hate comments?|mean to me|being mean|dibully|bully\w*|dirundung|perundungan|diancam|ancam\w*|diperas|dilecehkan|pelecehan|laporkan|lapor|takut|melapor|denunciar|ameac\w*|assedi\w*|acos\w*|amenaz\w*)\b/ },
+      first: HURT,
+      when: /\b(creep(y|s)?|stalk\w*|unsafe|scared|report|hate comments?|mean to me|being mean|laporkan|lapor|takut|melapor|denunciar)\b/, unless: MAKING },
     { id: 'bug',      page: 'report.html?about=bug', say: 'Opening the report page.',
-      when: /\b(broken|bug|does ?n.?t work|not working|won.?t (load|open|work|export)|crash\w*|error|rusak|error|ga bisa|gak bisa|tidak bisa|nao funciona|no funciona)\b/ },
+      when: /\b(broken|bug|does ?n.?t work|not working|won.?t (load|open|work|export)|crash\w*|error|rusak|ga bisa|gak bisa|tidak bisa|nao funciona|no funciona)\b/,
+      /* "Gak bisa potong video": not a fault, somebody who does not know how. */
+      unless: /\b(ga|gak|nggak|tidak) bisa (di)?(potong|motong|edit|ngedit|mengedit|gabung|bikin|buat|main|masuk|login)\w*/ },
     { id: 'make',     page: 'trends.html', say: 'Opening Studio.',
       when: /^\W*(open |go to |the |buka )*studio\W*$/ },
     { id: 'studio',   page: 'analytics.html', say: 'Opening your channel analytics.',
@@ -99,7 +123,7 @@
     { id: 'hype',     page: 'hype.html',      say: 'Opening Hype Lab.',
       when: /\b(hype|boring bit|attention|retention|flat seconds|slow (bit|part)s?|boring|bosan|membosankan|parte lenta|bagian lambat)\b/ },
     { id: 'games',    page: 'game.html',      say: 'Opening Games.',
-      when: /\b(game|games|play|bored|fun|reaction|typing|flap|target|aim|main(?! (?:page|menu))|mainin|permainan|balapan ketik|jogar|jogos?|jugar|juegos?)\b/ },
+      when: /\b(game|games|play|bored|fun|reaction|typing|flap|target|aim|main(?! (?:page|menu))|mainin|permainan|balapan ketik|jogar|jogos?|jugar|juegos?)\b/, unless: MAKING },
     { id: 'socials',  page: 'socials.html',   say: 'Opening Socials.',
       when: /\b(social|socials|friends|community|feed|club|teenverse|teman|komunitas|amigos|comunidade|clubs)\b/ },
     { id: 'history',  page: 'history.html',   say: 'Opening your History.',
@@ -111,7 +135,7 @@
     { id: 'profile',  page: 'profile.html',   say: 'Opening your Profile.',
       when: /\b(profile|account|my name|avatar|sign in|log in|login|signin|sign up|akun|masuk|daftar|profil|conta|perfil|cuenta|password|username)\b/ },
     { id: 'family',   page: 'parent.html',    say: 'Opening the Family Dashboard.',
-      when: /\b(parents?|parental|family|shield|block(ing)?|safe(ty)?|controls?|screen time|parents?|orang tua|ortu|mama|papa|pais|padres)\b/ },
+      when: /\b(parents?|parental|family|shield|block(ing)?|safe(ty)?|controls?|screen time|parents?|orang tua|ortu|mama|papa|pais|padres)\b/, unless: MAKING },
     /* Late, for the same reason: "edit a photo" and "an idea for a video" both
        have its words in them and neither is about the timeline. */
     { id: 'editor',   page: 'editor.html',    say: 'Opening the Editor.',
@@ -131,7 +155,8 @@
     /* Accents off: "título" and "titulo" are the same request. */
     var t = String(text || '').toLowerCase();
     try { t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) {}
-    for (var i = 0; i < GO.length; i++) if (GO[i].when.test(t)) return GO[i];
+    for (var i = 0; i < GO.length; i++) if (GO[i].first && GO[i].first.test(t)) return GO[i];
+    for (var j = 0; j < GO.length; j++) if (GO[j].when.test(t) && !(GO[j].unless && GO[j].unless.test(t))) return GO[j];
     return null;
   }
 
@@ -251,8 +276,10 @@
      asked to CHOOSE from that table rather than to answer freely — the reply is
      one id or the word "no". A model that cannot be wrong about the URL cannot
      send anybody to a page that does not exist. */
+  function free() { busy = false; var b = document.getElementById('ncaGo'); if (b) b.disabled = false; }
   function askAI(text) {
     if (typeof window.ncAsk !== 'function') {
+      free();
       say('I do not know how to do that one, and the AI is not loaded to ask. Try the rail on the left.', true);
       return;
     }
@@ -265,9 +292,9 @@
       'Which ONE of these pages should they be taken to?\n' + ids + '\n' +
       'Answer with the single id and nothing else. If none of them genuinely fits ' +
       'what they asked for, answer exactly: no';
-    window.ncAsk(prompt, { maxTokens: 12, temperature: 0 }).then(function (r) {
-      busy = false;
-      var go2 = document.getElementById('ncaGo'); if (go2) go2.disabled = false;
+    /* Inside a promise, so that a failure of any kind gives the box back. */
+    Promise.resolve().then(function () { return window.ncAsk(prompt, { maxTokens: 12, temperature: 0 }); }).catch(function () { return null; }).then(function (r) {
+      free();
       if (!r || r.err) {
         say('I could not reach the AI to work that one out. The rail on the left has everything.', true);
         return;
@@ -499,7 +526,7 @@
   }
 
   function boot() {
-    if (SKIP.test(location.pathname)) return;
+    if (SKIP.test(window.ncPagePath ? window.ncPagePath() : location.pathname)) return;
     if (seen()) return;
     /* Waits rather than gives up. Somebody who opened the menu in the first
        three seconds is the reader this card is most for — they are looking

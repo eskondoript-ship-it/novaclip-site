@@ -10,7 +10,7 @@
 <script>/* A browser that blocks site storage throws on the word localStorage, and a page that trips on it stops there. Then a copy in memory stands in: nothing is kept, everything works. */
 ['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){var m=new Map();try{Object.defineProperty(window,n,{configurable:true,value:{getItem:function(k){return m.has(String(k))?m.get(String(k)):null},setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},clear:function(){m.clear()},key:function(i){return Array.from(m.keys())[i]||null},get length(){return m.size}}})}catch(x){}}});</script>
 <script>/* Indonesian first: see i18n-id-early.js. The same choice nova.js makes. */
-(function(){try{var s=localStorage,l=s.getItem('nc_lang');if(!l||s.getItem('nc_lang_auto')==='1'){l='en';(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en']).some(function(x){x=String(x).toLowerCase().split(/[-_]/)[0];x={'in':'id',iw:'he'}[x]||x;return/^(en|zh|hi|es|ar|fr|bn|pt|ru|ur|id|de|ja|tr|ko|fa|uk|it|pl|vi)$/.test(x)&&(l=x)})}if(l!=='id')return;var e=document.createElement('script');e.src='i18n-id-early.js';e.async=true;e.fetchPriority='high';document.head.appendChild(e)}catch(e){}})()</script>
+(function(){try{var s=localStorage,l=s.getItem('nc_lang');if(!l||s.getItem('nc_lang_auto')==='1'){l='en';(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en']).some(function(x){x=String(x).toLowerCase().split(/[-_]/)[0];x={'in':'id',iw:'he'}[x]||x;return/^(en|zh|hi|es|ar|fr|bn|pt|ru|ur|id|de|ja|tr|ko|fa|uk|it|pl|vi)$/.test(x)&&(l=x)})}self.ncLang1=l;if(l!=='id')return;var e=document.createElement('script');e.src='i18n-id-early.js';e.async=true;e.fetchPriority='high';document.head.appendChild(e)}catch(e){}})()</script>
 <script>/* Theme before first paint, same as every other page. */
 (function(){try{var p=localStorage.getItem('nc_theme')||'system';
 var s=localStorage.getItem('nc_skin')||'';
@@ -44,7 +44,8 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
      address carries ?en=1, which is what the copy's "read the English" link uses —
      and then the document is marked translate="no", so nova.js's phrase layer
      does not turn half of the English back into Indonesian. -->
-<script>try{if(localStorage.getItem('nc_lang')==='id'){if(!/[?&]en=1/.test(location.search))location.replace('/terms-id.html'+location.hash);else document.addEventListener('DOMContentLoaded',function(){var w=document.querySelector('.wrap');if(w)w.setAttribute('translate','no');});}}catch(e){}</script>
+<script>/* ncLang1: the choice made at the top, which also knows the browser's language on a first visit. */
+try{if((self.ncLang1||localStorage.getItem('nc_lang'))==='id'){if(!/[?&]en=1/.test(location.search))location.replace('/terms-id.html'+location.hash);else document.addEventListener('DOMContentLoaded',function(){var w=document.querySelector('.wrap');if(w)w.setAttribute('translate','no');});}}catch(e){}</script>
 <link rel='icon' href='logo.svg' type='image/svg+xml'>
 
 <!-- WHY THIS PAGE READS THE WAY IT DOES
@@ -88,6 +89,7 @@ strong { color:var(--nc-text,#f4f4f6); }
 code { background:var(--nc-bg3,rgba(255,255,255,0.07)); padding:2px 7px;
        border-radius:6px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:0.9em; }
 a { color:#4CC9F0; }
+html[data-theme="light"] a { color:#00667A; }
 table { width:100%; border-collapse:collapse; margin:6px 0 14px; font-size:0.94rem; }
 th, td { text-align:left; padding:9px 10px; vertical-align:top;
          border-bottom:1px solid var(--nc-line,rgba(255,255,255,0.1)); }
@@ -112,7 +114,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
   html, body { background:#fff !important; color:#000 !important; }
   body { display:block; padding:0; font-size:11pt; line-height:1.5; }
   .wrap { max-width:none; }
-  .top, .print, nav, header, footer, .jr-pill, #nc-consent, .nc-nav, .nav { display:none !important; }
+  .top, .print, nav, header, footer, #ncbar, #ncpts, html:root body #ncpts, #ncgear, #nccookie, #nchq-btn, #nchq-card, #ncguidebtn, #ncaskbtn { display:none !important; }
   h1 { font-size:20pt; }
   h2 { font-size:13pt; margin:16pt 0 5pt; }
   h3 { font-size:11.5pt; }
@@ -143,7 +145,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
   <h1>Terms of Use</h1>
   <p class='lede big'>The rules for using NovaClip. Same as the privacy page:
      written to be read by the people it applies to, most of whom are teenagers.</p>
-  <p class='updated'>Last updated 26 December 2026 · NovaClip · novaclip.org ·
+  <p class='updated'>Last updated 30 December 2026 · NovaClip · novaclip.org ·
      <a href='/privacy.html'>Privacy policy</a></p>
 
   <div class='card'>
@@ -155,7 +157,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
     <li>The Photos and Footage libraries are free to use. Credit whoever made what you use — there is a button that writes the line for you.</li>
     <li>If something here is yours and shouldn't be, email us with <em>copyright</em> in the subject and we will act.</li>
       <li>The <strong>AI can be wrong</strong>. It is a starting point, not advice, and never a substitute for a person.</li>
-      <li>Almost everything lives <strong>in your browser</strong>. Clear your data and it is gone — there is no copy on our side.</li>
+      <li>Almost everything lives <strong>in your browser</strong>. Clear your data and it is gone, except what your account keeps on our server.</li>
       <li>Subscriptions renew until you cancel. <strong>Cancel any time</strong>, and you keep what you paid for until the period ends.</li>
     </ul>
   </div>
@@ -185,7 +187,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
   <p>Parents: the <a href='/parent.html'>parent dashboard</a> is where the screen-time
      limits, the content blocking and the activity overview live.</p>
 
-  <h2>3. Your account is a code, and optionally a username</h2>
+  <h2>3. Your account is a key this browser keeps, and optionally a username</h2>
   <p>This browser holds the key to your account. A username and password, or a
      <strong>recovery code</strong> you make on the profile page, open it on another device.
      Whoever has the recovery code can open the account, so treat it like a key. The friend
@@ -329,7 +331,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
   <p>When paying is switched off, the pricing page says so and nothing can be bought.</p>
 
   <h2>8. Other people's services</h2>
-  <p>NovaClip connects to YouTube, Google, Stripe, Xendit, map providers and a handful of
+  <p>NovaClip connects to YouTube, Google, Stripe, Xendit and a handful of
      others, listed in the <a href='/privacy.html'>privacy policy</a>. Those
      services have their own terms, and when you use a NovaClip feature that
      depends on one, you are agreeing to theirs as well as ours.</p>
@@ -363,8 +365,8 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
      disable the material; if we think it is not, we will say so and why rather than
      ignoring it.</p>
   <p><strong>If we remove something of yours, you can tell us we got it wrong.</strong>
-     Reply to the same address and we will look again. Nothing on this site is
-     removed by an automatic system without a person involved.</p>
+     Reply to the same address and we will look again. No copyright removal is made by
+     an automatic system without a person involved.</p>
   <p><strong>Doing it repeatedly ends the account.</strong> Somebody who keeps posting
      work they have no right to loses access — and we would rather write that down
      here than surprise anybody with it later.</p>

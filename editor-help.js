@@ -441,7 +441,7 @@
       'unicode-bidi:plaintext}' +
     '.nchlp-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.1);' +
       'background:linear-gradient(120deg,rgba(167,139,250,.22),rgba(56,189,248,.14))}' +
-    '.nchlp-head h4{margin:0;font:700 14px/1.3 inherit;flex:1}' +
+    '.nchlp-head h4{margin:0;font-weight:700;font-size:14px;line-height:1.3;font-family:inherit;flex:1}' +
     '.nchlp-x{border:0;background:transparent;color:#9aa8c3;font-size:19px;line-height:1;cursor:pointer;padding:2px 4px}' +
     '.nchlp-x:hover{color:#fff}' +
     '.nchlp-body{padding:12px 14px;overflow:auto;flex:1}' +
@@ -456,7 +456,7 @@
     '.nchlp-ask{padding:10px 14px 12px;border-top:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.18)}' +
     '.nchlp-explain{width:100%;margin-bottom:8px;padding:10px 12px;border-radius:11px;cursor:pointer;' +
       'border:1px solid rgba(56,189,248,.4);background:rgba(56,189,248,.14);color:#dff1ff;' +
-      'font:700 12.5px/1.3 inherit;text-align:left}' +
+      'font-weight:700;font-size:12.5px;line-height:1.3;font-family:inherit;text-align:left}' +
     '.nchlp-explain:hover{background:rgba(56,189,248,.26);color:#fff}' +
     '.nchlp-explain:before{content:"\\1F50D  "}' +
     '.nchlp-explain[disabled]{opacity:.6;cursor:default}' +
@@ -465,13 +465,13 @@
       'background:rgba(255,255,255,.06);color:#e8edf8;font:inherit}' +
     '.nchlp-row input::placeholder{color:#7f8db0}' +
     '.nchlp-row button{padding:8px 13px;border-radius:9px;border:0;background:#7c5cff;color:#fff;' +
-      'font:600 13px/1 inherit;cursor:pointer}' +
+      'font-weight:600;font-size:13px;line-height:1;font-family:inherit;cursor:pointer}' +
     '.nchlp-row button[disabled]{opacity:.55;cursor:default}' +
     '.nchlp-ans{margin-top:9px;white-space:pre-wrap;color:#dbe4f7;unicode-bidi:plaintext}' +
     '.nchlp-ans.bad{color:#fca5a5}' +
     '.nchlp-more{margin-top:9px;display:flex;flex-wrap:wrap;gap:5px}' +
     '.nchlp-more button{padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.14);' +
-      'background:rgba(255,255,255,.05);color:#b9c6e0;font:500 11px/1.4 inherit;cursor:pointer}' +
+      'background:rgba(255,255,255,.05);color:#b9c6e0;font-weight:500;font-size:11px;line-height:1.4;font-family:inherit;cursor:pointer}' +
     '.nchlp-more button:hover{color:#fff;border-color:rgba(255,255,255,.3)}' +
     '@media (max-width:700px){.nchlp-card{left:3vw!important;right:3vw;width:94vw;bottom:74px!important;top:auto!important}}' +
     /* Once, ever, on a first visit: the button says hello rather than the card

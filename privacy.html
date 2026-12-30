@@ -10,7 +10,7 @@
 <script>/* A browser that blocks site storage throws on the word localStorage, and a page that trips on it stops there. Then a copy in memory stands in: nothing is kept, everything works. */
 ['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){var m=new Map();try{Object.defineProperty(window,n,{configurable:true,value:{getItem:function(k){return m.has(String(k))?m.get(String(k)):null},setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},clear:function(){m.clear()},key:function(i){return Array.from(m.keys())[i]||null},get length(){return m.size}}})}catch(x){}}});</script>
 <script>/* Indonesian first: see i18n-id-early.js. The same choice nova.js makes. */
-(function(){try{var s=localStorage,l=s.getItem('nc_lang');if(!l||s.getItem('nc_lang_auto')==='1'){l='en';(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en']).some(function(x){x=String(x).toLowerCase().split(/[-_]/)[0];x={'in':'id',iw:'he'}[x]||x;return/^(en|zh|hi|es|ar|fr|bn|pt|ru|ur|id|de|ja|tr|ko|fa|uk|it|pl|vi)$/.test(x)&&(l=x)})}if(l!=='id')return;var e=document.createElement('script');e.src='i18n-id-early.js';e.async=true;e.fetchPriority='high';document.head.appendChild(e)}catch(e){}})()</script>
+(function(){try{var s=localStorage,l=s.getItem('nc_lang');if(!l||s.getItem('nc_lang_auto')==='1'){l='en';(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en']).some(function(x){x=String(x).toLowerCase().split(/[-_]/)[0];x={'in':'id',iw:'he'}[x]||x;return/^(en|zh|hi|es|ar|fr|bn|pt|ru|ur|id|de|ja|tr|ko|fa|uk|it|pl|vi)$/.test(x)&&(l=x)})}self.ncLang1=l;if(l!=='id')return;var e=document.createElement('script');e.src='i18n-id-early.js';e.async=true;e.fetchPriority='high';document.head.appendChild(e)}catch(e){}})()</script>
 <script>/* Theme before first paint, same as every other page. */
 (function(){try{var p=localStorage.getItem('nc_theme')||'system';
 var s=localStorage.getItem('nc_skin')||'';
@@ -38,7 +38,7 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#050505">
 <title>Privacy — NovaClip</title>
-<meta name='description' content='What NovaClip stores, what leaves your device and what does not. No advertising, no email addresses, no biometrics, and one measurement tool you can switch off.'>
+<meta name='description' content='What NovaClip stores, what leaves your device and what does not. No advertising, no email needed for an account, no biometrics, and one measurement tool you can switch off.'>
 <link rel='canonical' href='https://novaclip.org/privacy.html'>
 <link rel='alternate' hreflang='en' href='https://novaclip.org/privacy.html'>
 <link rel='alternate' hreflang='id' href='https://novaclip.org/privacy-id.html'>
@@ -48,7 +48,8 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
      address carries ?en=1, which is what the copy's "read the English" link uses —
      and then the document is marked translate="no", so nova.js's phrase layer
      does not turn half of the English back into Indonesian. -->
-<script>try{var l=localStorage.getItem('nc_lang');if(l==='id'||l==='pt'){if(!/[?&]en=1/.test(location.search))location.replace('/privacy-'+l+'.html'+location.hash);}}catch(e){}</script>
+<script>/* ncLang1: the choice made at the top, which also knows the browser's language on a first visit. */
+try{var l=self.ncLang1||localStorage.getItem('nc_lang');if(l==='id'||l==='pt'){if(!/[?&]en=1/.test(location.search))location.replace('/privacy-'+l+'.html'+location.hash);}}catch(e){}</script>
 <link rel='icon' href='logo.svg' type='image/svg+xml'>
 
 <!-- WHY THIS PAGE READS THE WAY IT DOES
@@ -91,6 +92,7 @@ strong { color:var(--nc-text,#f4f4f6); }
 code { background:var(--nc-bg3,rgba(255,255,255,0.07)); padding:2px 7px;
        border-radius:6px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:0.9em; }
 a { color:#4CC9F0; }
+html[data-theme="light"] a { color:#00667A; }
 table { width:100%; border-collapse:collapse; margin:6px 0 14px; font-size:0.94rem; }
 th, td { text-align:left; padding:9px 10px; vertical-align:top;
          border-bottom:1px solid var(--nc-line,rgba(255,255,255,0.1)); }
@@ -124,7 +126,7 @@ a.back { margin-bottom:0; }
   html, body { background:#fff !important; color:#000 !important; }
   body { display:block; padding:0; font-size:11pt; line-height:1.5; }
   .wrap { max-width:none; }
-  .top, .print, nav, header, footer, .jr-pill, #nc-consent, .nc-nav, .nav { display:none !important; }
+  .top, .print, nav, header, footer, #ncbar, #ncpts, html:root body #ncpts, #ncgear, #nccookie, #nchq-btn, #nchq-card, #ncguidebtn, #ncaskbtn { display:none !important; }
   h1 { font-size:20pt; }
   h2 { font-size:13pt; margin:16pt 0 5pt; }
   h3 { font-size:11.5pt; }
@@ -199,8 +201,6 @@ a.back { margin-bottom:0; }
         a bad export can be looked into. It does not contain your name, your
         account or anything about you. It is not in the video file and it is not sent anywhere,
         unless you add it to a report yourself</li>
-    <li>A list of sign-in attempts on this device, so you can see anything you do not
-        recognise. It stays here and is never sent</li>
     <li>Parent settings: the screen-time limits, and a note that a parent PIN has been set.
         <strong>The PIN itself is not kept here</strong>: our server checks it, as the table below says</li>
     <li>Who set up the Family Dashboard: <strong>the parent's own name</strong> and whether
@@ -242,7 +242,8 @@ a.back { margin-bottom:0; }
   <p>No API key of any kind is stored here. NovaClip's AI runs through our own
      server, so you never have to hand a key to a web page — and a version of
      this site that asked you to has had that box removed.</p>
-  <p>Clearing your browser data deletes all of it. We have no copy of your videos and projects
+  <p>Clearing your browser data deletes all of it from this device. What your account keeps on our
+     server stays there until you delete the account. We have no copy of your videos and projects
      to restore it from, which is the trade for not holding your information.</p>
 
   <h2>Accounts, and why they have no name on them</h2>
@@ -275,9 +276,14 @@ a.back { margin-bottom:0; }
   </ul>
   <p>We chose this deliberately. Collecting email addresses and passwords from
      under-18s means holding data that can be breached, and it means a password
-     a young person has probably reused elsewhere. So we hold neither. What our
-     server stores for your account is the progress you saved and the time you
-     saved it — no name, no email, nothing you did not type in yourself.</p>
+     a young person has probably reused elsewhere. So an account needs
+     neither.</p>
+  <p><strong>For an account, our server keeps</strong> the progress you saved and when; your
+     username, display name and picture if you set them; the age you gave; your posts, friends,
+     groups, lessons and certificates (with the name printed on them); your plan and the payment
+     company's reference numbers; and any warnings. If a parent uses the Family Dashboard it also
+     keeps their rules and the email address they confirmed, and their name if they turn on
+     teaching. The table further down says when each of these is sent.</p>
   <p><strong>One correction, because this page used to say something stronger than the
      truth.</strong> It said the server held "nothing that identifies you". Our
      leaderboard also has to know who claimed a name, so that somebody else cannot
@@ -364,7 +370,7 @@ a.back { margin-bottom:0; }
     <tr><td>Do the first thing that needs an account: earn a coin, save an edit, ask the AI, join the community, buy a plan</td><td>Nothing about you. Our server makes an account number and a key for this browser</td><td>Our Cloudflare Worker. Just reading the site makes no account, and nothing is made before you answer the age question</td></tr>
     <tr><td>Tell the AI you want to hurt yourself</td><td>Nothing more than the question itself</td><td>Our worker answers straight away with people you can call, without asking an AI. It does not store the message, count it or tell anybody</td></tr>
     <tr><td>Post, add a friend or start a group</td><td>What you wrote, your display name and your picture. A friend is given a <b>friend code</b>, which can only ask to be friends</td><td>Our Cloudflare Worker. The main feed is public; a group's posts are only sent to its members. Your account number is never shown to anybody. <b>Every message is checked by a list of rules before it is posted</b>, and may be read by a safety model running on Cloudflare. A message that is stopped is not published. If it was meant to hurt somebody, was sexual, or asked for pictures or a meeting, your account keeps a count of warnings for 30 days; the last two kinds, and any the model holds back, are shown to a moderator with your display name</td></tr>
-    <tr><td>Report a post</td><td>Which post, the reason you gave, and a scrambled form of your internet address so one person counts once</td><td>Our moderators see the post and the reason, never who reported it</td></tr>
+    <tr><td>Report a post</td><td>Which post, the reason you gave, and a scrambled form of your internet address so one person counts once</td><td>Our moderators see the post, the display name on it and the reason, never who reported it. A copy of the words is kept for them, also if the post is deleted; <b>how long</b> is further down</td></tr>
     <tr><td>Paying for a plan or a course by card</td><td>Which plan, the currency, monthly or yearly, an email address if you typed one, and a ticket: random characters that let the payment reach your account and can do nothing else. <b>Your card is typed on Stripe's own page and never reaches NovaClip</b></td><td>Our payment worker and <b>Stripe</b>. Stripe tells us when it is paid, renewed, cancelled or refunded, and your plan is switched on or off to match. We keep Stripe's reference numbers for the payment with your account number</td></tr>
     <tr><td>Paint a thumbnail with the AI</td><td>The description you typed</td><td>The same worker, and on to Google's picture model or one on Cloudflare. The one on Cloudflare first has the description read by a safety model, and draws nothing if it does not pass</td></tr>
     <tr><td>Use the AI</td><td>A short signed pass from our accounts worker: a scrambled number that stands for your account &mdash; not your code, your username or your name &mdash; and the name of your plan</td><td>Our AI worker, so your monthly AI allowance follows your account on every device instead of being counted per browser. The pass is good for a day, and it is not passed on to Google</td></tr>
@@ -393,11 +399,10 @@ a.back { margin-bottom:0; }
     <tr><td>Connect YouTube in Post everywhere</td><td>A separate permission to <b>upload</b> videos to your channel and to see which channel it is. Then, for each post you send: the video, its title, description and hashtags, the time you picked, who can see it, and your answers about children and AI. Nothing goes until you press the button</td><td>YouTube, straight from your browser: our servers never receive the video or the permission. The permission is kept for that tab only, for under an hour, and Disconnect ends it at Google. Your queue and its videos stay on this device until you remove them or they are up everywhere. A video that reached YouTube stays there until you delete it there. The <a href='https://www.youtube.com/t/terms' target='_blank' rel='noopener'>YouTube Terms of Service</a> and the <a href='https://policies.google.com/privacy' target='_blank' rel='noopener'>Google Privacy Policy</a> apply, and you can take the permission back on <a href='https://myaccount.google.com/permissions' target='_blank' rel='noopener'>Google's permissions page</a></td></tr>
     <tr><td>Connect a YouTube channel</td><td>Your permission for this browser tab to <b>see</b> your channel and its statistics. What the channel earns, and reading comments for the parent's scanner, are asked for separately and only if you press for them. Google's permission for comments also allows managing them; NovaClip only reads with it, and gives it back when the scan is done</td><td>YouTube API Services, straight from your browser: our servers never receive the permission. It is kept for that tab only, for under an hour. Signing out ends it at Google. The numbers are shown on the page and not kept. The <a href='https://www.youtube.com/t/terms' target='_blank' rel='noopener'>YouTube Terms of Service</a> and the <a href='https://policies.google.com/privacy' target='_blank' rel='noopener'>Google Privacy Policy</a> apply, and you can take the permission back on <a href='https://myaccount.google.com/permissions' target='_blank' rel='noopener'>Google's permissions page</a></td></tr>
     <tr><td>Put NovaCoins in a gift</td><td>How many coins, and which account made the gift and which one opened it, so the coins are given once</td><td>Our Cloudflare Worker, for 90 days. The notes and pictures in a gift are in the link itself and are not sent to us</td></tr>
-    <tr><td>Use the globe or map views</td><td>The place being looked at</td><td>Google Maps and ArcGIS map tiles</td></tr>
-    <tr><td>Use meme templates</td><td>The caption text</td><td>memegen.link, which draws the image</td></tr>
+    <tr><td>Use meme templates</td><td>Opening the list sends nothing about you. The caption text goes with some templates</td><td><b>imgflip.com</b>, where the list and its pictures come from, and <b>memegen.link</b>, which has more templates and draws the caption on them. Both see your IP address</td></tr>
     <tr><td>Open the <b>Photos</b> library in the editor</td><td>What you searched for, or the category you pressed</td><td>Wikipedia's own API, and the picture you choose is fetched from Wikimedia. No account, no key, nothing about you attached to the request</td></tr>
     <tr><td>Open the <b>Footage</b> library in the editor</td><td>What you searched for, or the category you pressed</td><td>Wikimedia Commons' own API, and the clip you choose is fetched from Wikimedia. Same as above — no account, no key. Only clips that are free to reuse are shown, and who made each one is saved on your device under <b>Credits</b> so you can name them</td></tr>
-    <tr><td>Load any page</td><td>Nothing extra</td><td>Some libraries load from jsDelivr and unpkg. They see your IP address, the way any website you visit does. Nothing about you is sent with the request. <b>Typefaces are no longer fetched from Google Fonts</b> — the two that were have been removed, so the site now uses only fonts already on your device or served from novaclip.org</td></tr>
+    <tr><td>Load any page</td><td>Nothing extra</td><td>A few features load a library from jsDelivr, which sees your IP address, the way any website you visit does. Nothing about you is sent with the request. <b>Typefaces are no longer fetched from Google Fonts</b> — the two that were have been removed, so the site now uses only fonts already on your device or served from novaclip.org</td></tr>
     <tr><td>The <b>k-ID age check</b>, which is being tested and <b>only the owner of NovaClip can switch on</b></td><td>The age you gave, and your internet address so the country can be worked out. If the law where you are says a parent has to agree first, the email address you type for that parent. This browser also keeps a key and a session number from k-ID so it is not asked again. Once the check is passed, our server confirms the answer with k-ID and keeps <b>the k-ID session number, the age band k-ID reports (for example "minor" or "adult") whether a grown-up is linked, and which features are switched on or off</b>, tied to your account code if you are signed in. It does <b>not</b> keep your date of birth</td><td>k-ID (their test service for now), which emails the parent and tells this page and our server the answer. What our server kept expires after 400 days, and is removed sooner if k-ID tells us the session was deleted</td></tr>
     <tr><td>Send a report</td><td>What you write, which page it is about, and an email address if you give one</td><td>Our Cloudflare Worker. Only the owner of NovaClip can read it, and it is deleted after 90 days</td></tr>
   </table>
@@ -445,10 +450,10 @@ a.back { margin-bottom:0; }
        border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04)'>
     <p id='consentnow' style='margin:0 0 10px;font-weight:700'>Checking…</p>
     <button type='button' id='consentyes' style='min-height:44px;padding:11px 16px;margin-right:8px;
-      border-radius:11px;border:0;cursor:pointer;font:700 14px inherit;background:#00F0FF;color:#04121a'>
+      border-radius:11px;border:0;cursor:pointer;font-weight:700;font-size:14px;font-family:inherit;background:#00F0FF;color:#04121a'>
       Yes, count my visits</button>
     <button type='button' id='consentno' style='min-height:44px;padding:11px 16px;
-      border-radius:11px;cursor:pointer;font:700 14px inherit;background:transparent;
+      border-radius:11px;cursor:pointer;font-weight:700;font-size:14px;font-family:inherit;background:transparent;
       color:inherit;border:1px solid rgba(255,255,255,.2)'>No, do not</button>
   </div>
   <script>
@@ -500,8 +505,11 @@ a.back { margin-bottom:0; }
      groups, lessons and certificates from our server (we keep the payment company's reference number for a
      payment). A parent's PIN is needed if rules are set. Warnings lapse after 30 days. A claimed
      leaderboard name held without an account lapses after <strong>90 days</strong>.
-     The short-lived counters behind the rate limits expire within minutes. There is
-     nothing on our side we keep "just in case".</p>
+     The counters behind the rate limits expire within minutes; the ones that count per day
+     (codes emailed, gifts, reports) after <strong>26 hours</strong>, and the count of wrong parent PINs
+     after <strong>seven days</strong>. A message that was reported or stopped, with the display name on
+     it, waits in the moderators' list until one of them has looked, and leaves it <strong>90 days after a
+     moderator</strong> dealt with it, the next time that list is used.</p>
   <p><strong>Where it goes:</strong> our workers run on Cloudflare, and the AI features
      pass your prompt to Google's Gemini or to an AI model on Cloudflare. Both are American companies operating in
      Europe, so some of this is processed outside the EU under the standard
@@ -514,8 +522,9 @@ a.back { margin-bottom:0; }
 
   <h2>Age</h2>
   <p>NovaClip is for people aged 13 and over. The site asks your age once and
-     will not let you in below 13. If you tell us you are under 13 we do not
-     keep what you typed — you are simply not let in.</p>
+     will not let you in below 13. If you tell us you are under 13
+     we keep that answer and nothing else about it, so the site stays closed on this device, and
+     on your account if you are signed in.</p>
   <p>NovaClip is built for people aged 13 to 18. If you tell us you are 19 or
      over you can still use the creative tools, but Community, Socials and the
      Academy — the places where teenagers post, make friends and teach each

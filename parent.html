@@ -45,6 +45,8 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#050505">
 <title>NovaClip — Family Dashboard</title>
+<meta name='description' content='Parental controls for NovaClip: a daily limit, quiet hours, a PIN, and a look at what your teenager is working on.'>
+<link rel='canonical' href='https://novaclip.org/parent.html'>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
 body { background: var(--nc-bg,#05060A); color: var(--nc-text,#EAF2FF); min-height: 100vh; }
@@ -323,7 +325,7 @@ html[data-theme="dark"]{
 .pdtab{ flex:0 0 auto; display:flex; align-items:center; gap:7px; padding:10px 13px;
   border:0; border-bottom:2px solid transparent; border-radius:9px 9px 0 0;
   background:none; cursor:pointer; white-space:nowrap;
-  font:600 .82rem/1 inherit; color:var(--pd-mute); transition:background .18s,color .18s; }
+  font-weight:600;font-size:.82rem;line-height:1;font-family:inherit; color:var(--pd-mute); transition:background .18s,color .18s; }
 .pdtab svg{ width:15px; height:15px; flex:0 0 auto; }
 .pdtab:hover{ color:var(--pd-ink); background:var(--pd-chip); }
 .pdtab[aria-selected="true"]{ color:var(--pd-sage-dark); background:var(--pd-sage-soft);

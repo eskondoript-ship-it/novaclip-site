@@ -85,6 +85,7 @@ strong { color:var(--nc-text,#f4f4f6); }
 code { background:var(--nc-bg3,rgba(255,255,255,0.07)); padding:2px 7px;
        border-radius:6px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:0.9em; }
 a { color:#4CC9F0; }
+html[data-theme="light"] a { color:#00667A; }
 table { width:100%; border-collapse:collapse; margin:6px 0 14px; font-size:0.94rem; }
 th, td { text-align:left; padding:9px 10px; vertical-align:top;
          border-bottom:1px solid var(--nc-line,rgba(255,255,255,0.1)); }
@@ -109,7 +110,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
   html, body { background:#fff !important; color:#000 !important; }
   body { display:block; padding:0; font-size:11pt; line-height:1.5; }
   .wrap { max-width:none; }
-  .top, .print, nav, header, footer, .jr-pill, #nc-consent, .nc-nav, .nav { display:none !important; }
+  .top, .print, nav, header, footer, #ncbar, #ncpts, html:root body #ncpts, #ncgear, #nccookie, #nchq-btn, #nchq-card, #ncguidebtn, #ncaskbtn { display:none !important; }
   h1 { font-size:20pt; }
   h2 { font-size:13pt; margin:16pt 0 5pt; }
   h3 { font-size:11.5pt; }
@@ -139,7 +140,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
 
   <h1>Ketentuan Penggunaan</h1>
   <p class='lede big'>Aturan untuk menggunakan NovaClip. Sama seperti halaman privasi: ditulis untuk dibaca oleh orang-orang yang diatur olehnya, yang sebagian besar adalah remaja.</p>
-  <p class='updated'>Terakhir diperbarui 26 Desember 2026 · NovaClip · novaclip.org · <a href='/privacy-id.html'>Kebijakan privasi</a></p>
+  <p class='updated'>Terakhir diperbarui 30 Desember 2026 · NovaClip · novaclip.org · <a href='/privacy-id.html'>Kebijakan privasi</a></p>
   <p class='updated' lang='id'><strong>Ini terjemahan bahasa Indonesia.</strong> Kalau ada perbedaan antara terjemahan ini dan versi bahasa Inggris, versi bahasa Inggris yang berlaku. <a href='/terms.html?en=1'>Baca versi bahasa Inggris</a></p>
 
   <div class='card'>
@@ -151,7 +152,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
     <li>Pustaka Foto dan Rekaman bebas dipakai. Cantumkan nama pembuat apa yang kamu pakai — ada tombol yang menuliskan barisnya untukmu.</li>
     <li>Kalau ada sesuatu di sini yang milikmu dan seharusnya tidak ada di sini, kirim email kepada kami dengan <em>copyright</em> di subjeknya dan kami akan bertindak.</li>
       <li><strong>AI bisa salah</strong>. AI adalah titik awal, bukan nasihat, dan tidak pernah menjadi pengganti manusia.</li>
-      <li>Hampir semuanya tersimpan <strong>di browser-mu</strong>. Hapus datamu dan semuanya hilang — tidak ada salinan di pihak kami.</li>
+      <li>Hampir semuanya tersimpan <strong>di browser-mu</strong>. Hapus datamu dan semuanya hilang, kecuali yang disimpan akunmu di server kami.</li>
       <li>Langganan diperpanjang sampai kamu membatalkannya. <strong>Batalkan kapan saja</strong>, dan kamu tetap mendapatkan apa yang sudah kamu bayar sampai periodenya berakhir.</li>
     </ul>
   </div>
@@ -166,7 +167,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
   <p>Kalau kamu di bawah 18 tahun, kamu boleh menggunakan semua yang ada di sini, tetapi <strong>kamu sebaiknya mendapat izin orang tua atau wali sebelum membeli apa pun</strong>. Sebagian besar negara memperlakukan perjanjian yang ditandatangani anak di bawah umur sebagai sesuatu yang bisa dibatalkan orang tua, dan kami lebih suka kamu bertanya dulu daripada berdebat soal itu nanti.</p>
   <p>Orang tua: <a href='/parent.html'>dasbor orang tua</a> adalah tempat batas waktu layar, pemblokiran konten dan ringkasan aktivitas berada.</p>
 
-  <h2>3. Akunmu adalah sebuah kode, dan bisa ditambah nama pengguna</h2>
+  <h2>3. Akunmu adalah kunci yang disimpan browser ini, dan bisa ditambah nama pengguna</h2>
   <p>Browser ini memegang kunci akunmu. Nama pengguna dan kata sandi, atau <strong>kode pemulihan</strong> yang kamu buat di halaman profil, membukanya di perangkat lain. Siapa pun yang memegang kode pemulihan bisa membuka akunnya, jadi perlakukan seperti kunci. Kode teman di halaman Komunitas berbeda dan memang untuk dibagikan.</p>
   <p>Kamu bisa menambahkan <strong>nama pengguna dan kata sandi</strong> di <a href='/profile.html'>halaman profil</a>. Itu cara kedua untuk masuk ke akun yang sama, bukan cara yang lebih kuat — keduanya membuka hal yang sama. Kata sandimu diproses dengan 600.000 putaran PBKDF2 di browser-mu dan tidak pernah dikirim ke kami, dan karena kami tidak menyimpan email, <strong>tidak ada yang bisa meresetnya untukmu</strong>: kode pemulihan adalah jalan kembali.</p>
   <p>Ada dua hal yang mengikuti dari itu, dan keduanya perlu dikatakan terus terang:</p>
@@ -239,7 +240,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
   <p>Saat pembayaran dimatikan, halaman harga mengatakannya dan tidak ada yang bisa dibeli.</p>
 
   <h2>8. Layanan pihak lain</h2>
-  <p>NovaClip terhubung ke YouTube, Google, Stripe, Xendit, penyedia peta dan beberapa layanan lain, yang tercantum di <a href='/privacy-id.html'>kebijakan privasi</a>. Layanan-layanan itu punya ketentuannya sendiri, dan saat kamu memakai fitur NovaClip yang bergantung pada salah satunya, kamu menyetujui ketentuan mereka sekaligus ketentuan kami.</p>
+  <p>NovaClip terhubung ke YouTube, Google, Stripe, Xendit dan beberapa layanan lain, yang tercantum di <a href='/privacy-id.html'>kebijakan privasi</a>. Layanan-layanan itu punya ketentuannya sendiri, dan saat kamu memakai fitur NovaClip yang bergantung pada salah satunya, kamu menyetujui ketentuan mereka sekaligus ketentuan kami.</p>
   <p>Kami tidak bisa membuat janji atas nama mereka, dan kalau salah satunya berubah atau berhenti, fitur yang memakainya juga akan berubah atau berhenti.</p>
   <p>NovaClip tidak berafiliasi dengan, tidak didukung oleh, dan tidak terhubung dengan Google, YouTube, Microsoft, Stripe atau layanan lain mana pun yang berkomunikasi dengannya.</p>
 
@@ -247,7 +248,7 @@ th { color:var(--nc-dim,#8c96ad); font-weight:600; font-size:0.85rem; }
   <p><strong>Pustaka di editor bebas dipakai, dan itu diperiksa, bukan diasumsikan.</strong> Pustaka Foto dan Rekaman hanya menampilkan gambar dan klip yang lisensinya sudah dibaca dan dinyatakan mengizinkan pemakaian ulang dan pengeditan — apa pun yang berdasarkan alasan fair use, lisensi tanpa turunan (no-derivatives) atau lisensi non-komersial tidak dimasukkan, karena mengedit menghasilkan karya turunan dan channel yang dimonetisasi bersifat komersial. Sebagian besar lisensi itu meminta satu hal sebagai gantinya: <strong>cantumkan nama orang yang membuatnya</strong>. Tekan <strong>Kredit</strong> di salah satu pustaka dan kamu akan mendapat baris untuk ditempel di bawah videomu. Hanya butuh sedetik dan itulah seluruh kesepakatannya.</p>
   <p><strong>Klip dari film, TV dan video orang lain adalah hal yang berbeda, dan NovaClip tidak menyediakannya.</strong> Tidak ada durasi yang otomatis aman — tidak ada aturan tiga puluh detik, tidak ada aturan sepuluh persen. Kalau kamu memasukkan rekaman milikmu sendiri yang sebenarnya milik orang lain, boleh tidaknya bergantung pada apa yang kamu lakukan dengannya dan di mana kamu tinggal, dan itu keputusanmu dan risikomu, bukan kami.</p>
   <p><strong>Kalau sesuatu di sini melanggar hak ciptamu, beri tahu kami dan kami akan bertindak.</strong> Kirim email ke <a href='mailto:novacliptools@gmail.com'>novacliptools@gmail.com</a> dengan kata <em>copyright</em> di subjeknya, dan sertakan: karya apa itu, di mana di NovaClip kamu melihatnya, informasi yang cukup untuk kami menemukannya, detail kontakmu, dan pernyataan bahwa kamu pemilik haknya atau bertindak atas nama pemiliknya. Kami berusaha menjawab dalam <strong>lima hari kerja</strong>. Kalau keluhannya benar kami menghapus atau menonaktifkan materinya; kalau menurut kami tidak, kami akan mengatakannya beserta alasannya, bukan mengabaikannya.</p>
-  <p><strong>Kalau kami menghapus sesuatu milikmu, kamu bisa memberi tahu kami bahwa kami salah.</strong> Balas ke alamat yang sama dan kami akan memeriksanya lagi. Tidak ada apa pun di situs ini yang dihapus oleh sistem otomatis tanpa melibatkan manusia.</p>
+  <p><strong>Kalau kami menghapus sesuatu milikmu, kamu bisa memberi tahu kami bahwa kami salah.</strong> Balas ke alamat yang sama dan kami akan memeriksanya lagi. Tidak ada penghapusan karena hak cipta yang dilakukan oleh sistem otomatis tanpa melibatkan manusia.</p>
   <p><strong>Melakukannya berulang kali akan mengakhiri akun.</strong> Seseorang yang terus memposting karya yang tidak berhak dipakainya akan kehilangan akses — dan kami lebih suka menuliskannya di sini daripada mengejutkan siapa pun nanti.</p>
 
   <h2>10. Apa yang tidak kami janjikan</h2>

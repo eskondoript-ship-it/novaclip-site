@@ -328,7 +328,7 @@
       '.nctr .m{padding:8px 9px 9px}',
       '.nctr .m b{display:block;font-size:.82rem;margin-bottom:2px;overflow-wrap:anywhere}',
       '.nctr .grid .more{grid-column:1/-1;margin:4px 0 2px;padding:10px 12px;border-radius:10px;cursor:pointer;',
-        'font:700 12px/1.3 inherit;color:var(--nc-cyan,#00F0FF);background:rgba(0,240,255,.08);',
+        'font-weight:700;font-size:12px;line-height:1.3;font-family:inherit;color:var(--nc-cyan,#00F0FF);background:rgba(0,240,255,.08);',
         'border:1px dashed rgba(0,240,255,.4)}',
       'html[data-theme="light"] .nctr .grid .more{color:#0B7285;background:rgba(11,114,133,.07);',
         'border-color:rgba(11,114,133,.4)}',

@@ -29,7 +29,9 @@
    Pages: network first. Online, you always get the page that is on the server
    — a stale page is how somebody ends up looking at last week's editor. The
    cached copy is the fallback for when the network is not there, and
-   offline.html is the fallback for a page that has never been visited.
+   offline.html is the fallback for a page that has never been visited. A server
+   that does not answer within four seconds counts as no network, if there is a
+   copy to show.
 
    Scripts and styles: network first as well, for the same reason. They pair
    with the HTML, and serving a fresh page beside a script from three deploys
@@ -134,7 +136,7 @@ self.addEventListener('message', (event) => {
     event.waitUntil((async () => {
       const cache = await caches.open(CACHE);
       for (const p of event.data.paths.slice(0, 80)) {
-        if (typeof p !== 'string' || p[0] !== '/' || p[1] === '/' || p.startsWith('/api/') || MEDIA.test(p)) continue;
+        if (typeof p !== 'string' || p[0] !== '/' || p[1] === '/' || p.startsWith('/api/') || p.includes('?') || PRIVATE.test(pathOf(p)) || MEDIA.test(p)) continue;
         if (await cache.match(p)) continue;
         try { const res = await fetch(p); if (res.ok && res.type === 'basic') await cache.put(p, res); } catch (e) {}
       }
@@ -169,38 +171,59 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
   if (MEDIA.test(url.pathname)) return;                 // never worth caching here
 
-  if (req.mode === 'navigate') { event.respondWith(page(req)); return; }
+  if (req.mode === 'navigate') { event.respondWith(page(event)); return; }
   if (IMAGE_OR_FONT.test(url.pathname)) { event.respondWith(quietly(req)); return; }
 
-  event.respondWith(fresh(req));
+  event.respondWith(fresh(event));
 });
+
+/* One page, one address. The site answers at / and /index.html, and at /tools and
+   /tools.html; the menu uses one and the store used to know only the other. */
+function pathOf(address) {
+  const p = new URL(address, self.location.origin).pathname;
+  if (p === '/index.html' || p === '/index') return '/';
+  return p.endsWith('/') || /\.[a-z0-9]+$/i.test(p) ? p : p + '.html';
+}
+/* Pages are kept under their address without what follows the question mark, and
+   the page somebody comes back to from a payment is not kept: its address holds
+   the number of that payment. */
+const PRIVATE = /^\/pay-return\./;
+async function stored(address) {
+  return (await caches.match(pathOf(address))) || (await caches.match(address, { ignoreSearch: true }));
+}
+
+/* A SERVER THAT TAKES THE CALL AND SAYS NOTHING. On a weak connection that is
+   what happens, and a request like that neither answers nor fails, so the stored
+   copy was never used. With a copy here, the network gets four seconds. Its
+   answer is still kept when it does come, for next time. */
+const PATIENCE = 4000;
+async function first(event, key, spare) {
+  const net = fetch(event.request).then((res) => {
+    if (res && res.ok && key) keep(key, res.clone());
+    return res;
+  });
+  const hit = await spare();
+  if (!hit) return net;
+  event.waitUntil(net.catch(() => {}));
+  return Promise.race([net.catch(() => hit), new Promise((ok) => setTimeout(() => ok(hit), PATIENCE))]);
+}
 
 /* A page: the server's copy when there is a network, the last one seen when
    there is not, and an honest offline page when neither exists. */
-async function page(req) {
+async function page(event) {
+  const path = pathOf(event.request.url);
   try {
-    const res = await fetch(req);
-    if (res && res.ok) keep(req, res.clone());
-    return res;
+    return await first(event, PRIVATE.test(path) ? null : path, () => stored(event.request.url));
   } catch (e) {
-    return (await caches.match(req)) ||
-           (await caches.match(req, { ignoreSearch: true })) ||
-           (await caches.match('/offline.html')) ||
+    return (await caches.match('/offline.html')) ||
            new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
   }
 }
 
-/* A script or a stylesheet: current if at all possible. */
-async function fresh(req) {
-  try {
-    const res = await fetch(req);
-    if (res && res.ok) keep(req, res.clone());
-    return res;
-  } catch (e) {
-    const hit = await caches.match(req);
-    if (hit) return hit;
-    throw e;                    // let the page see the failure it would have seen
-  }
+/* A script or a stylesheet: current if at all possible. When there is neither an
+   answer nor a copy, the page sees the failure it would have seen. */
+function fresh(event) {
+  return first(event, event.request, () => caches.match(event.request));
 }
 
 /* A picture or a font: what we already have, and quietly fetch a fresh one

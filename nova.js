@@ -784,7 +784,7 @@ const T = {
   t_stats: { en:"My analytics", zh:"我的数据", hi:"मेरी एनालिटिक्स", es:"Mis analíticas", ar:"تحليلاتي", fr:"Mes analytiques", bn:"আমার অ্যানালিটিক্স", pt:"As minhas análises", ru:"Моя аналитика", ur:"میرے تجزیات", id:"Analitik saya", de:"Meine Analysen", ja:"マイ分析", tr:"Analizlerim", ko:"내 분석", fa:"تحلیل‌های من", uk:"Моя аналітика", it:"Le mie analisi", pl:"Moja analityka", vi:"Phân tích của tôi" },
   t_trend: { en:"Trending topics", zh:"热门话题", hi:"ट्रेंडिंग टॉपिक्स", es:"Temas en tendencia", ar:"المواضيع الرائجة", fr:"Sujets tendance", bn:"ট্রেন্ডিং টপিক", pt:"Tópicos em tendência", ru:"В тренде", ur:"ٹرینڈنگ موضوعات", id:"Topik tren", de:"Trend-Themen", ja:"トレンドの話題", tr:"Trend konular", ko:"인기 주제", fa:"موضوعات پرطرفدار", uk:"У тренді", it:"Argomenti di tendenza", pl:"Popularne tematy", vi:"Chủ đề thịnh hành" },
   studio_h: { en:"NovaClip Studio", zh:"NovaClip 工作室", hi:"NovaClip स्टूडियो", es:"Estudio NovaClip", ar:"استوديو NovaClip", fr:"Studio NovaClip", bn:"NovaClip স্টুডিও", pt:"Estúdio NovaClip", ru:"Студия NovaClip", ur:"NovaClip اسٹوڈیو", id:"Studio NovaClip", de:"NovaClip Studio", ja:"NovaClipスタジオ", tr:"NovaClip Stüdyo", ko:"NovaClip 스튜디오", fa:"استودیو NovaClip", uk:"Студія NovaClip", it:"Studio NovaClip", pl:"Studio NovaClip", vi:"Studio NovaClip" },
-  hero_line1: { en:"Run your <b class=\"n\">channel</b>", zh:"<b class=\"n\">频道</b>像游戏一样运营", hi:"अपना <b class=\"n\">चैनल</b> चलाएँ", es:"Gestiona tu <b class=\"n\">canal</b>", ar:"أدر <b class=\"n\">قناتك</b>", fr:"Gérez votre <b class=\"n\">chaîne</b>", bn:"আপনার <b class=\"n\">চ্যানেল</b> চালান", pt:"Gere o seu <b class=\"n\">canal</b>", ru:"Веди свой <b class=\"n\">канал</b>", ur:"اپنا <b class=\"n\">چینل</b> چلائیں", id:"Kelola <b class=\"n\">channel</b> Anda", de:"Führe deinen <b class=\"n\">Kanal</b>", ja:"<b class=\"n\">チャンネル</b>を運営しよう", tr:"<b class=\"n\">Kanalını</b> yönet", ko:"<b class=\"n\">채널</b>을 운영하세요", fa:"<b class=\"n\">کانال</b> خود را اداره کنید", uk:"Веди свій <b class=\"n\">канал</b>", it:"Gestisci il tuo <b class=\"n\">canale</b>", pl:"Prowadź swój <b class=\"n\">kanał</b>", vi:"Quản lý <b class=\"n\">kênh</b> của bạn" },
+  hero_line1: { en:"Run your <b class=\"n\">channel</b>", zh:"<b class=\"n\">频道</b>像游戏一样运营", hi:"अपना <b class=\"n\">चैनल</b> चलाएँ", es:"Gestiona tu <b class=\"n\">canal</b>", ar:"أدر <b class=\"n\">قناتك</b>", fr:"Gérez votre <b class=\"n\">chaîne</b>", bn:"আপনার <b class=\"n\">চ্যানেল</b> চালান", pt:"Gere o seu <b class=\"n\">canal</b>", ru:"Веди свой <b class=\"n\">канал</b>", ur:"اپنا <b class=\"n\">چینل</b> چلائیں", id:"Kelola <b class=\"n\">channelmu</b>", de:"Führe deinen <b class=\"n\">Kanal</b>", ja:"<b class=\"n\">チャンネル</b>を運営しよう", tr:"<b class=\"n\">Kanalını</b> yönet", ko:"<b class=\"n\">채널</b>을 운영하세요", fa:"<b class=\"n\">کانال</b> خود را اداره کنید", uk:"Веди свій <b class=\"n\">канал</b>", it:"Gestisci il tuo <b class=\"n\">canale</b>", pl:"Prowadź swój <b class=\"n\">kanał</b>", vi:"Quản lý <b class=\"n\">kênh</b> của bạn" },
   hero_line2: { en:"like a <b class=\"m\">game.</b>", zh:"就像玩<b class=\"m\">游戏</b>。", hi:"एक <b class=\"m\">गेम</b> की तरह।", es:"como un <b class=\"m\">juego.</b>", ar:"مثل <b class=\"m\">لعبة.</b>", fr:"comme un <b class=\"m\">jeu.</b>", bn:"একটি <b class=\"m\">গেমের</b> মতো।", pt:"como um <b class=\"m\">jogo.</b>", ru:"как <b class=\"m\">игру.</b>", ur:"ایک <b class=\"m\">گیم</b> کی طرح۔", id:"seperti <b class=\"m\">game.</b>", de:"wie ein <b class=\"m\">Spiel.</b>", ja:"<b class=\"m\">ゲーム</b>のように。", tr:"bir <b class=\"m\">oyun</b> gibi.", ko:"<b class=\"m\">게임</b>처럼.", fa:"مثل یک <b class=\"m\">بازی.</b>", uk:"як <b class=\"m\">гру.</b>", it:"come un <b class=\"m\">gioco.</b>", pl:"jak <b class=\"m\">grę.</b>", vi:"như một <b class=\"m\">trò chơi.</b>" },
   sec1_tag: { en:"LEARN & BUILD", zh:"学习与构建", hi:"सीखें और बनाएँ", es:"APRENDE Y CREA", ar:"تعلّم وابنِ", fr:"APPRENDRE & CRÉER", bn:"শিখুন ও গড়ুন", pt:"APRENDA E CRIE", ru:"УЧИСЬ И СОЗДАВАЙ", ur:"سیکھیں اور بنائیں", id:"BELAJAR & BANGUN", de:"LERNEN & BAUEN", ja:"学び、作る", tr:"ÖĞREN & OLUŞTUR", ko:"배우고 만들기", fa:"یاد بگیر و بساز", uk:"ВЧИСЬ І СТВОРЮЙ", it:"IMPARA E CREA", pl:"UCZ SIĘ I TWÓRZ", vi:"HỌC & XÂY DỰNG" },
   /* ------------------------------------------------------------------
@@ -915,7 +915,7 @@ const T = {
   rw1_t: { en:"Basic Certificate", zh:"基础证书", hi:"बेसिक सर्टिफिकेट", es:"Certificado Básico", ar:"الشهادة الأساسية", fr:"Certificat de base", bn:"বেসিক সার্টিফিকেট", pt:"Certificado Básico", ru:"Базовый сертификат", ur:"بنیادی سرٹیفکیٹ", id:"Sertifikat Dasar", de:"Basis-Zertifikat", ja:"ベーシック証明書", tr:"Temel Sertifika", ko:"베이직 수료증", fa:"گواهی پایه", uk:"Базовий сертифікат", it:"Certificato Base", pl:"Certyfikat Podstawowy", vi:"Chứng chỉ Cơ bản" },
   rw1_d: { en:"The points half. The rest is work you have done.", zh:"积分那一半。其余是你做过的事。", hi:"पॉइंट वाला हिस्सा। बाकी वह काम है जो आपने किया।", es:"La mitad de los puntos. El resto es trabajo hecho.", ar:"نصف النقاط. والباقي عمل أنجزته فعلًا.", fr:"La moitié points. Le reste, c'est le travail fait.", bn:"পয়েন্টের অর্ধেক। বাকিটা তোমার করা কাজ।", pt:"A metade dos pontos. O resto é trabalho feito.", ru:"Половина — очки. Остальное — сделанная работа.", ur:"پوائنٹس والا حصہ۔ باقی وہ کام ہے جو آپ نے کیا۔", id:"Bagian poinnya. Sisanya pekerjaan yang sudah kamu lakukan.", de:"Die Punkte-Hälfte. Der Rest ist getane Arbeit.", ja:"ポイント側の半分。残りは実際にやったこと。", tr:"Puan tarafı. Gerisi yaptığın iş.", ko:"포인트 쪽 절반. 나머지는 해낸 일.", fa:"نیمهٔ امتیازی. بقیه کاری است که کرده‌ای.", uk:"Половина — бали. Решта — зроблена робота.", it:"La metà dei punti. Il resto è lavoro fatto.", pl:"Połowa punktowa. Reszta to wykonana praca.", vi:"Phần điểm. Phần còn lại là việc bạn đã làm." },
   rw2_t: { en:"Advanced Certificate", zh:"进阶证书", hi:"एडवांस्ड सर्टिफिकेट", es:"Certificado Avanzado", ar:"الشهادة المتقدمة", fr:"Certificat avancé", bn:"অ্যাডভান্সড সার্টিফিকেট", pt:"Certificado Avançado", ru:"Продвинутый сертификат", ur:"ایڈوانسڈ سرٹیفکیٹ", id:"Sertifikat Lanjutan", de:"Fortgeschrittenen-Zertifikat", ja:"アドバンス証明書", tr:"İleri Sertifika", ko:"어드밴스드 수료증", fa:"گواهی پیشرفته", uk:"Просунутий сертифікат", it:"Certificato Avanzato", pl:"Certyfikat Zaawansowany", vi:"Chứng chỉ Nâng cao" },
-  rw2_d: { en:"Reviewed by a coach before it is issued.", zh:"颁发前由教练审核。", hi:"जारी होने से पहले कोच जाँचता है।", es:"Revisado por un coach antes de emitirse.", ar:"يراجعها مدرّب قبل إصدارها.", fr:"Relu par un coach avant d'être délivré.", bn:"ইস্যু করার আগে একজন কোচ দেখে নেন।", pt:"Revisto por um coach antes de ser emitido.", ru:"Проверяется наставником перед выдачей.", ur:"جاری ہونے سے پہلے کوچ جائزہ لیتا ہے۔", id:"Ditinjau pelatih sebelum diterbitkan.", de:"Vor der Ausstellung von einem Coach geprüft.", ja:"発行前にコーチが確認します。", tr:"Verilmeden önce bir koç inceler.", ko:"발급 전에 코치가 검토합니다.", fa:"پیش از صدور، مربی بررسی‌اش می‌کند.", uk:"Перед видачею переглядає наставник.", it:"Rivisto da un coach prima del rilascio.", pl:"Przed wydaniem sprawdza go trener.", vi:"Được huấn luyện viên xem trước khi cấp." },
+  rw2_d: { en:"Takes more finished work than Basic.", zh:"比基础证书需要完成更多作品。", hi:"बेसिक से ज़्यादा पूरा किया हुआ काम चाहिए।", es:"Pide más trabajo terminado que el Básico.", ar:"تتطلب عملاً منجزاً أكثر من الأساسية.", fr:"Demande plus de travail terminé que le Basique.", bn:"বেসিকের চেয়ে বেশি শেষ করা কাজ লাগে।", pt:"Pede mais trabalho terminado do que o Básico.", ru:"Нужно больше готовых работ, чем для базового.", ur:"بیسک سے زیادہ مکمل کیا ہوا کام چاہیے۔", id:"Butuh lebih banyak karya jadi daripada Dasar.", de:"Verlangt mehr fertige Arbeit als Basis.", ja:"ベーシックより多くの完成した作業が必要です。", tr:"Temel sertifikadan daha çok bitmiş iş ister.", ko:"베이직보다 더 많은 완성작이 필요합니다.", fa:"از پایه، کار تمام‌شدهٔ بیشتری می‌خواهد.", uk:"Потрібно більше завершених робіт, ніж для базового.", it:"Richiede più lavoro finito del Base.", pl:"Wymaga więcej ukończonej pracy niż Podstawowy.", vi:"Cần nhiều sản phẩm hoàn thành hơn chứng chỉ Cơ bản." },
   rw3_t: { en:"Master Certificate", zh:"大师证书", hi:"मास्टर सर्टिफिकेट", es:"Certificado Máster", ar:"شهادة الإتقان", fr:"Certificat maître", bn:"মাস্টার সার্টিফিকেট", pt:"Certificado Mestre", ru:"Мастер-сертификат", ur:"ماسٹر سرٹیفکیٹ", id:"Sertifikat Master", de:"Master-Zertifikat", ja:"マスター証明書", tr:"Usta Sertifikası", ko:"마스터 수료증", fa:"گواهی استاد", uk:"Майстер-сертифікат", it:"Certificato Master", pl:"Certyfikat Mistrzowski", vi:"Chứng chỉ Bậc thầy" },
   rw3_d: { en:"Earned, never bought.", zh:"靠挣得，不靠购买。", hi:"कमाया जाता है, खरीदा नहीं।", es:"Se gana, no se compra.", ar:"يُكتسب ولا يُشترى.", fr:"Ça se gagne, ça ne s'achète pas.", bn:"অর্জন করতে হয়, কেনা যায় না।", pt:"Ganha-se, não se compra.", ru:"Его зарабатывают, а не покупают.", ur:"کمایا جاتا ہے، خریدا نہیں۔", id:"Didapat, bukan dibeli.", de:"Verdient, nicht gekauft.", ja:"買うものではなく、積み上げるもの。", tr:"Kazanılır, satın alınmaz.", ko:"사는 것이 아니라 쌓는 것.", fa:"به دست می‌آید، خریدنی نیست.", uk:"Його заробляють, а не купують.", it:"Si guadagna, non si compra.", pl:"Zdobywa się go, nie kupuje.", vi:"Phải giành được, không mua được." },
   sec_nums: { en:"By the numbers", zh:"用数据说话", hi:"आँकड़ों में", es:"En cifras", ar:"بالأرقام", fr:"En chiffres", bn:"সংখ্যায়", pt:"Em números", ru:"В цифрах", ur:"اعداد میں", id:"Dalam angka", de:"In Zahlen", ja:"数字で見る", tr:"Rakamlarla", ko:"숫자로 보기", fa:"در اعداد", uk:"У цифрах", it:"In cifre", pl:"W liczbach", vi:"Bằng con số" },
@@ -2851,7 +2851,7 @@ function ncBuildBar() {
        nova.js is what puts these on the page, so nova.js is what should take
        them off it. Every page gets a printable version for free, and a new
        piece of furniture added later only has to be hidden once. */
-    '@media print{#ncbar,#ncgear,#ncpts,#ncst,#nctoast,#nccookie,' +
+    '@media print{#ncbar,#ncgear,html:root body #ncpts,#ncst,#nctoast,#nccookie,#nchq-btn,' +
       '.nca,.sidebar,.nc-sidebar{display:none !important}' +
       'body{padding-top:0 !important}}';
   document.head.appendChild(css);
@@ -3889,6 +3889,17 @@ function ncPatternPhrase(key, cur) {
    left alone: it no longer says what was put there. */
 const ncSwapped = window.__ncSwapped || new WeakMap();      /* i18n-id-early.js may have begun */ //     /* text node -> { en, as } */
 const ncSwappedAttr = new WeakMap();  /* element   -> { title: { en, as }, ... } */
+/* The name on the browser's tab: "Plans & Pricing" stayed English in every
+   language. Each piece between the dashes is looked up; '' puts the English back. */
+let ncTitleWas = null;
+function ncTitle(cur) {
+  if (ncTitleWas && document.title === ncTitleWas.as) { if (cur) return; document.title = ncTitleWas.en; }
+  ncTitleWas = null;
+  if (!cur) return;
+  const en = document.title, as = en.split(' — ').map(function (x) { return (ncLookup(x) || {})[cur] || ncPatternPhrase(x, cur) || x; }).join(' — ');
+  if (as !== en) { document.title = as; ncTitleWas = { en: en, as: as }; }
+}
+
 let ncPhraseLang = null;              /* the language the swapped words are in */
 function ncUnphrase() {
   try {
@@ -3927,7 +3938,7 @@ function ncUnphrase() {
 });
 function ncPhrase() {
   const cur = lang();
-  if (ncPhraseLang && ncPhraseLang !== cur) ncUnphrase();
+  if (ncPhraseLang && ncPhraseLang !== cur) { ncUnphrase(); ncTitle(''); }
   ncPhraseLang = cur;
   if (cur === 'en') return;
   /* INDONESIAN HAS A SECOND FILE. i18n-id.js holds about 1,400 lines that
@@ -3982,9 +3993,9 @@ function ncPhrase() {
        the longest is 314 characters — and at 120 the twenty-nine longest of
        them were skipped before they were ever looked up, which is why a page
        could look half-translated with every line sitting in the dictionary.
-       400 covers every phrase in the file with room left; a text node longer
-       than that is prose, and prose is not translated by lookup. */
-    if (!key || key.length > 400) continue;
+       400 then left out the honest paragraph on the scheduling page. 900 covers
+       every phrase in the file with room left. */
+    if (!key || key.length > 900) continue;
     const ph = ncLookup(key);
     const val = (ph && ph[cur]) || ncPatternPhrase(key, cur);
     if (val) {
@@ -4013,6 +4024,7 @@ function ncPhrase() {
       try { p.removeAttribute('data-en'); p.removeAttribute('data-en-as'); } catch (e) {}
     }
   }
+  ncTitle(cur);
   /* A LABEL IS NOT ALWAYS A TEXT NODE.
      "Search media…", "Type a channel name…" and the rest live in a placeholder
      attribute, and a tooltip lives in title. Neither is reachable by a tree
@@ -8564,9 +8576,18 @@ function ncCareShow(said, text) {
       '<button type="button" style="flex:1 1 90px;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer"></button></div></div>';
     el.querySelector('h2').textContent = w[0]; el.querySelector('p').textContent = text;
     el.querySelector('a').textContent = w[1]; el.querySelector('button').textContent = w[2];
-    el.querySelector('button').onclick = function () { el.remove(); };
+    /* The page behind is out of reach while this is open, for the keyboard too:
+       Tab goes round the two buttons, Escape closes, and whoever was typing is
+       back where they were. */
+    const link = el.querySelector('a'), shut = el.querySelector('button'), before = document.activeElement;
+    const done = function () { el.remove(); try { if (before && before.isConnected) before.focus(); } catch (e) {} };
+    shut.onclick = done;
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); }
+      else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === link ? shut : link).focus(); }
+    });
     document.body.appendChild(el);
-    el.querySelector('a').focus();
+    link.focus();
     return true;
   } catch (e) { return false; }
 }
@@ -11517,7 +11538,7 @@ window.ncSlang = function () {
     prog_skills:'skills', prog_skills_d:'what u have actually practised',
     prog_rewards_d:'the points half of each certificate. the reps are next to the prices.', prog_ach_d:'badges u earned', prog_hist_d:'ur AI chats',
     rw1_t:'basic certificate', rw1_d:'the points half. the rest is work u actually did.',
-    rw2_t:'advanced certificate', rw2_d:'a coach checks it before it is issued.',
+    rw2_t:'advanced certificate', rw2_d:'needs way more finished work than basic.',
     rw3_t:'master certificate', rw3_d:'earned, never bought. no glazing.',
     credits_btn:'credits', credits_note:'every model and sound, and who made it',
     e_learn:'learn', e_learn_h:'learn',
@@ -12498,7 +12519,7 @@ window.ncSlang = function () {
     go.type = 'button';
     go.textContent = 'Reload';
     go.style.cssText = 'min-height:36px;padding:0 14px;border-radius:999px;cursor:pointer;border:0;' +
-      'background:linear-gradient(90deg,#7C5CFF,#00E5FF);color:#04121a;font:800 13px/1 inherit';
+      'background:linear-gradient(90deg,#7C5CFF,#00E5FF);color:#04121a;font-weight:800;font-size:13px;line-height:1;font-family:inherit';
     go.onclick = function () { asked = true; worker.postMessage({ type: 'SKIP_WAITING' }); };
     var no = document.createElement('button');
     no.type = 'button';
@@ -12574,6 +12595,7 @@ function ncPairTabs() {
       'color:var(--nc-dim,#8c96ad);white-space:nowrap;min-height:38px;display:flex;align-items:center}' +
     '#ncpairtabs .ncpt:hover{color:var(--nc-text,#EAF2FF)}' +
     '#ncpairtabs .ncpt.on{background:var(--nc-cyan,#00F0FF);color:#04121a}' +
+    'html[data-theme="light"] #ncpairtabs .ncpt.on{color:#fff}' +
     /* editor.html has no content column to sit inside, so there it floats. */
     '#ncpairtabs.float{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99991;' +
       'background:var(--nc-bg,#0a0d16);box-shadow:0 6px 22px rgba(0,0,0,.45)}' +
@@ -12792,6 +12814,32 @@ function ncCookieWait() {
     ncCookieBanner();
   }, 700);
 }
+/* THE QUESTION, IN EVERY LANGUAGE OF THE SITE: question, link, yes, no. A yes to
+   a question somebody could not read is not a yes. Written here and not looked
+   up, so that it is never the English one for want of a file that has not
+   arrived. A new language needs its own line here. */
+const NC_ASK = {
+  en: ["Can we count which pages get visited? It is one tool, Google Analytics, and it never sees your name, your account code or anything you type. Nothing is counted until you say yes.", "What it records", "Yes, that is fine", "No thanks"],
+  id: ["Boleh kami menghitung halaman mana yang dikunjungi? Alatnya satu, Google Analytics, dan alat itu tidak pernah melihat namamu, kode akunmu, atau apa pun yang kamu ketik. Tidak ada yang dihitung sampai kamu menjawab ya.", "Apa yang dicatat", "Ya, boleh", "Tidak, terima kasih"],
+  pt: ["Podemos contar que páginas são visitadas? É uma só ferramenta, o Google Analytics, e nunca vê o teu nome, o código da tua conta nem nada do que escreves. Nada é contado até dizeres que sim.", "O que regista", "Sim, tudo bem", "Não, obrigado"],
+  zh: ["我们可以统计哪些页面被访问吗？只有一个工具，即 Google Analytics，它看不到你的姓名、账号代码或你输入的任何内容。在你同意之前，不会统计任何东西。", "它记录什么", "可以，没问题", "不用了"],
+  hi: ["क्या हम गिन सकते हैं कि कौन से पेज देखे जाते हैं? साधन एक ही है, Google Analytics, और उसे आपका नाम, आपका अकाउंट कोड या आपका लिखा कुछ भी नहीं दिखता। जब तक आप हाँ नहीं कहते, कुछ नहीं गिना जाता।", "यह क्या दर्ज करता है", "हाँ, ठीक है", "नहीं, धन्यवाद"],
+  es: ["¿Podemos contar qué páginas se visitan? Es una sola herramienta, Google Analytics, y nunca ve tu nombre, el código de tu cuenta ni nada de lo que escribes. No se cuenta nada hasta que digas que sí.", "Qué registra", "Sí, de acuerdo", "No, gracias"],
+  ar: ["هل يمكننا إحصاء الصفحات التي تتم زيارتها؟ إنها أداة واحدة هي Google Analytics، وهي لا ترى اسمك ولا رمز حسابك ولا أي شيء تكتبه. لا يُحصى أي شيء حتى توافق.", "ما الذي تسجله", "نعم، لا بأس", "لا، شكرًا"],
+  fr: ["Pouvons-nous compter les pages visitées ? C'est un seul outil, Google Analytics, et il ne voit jamais ton nom, le code de ton compte ni ce que tu écris. Rien n'est compté tant que tu n'as pas dit oui.", "Ce qu'il enregistre", "Oui, d'accord", "Non merci"],
+  bn: ["কোন পেজগুলো দেখা হয় তা কি আমরা গুনতে পারি? টুল একটাই, Google Analytics, আর সেটা কখনো তোমার নাম, তোমার অ্যাকাউন্ট কোড বা তুমি যা লেখো তা দেখে না। তুমি হ্যাঁ না বলা পর্যন্ত কিছুই গোনা হয় না।", "এটি কী নথিভুক্ত করে", "হ্যাঁ, ঠিক আছে", "না, ধন্যবাদ"],
+  ru: ["Можно нам считать, какие страницы посещают? Это один инструмент, Google Analytics, и он никогда не видит твоё имя, код аккаунта и то, что ты печатаешь. Ничего не считается, пока ты не ответишь «да».", "Что он записывает", "Да, хорошо", "Нет, спасибо"],
+  ur: ["کیا ہم گن سکتے ہیں کہ کون سے صفحات دیکھے جاتے ہیں؟ ٹول ایک ہی ہے، Google Analytics، اور وہ کبھی آپ کا نام، آپ کا اکاؤنٹ کوڈ یا آپ کی لکھی کوئی چیز نہیں دیکھتا۔ جب تک آپ ہاں نہ کہیں، کچھ نہیں گنا جاتا۔", "یہ کیا ریکارڈ کرتا ہے", "ہاں، ٹھیک ہے", "نہیں، شکریہ"],
+  de: ["Dürfen wir zählen, welche Seiten besucht werden? Es ist ein einziges Werkzeug, Google Analytics, und es sieht nie deinen Namen, deinen Kontocode oder etwas, das du tippst. Gezählt wird nichts, bis du Ja sagst.", "Was es aufzeichnet", "Ja, ist in Ordnung", "Nein, danke"],
+  ja: ["どのページが見られたかを数えてもいいですか？使うのは Google Analytics だけで、あなたの名前、アカウントコード、入力した内容を見ることはありません。「はい」と答えるまで何も数えません。", "記録する内容", "はい、かまいません", "いいえ、結構です"],
+  tr: ["Hangi sayfaların ziyaret edildiğini sayabilir miyiz? Tek bir araç var, Google Analytics, ve adını, hesap kodunu ya da yazdığın hiçbir şeyi görmez. Sen evet demeden hiçbir şey sayılmaz.", "Neyi kaydediyor", "Evet, olur", "Hayır, teşekkürler"],
+  ko: ["어떤 페이지가 방문되는지 세어도 될까요? 도구는 Google Analytics 하나이고, 이름이나 계정 코드, 입력한 내용은 전혀 보지 않습니다. 동의하기 전에는 아무것도 세지 않습니다.", "무엇을 기록하나요", "네, 괜찮아요", "괜찮습니다"],
+  fa: ["می‌توانیم بشماریم کدام صفحه‌ها دیده می‌شوند؟ فقط یک ابزار است، Google Analytics، و هرگز نام تو، کد حسابت یا چیزی را که می‌نویسی نمی‌بیند. تا وقتی بله نگویی چیزی شمرده نمی‌شود.", "چه چیزی را ثبت می‌کند", "بله، اشکالی ندارد", "نه، ممنون"],
+  uk: ["Можна нам рахувати, які сторінки відвідують? Це один інструмент, Google Analytics, і він ніколи не бачить твоє ім'я, код акаунта чи те, що ти вводиш. Нічого не рахується, доки ти не скажеш «так».", "Що він записує", "Так, гаразд", "Ні, дякую"],
+  it: ["Possiamo contare quali pagine vengono visitate? È un solo strumento, Google Analytics, e non vede mai il tuo nome, il codice del tuo account o quello che scrivi. Non si conta nulla finché non dici di sì.", "Che cosa registra", "Sì, va bene", "No, grazie"],
+  pl: ["Czy możemy liczyć, które strony są odwiedzane? To jedno narzędzie, Google Analytics, i nigdy nie widzi twojego imienia, kodu konta ani tego, co piszesz. Nic nie jest liczone, dopóki się nie zgodzisz.", "Co zapisuje", "Tak, w porządku", "Nie, dziękuję"],
+  vi: ["Chúng tôi có thể đếm những trang nào được truy cập không? Chỉ có một công cụ, Google Analytics, và nó không bao giờ thấy tên, mã tài khoản hay bất cứ điều gì bạn gõ. Không có gì được đếm cho đến khi bạn đồng ý.", "Nó ghi lại những gì", "Được, không sao", "Không, cảm ơn"]
+};
 function ncCookieBanner() {
   if (NC_EMBED) return;                       // inside a tab host, the host asks
   if (ncConsent()) return;                    // already answered, on any page
@@ -12826,27 +12874,13 @@ function ncCookieBanner() {
   box.id = 'nccookie';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'Cookies');
-  /* ASKED IN THE LANGUAGE OF THE PAGE. It was English for everybody, and most of
-     the people asked are in Indonesia. A yes to a question somebody could not
-     read is not a yes. Written here and not looked up, so that it is never the
-     English one for want of a file that has not arrived. */
-  if (lang() === 'id') box.innerHTML =
-    '<p>Boleh kami menghitung halaman mana yang dikunjungi? Alatnya satu, Google Analytics, ' +
-    'dan alat itu tidak pernah melihat namamu, kode akunmu, atau apa pun yang kamu ketik. ' +
-    'Tidak ada yang dihitung sampai kamu menjawab ya. ' +
-    '<a href="/privacy-id.html">Apa yang dicatat</a>.</p>' +
+  /* ASKED IN THE LANGUAGE OF THE PAGE: see NC_ASK. */
+  const l = NC_ASK[lang()] ? lang() : 'en', ask = NC_ASK[l];
+  box.innerHTML =
+    '<p>' + ask[0] + ' <a href="/privacy' + (l === 'id' || l === 'pt' ? '-' + l : '') + '.html">' + ask[1] + '</a></p>' +
     '<div class="ncbtns">' +
-      '<button type="button" class="yes" id="nccookieyes">Ya, boleh</button>' +
-      '<button type="button" class="no" id="nccookieno">Tidak, terima kasih</button>' +
-    '</div>';
-  else box.innerHTML =
-    '<p>Can we count which pages get visited? It is one tool, Google Analytics, ' +
-    'and it never sees your name, your account code or anything you type. ' +
-    'Nothing is counted until you say yes. ' +
-    '<a href="/privacy.html">What it records</a>.</p>' +
-    '<div class="ncbtns">' +
-      '<button type="button" class="yes" id="nccookieyes">Yes, that is fine</button>' +
-      '<button type="button" class="no" id="nccookieno">No thanks</button>' +
+      '<button type="button" class="yes" id="nccookieyes">' + ask[2] + '</button>' +
+      '<button type="button" class="no" id="nccookieno">' + ask[3] + '</button>' +
     '</div>';
   document.body.appendChild(box);
   document.getElementById('nccookieyes').addEventListener('click', () => ncSetConsent('yes'));

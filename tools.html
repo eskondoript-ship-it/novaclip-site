@@ -45,6 +45,13 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#050505">
 <title>NovaClip — Tools</title>
+<link rel='canonical' href='https://novaclip.org/tools.html'>
+<meta property='og:type' content='website'>
+<meta property='og:site_name' content='NovaClip'>
+<meta property='og:title' content='NovaClip Tools — free online tools'>
+<meta property='og:description' content='Counters, converters, formatters and generators that run in your browser. Free, no account needed.'>
+<meta property='og:url' content='https://novaclip.org/tools.html'>
+<meta property='og:image' content='https://novaclip.org/social-card.png'>
 <meta name='description' content='Free browser tools for creators: counters, converters, formatters and generators that run on your own device. No account needed.'>
 <style>
 /* ============================================================================
@@ -2961,13 +2968,14 @@ function aiTool(t) {
 function toolUrl(id) { return location.pathname + '?t=' + id; }
 
 function setMeta(t) {
-  document.title = t ? t.name + ' — free online tool' : 'NovaTools — 10,000 free online tools';
+  document.title = t ? t.name + ' — free online tool — NovaClip' : 'Tools — 10,000 free online tools — NovaClip';
   const d = document.querySelector('meta[name="description"]');
   if (d) d.setAttribute('content', t ? t.desc + (t.ai ? ' Free, answered by the NovaClip assistant.' : ' Free, instant, runs in your browser.') :
     '10,000 free browser tools: image resizers for every social platform, converters, counters and calculators. No signup.');
   let link = document.querySelector('link[rel="canonical"]');
   if (!link) { link = document.createElement('link'); link.rel = 'canonical'; document.head.appendChild(link); }
-  link.href = location.origin + (t ? toolUrl(t.id) : location.pathname);
+  /* One address whatever was typed: the site answers at /tools and /tools.html. */
+  link.href = 'https://novaclip.org/tools.html' + (t ? '?t=' + t.id : '');
 }
 
 /* What was typed into each tool, for as long as the page is open. */
@@ -3296,14 +3304,14 @@ render();
 
 /* A one-line sitemap dump, so the file that search engines need can be produced
    from the catalogue rather than maintained by hand and drifting out of date.
-   Run ncSitemap('https://yourdomain.com/') in the console and save the result. */
+   Run ncSitemap() in the console; the tool lines go into sitemap.xml. */
 window.ncSitemap = function (base) {
   base = base || location.origin + '/';
   const today = new Date().toISOString().slice(0, 10);
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     '  <url><loc>' + base + '</loc><lastmod>' + today + '</lastmod><priority>1.0</priority></url>\n' +
     ALL.filter(t => !t.ai && !t.go && !t.gen).map(t =>
-      '  <url><loc>' + base + '?t=' + t.id + '</loc><lastmod>' + today + '</lastmod><priority>0.7</priority></url>')
+      '  <url><loc>' + base + 'tools.html?t=' + t.id + '</loc><lastmod>' + today + '</lastmod><priority>0.7</priority></url>')
       .join('\n') + '\n</urlset>';
 };
 

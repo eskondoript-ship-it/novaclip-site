@@ -547,7 +547,7 @@ function css() {
     '.nckid-why p{margin:0 0 6px;font-size:.9rem;line-height:1.5}.nckid-why p:last-child{margin:0}' +
     '.nckid-startover{margin-top:12px}' +
     '.nckid-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}' +
-    '.nckid-btn{min-height:44px;padding:11px 20px;border:0;border-radius:30px;font:800 .92rem/1 inherit;cursor:pointer;' +
+    '.nckid-btn{min-height:44px;padding:11px 20px;border:0;border-radius:30px;font-weight:800;font-size:.92rem;line-height:1;font-family:inherit;cursor:pointer;' +
       'background:linear-gradient(90deg,#00F0FF,#7c5cff);color:#04121a}' +
     '.nckid-btn.ghost{background:transparent;color:#F2F6FF;border:1px solid rgba(255,255,255,.3)}' +
 

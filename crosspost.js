@@ -242,6 +242,8 @@
       '<div class="xp-say" aria-live="polite"></div>';
     r.querySelector('.xp-name').textContent = site.name;
     r.querySelector('.xp-note').textContent = site.note;
+    r.querySelector('.xp-text').setAttribute('aria-label', 'Caption for ' + site.name);
+    r.querySelector('.xp-done').setAttribute('aria-label', 'Posted on ' + site.name);
     r.querySelector('.xp-open').textContent = 'Open ' + site.name;
     return r;
   }

@@ -45,6 +45,8 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#050505">
 <title>Academy — NovaClip</title>
+<meta name='description' content='Lesson packs written by NovaClip creators who earned a certificate first. Read them, keep them, or write one of your own.'>
+<link rel='canonical' href='https://novaclip.org/academy.html'>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',-apple-system,sans-serif; }
 body { background:var(--nc-bg,#060608); color:var(--nc-text,#f4f4f6); }
@@ -204,6 +206,8 @@ html[data-theme="light"] .ac-stat { background: rgba(0,0,0,.025); border-color: 
 .ac-stat .v { font-size: 1.55rem; font-weight: 800; line-height: 1.15; margin-top: 5px;
   font-variant-numeric: tabular-nums; }
 .ac-stat .v.on { color: #34D399; }
+html[data-theme="light"] :is(.ac-stat .v.on, .ac-cats button.on, .ac-wrap .price.coins) { color: #046C4E; }
+html[data-theme="light"] :is(.ac-stat .k, .ac-stat .n, .ac-card-h, .ac-cats .ct) { opacity: .75; }
 .ac-stat .n { font-size: .74rem; opacity: .5; margin-top: 3px; }
 
 /* ---- the skills, as a list instead of a dropdown ----------------------- */
@@ -239,6 +243,7 @@ html[data-theme="light"] .ac-wrap .lesson { background: rgba(0,0,0,.025); border
   background: color-mix(in srgb, #34D399 13%, transparent); }
 .ac-wrap .grad { background: linear-gradient(90deg, #34D399, #A7F3D0);
   -webkit-background-clip: text; background-clip: text; color: transparent; }
+html[data-theme="light"] .ac-wrap .grad { background-image: linear-gradient(90deg, #046C4E, #00778C); }
 </style>
 </head>
 <body>

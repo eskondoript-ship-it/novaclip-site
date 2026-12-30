@@ -8,8 +8,8 @@ const cut = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i); 
 
 const send = async (upload) => {
   const did = [], window = { logSkill: (k) => did.push(k) }, p = { file: {}, st: { yt: {} }, caps: {}, when: 0 };
-  const fn = new Function('window', 'keep', 'list', 'yts', 'locked', 'lock', 'pct', 'Y', 'tagList', 'mark', 'settle', 'chans', 'MIN', 'var live = 0;' + cut(read('studio-post.js'), 'function sendYt(p) {', '  var live = 0;') + 'return sendYt;')(
-    window, async () => p, () => {}, () => true, () => false, (q, a) => a(), () => {}, () => ({ upload }), () => [], () => {}, async () => {}, () => {}, 6e4);
+  const fn = new Function('window', 'keep', 'list', 'yts', 'locked', 'lock', 'pct', 'Y', 'tagList', 'mark', 'settle', 'chans', 'change', 'fixed', 'say', 't', 'MIN', 'var live = 0;' + cut(read('studio-post.js'), 'function timed(p) {', '  var live = 0;') + 'return sendYt;')(
+    window, async () => p, () => {}, () => true, () => false, (q, a) => a(), () => {}, () => ({ upload }), () => [], () => {}, async () => {}, () => {}, async (q, a) => { a(q); return q; }, () => false, () => {}, (k) => k, 6e4);
   await fn(p); return [p.st.yt.s, did.join()];
 };
 test('R4NOVA-13 a video that went up counts once, one that failed does not', async () => {

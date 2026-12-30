@@ -26,18 +26,20 @@ async function server(extra) {
 test('R4FAM-18 guessing on purpose keeps a parent out for an hour at the most, and the parent is told once', async () => {
   const s = await server({ MAIL_KEY: 'k', MAIL_FROM: 'a@b.c' }), waits = [];
   const open = () => { const k = 'pintry:' + s.c, t = JSON.parse(s.map.get(k)); t.until = 0; s.map.set(k, JSON.stringify(t)); };
-  for (let round = 0; round < 6; round++) {
+  const now = Date.now; let on = 0; Date.now = () => now() + on;      /* a round every eleven minutes, not all in one */
+  try { for (let round = 0; round < 6; round++) {
     let r; for (let i = 0; i < 5; i++) r = await s.call('/parent/pin/check', { ...s.u, pin: '1111' + i });
     assert.equal(r.status, 429); waits.push(r.j.wait);
     assert.equal((await s.call('/parent/pin/check', { ...s.u, pin: '24680' })).status, 429, 'still closed for guessing');
-    open();
+    open(); on += 11 * 60000;
   }
   assert.ok(Math.max(...waits) <= 60, String(waits)); assert.equal(waits[0], 15);
   assert.equal(s.mails.length, 1); assert.deepEqual(s.mails[0].to, ['mum@example.com']);
   assert.equal((await s.call('/parent/pin/check', { ...s.u, pin: '24680' })).status, 200);
+  } finally { Date.now = now; }
 });
 test('R4FAM-18 the message says that a parent need not wait', () => {
-  const says = new Function(cut('ncPinSays') + ';return ncPinSays;')();
+  const says = new Function("const lang = () => 'en';" + cut('ncPinSays') + ';return ncPinSays;')();
   assert.match(says({ body: { locked: true, wait: 60 } }), /Forgot PIN/);
   assert.doesNotMatch(says({ body: { left: 3 } }), /Forgot PIN/);
 });

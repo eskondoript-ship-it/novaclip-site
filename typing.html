@@ -23,6 +23,7 @@
     <meta name="theme-color" content="#0b0e1a" />
     <meta name="robots" content="index, follow" />
     <title>Typing race — NovaClip</title>
+<link rel='canonical' href='https://novaclip.org/typing.html'>
     <meta
       name="description"
       content="A competitive typing game with 15 modes, 5 difficulty levels, WPM tests, daily challenges, achievements, stats, themes and a leaderboard."
@@ -317,6 +318,10 @@ fn distance(a: Point, b: Point) -> f64 {
          site chrome around it still translates. */
       #root { direction: ltr; }
 
+      /* The game's greys and its blue, dark enough to read on a light page. */
+      html[data-theme="light"] #root { --text-soft: #56617A; }
+      html[data-theme="light"] #root :is(.nav-link-active, .mobile-nav-item-active, .badge-accent, footer a) { color: #1D4ED8; }
+
       /* TWO BOTTOM BARS, STACKED, AND YOU COULD SEE THROUGH BOTH.
 
          TypeMaster ships its own phone navigation — Play, Leaderboard,
@@ -335,6 +340,9 @@ fn distance(a: Point, b: Point) -> f64 {
          The page also has to reserve both. nova.js reserves 74px for its own
          strip; this adds the game's bar on top of that, or the last row of
          the leaderboard sits behind it. */
+      /* On a tablet the game's bar is at the very bottom, and the Help button sat on
+         its last tab. */
+      @media (min-width: 761px) and (max-width: 900px) { #nchq-btn { bottom: 96px !important; } }
       @media (max-width: 760px) {
         .mobile-nav {
           bottom: 74px;

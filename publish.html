@@ -45,6 +45,7 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#050505">
 <title>AI Editor — NovaClip</title>
+<link rel='canonical' href='https://novaclip.org/publish.html'>
 <meta name='description' content='Drop in a clip and NovaClip plans the edit with the tools it actually has, writes the title, description and tags if you want it to, and holds it until the time you choose.'>
 <link rel='icon' href='logo.svg' type='image/svg+xml'>
 <style>
@@ -276,8 +277,8 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
     <h2 style='margin-top:26px'>Scheduled</h2>
     <div class='queue' id='queue'></div>
 
-    <p class='note'><b>What this schedule is, honestly.</b> NovaClip is a website with no server
-      behind it. A website cannot upload anything while its tab is closed — there is nothing left
+    <p class='note'><b>What this schedule is, honestly.</b> NovaClip is a website, and nothing
+      on our server can post a video for you. A website cannot upload anything while its tab is closed — there is nothing left
       running to do it. So this holds the plan, the title, the description, the tags and the
       thumbnail together, and when the time comes it reminds you and hands you everything ready to
       paste into YouTube in one go. What it will never do is tell you a video went out when it did
@@ -315,7 +316,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
 
    THE HONEST PART, which is most of the design:
 
-   A static site cannot upload a video on a schedule. There is no server, and a
+   A static site cannot upload a video on a schedule. No server of ours does it, and a
    browser tab that is closed is not running. Everything else on this page is
    real work done locally; the schedule is a plan plus a reminder, and it says
    so in the box rather than in a tooltip nobody opens. Pretending otherwise

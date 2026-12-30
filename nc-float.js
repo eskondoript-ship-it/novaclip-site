@@ -654,11 +654,13 @@
     grab(grip, function (dx, dy, g0) { cur.g.w = g0.w + dx; cur.g.h = g0.h + dy; }, 'size');
 
     /* Double-tap rather than dblclick: dblclick does not fire for touch. */
-    var lastTap = 0;
-    hd.addEventListener('pointerup', function () {
+    var lastTap = 0, tapX = 0, tapY = 0;
+    hd.addEventListener('pointerdown', function (e) { tapX = e.clientX; tapY = e.clientY; });
+    hd.addEventListener('pointerup', function (e) {
+      /* A press that travelled is a drag, and a drag is not half of a double-tap. */
+      if (Math.abs(e.clientX - tapX) > 6 || Math.abs(e.clientY - tapY) > 6) { lastTap = 0; return; }
       var now = Date.now();
-      if (now - lastTap < 320) halve();
-      lastTap = now;
+      if (now - lastTap < 320) { halve(); lastTap = 0; } else lastTap = now;
     });
 
     addEventListener('resize', onResize);
@@ -901,6 +903,8 @@
     b.id = 'ncfloatbtn';
     b.className = 'ncfloat-btn';
     b.style.cssText = 'position:fixed;left:-9999px;top:-9999px';
+    /* Off screen, so no stop for the Tab key either: the row in the menu is the button. */
+    b.tabIndex = -1; b.setAttribute('aria-hidden', 'true');
     b.textContent = label();
     b.onclick = function () {
       pick(document.querySelector('[data-ncrail=".ncfloat-btn"]') || b);

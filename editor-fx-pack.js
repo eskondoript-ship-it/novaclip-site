@@ -2637,7 +2637,7 @@
       b.title = 'Film, lens, glitch, stylise and warp — ' + lib +
                 ' effects, in the panel this one cannot list';
       b.style.cssText = 'display:block;margin:6px 0 0;padding:5px 9px;width:100%;' +
-        'font:600 10px/1.3 inherit;text-align:left;cursor:pointer;' +
+        'font-weight:600;font-size:10px;line-height:1.3;font-family:inherit;text-align:left;cursor:pointer;' +
         'color:#C4B5FD;background:rgba(124,92,255,.14);' +
         'border:1px solid rgba(124,92,255,.42);border-radius:8px;';
       b.onmouseenter = function () { b.style.background = 'rgba(124,92,255,.26)'; };
