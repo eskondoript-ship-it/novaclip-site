@@ -129,14 +129,23 @@
   }
 
   /* ---- the AI's table, turned into the calculator's input -------------------
-     Only the fields the calculator knows are copied across. uca-core.js then
-     checks every one of them; this is not the check. */
+     Only the fields the calculator knows are copied across, and a slip that has
+     one plain meaning is put right: "Full", "answered", a number in quotes, a
+     link written as a bare id. Then uca-core.js checks each row by itself, and
+     only a row that fails is left out, with whatever names it. `leftOut` counts
+     those rows, and the panel says it. If no question is left, all of them go
+     through as they are, so the check gives its reason. */
+  var SAID = { full: 'full', fully: 'full', answered: 'full', complete: 'full', closed: 'full',
+               partial: 'partial', partially: 'partial', partly: 'partial', none: 'none', no: 'none', unanswered: 'none',
+               contradiction: 'contradiction', contradicts: 'contradiction', contradictory: 'contradiction' };
+  function num(v) { return typeof v === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(v) ? Number(v) : v === null ? undefined : v; }
+  function key(v) { return typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : v; }
   function fold(v) { return String(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
   function toInput(o, title, parsed, duration) {
     var segs = parsed.segments.map(function (s) { return { start: s.start, end: s.end, evidence: s.text }; });
     (Array.isArray(o.segments) ? o.segments : []).forEach(function (s) {
-      var n = s && s.n;
-      if (Number.isInteger(n) && n >= 0 && n < segs.length && typeof s.redundancy === 'number') segs[n].redundancy = s.redundancy;
+      var n = s && num(s.n), red = s && num(s.redundancy);
+      if (Number.isInteger(n) && n >= 0 && n < segs.length && red >= 0 && red <= 1) segs[n].redundancy = red;
     });
     /* A quote is kept only if those words really are in what was typed. The
        AI is asked to copy; this is the check that it did. */
@@ -291,7 +300,8 @@
       tell('ok', L('Asking the AI to list the questions…', 'Meminta AI mendaftar pertanyaannya…'), '');
       askAI(g.prompt).then(function (o) {
         if (mine !== turn) return;
-        var res = window.NC_UCA.run(toInput(o, g.title, g.parsed, len));
+        var table = toInput(o, g.title, g.parsed, len), res = window.NC_UCA.run(table);
+        res.leftOut = table.leftOut;
         if (!res.ok) {
           last = null; document.getElementById('ucaOut').textContent = '';
           return tell('no', L('The AI\'s table did not pass the checks, so nothing was worked out', 'Tabel dari AI tidak lolos pemeriksaan, jadi tidak ada yang dihitung'),
@@ -412,6 +422,7 @@
                    'Rentang dalam kurung adalah rentang sensitivitas: hitungan yang sama dengan laju lupa dibagi dua dan dikali dua, dan dengan bacaan AI yang kurang dipercaya. Ini bukan selang kepercayaan.')];
     if (estimated) notes.push(L('Some lines had no time, so their times are estimates.', 'Beberapa baris tidak punya waktu, jadi waktunya perkiraan.'));
     if (res.assumed.length) notes.push(L(res.assumed.length + ' values the AI left out were filled with a neutral 0.5.', res.assumed.length + ' nilai yang tidak diisi AI diisi angka netral 0,5.'));
+    if (res.leftOut) notes.push(L(res.leftOut + (res.leftOut === 1 ? ' row' : ' rows') + ' of the AI\'s table did not make sense and ' + (res.leftOut === 1 ? 'was' : 'were') + ' left out.', res.leftOut + ' baris di tabel AI tidak masuk akal dan tidak dipakai.'));
     res.warnings.forEach(function (w) { notes.push(L('', '(Inggris) ') + w); });
     notes.push(L('The AI lists the questions and can misread a video; the numbers are only as good as that list. Model ' + res.version + '.',
                  'AI mendaftar pertanyaannya dan bisa salah membaca video; angkanya hanya sebaik daftar itu. Model ' + res.version + '.'));
