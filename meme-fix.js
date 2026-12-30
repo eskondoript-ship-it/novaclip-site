@@ -122,6 +122,7 @@
     });
   }
 
+  /* Sets the size and the place of the words in the textarea of a caption. */
   function measure(cap, stageW, natW) {
     /* The size the caption will be DRAWN at, worked out on the real pixels and
        then scaled down to the preview — so what is on screen is what comes
@@ -134,7 +135,21 @@
     var box = { x: cap.x, y: cap.y, w: cap.w, h: cap.h };
     var f = window.NC_MEME.squeeze(ctx, cap.text || ' ', box, natW, cap.natH);
     if (!f) f = { size: Math.max(10, cap.h * cap.natH * 0.5), lines: [cap.text || ''] };
-    return f.size * (stageW / natW);
+    /* The picture has the words in the middle of the box; a textarea starts at
+       its top, so they came out a tenth of the picture lower than they were
+       shown. Its first baseline is put where the drawing has it. */
+    var at = window.NC_MEME.layout(f, box, natW, cap.natH), k = stageW / natW, st = cap.el.style;
+    ctx.font = 'bold ' + f.size + 'px Impact, "Arial Black", sans-serif';
+    var m = ctx.measureText('H'), up = m.fontBoundingBoxAscent, down = m.fontBoundingBoxDescent;
+    if (!(up > 0)) { up = f.size * 1.0; down = f.size * 0.2; }
+    var first = at.top - (f.size * 1.08 - up - down) / 2 - up;      /* top of the first line */
+    var y0 = Math.min(cap.y * cap.natH, first);                     /* words taller than the box begin above it */
+    st.top = (y0 / cap.natH * 100) + '%';
+    st.height = (((cap.y + cap.h) * cap.natH - y0) / cap.natH * 100) + '%';
+    st.paddingTop = ((first - y0) * k) + 'px';
+    st.paddingLeft = Math.max(0, (at.left - cap.x * natW) * k - 0.5) + 'px';
+    st.paddingRight = Math.max(0, ((cap.x + cap.w) * natW - at.right) * k - 0.5) + 'px';
+    st.fontSize = (f.size * k) + 'px';
   }
 
   /* ------------------------------------------------------------------- build */
@@ -193,13 +208,11 @@
            on changes the moment it is moved. */
         if (sheet) c.lum = window.NC_MEME.lumAt(sheet, c);
         c.el.style.left = (c.x * 100) + '%';
-        c.el.style.top = (c.y * 100) + '%';
         c.el.style.width = (c.w * 100) + '%';
-        c.el.style.height = (c.h * 100) + '%';
-        c.el.style.fontSize = measure(c, w, natW) + 'px';
+        measure(c, w, natW);
         c.el.classList.toggle('pale', c.lum > 150);
-        c.frame.style.left = c.el.style.left; c.frame.style.top = c.el.style.top;
-        c.frame.style.width = c.el.style.width; c.frame.style.height = c.el.style.height;
+        c.frame.style.left = c.el.style.left; c.frame.style.top = (c.y * 100) + '%';
+        c.frame.style.width = c.el.style.width; c.frame.style.height = (c.h * 100) + '%';
       });
     }
 
@@ -226,7 +239,7 @@
 
       ta.addEventListener('input', function () {
         c.text = ta.value;
-        ta.style.fontSize = measure(c, stage.clientWidth || 400, natW) + 'px';
+        measure(c, stage.clientWidth || 400, natW);
       });
       /* The keystroke stops here. React is upstream of this dialog and has no
          reason to hear about it, and hearing about it is what cost 168ms. */
