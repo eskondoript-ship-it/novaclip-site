@@ -411,7 +411,11 @@
       else if (timed(row) && r.privacy === 'private') s.s = 'noat';
       else if (r.privacy === 'private' && row.vis !== 'private') s.s = 'priv';
       else s.s = 'live';
-    }).then(function () { mark(p, 'yt'); });
+    }).then(function () {
+      mark(p, 'yt');
+      /* A video that is up, or waiting at YouTube for its hour, counts as published. */
+      try { if (typeof window.logSkill === 'function') window.logSkill('editing'); } catch (e) {}
+    });
   }
   function sendYt(p) {
     if (!p.file) return ytFail(p, 'lost').then(list);

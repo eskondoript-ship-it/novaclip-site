@@ -272,6 +272,8 @@ a { color:var(--pt-text); }
 
     <div class='rule'></div>
     <button class='alt' id='pwBtn'>Change password</button>
+    <button class='alt' id='namesBtn'>Usernames of this account</button>
+    <div class='hide' id='namesBox' role='status'></div>
     <button class='alt' id='outBtn'>Sign out on this device</button>
     <button class='alt' id='delBtn' style='color:#FF6B8A'>Delete my account</button>
     <div class='say' id='inSay'></div>
@@ -297,8 +299,8 @@ a { color:var(--pt-text); }
   <!-- SIGNED OUT ----------------------------------------------------------- -->
   <div id='outBox'>
     <div class='card hide' id='againBox' role='status'>
-      <h2 style='font-size:1.2rem'>Please sign in again</h2>
-      <p class='sub'>Your account was given a new lock on another device, so this one has to sign in once more.
+      <h2 style='font-size:1.2rem' id='againH'>Please sign in again</h2>
+      <p class='sub' id='againP'>Your account was given a new lock on another device, so this one has to sign in once more.
         Nothing is lost. Use your username and password, or the recovery code shown on that device.</p>
       <p class='note'>Have neither? <button type='button' id='freshGo' style='background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer'>Start with a new, empty account</button></p>
     </div>
@@ -484,6 +486,10 @@ a { color:var(--pt-text); }
        form is what they need, with their name in it, and a word about why. */
     var out = !key && window.ncWasSignedOut && ncWasSignedOut();
     $('againBox').classList.toggle('hide', !out);
+    if (out && localStorage.getItem('nc_signed_out') === 'deleted') {
+      $('againH').textContent = 'This account was deleted';
+      $('againP').textContent = 'It was deleted on another device, so nothing is saved to it any more. What is in this browser is still here.';
+    }
     if (out) { tab('in'); if (!$('iUser').value) $('iUser').value = user; }
     if (!signedIn) { drawPreview(); return; }
     $('who').textContent = '@' + user;
@@ -584,6 +590,41 @@ a { color:var(--pt-text); }
     } catch (e) {
       say('codeSay', 'no', 'That code did not work', e && e.message ? e.message : String(e));
     } finally { $('codeGo').disabled = false; }
+  };
+
+  /* WHICH USERNAMES OPEN THIS ACCOUNT, asked of the server now and not read off a
+     list made earlier. After the account got a new lock only the username used then
+     goes on working, and a second one of the same person needs their word. */
+  $('namesBtn').onclick = async function () {
+    var box = $('namesBox'), all = [], cursor, n = 0;
+    if (!box.classList.contains('hide')) { box.classList.add('hide'); return; }
+    box.classList.remove('hide'); box.textContent = 'One moment…';
+    var ask = function (o) {
+      return ncApi('/account/names', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ code: ncCode(), key: ncKey() }, o)) });
+    };
+    try {
+      do { var r = await ask({ act: 'list', cursor: cursor }); all = all.concat(r.names || []); cursor = r.cursor; } while (cursor && ++n < 50);
+    } catch (e) { box.textContent = 'The list could not be loaded. Try again in a minute.'; return; }
+    box.textContent = '';
+    if (!all.length) { box.textContent = 'There is no username on this account yet.'; return; }
+    all.forEach(function (x) {
+      var row = document.createElement('div'), t = document.createElement('p'), said = document.createElement('p');
+      row.style.cssText = 'padding:10px 0;border-bottom:1px solid var(--nc-line2,rgba(255,255,255,.14))'; t.style.cssText = 'margin:0 0 6px;font-weight:700;overflow-wrap:anywhere'; said.style.cssText = 'margin:0 0 8px;font-size:.88rem';
+      t.textContent = '@' + x.name; row.appendChild(t); row.appendChild(said); box.appendChild(row);
+      var here = x.name === String(localStorage.getItem('nc_login') || localStorage.getItem('nc_username') || '').toLowerCase();
+      if (here && !x.held) { said.textContent = 'You are signed in with this one.'; return; }
+      said.textContent = x.held ? 'On hold: nobody can sign in with it until you say it is yours.' : 'This one opens your account too.';
+      (x.held ? [['keep', 'It is mine'], ['remove', 'Not mine, remove it']] : [['remove', 'Remove it']]).forEach(function (b) {
+        var k = document.createElement('button'); k.type = 'button'; k.className = 'alt'; k.style.margin = '0 0 6px'; k.textContent = b[1];
+        k.onclick = async function () {
+          if (b[0] === 'remove' && !confirm('Remove this username?\n\nNobody can sign in with it any more, and somebody else may take it. Your account stays as it is.')) return;
+          var bs = row.querySelectorAll('button'); bs.forEach(function (z) { z.disabled = true; });
+          try { await ask({ act: b[0], username: x.name }); bs.forEach(function (z) { z.remove(); }); said.textContent = b[0] === 'keep' ? 'Done. You can sign in with it again.' : 'Removed.'; }
+          catch (e) { bs.forEach(function (z) { z.disabled = false; }); said.textContent = 'That did not work. Wait a few seconds and try again.'; }
+        };
+        row.appendChild(k);
+      });
+    });
   };
 
   $('pwBtn').onclick = function () { $('pwBox').classList.toggle('hide'); };

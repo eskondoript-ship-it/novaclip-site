@@ -360,6 +360,7 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
   }
 
   /* ---- wrap it ----------------------------------------------------------- */
+  let wrapped = null;
   $('wrapit').onclick = async () => {
     $('err').style.display = 'none';
     const to = $('to').value.trim();
@@ -384,13 +385,18 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       if (it.k === 'doodle' && !it.s.length) return fail('The doodle is still blank.');
     }
     const have = (window.getPts ? getPts() : 0);
-    if (pts > have) return fail('You are gifting ' + pts + ' NovaCoins but you have ' + have + '.');
+    /* WRAPPING THE SAME BOX AGAIN, to mend a name or a note, is not a second gift.
+       It keeps the number it had and the coins are not taken again. Once the link has
+       been handed out, another name does make it another box. */
+    const again = pts && wrapped && wrapped.pts === pts && (!wrapped.out || wrapped.to === to);
+    if (pts > have && !again) return fail('You are gifting ' + pts + ' NovaCoins but you have ' + have + '.');
 
     if (pts > 200) return fail('A box can hold up to 200 NovaCoins.');
     /* The coins get a number from the server, so whoever opens the box first
        gets them and a forwarded link is not a coin machine. */
     let gid = '';
-    if (pts) {
+    if (again) gid = wrapped.gid;
+    else if (pts) {
       $('wrapit').disabled = true;
       try { gid = (await ncParentApi('/gift/new', { pts: pts })).id; }
       catch (e) { return fail('The coins could not be wrapped: ' + e.message + '. Try again, or take them out of the box.'); }
@@ -416,14 +422,17 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
         'cutting links around ' + MAX_LINK + '. Shorten a note or simplify the doodle.');
     }
 
-    if (pts && window.addPts) addPts(-pts);
+    if (again) wrapped.to = to;
+    else if (pts) { if (window.addPts) addPts(-pts); wrapped = { gid: gid, pts: pts, to: to }; }
 
     $('url').value = url;
     $('link').style.display = 'block';
     $('link').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    if (typeof logSkill === 'function') logSkill('community');
+
   };
 
+  /* only once it has left this page: before that there is one box, not two */
+  ['copy', 'share'].forEach((id) => $(id).addEventListener('click', () => { if (wrapped) wrapped.out = true; }));
   $('copy').onclick = () => navigator.clipboard.writeText($('url').value)
     .then(() => { $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy link', 1600); });
   $('share').onclick = () => {

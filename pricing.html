@@ -389,10 +389,8 @@ html.nc-co-open #cartbtn { display: none; }
      the page somebody is already on with a card in their hand. -->
 <section id='coinpacks' style='max-width:980px;margin:0 auto 34px;text-align:center'>
   <h2 style='font-size:1.35rem;margin:0 0 6px'><span id='coinmark' style='vertical-align:-6px'></span> NovaCoins</h2>
-  <p class='sub' style='margin:0 auto 16px;max-width:60ch'>Coins are earned by making things — an export
-     from the Editor is worth more than everything else on the site put together — and they can be bought
-     if somebody would rather not wait. They pay for up to <b>40%</b> of a lesson in the Academy; the rest
-     is paid for. They never turn back into money.</p>
+  <p class='sub' style='margin:0 auto 8px;max-width:60ch'>These coins are for lessons in the Academy. They pay for the whole of a lesson sold for coins, and for up to 40% of a lesson that has a price.</p>
+  <p class='sub' style='margin:0 auto 16px;max-width:60ch'>The coins you earn by making things are separate: they are for avatars and gifts. Neither kind turns back into money.</p>
   <div id='coingrid' style='display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px'></div>
   <p class='sub' style='margin:12px auto 0;max-width:60ch;font-size:.84rem'>A parent pays for these, and it
      is their card that is asked for.</p>
@@ -1273,6 +1271,10 @@ window.printCert = function () { window.print(); };
 /* ---- "My training" panel on the pricing page itself ----
    Enrolment has to be visible outside the checkout modal, otherwise a learner
    who paid last week has no way to see how close they are. */
+function known(tier) {
+  let on; try { on = JSON.parse(localStorage.getItem('nc_courses') || 'null'); } catch (e) {}
+  return !on || on.includes(tier.split(' ')[0].toLowerCase());
+}
 function renderMyTraining() {
   const host = document.getElementById('myTraining');
   if (!host || typeof certProgress !== 'function') return;
@@ -1290,6 +1292,12 @@ function renderMyTraining() {
                : L('Issued', 'Terbit') + ' · ' + L('reference', 'referensi') + ' ' + esc(rec.code) + ' <small>' + L('(not yet verifiable; the number that can be checked comes when this page reaches our server)', '(belum bisa diperiksa; nomor resminya muncul setelah halaman ini terhubung ke server kami)') + '</small>') + '</span>' +
              '<button type="button" class="mtsee" data-cert="' + tier + '">' + L('See and print', 'Lihat dan cetak') + '</button></div>';
     }
+    /* Paid for before plans were kept by the account. The server does not know of it,
+       so the certificate would be refused at the end: say so now and not then. */
+    if (!known(tier)) return '<div class="mtrow"><span>' + c.icon + ' <b>' + tier + '</b></span>' +
+      '<div class="mtleft">' + L('You enrolled in this browser before accounts kept a list of courses, so your account does not have it yet. Write to us and we will move it. You do not pay again. ',
+        'Kamu mendaftar di browser ini sebelum akun menyimpan daftar kursus, jadi akunmu belum memilikinya. Tulis ke kami dan akan kami pindahkan. Kamu tidak perlu membayar lagi. ') +
+      '<a href="report.html">' + L('Ask us to move this', 'Minta kami memindahkannya') + '</a></div></div>';
     const p = certProgress(tier);
     const left = p.missing.map(m => m.icon + ' ' + m.label + ' <b>' + m.have + '/' + m.need + '</b>').join(' · ');
     return '<div class="mtrow"><span>' + c.icon + ' <b>' + tier + '</b></span>' +
@@ -1300,8 +1308,8 @@ function renderMyTraining() {
 
   host.style.display = 'block';
   host.innerHTML = '<div class="mtbox"><div class="mthead">' + L('My training', 'Pelatihanku') + '</div>' +
-    '<div class="mtsub">' + L('You are enrolled. Certificates issue automatically the moment you meet the requirements — there is nothing more to pay.',
-      'Kamu sudah terdaftar. Sertifikat terbit otomatis begitu semua syarat terpenuhi. Tidak ada lagi yang harus dibayar.') + '</div>' +
+    '<div class="mtsub">' + (!mine.some(known) ? '' : L('You are enrolled. Certificates issue automatically the moment you meet the requirements — there is nothing more to pay.',
+      'Kamu sudah terdaftar. Sertifikat terbit otomatis begitu semua syarat terpenuhi. Tidak ada lagi yang harus dibayar.')) + '</div>' +
     rows + '</div>';
   host.querySelectorAll('[data-cert]').forEach((b) => { b.onclick = () => openCert(b.dataset.cert); });
 }
@@ -1399,8 +1407,8 @@ function openLessonCheckout(item) {
   err.textContent = '';
   if (item.lesson && item.lesson.useCoins) {
     const full = '€' + Number(item.lesson.price || 0).toFixed(2), n = Number(item.lesson.useCoins) || 0, off = '€' + (n / (item.lesson.coinsPerEur || 100)).toFixed(2);
-    err.innerHTML = '<span style="opacity:.75">' + L('Sticker price ' + full + '. Your ' + n + ' NovaCoins take off ' + off + ' — coins cover 40% of a lesson and no more.',
-      'Harga asli ' + full + '. ' + n + ' NovaCoins milikmu memotong ' + off + '. Koin menutup paling banyak 40% harga pelajaran.') + '</span>';
+    err.innerHTML = '<span style="opacity:.75">' + L('Sticker price ' + full + '. Your ' + n + ' NovaCoins take off ' + off + ' — coins cover up to 40% of a lesson that has a price.',
+      'Harga asli ' + full + '. ' + n + ' NovaCoins milikmu memotong ' + off + '. Koin menutup paling banyak 40% dari pelajaran yang berharga uang.') + '</span>';
   }
   document.getElementById('checkout').classList.add('show');
   document.documentElement.classList.add('nc-co-open');

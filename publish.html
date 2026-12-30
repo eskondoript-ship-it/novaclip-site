@@ -571,7 +571,8 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       (dropped ? '  (' + dropped + ' step' + (dropped > 1 ? 's' : '') +
        ' dropped for naming a tool this editor does not have.)' : ''));
     if (window.addPts) addPts(5);
-    if (typeof logSkill === 'function') logSkill('editing');
+    /* A plan is a question to the AI. The work is counted when it is finished. */
+    if (typeof logSkill === 'function') logSkill('ai_ask');
   };
 
   /* ---- 4. the words ------------------------------------------------------ */
