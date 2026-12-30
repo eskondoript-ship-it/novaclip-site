@@ -65,6 +65,14 @@ test('control: where there is room it goes where it was put, and a meme still li
   const e = editor(), V = e.track('video'); e.asset('v'); e.asset('a', 5, 'image'); e.S().addClipFromAsset('a', V, 7); assert.deepEqual(lane(e), [['a', 7]]);
   const f = editor(); f.asset('v'); f.asset('meme_1', 5, 'image'); f.S().addTrack('video'); f.S().addClipFromAsset('v', f.track('video'), 0); f.S().addClipFromAsset('meme_1', f.track('video'), 3); const m = f.S().clips[1]; assert.equal(m.start, 3); assert.notEqual(m.trackId, f.track('video'));
 });
+test('a clip that is unfrozen is no longer than its film (R4CORE-14)', () => {
+  const e = editor(), V = e.track('video'); e.asset('v'); e.S().addClipFromAsset('v', V, 0); const id = e.S().clips[0].id; e.S().updateClipSpeed(id, { freezeFrame: true }); e.S().resizeClip(id, 0, 60); assert.equal(e.clip(id).duration, 60, 'control: a held frame can be any length');
+  e.S().updateClipSpeed(id, { freezeFrame: false }); assert.equal(e.clip(id).duration, 20); e.S().updateClipSpeed(id, { freezeFrame: true }); e.S().updateClipSpeed(id, { freezeFrame: false }); assert.equal(e.clip(id).duration, 20);
+});
+test('Undo leaves the project name alone, and takes back a new shape (R4CORE-15)', () => {
+  const e = editor(), id = pic(e); e.run(2000); e.S().updateSettings({ name: 'Skate edit' }); e.S().undo(); assert.equal(e.S().settings.name, 'Skate edit'); e.S().redo(); assert.equal(e.S().settings.name, 'Skate edit'); assert.ok(id);
+  e.press('click', () => e.S().updateSettings({ width: 1080, height: 1920 })); e.S().undo(); assert.deepEqual([e.S().settings.width, e.S().clips.length], [1920, 1], 'the shape, and only the shape'); e.S().redo(); assert.equal(e.S().settings.width, 1080);
+});
 test('control: half opacity halves a fade, and a height still moves it', () => {
   const e = editor(), id = pic(e); e.w.NC_MOVES.run('fadein'); e.S().updateClipTransform(id, { opacity: .5 }); assert.deepEqual(rows(e, id).map((r) => r[1]), [0, .5]);
   e.w.NC_MOVES.run('drop'); const y = rows(e, id, 'positionY'); e.S().updateClipTransform(id, { positionY: .25 }); assert.deepEqual(rows(e, id, 'positionY').map((r, i) => +(r[1] - y[i][1]).toFixed(4)), y.map(() => .25));

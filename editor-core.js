@@ -1198,7 +1198,10 @@
           });
           if (pre.length) store().setState({ assets: s0.assets.concat(pre) });
         } catch (e) {}
-        var r = orig.apply(this, arguments);
+        var called = (state().settings || {}).name, r = orig.apply(this, arguments);
+        /* The name is not an edit to the film: the box at the top still said the
+           new one while the export was saved under the old. */
+        try { if (called != null && state().settings.name !== called) store().setState({ settings: Object.assign({}, state().settings, { name: called }) }); } catch (e) {}
         try {
           var s2 = state(), have = {}, back = [], i;
           for (i = 0; i < s2.assets.length; i++) have[s2.assets[i].id] = 1;
@@ -1458,7 +1461,8 @@
         try {
           var c = clipOf(id), a = c && c.assetId ? assetOf(c.assetId) : null;
           var media = c && a && (c.kind === 'video' || c.kind === 'audio') && (a.kind === 'video' || a.kind === 'audio');
-          var frozen = !!(c && c.speed && c.speed.freezeFrame) || !!(before && before.speed && before.speed.freezeFrame);
+          /* held on one frame it can be any length; let go again, only as long as its film */
+          var frozen = !!(c && c.speed && c.speed.freezeFrame);
           if (media && !frozen) {
             var r1 = rateOf(c), dur = c.duration, k = 1;
             if (Math.abs(r1 - r0) > 1e-9) { k = r0 / r1; dur = Math.max(.1, c.duration * k); }
