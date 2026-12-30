@@ -189,7 +189,15 @@ if (window.ResizeObserver && tabs) {
 addEventListener('load', () => moveIndicator());
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveIndicator());
 
-function show(key) {
+/* A game hears the keyboard only when its frame has the focus. Not after the
+   arrow keys: those are still moving between the tabs. */
+let handOver = false;
+function focusGame(f) {
+  if (!handOver || !f.classList.contains('on')) return;
+  try { f.contentWindow.focus(); } catch (e) {}
+}
+function show(key, picked) {
+  handOver = !!picked;
   const t = TABS.find(x => x.key === key) || TABS[0];
   let current = null;
   tabs.querySelectorAll('button').forEach(b => {
@@ -209,12 +217,14 @@ function show(key) {
          panel while a whole page boots inside the frame. */
       if (meta) meta.innerHTML = '<span class="tabspin"></span>Loading ' + t.label + '…';
       f.addEventListener('load', function () {
+        focusGame(f);
         if (meta && f.classList.contains('on')) meta.innerHTML = t.note || '';
       }, { once: true });
       f.src = f.dataset.src;
     } else if (on && meta) {
       meta.innerHTML = t.note || '';
     }
+    if (on) focusGame(f);
   });
   if (location.hash.slice(1) !== t.key) history.replaceState(null, '', '#' + t.key);
   document.title = t.label + ' — NovaClip';
@@ -222,7 +232,7 @@ function show(key) {
 
 tabs.addEventListener('click', e => {
   const b = e.target.closest('button');
-  if (b) show(b.dataset.k);
+  if (b) show(b.dataset.k, true);
 });
 
 /* Arrow keys move between tabs, which is what a role="tablist" promises a
