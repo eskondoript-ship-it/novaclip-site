@@ -52,7 +52,7 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 
 <!-- Search engines and link previews. A page with no description gets whatever
      Google scrapes off it, and a link with no card is a bare blue URL in a chat. -->
-<meta name='description' content='NovaClip is a free creator toolkit for 13-18 year olds: AI coaching, a browser video editor, trend research that only shows what a channel your size can reach, and NovaCoins you earn for using it.'>
+<meta name='description' content='NovaClip is a free creator toolkit for 13-18 year olds: AI coaching, a browser video editor, a search for what is trending in your niche, and NovaCoins you earn for using it.'>
 <meta name='theme-color' content='#05060A'>
 <meta name='application-name' content='NovaClip'>
 <meta name='apple-mobile-web-app-title' content='NovaClip'>
@@ -64,14 +64,14 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 <meta property='og:type' content='website'>
 <meta property='og:site_name' content='NovaClip'>
 <meta property='og:title' content='NovaClip — Run your channel like a game'>
-<meta property='og:description' content='AI coaching, a browser editor, trend research sized to your channel, and NovaCoins for every session. Free, no downloads.'>
+<meta property='og:description' content='AI coaching, a browser editor, a search for what is trending in your niche, and NovaCoins for every session. Free, no downloads.'>
 <meta property='og:url' content='https://novaclip.org/'>
 <meta property='og:image' content='https://novaclip.org/social-card.png'>
 <meta property='og:image:alt' content='NovaClip — a creator toolkit for teens'>
 
 <meta name='twitter:card' content='summary_large_image'>
 <meta name='twitter:title' content='NovaClip — Run your channel like a game'>
-<meta name='twitter:description' content='AI coaching, a browser editor, trend research sized to your channel, and NovaCoins for every session. Free, no downloads.'>
+<meta name='twitter:description' content='AI coaching, a browser editor, a search for what is trending in your niche, and NovaCoins for every session. Free, no downloads.'>
 <meta name='twitter:image' content='https://novaclip.org/social-card.png'>
 <!-- NOTE: og:url / canonical / the image path must match where you actually host
      this. Put a 1200x630 social-card.png next to index.html; until that file
@@ -747,7 +747,7 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
     <div class='xp-row'><span data-t='xp_progress'>YOUR PROGRESS</span><span id='xpnum'>0 XP</span></div>
     <div class='xp-bar'><div class='xp-fill' id='xpfill'></div></div>
     <div class='reward'><span class='amt'>150</span><div class='txt'><b data-t='rw1_t'>Basic Certificate</b><span data-t='rw1_d'>The points half. The rest is work you have done.</span></div></div>
-    <div class='reward'><span class='amt'>600</span><div class='txt'><b data-t='rw2_t'>Advanced Certificate</b><span data-t='rw2_d'>Reviewed by a coach before it is issued.</span></div></div>
+    <div class='reward'><span class='amt'>600</span><div class='txt'><b data-t='rw2_t'>Advanced Certificate</b><span data-t='rw2_d'>Takes more finished work than Basic.</span></div></div>
     <div class='reward'><span class='amt'>1500</span><div class='txt'><b data-t='rw3_t'>Master Certificate</b><span data-t='rw3_d'>Earned, never bought.</span></div></div>
   </div>
 </section>
@@ -760,8 +760,8 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
   </div>
   <div class='stats reveal'>
     <div><div class='stat-num' data-count='20'>0</div><div class='stat-label' data-t='st_languages'>Languages</div></div>
-    <div><div class='stat-num' data-count='2'>0</div><div class='stat-label' data-t='st_games'>Games</div></div>
-    <div><div class='stat-num' data-count='6'>0</div><div class='stat-label' data-t='st_tools'>Tools</div></div>
+    <div><div class='stat-num' data-count='4'>0</div><div class='stat-label' data-t='st_games'>Games</div></div>
+    <div><div class='stat-num' data-count='10' data-suffix='K+'>0</div><div class='stat-label' data-t='st_tools'>Tools</div></div>
     <div><div class='stat-num' data-count='0'>0</div><div class='stat-label' data-t='st_downloads'>Downloads</div></div>
   </div>
 </section>
@@ -836,11 +836,11 @@ addEventListener('scroll',()=>{ sf.style.transform='translateY('+(scrollY*-0.25)
 
 // TYPING CONSOLE (language aware)
 const linesByLang = {
-  en:['booting creator console…','ask the AI → get a viral title in seconds','cut a clip → drop a transition → export','win a duel → +20 XP → unlock rewards','ready when you are.'],
-  pt:['a iniciar consola de criador…','pergunta à IA → título viral em segundos','corta um clip → mete uma transição → exporta','ganha um duelo → +20 XP → desbloqueia recompensas','pronto quando tu estiveres.'],
-  fr:['démarrage de la console créateur…','demande à l’IA → un titre viral en secondes','coupe un clip → ajoute une transition → exporte','gagne un duel → +20 XP → débloque des récompenses','prêt quand tu l’es.'],
-  de:['Creator-Konsole startet…','frag die KI → viraler Titel in Sekunden','Clip schneiden → Übergang setzen → exportieren','Duell gewinnen → +20 XP → Belohnungen freischalten','bereit, wenn du es bist.'],
-  fa:['کنسول سازنده در حال راه‌اندازی…','از هوش مصنوعی بپرس → عنوان وایرال در چند ثانیه','کلیپ را برش بزن → ترنزیشن بگذار → خروجی بگیر','دوئل را ببر → +۲۰ امتیاز → جوایز را باز کن','هر وقت آماده بودی.']
+  en:['booting creator console…','ask the AI → get a viral title in seconds','cut a clip → drop a transition → export','play a game → beat your best → climb the board','ready when you are.'],
+  pt:['a iniciar consola de criador…','pergunta à IA → título viral em segundos','corta um clip → mete uma transição → exporta','joga um jogo → bate o teu recorde → sobe na tabela','pronto quando tu estiveres.'],
+  fr:['démarrage de la console créateur…','demande à l’IA → un titre viral en secondes','coupe un clip → ajoute une transition → exporte','joue à un jeu → bats ton record → grimpe au classement','prêt quand tu l’es.'],
+  de:['Creator-Konsole startet…','frag die KI → viraler Titel in Sekunden','Clip schneiden → Übergang setzen → exportieren','Spiel spielen → Rekord schlagen → in der Rangliste steigen','bereit, wenn du es bist.'],
+  fa:['کنسول سازنده در حال راه‌اندازی…','از هوش مصنوعی بپرس → عنوان وایرال در چند ثانیه','کلیپ را برش بزن → ترنزیشن بگذار → خروجی بگیر','یک بازی کن → رکوردت را بزن → در جدول بالا برو','هر وقت آماده بودی.']
 };
 function genericLines() {
   const t = (k, fallback) => (typeof tr === 'function' && tr(k)) ? tr(k) : fallback;
