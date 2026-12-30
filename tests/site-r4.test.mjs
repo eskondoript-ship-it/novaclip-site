@@ -109,6 +109,7 @@ test('R4SITE-26 small faults', () => {
 test('R4SITE-22 words that were white or pale on a light page take the page\'s own colour', () => {
   assert.doesNotMatch(read('teenverse.js'), /color:#fff/); assert.equal((read('theme-teenverse.css').match(/--tv-ink:/g) || []).length, 2); for (const f of ['privacy.html', 'terms.html', 'privacy-id.html', 'privacy-pt.html', 'terms-id.html']) assert.match(read(f), /html\[data-theme="light"\] a \{ color:#00667A; \}/, f);
 });
+test('R4SITE-22 the small grey words of the typing game are dark enough on a light page', () => assert.match(read('typing.html'), /html\[data-theme="light"\] #root :is\(\.muted, footer \*\) \{ color: #56617A; \}/));
 test('R4SITE-22 the veil under the words of the home page is light in the light theme', () => {
   assert.match(read('index.html'), /html\[data-theme="light"\] #stars\{background:rgba\(245,247,251,\.82\)\}/); assert.match(read('academy.html'), /html\[data-theme="light"\] \.ac-wrap \.grad \{/);
 });

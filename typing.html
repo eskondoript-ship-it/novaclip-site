@@ -319,7 +319,7 @@ fn distance(a: Point, b: Point) -> f64 {
       #root { direction: ltr; }
 
       /* The game's greys and its blue, dark enough to read on a light page. */
-      html[data-theme="light"] #root { --text-soft: #56617A; }
+      html[data-theme="light"] #root :is(.muted, footer *) { color: #56617A; }
       html[data-theme="light"] #root :is(.nav-link-active, .mobile-nav-item-active, .badge-accent, footer a) { color: #1D4ED8; }
 
       /* TWO BOTTOM BARS, STACKED, AND YOU COULD SEE THROUGH BOTH.
