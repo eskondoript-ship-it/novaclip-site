@@ -291,8 +291,7 @@ ul.goals .del:hover{color:#FF8A9B}
 
   function beat() {
     left = (endAt - Date.now()) / 1000;
-    if (left <= 0) { left = 0; finish(); }
-    paint();
+    if (left <= 0) finish(); else paint();
   }
 
   function start() {
@@ -322,9 +321,9 @@ ul.goals .del:hover{color:#FF8A9B}
      not an achievement. Guarded because this page also opens on its own,
      outside the site's shell. */
   function finish() {
-    running = false;
-    stopTicking();
-    paint();
+    /* The dial goes back to a whole block: left at zero, every press of the
+       button finished another one and counted it. */
+    reset();
     if (mode.key === 'focus') {
       var n = 0;
       try {
@@ -332,7 +331,7 @@ ul.goals .del:hover{color:#FF8A9B}
         localStorage.setItem('nc_focus_done', String(n));
       } catch (e) {}
       doneLine.textContent = n === 1
-        ? 'One focus block done today. Take the five minutes.'
+        ? 'One focus block done. Take the five minutes.'
         : n + ' focus blocks done. Take the five minutes.';
       try { if (typeof addPts === 'function') addPts(5); } catch (e) {}
       try { if (typeof logSkill === 'function') logSkill('focus'); } catch (e) {}
@@ -385,7 +384,11 @@ ul.goals .del:hover{color:#FF8A9B}
   var list = $('goals');
 
   function read() {
-    try { return JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { return []; }
+    /* only what is really a goal: one empty entry used to stop the whole page */
+    try {
+      var a = JSON.parse(localStorage.getItem(KEY) || '[]');
+      return Array.isArray(a) ? a.filter(function (g) { return g && typeof g.text === 'string'; }) : [];
+    } catch (e) { return []; }
   }
   function write(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
 

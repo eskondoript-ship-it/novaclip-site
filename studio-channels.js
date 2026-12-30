@@ -244,6 +244,20 @@
     add.onclick = function () { closeMenu(); go(''); };
     m.appendChild(add);
 
+    /* The page and the privacy policy both say this can be done here. */
+    if (typeof window.ncYtSignOut === 'function') {
+      var out = el('button', 'ncch-row ncch-out');
+      out.type = 'button';
+      out.setAttribute('role', 'menuitem');
+      out.appendChild(el('span', 'ncch-dot ncch-plus', '×'));
+      var ol = el('span', 'ncch-rlab');
+      ol.appendChild(el('b', null, 'Sign out of YouTube'));
+      ol.appendChild(el('i', null, 'Ends the permission at Google too'));
+      out.appendChild(ol);
+      out.onclick = function () { closeMenu(); window.ncYtSignOut(); };
+      m.appendChild(out);
+    }
+
     m.appendChild(el('p', 'ncch-why',
       'Switching goes back through Google, because the permission YouTube gives ' +
       'belongs to one channel at a time. Pick the channel on its screen.'));

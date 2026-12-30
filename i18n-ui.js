@@ -294,7 +294,7 @@
 
   /* ---- the analytics tiles, which every channel page repeats ------------- */
   "Views": ["观看次数","व्यूज़","Visualizaciones","المشاهدات","Vues","ভিউ","Visualizações","Просмотры","ویوز","Penayangan","Aufrufe","再生回数","Görüntülenme","조회수","بازدید","Перегляди","Visualizzazioni","Wyświetlenia","Lượt xem"],
-  "Subscribers": ["订阅者","सब्सक्राइबर","Suscriptores","المشتركون","Abonnés","সাবস্ক্রাইবার","Subscritores","Подписчики","سبسکرائبرز","Pelanggan","Abonnenten","登録者","Aboneler","구독자","دنبال‌کننده","Підписники","Iscritti","Subskrybenci","Người đăng ký"],
+  "Subscribers": ["订阅者","सब्सक्राइबर","Suscriptores","المشتركون","Abonnés","সাবস্ক্রাইবার","Subscritores","Подписчики","سبسکرائبرز","Subscriber","Abonnenten","登録者","Aboneler","구독자","دنبال‌کننده","Підписники","Iscritti","Subskrybenci","Người đăng ký"],
   "Videos": ["视频数","वीडियो","Vídeos","الفيديوهات","Vidéos","ভিডিও","Vídeos","Видео","ویڈیوز","Video","Videos","動画数","Videolar","영상","ویدیوها","Відео","Video","Filmy","Video"],
   "Total views": ["总观看次数","कुल व्यूज़","Visualizaciones totales","إجمالي المشاهدات","Vues totales","মোট ভিউ","Visualizações totais","Всего просмотров","کل ویوز","Total penayangan","Aufrufe insgesamt","総再生回数","Toplam görüntülenme","총 조회수","کل بازدید","Усього переглядів","Visualizzazioni totali","Łączne wyświetlenia","Tổng lượt xem"],
   "Your channel": ["你的频道","आपका चैनल","Tu canal","قناتك","Ta chaîne","তোমার চ্যানেল","O teu canal","Твой канал","آپ کا چینل","Kanalmu","Dein Kanal","あなたのチャンネル","Kanalın","내 채널","کانال تو","Твій канал","Il tuo canale","Twój kanał","Kênh của bạn"],
@@ -1322,7 +1322,6 @@
     "Video director": ["", "", "", "", "", "", "Realizador de vídeo", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Video editor": ["", "", "", "", "", "", "Editor de vídeo", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Video file size": ["", "", "", "", "", "", "Tamanho do ficheiro de vídeo", "", "", "", "", "", "", "", "", "", "", "", ""],
-    "Video ratings": ["", "", "", "", "", "", "Classificações de vídeo", "", "", "", "", "", "", "", "", "", "", "", ""],
     "View leaderboard": ["", "", "", "", "", "", "Ver o quadro de classificação", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Voice": ["", "", "", "", "", "", "Voz", "", "", "", "", "", "", "", "", "", "", "", ""],
     "WELCOME, CREATOR • 100% TEEN SPACE": ["", "", "", "", "", "", "BEM-VINDO, CRIADOR • 100% ESPAÇO ADOLESCENTE", "", "", "", "", "", "", "", "", "", "", "", ""],

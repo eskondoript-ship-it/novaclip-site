@@ -634,7 +634,7 @@ const T = {
      "publish" above, which already says it in every language. */
   st_postall_h: { en:"Post everywhere", id:"Posting ke semua" },
   st_postall_why: { en:"Post one video to YouTube, TikTok and Instagram, now or later", id:"Posting satu video ke YouTube, TikTok, dan Instagram, sekarang atau nanti" },
-  st_clear: { en:"Clear", id:"Kosongkan" },
+  st_clear: { en:"Clear", pt:"Limpar", id:"Kosongkan" },
   st_clear_sure: { en:"Clear what is written here? This cannot be undone.", id:"Kosongkan tulisan di sini? Ini tidak bisa dibatalkan." },
   st_ed_saving: { en:"Saving your project…", id:"Menyimpan proyekmu…" },
   st_ed_unsaved: { en:"Your newest edits could not be saved. Leave the editor and lose them?", id:"Editan terbarumu tidak bisa disimpan. Tetap keluar dari editor dan kehilangan editan itu?" },
@@ -6308,6 +6308,13 @@ function ncOnceADay(name, make, good) {
   return p;
 }
 window.ncOnceADay = ncOnceADay;
+/* "Kept until the next day" also when nothing is looked up the next day. */
+(function () {
+  try {
+    const v = localStorage.getItem('nc_day');
+    if (v !== null && (JSON.parse(v) || {}).day !== new Date().toISOString().slice(0, 10)) localStorage.removeItem('nc_day');
+  } catch (e) { try { localStorage.removeItem('nc_day'); } catch (e2) {} }
+})();
 
 async function ncPush() {
   if (!ncSyncOn() || !ncKey()) return false;
@@ -9164,9 +9171,10 @@ window.NC_AI_WORKER_URL = NC_AI_WORKER;
    ============================================================================ */
 function ncYouTube() {
   try {
-    const s = JSON.parse(localStorage.getItem('nc_yt') || 'null');
-    if (s && s.exp > Date.now()) return { on: true, channel: s.channel || '' };
-    if (s) return { on: false, expired: true, channel: s.channel || '' };
+    /* the pass is in the tab, the channel's name in the browser */
+    const s = JSON.parse(localStorage.getItem('nc_yt') || 'null'), pass = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null');
+    if (s && pass && pass.exp > Date.now()) return { on: true, channel: s.channel || '' };
+    if (s) return { on: false, expired: !!pass, channel: s.channel || '' };
   } catch (e) {}
   return { on: false };
 }

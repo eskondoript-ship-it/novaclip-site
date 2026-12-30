@@ -93,7 +93,8 @@
   /* ------------------------------------------------------------- the words */
 
   function cleanTag(t) {
-    return String(t || '').replace(/[^0-9A-Za-zÀ-ɏ]/g, '');
+    /* letters, marks and digits of every script: Arabic and Japanese tags too */
+    return String(t || '').normalize('NFC').replace(/[^\p{L}\p{N}\p{M}]/gu, '');
   }
 
   function hashes(tags, n) {
@@ -127,13 +128,15 @@
     return cut.replace(/[\s,;:–-]+$/, '') + '…';
   }
 
-  function captionFor(site, src) {
+  /* `spent`: characters of the box already used by something above the text. */
+  function captionFor(site, src, spent) {
     var tagLine = hashes(src.tags, site.tags).join(' ');
 
     if (site.id === 'yt') {
       /* YouTube is the one with a separate title field, so its body is the
          description as written rather than a caption built around a hook. */
       var body = String(src.desc || '').trim();
+      body = fit(body, site.cap - (spent || 0) - (tagLine ? tagLine.length + 2 : 0));
       return (body + (tagLine ? '\n\n' + tagLine : '')).trim();
     }
 
@@ -241,6 +244,8 @@
       '</div>' +
       '<div class="xp-say" aria-live="polite"></div>';
     r.querySelector('.xp-name').textContent = site.name;
+    r.querySelector('.xp-text').setAttribute('aria-label', 'Caption for ' + site.name);
+    r.querySelector('.xp-done').setAttribute('aria-label', 'Posted on ' + site.name);
     r.querySelector('.xp-note').textContent = site.note;
     r.querySelector('.xp-text').setAttribute('aria-label', 'Caption for ' + site.name);
     r.querySelector('.xp-done').setAttribute('aria-label', 'Posted on ' + site.name);
@@ -296,7 +301,7 @@
       if (!r) return;
       var ta = r.querySelector('.xp-text');
       var text = site.id === 'yt'
-        ? (src.title + '\n\n' + captionFor(site, src))
+        ? (src.title + '\n\n' + captionFor(site, src, src.title.length + 2))
         : captionFor(site, src);
       ta.value = text;
       count(r, site);
@@ -380,6 +385,17 @@
       r.classList.toggle('is-done', box.checked);
       rsay(r, box.checked ? 'Marked as posted.' : '');
     };
+  }
+
+  /* The ticks belong to the title, so they are read again when it changes. */
+  function ticks() {
+    document.querySelectorAll('#xpRows .xp-row').forEach(function (r) {
+      var b = r.querySelector('.xp-done'), on = isDone(r.dataset.site);
+      if (b.checked === on) return;
+      b.checked = on;
+      r.classList.toggle('is-done', on);
+      rsay(r, '');
+    });
   }
 
   function build() {
@@ -470,6 +486,7 @@
   window.NC_XPOST = {
     sites: SITES,
     fill: fill,
+    ticks: ticks,
     captionFor: captionFor,
     hookOf: hookOf,
     gather: gather,

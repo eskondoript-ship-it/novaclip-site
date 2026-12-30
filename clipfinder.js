@@ -141,7 +141,7 @@
     return window.ncOnceADay('yt8:' + name.trim().toLowerCase(), function () {        /* once a day: a search costs a hundredth of the site's day */
       return fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=8')
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
-    }, function (res) { return res.ok && !!res.j.channel; })
+    }, function (res) { return res.ok && !!res.j.channel && (res.j.videos || []).length > 0; })      /* an empty list may be a bad minute: not kept */
       .then(function (res) {
         if (!res.ok || res.j.state === 'NONE') {
           msg.textContent = res.j.reason || res.j.error ||

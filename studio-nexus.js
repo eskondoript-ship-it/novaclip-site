@@ -22,10 +22,17 @@
   'use strict';
   if (window.NX) return;
 
-  var D = { uploads: [], days: 28, yta: null };
+  var D = { uploads: [], upErr: '', days: 28, yta: null };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return window.ncEscape(s); }
+  function gone(e) { return typeof window.ncYtGone === 'function' && window.ncYtGone(e); }
+  var AGAIN = 'Your YouTube connection has run out. Google only gives it for about an hour at a time. Press ' +
+    '<a href="#" onclick="ncReconnect();return false;" style="color:#22d3ee">reconnect</a> and it carries on.';
+  /* why there are no videos: YouTube's own refusal, or a channel that has none */
+  function noVideos() {
+    return D.upErr === 'gone' ? AGAIN : D.upErr ? 'YouTube did not send your videos: ' + esc(D.upErr) : 'No public uploads came back for this channel yet.';
+  }
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
 
   /* ==========================================================================
@@ -115,7 +122,7 @@
     if (!grid) return;
     var ups = D.uploads || [];
     if (!ups.length) {
-      grid.innerHTML = '<p class="nxo-empty">No public uploads came back for this channel yet.</p>';
+      grid.innerHTML = '<p class="nxo-empty">' + noVideos() + '</p>';
       return;
     }
     var rows = ups.filter(function (v) { return !list.q || String(v.title).toLowerCase().indexOf(list.q) >= 0; });
@@ -136,9 +143,10 @@
         '</div>' +
         '<div class="nxo-body">' +
           '<div class="nxo-title">' + esc(v.title) + '</div>' +
-          '<div class="nxo-meta">' + num(v.views).toLocaleString() + (v.views === 1 ? ' view' : ' views') + ' · ' +
-            num(v.likes).toLocaleString() + (v.likes === 1 ? ' like' : ' likes') + ' · ' +
-            num(v.comments).toLocaleString() + (v.comments === 1 ? ' comment' : ' comments') + ' · ' + fmtAge(v.date) + '</div>' +
+          '<div class="nxo-meta">' + [[v.views, 'view'], [v.likes, 'like'], [v.comments, 'comment']].map(function (x) {
+            /* hidden likes and switched-off comments have no number: nothing is said, not 0 */
+            return x[0] === null ? '' : '<span>' + num(x[0]).toLocaleString() + ' ' + x[1] + (x[0] === 1 ? '' : 's') + '</span>';
+          }).concat('<span>' + fmtAge(v.date) + '</span>').filter(Boolean).join(' · ') + '</div>' +
         '</div></a>';
     }).join('');
   }
@@ -150,15 +158,18 @@
      through the video, what share of viewers were still there. It is the one
      report in the Analytics API that answers "where did they go". */
   var retainChart = null;
-  var retainFor = null;
+  var retainFor = null, retainRun = 0;
+  function wipeCurve() { if (retainChart) { try { retainChart.destroy(); } catch (e) {} retainChart = null; } }
 
   function retentionBoot() {
     var pick = $('nxPick');
-    if (!pick || pick.dataset.built) return;
+    if (!pick) return;
+    if (pick.dataset.built) { retention(pick.value); return; }      /* the period may have changed since */
     var ups = (D.uploads || []).slice(0, 25);
     if (!ups.length) {
       var w = $('nxRetainNote');
-      if (w) w.textContent = 'Once this page has your uploads, pick one here and it will show where people stopped watching.';
+      pick.innerHTML = ''; wipeCurve(); retainFor = null; retainRun++;
+      if (w) { if (D.upErr) note(noVideos(), true); else w.textContent = 'Once this page has your uploads, pick one here and it will show where people stopped watching.'; }
       return;
     }
     pick.dataset.built = '1';
@@ -178,8 +189,12 @@
 
   async function retention(videoId) {
     if (!videoId || typeof D.yta !== 'function' || typeof Chart === 'undefined') return;
-    if (retainFor === videoId) return;
-    retainFor = videoId;
+    /* The curve on screen is always the one named in the picker: the old one goes
+       first, and an answer to an earlier question is dropped. */
+    var key = videoId + ' ' + D.days, run;
+    if (retainFor === key) return;
+    retainFor = key; run = ++retainRun;
+    wipeCurve();
     note('Reading the retention curve…');
 
     var rows;
@@ -190,12 +205,14 @@
         filters: 'video==' + videoId,
         sort: 'elapsedVideoTimeRatio'
       });
+      if (run !== retainRun) return;
       rows = j.rows || [];
     } catch (e) {
+      if (run !== retainRun) return;
       /* The same 403 the performance panels handle, and the same fix. Worth
          its own message because somebody may only ever open this tab. */
       var scope = e.code === 403 || /scope|permission|insufficient/i.test(e.message || '');
-      note(scope
+      note(gone(e) ? AGAIN : scope
         ? '<b>This needs the analytics permission.</b> Press ' +
           '<a href="#" onclick="ncReconnect();return false;" style="color:#22d3ee">reconnect</a> ' +
           'and allow “View YouTube Analytics reports”.'
@@ -207,14 +224,12 @@
     if (!rows.length) {
       note('YouTube has no retention data for this video yet. It needs a few hundred views ' +
            'before the curve means anything, and very new uploads have none at all.', true);
-      if (retainChart) { try { retainChart.destroy(); } catch (e) {} retainChart = null; }
       return;
     }
 
     var pcts = rows.map(function (r) { return Math.round(num(r[0]) * 100); });
     var ratio = rows.map(function (r) { return Math.round(num(r[1]) * 1000) / 10; });
 
-    if (retainChart) { try { retainChart.destroy(); } catch (e) {} }
     var el = $('nxRetainChart');
     if (!el) return;
     retainChart = new Chart(el.getContext('2d'), {
@@ -258,12 +273,15 @@
       });
       /* The curve is measured over the same window as everything else, so
          28 -> 90 is a different curve: drop the one that is showing. */
-      if (wasDays !== D.days) {
-        retainFor = null;
-        var pick = $('nxPick');
-        if (pick && pick.value && $('nxRetainBox') && $('nxRetainBox').style.display !== 'none') retention(pick.value);
-      }
+      var pick = $('nxPick'), open = function (id) { return $(id) && $(id).style.display !== 'none'; };
       try { tabs(); } catch (e) { console.warn('nx tabs', e); }
+      /* Another channel, or the same one read again: its videos, not the last one's. */
+      if (ctx && ctx.uploads) {
+        if (pick) delete pick.dataset.built;
+        retainFor = null;
+        if (open('nxVideos')) videosBoot();
+        if (open('nxRetainBox')) retentionBoot();
+      } else if (wasDays !== D.days && pick && pick.value && open('nxRetainBox')) retention(pick.value);
     },
     select: select
   };
