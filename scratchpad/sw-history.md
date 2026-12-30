@@ -3823,7 +3823,7 @@ visit. Here they cost nobody anything.
    deleted. analytics.html, studio-nexus.js and rank.js go together. A new
    creator level counts work done here (maker-level.js, with progress.html). */
 /* v292 — the creator level and the pay calculator in all twenty languages. */
-/* v300: the preview shows the right clip on a cut, and stepping a frame at a
+/* v301: the preview shows the right clip on a cut, and stepping a frame at a
    time no longer falls behind. editor.html, editor-keys.js and
    editor-export-offline.js go together: all three look one millisecond ahead. */
 ```
