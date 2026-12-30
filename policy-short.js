@@ -28,7 +28,7 @@ zh: { h: '简短版', n: '下面的完整文本为英文，如有出入以英文
   '照片库和素材库可以免费使用。请注明作者，有一个按钮会替你写好署名。',
   '如果这里有属于你且不该出现的内容，请发邮件给我们，主题写 copyright，我们会处理。',
   'AI 可能出错。它是起点，不是建议，也永远不能代替真人。',
-  '几乎所有内容都在你的浏览器里。清除数据后就没有了，我们这边没有副本。',
+  '几乎所有内容都在你的浏览器里。清除数据后就没有了，账号保存在我们服务器上的内容除外。',
   '订阅会自动续费，直到你取消。你可以随时取消，已付费的部分可用到周期结束。'] },
 hi: { h: 'संक्षेप में', n: 'नीचे पूरा पाठ अंग्रेज़ी में है, और अंतर होने पर अंग्रेज़ी वाला ही मान्य है।', p: [
   'NovaClip पर कोई विज्ञापन नहीं है, और कोई चीज़ एक वेबसाइट से दूसरी तक आपका पीछा नहीं करती।',
@@ -44,7 +44,7 @@ hi: { h: 'संक्षेप में', n: 'नीचे पूरा पा
   'फ़ोटो और फ़ुटेज लाइब्रेरी मुफ़्त हैं। जिसने बनाया उसे श्रेय दें, एक बटन वह पंक्ति आपके लिए लिख देता है।',
   'यहाँ कुछ आपका है जो नहीं होना चाहिए, तो विषय में copyright लिखकर हमें ईमेल करें, हम कार्रवाई करेंगे।',
   'AI ग़लत हो सकता है। वह शुरुआत है, सलाह नहीं, और कभी किसी इंसान की जगह नहीं ले सकता।',
-  'लगभग सब कुछ आपके ब्राउज़र में रहता है। डेटा मिटाया तो सब गया, हमारे पास कोई कॉपी नहीं है।',
+  'लगभग सब कुछ आपके ब्राउज़र में रहता है। डेटा मिटाने पर वह चला जाता है, सिवाय उसके जो आपका अकाउंट हमारे सर्वर पर रखता है।',
   'सदस्यता तब तक अपने आप नवीनीकृत होती है जब तक आप रद्द न करें। कभी भी रद्द करें, और चुकाई गई अवधि के अंत तक इस्तेमाल करें।'] },
 es: { h: 'La versión corta', n: 'El texto completo está abajo en inglés, y es el que vale si hay alguna diferencia.', p: [
   'En NovaClip no hay publicidad y nada te sigue de una web a otra.',
@@ -60,7 +60,7 @@ es: { h: 'La versión corta', n: 'El texto completo está abajo en inglés, y es
   'Las bibliotecas de fotos y vídeos son de uso gratuito. Cita a quien lo hizo: hay un botón que escribe la línea por ti.',
   'Si aquí hay algo tuyo que no debería estar, escríbenos con copyright en el asunto y actuaremos.',
   'La IA puede equivocarse. Es un punto de partida, no un consejo, y nunca sustituye a una persona.',
-  'Casi todo vive en tu navegador. Si borras tus datos, desaparece: no tenemos copia.',
+  'Casi todo vive en tu navegador. Si borras tus datos, desaparece, salvo lo que tu cuenta guarda en nuestro servidor.',
   'Las suscripciones se renuevan hasta que las cancelas. Cancela cuando quieras y conserva lo que pagaste hasta que acabe el periodo.'] },
 ar: { h: 'النسخة المختصرة', n: 'النص الكامل أدناه بالإنجليزية، وهو المعتمد إذا وُجد أي اختلاف.', p: [
   'لا توجد إعلانات على NovaClip، ولا شيء يتتبعك بين المواقع.',
@@ -76,7 +76,7 @@ ar: { h: 'النسخة المختصرة', n: 'النص الكامل أدناه �
   'مكتبتا الصور واللقطات مجانيتان. انسب العمل إلى صاحبه، وهناك زر يكتب السطر عنك.',
   'إذا كان هنا شيء يخصك ولا ينبغي أن يكون موجوداً، فراسلنا وضع كلمة copyright في عنوان الرسالة وسنتصرف.',
   'قد يخطئ الذكاء الاصطناعي. إنه نقطة بداية وليس نصيحة، ولا يحل أبداً محل إنسان.',
-  'كل شيء تقريباً موجود في متصفحك. إذا مسحت بياناتك فقد ضاع، ولا توجد نسخة لدينا.',
+  'كل شيء تقريباً موجود في متصفحك. إذا مسحت بياناتك فقد ضاع، باستثناء ما يحفظه حسابك على خادمنا.',
   'تتجدد الاشتراكات حتى تلغيها. ألغِ في أي وقت، ويبقى لك ما دفعت ثمنه حتى نهاية الفترة.'] },
 fr: { h: 'La version courte', n: "Le texte complet est ci-dessous en anglais, et c'est lui qui fait foi en cas de différence.", p: [
   "Il n'y a pas de publicité sur NovaClip, et rien ne vous suit d'un site à l'autre.",
@@ -92,7 +92,7 @@ fr: { h: 'La version courte', n: "Le texte complet est ci-dessous en anglais, et
   "Les bibliothèques de photos et de vidéos sont gratuites. Citez l'auteur : un bouton écrit la ligne pour vous.",
   "Si quelque chose ici vous appartient et ne devrait pas y être, écrivez-nous avec copyright en objet et nous agirons.",
   "L'IA peut se tromper. C'est un point de départ, pas un conseil, et jamais un remplaçant pour une personne.",
-  "Presque tout vit dans votre navigateur. Effacez vos données et tout disparaît : nous n'avons pas de copie.",
+  "Presque tout vit dans votre navigateur. Effacez vos données et tout disparaît, sauf ce que votre compte garde sur notre serveur.",
   "Les abonnements se renouvellent jusqu'à ce que vous les annuliez. Annulez quand vous voulez et gardez ce que vous avez payé jusqu'à la fin de la période."] },
 bn: { h: 'সংক্ষেপে', n: 'সম্পূর্ণ লেখা নিচে ইংরেজিতে আছে, কোনো পার্থক্য থাকলে ইংরেজিটিই চূড়ান্ত।', p: [
   'NovaClip-এ কোনো বিজ্ঞাপন নেই, আর কিছুই এক ওয়েবসাইট থেকে আরেকটিতে তোমার পিছু নেয় না।',
@@ -108,7 +108,7 @@ bn: { h: 'সংক্ষেপে', n: 'সম্পূর্ণ লেখা �
   'ছবি ও ফুটেজ লাইব্রেরি বিনামূল্যে ব্যবহার করা যায়। নির্মাতাকে কৃতিত্ব দাও, একটি বোতাম লাইনটি তোমার হয়ে লিখে দেয়।',
   'এখানে তোমার কিছু থাকলে যা থাকার কথা নয়, বিষয়ে copyright লিখে আমাদের ইমেইল করো, আমরা ব্যবস্থা নেব।',
   'AI ভুল করতে পারে। এটি শুরু করার জায়গা, পরামর্শ নয়, আর কখনো মানুষের বিকল্প নয়।',
-  'প্রায় সবকিছু তোমার ব্রাউজারে থাকে। ডেটা মুছলে সব চলে যাবে, আমাদের কাছে কোনো কপি নেই।',
+  'প্রায় সবকিছু তোমার ব্রাউজারে থাকে। ডেটা মুছলে সব চলে যাবে, শুধু তোমার অ্যাকাউন্ট আমাদের সার্ভারে যা রাখে তা থাকবে।',
   'তুমি বাতিল না করা পর্যন্ত সাবস্ক্রিপশন নবায়ন হয়। যেকোনো সময় বাতিল করো, আর মেয়াদ শেষ পর্যন্ত যা কিনেছ তা থাকবে।'] },
 pt: { h: 'A versão curta', n: 'O texto completo está abaixo em inglês, e é esse que conta se houver alguma diferença.', p: [
   'Não há publicidade na NovaClip e nada te segue de um site para outro.',
@@ -124,7 +124,7 @@ pt: { h: 'A versão curta', n: 'O texto completo está abaixo em inglês, e é e
   'As bibliotecas de fotos e vídeos são gratuitas. Dá crédito a quem fez: há um botão que escreve a linha por ti.',
   'Se algo aqui é teu e não devia estar, envia-nos um email com copyright no assunto e nós tratamos disso.',
   'A IA pode errar. É um ponto de partida, não um conselho, e nunca substitui uma pessoa.',
-  'Quase tudo vive no teu navegador. Se apagares os dados, desaparece: não temos cópia.',
+  'Quase tudo vive no teu navegador. Se apagares os dados, desaparece, exceto o que a tua conta guarda no nosso servidor.',
   'As subscrições renovam até as cancelares. Cancela quando quiseres e ficas com o que pagaste até ao fim do período.'] },
 ru: { h: 'Коротко', n: 'Полный текст ниже на английском, и при расхождениях действует именно он.', p: [
   'На NovaClip нет рекламы, и ничто не следит за вами на других сайтах.',
@@ -140,7 +140,7 @@ ru: { h: 'Коротко', n: 'Полный текст ниже на англи�
   'Библиотеки фото и видео бесплатны. Указывайте автора: есть кнопка, которая напишет строку за вас.',
   'Если здесь есть что-то ваше, чего быть не должно, напишите нам с темой copyright, и мы примем меры.',
   'ИИ может ошибаться. Это отправная точка, а не совет, и он никогда не заменит человека.',
-  'Почти всё хранится в вашем браузере. Очистите данные, и всё исчезнет: копии у нас нет.',
+  'Почти всё хранится в вашем браузере. Очистите данные, и всё исчезнет, кроме того, что ваш аккаунт хранит на нашем сервере.',
   'Подписки продлеваются, пока вы их не отмените. Отменить можно в любой момент, а оплаченное останется у вас до конца периода.'] },
 ur: { h: 'مختصر بات', n: 'مکمل متن نیچے انگریزی میں ہے، اور فرق کی صورت میں انگریزی متن ہی معتبر ہے۔', p: [
   'NovaClip پر کوئی اشتہار نہیں، اور کوئی چیز ایک ویب سائٹ سے دوسری تک آپ کا پیچھا نہیں کرتی۔',
@@ -156,7 +156,7 @@ ur: { h: 'مختصر بات', n: 'مکمل متن نیچے انگریزی میں
   'تصاویر اور فوٹیج کی لائبریریاں مفت ہیں۔ بنانے والے کا نام دیں، ایک بٹن وہ سطر آپ کے لیے لکھ دیتا ہے۔',
   'اگر یہاں آپ کی کوئی ایسی چیز ہے جو نہیں ہونی چاہیے تو عنوان میں copyright لکھ کر ہمیں ای میل کریں، ہم کارروائی کریں گے۔',
   'AI غلط ہو سکتا ہے۔ یہ آغاز ہے، مشورہ نہیں، اور کبھی کسی انسان کا متبادل نہیں۔',
-  'تقریباً سب کچھ آپ کے براؤزر میں رہتا ہے۔ ڈیٹا مٹائیں گے تو سب چلا جائے گا، ہمارے پاس کوئی نقل نہیں۔',
+  'تقریباً سب کچھ آپ کے براؤزر میں رہتا ہے۔ ڈیٹا مٹائیں گے تو سب چلا جائے گا، سوائے اس کے جو آپ کا اکاؤنٹ ہمارے سرور پر رکھتا ہے۔',
   'سبسکرپشن منسوخ کرنے تک خود تجدید ہوتی رہتی ہے۔ جب چاہیں منسوخ کریں، اور ادا کی ہوئی مدت کے آخر تک سہولت آپ کی رہے گی۔'] },
 de: { h: 'Die Kurzfassung', n: 'Der vollständige Text steht unten auf Englisch. Bei Unterschieden gilt die englische Fassung.', p: [
   'Auf NovaClip gibt es keine Werbung, und nichts verfolgt dich von Website zu Website.',
@@ -172,7 +172,7 @@ de: { h: 'Die Kurzfassung', n: 'Der vollständige Text steht unten auf Englisch.
   'Die Foto- und Videobibliotheken sind kostenlos. Nenne die Person, die es gemacht hat: Ein Knopf schreibt die Zeile für dich.',
   'Wenn hier etwas von dir ist, das nicht hier sein sollte, schreib uns mit copyright im Betreff, und wir kümmern uns darum.',
   'Die KI kann sich irren. Sie ist ein Ausgangspunkt, kein Rat, und nie ein Ersatz für einen Menschen.',
-  'Fast alles liegt in deinem Browser. Löschst du deine Daten, ist es weg: Wir haben keine Kopie.',
+  'Fast alles liegt in deinem Browser. Löschst du deine Daten, ist es weg, außer dem, was dein Konto auf unserem Server speichert.',
   'Abos verlängern sich, bis du kündigst. Kündige jederzeit und behalte, wofür du bezahlt hast, bis zum Ende des Zeitraums.'] },
 ja: { h: 'かんたんに言うと', n: '全文は下に英語であり、違いがある場合は英語版が優先されます。', p: [
   'NovaClip に広告はなく、サイトをまたいであなたを追跡するものもありません。',
@@ -188,7 +188,7 @@ ja: { h: 'かんたんに言うと', n: '全文は下に英語であり、違い
   '写真と映像のライブラリは無料で使えます。作者の名前を示してください。その一行を書いてくれるボタンがあります。',
   'ここにあるべきでないあなたの作品があれば、件名に copyright と書いてメールしてください。対応します。',
   'AI は間違えることがあります。出発点であって助言ではなく、人の代わりにはなりません。',
-  'ほとんどすべてがブラウザの中にあります。データを消すとなくなり、こちらに控えはありません。',
+  'ほとんどすべてがブラウザの中にあります。データを消すとなくなります。ただし、アカウントが当方のサーバーに保存したものは残ります。',
   '定期購入は解約するまで更新されます。いつでも解約でき、支払った分は期間の終わりまで使えます。'] },
 tr: { h: 'Kısa hali', n: 'Tam metin aşağıda İngilizcedir ve bir fark olursa İngilizce metin geçerlidir.', p: [
   "NovaClip'te reklam yok ve hiçbir şey seni siteler arasında takip etmiyor.",
@@ -204,7 +204,7 @@ tr: { h: 'Kısa hali', n: 'Tam metin aşağıda İngilizcedir ve bir fark olursa
   'Fotoğraf ve görüntü kitaplıkları ücretsizdir. Yapan kişiyi belirt: satırı senin için yazan bir düğme var.',
   'Burada sana ait olup olmaması gereken bir şey varsa konuya copyright yazarak bize e-posta gönder, gereğini yaparız.',
   'Yapay zekâ yanılabilir. Bir başlangıç noktasıdır, tavsiye değildir ve asla bir insanın yerini tutmaz.',
-  'Neredeyse her şey tarayıcında durur. Verilerini silersen gider, bizde kopyası yoktur.',
+  'Neredeyse her şey tarayıcında durur. Verilerini silersen gider; hesabının sunucumuzda sakladıkları hariç.',
   'Abonelikler sen iptal edene kadar yenilenir. İstediğin zaman iptal et, ödediğin şey dönem sonuna kadar senin kalır.'] },
 ko: { h: '짧게 말하면', n: '전체 내용은 아래에 영어로 있으며, 차이가 있으면 영어본이 우선합니다.', p: [
   'NovaClip에는 광고가 없고, 웹사이트 사이에서 당신을 따라다니는 것도 없습니다.',
@@ -220,7 +220,7 @@ ko: { h: '짧게 말하면', n: '전체 내용은 아래에 영어로 있으며,
   '사진과 영상 라이브러리는 무료입니다. 만든 사람을 밝혀 주세요. 그 문장을 대신 써 주는 버튼이 있습니다.',
   '여기 있으면 안 되는 당신의 것이 있다면 제목에 copyright를 적어 이메일을 보내 주세요. 조치하겠습니다.',
   'AI는 틀릴 수 있습니다. 출발점일 뿐 조언이 아니며, 결코 사람을 대신하지 않습니다.',
-  '거의 모든 것이 브라우저에 있습니다. 데이터를 지우면 사라지며, 우리에게는 사본이 없습니다.',
+  '거의 모든 것이 브라우저에 있습니다. 데이터를 지우면 사라지며, 계정이 우리 서버에 저장한 것만 남습니다.',
   '구독은 취소할 때까지 갱신됩니다. 언제든 취소할 수 있고, 결제한 것은 기간이 끝날 때까지 쓸 수 있습니다.'] },
 fa: { h: 'خلاصه', n: 'متن کامل در پایین به انگلیسی است و اگر تفاوتی باشد، متن انگلیسی ملاک است.', p: [
   'در NovaClip تبلیغی نیست و هیچ چیز تو را بین سایت‌ها دنبال نمی‌کند.',
@@ -236,7 +236,7 @@ fa: { h: 'خلاصه', n: 'متن کامل در پایین به انگلیسی �
   'کتابخانه‌های عکس و ویدیو رایگان‌اند. نام سازنده را بیاور؛ دکمه‌ای هست که آن خط را برایت می‌نویسد.',
   'اگر چیزی اینجا مال توست و نباید باشد، با موضوع copyright به ما ایمیل بزن تا رسیدگی کنیم.',
   'هوش مصنوعی ممکن است اشتباه کند. نقطهٔ شروع است نه توصیه، و هرگز جای انسان را نمی‌گیرد.',
-  'تقریباً همه چیز در مرورگر توست. اگر داده‌ها را پاک کنی از بین می‌رود و نسخه‌ای نزد ما نیست.',
+  'تقریباً همه چیز در مرورگر توست. اگر داده‌ها را پاک کنی از بین می‌رود، جز آنچه حسابت روی سرور ما نگه می‌دارد.',
   'اشتراک‌ها تا وقتی لغو نکنی تمدید می‌شوند. هر وقت خواستی لغو کن و آنچه پولش را داده‌ای تا پایان دوره می‌ماند.'] },
 uk: { h: 'Коротко', n: 'Повний текст нижче англійською, і в разі розбіжностей діє саме він.', p: [
   'На NovaClip немає реклами, і ніщо не стежить за вами між сайтами.',
@@ -252,7 +252,7 @@ uk: { h: 'Коротко', n: 'Повний текст нижче англійс
   'Бібліотеки фото й відео безкоштовні. Вказуйте автора: є кнопка, яка напише рядок за вас.',
   'Якщо тут є щось ваше, чого не має бути, напишіть нам із темою copyright, і ми вживемо заходів.',
   'ШІ може помилятися. Це відправна точка, а не порада, і він ніколи не замінить людину.',
-  'Майже все зберігається у вашому браузері. Очистите дані, і все зникне: копії в нас немає.',
+  'Майже все зберігається у вашому браузері. Очистите дані, і все зникне, крім того, що ваш акаунт зберігає на нашому сервері.',
   'Підписки поновлюються, доки ви їх не скасуєте. Скасувати можна будь-коли, а оплачене залишиться до кінця періоду.'] },
 it: { h: 'La versione breve', n: 'Il testo completo è qui sotto in inglese, ed è quello che vale in caso di differenze.', p: [
   "Su NovaClip non c'è pubblicità e niente ti segue da un sito all'altro.",
@@ -268,7 +268,7 @@ it: { h: 'La versione breve', n: 'Il testo completo è qui sotto in inglese, ed 
   "Le raccolte di foto e video sono gratuite. Cita chi le ha fatte: c'è un pulsante che scrive la riga per te.",
   "Se qui c'è qualcosa di tuo che non dovrebbe esserci, scrivici con copyright nell'oggetto e interverremo.",
   "L'IA può sbagliare. È un punto di partenza, non un consiglio, e non sostituisce mai una persona.",
-  'Quasi tutto sta nel tuo browser. Se cancelli i dati sparisce: noi non ne abbiamo copia.',
+  'Quasi tutto sta nel tuo browser. Se cancelli i dati sparisce, tranne ciò che il tuo account conserva sul nostro server.',
   'Gli abbonamenti si rinnovano finché non li disdici. Disdici quando vuoi e tieni ciò che hai pagato fino alla fine del periodo.'] },
 pl: { h: 'W skrócie', n: 'Pełny tekst jest poniżej po angielsku i to on obowiązuje w razie różnic.', p: [
   'Na NovaClip nie ma reklam i nic nie śledzi cię między stronami.',
@@ -284,7 +284,7 @@ pl: { h: 'W skrócie', n: 'Pełny tekst jest poniżej po angielsku i to on obowi
   'Biblioteki zdjęć i filmów są darmowe. Podaj autora: jest przycisk, który napisze to za ciebie.',
   'Jeśli jest tu coś twojego, czego być nie powinno, napisz do nas z tematem copyright, a zareagujemy.',
   'AI może się mylić. To punkt wyjścia, a nie porada, i nigdy nie zastąpi człowieka.',
-  'Prawie wszystko jest w twojej przeglądarce. Wyczyścisz dane i znika: nie mamy kopii.',
+  'Prawie wszystko jest w twojej przeglądarce. Wyczyścisz dane i znika, oprócz tego, co twoje konto przechowuje na naszym serwerze.',
   'Subskrypcje odnawiają się, dopóki ich nie anulujesz. Anuluj, kiedy chcesz, a to, za co zapłacono, zostaje do końca okresu.'] },
 vi: { h: 'Bản tóm tắt', n: 'Toàn văn ở bên dưới bằng tiếng Anh, và nếu có khác biệt thì bản tiếng Anh được áp dụng.', p: [
   'NovaClip không có quảng cáo và không có gì theo dõi bạn giữa các trang web.',
@@ -300,7 +300,7 @@ vi: { h: 'Bản tóm tắt', n: 'Toàn văn ở bên dưới bằng tiếng Anh,
   'Thư viện ảnh và cảnh quay được dùng miễn phí. Hãy ghi công người tạo: có một nút viết sẵn dòng đó cho bạn.',
   'Nếu ở đây có thứ của bạn mà không nên có, hãy gửi email với tiêu đề copyright và chúng tôi sẽ xử lý.',
   'AI có thể sai. Nó là điểm khởi đầu, không phải lời khuyên, và không bao giờ thay thế con người.',
-  'Hầu hết mọi thứ nằm trong trình duyệt của bạn. Xóa dữ liệu là mất: chúng tôi không có bản sao.',
+  'Hầu hết mọi thứ nằm trong trình duyệt của bạn. Xóa dữ liệu là mất, trừ những gì tài khoản của bạn lưu trên máy chủ của chúng tôi.',
   'Gói đăng ký tự gia hạn cho đến khi bạn hủy. Hủy bất cứ lúc nào và vẫn dùng được phần đã trả tiền đến hết kỳ.'] }
   };
   window.NC_POLICY_SHORT = S;
