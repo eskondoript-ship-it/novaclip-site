@@ -2302,6 +2302,7 @@ IMPL['cleanup'] = {
    replaying them has to reproduce every brush exactly, and a bitmap cannot
    drift from what is on screen. Twenty deep, which is about 25MB at this
    canvas size and is the trade being made on purpose. */
+let dwKept = null;      /* the drawing and its steps back, while another tool is open */
 IMPL['draw'] = {
   html:
     '<div class="field"><label>Brush</label>' +
@@ -2333,8 +2334,8 @@ IMPL['draw'] = {
     'paper, a pen and a camera to try that one.</p>',
   wire() {
     const cv = $('dwC'), ctx = cv.getContext('2d', { willReadFrequently: true });
-    let tool = 'pen', size = 6, col = '#111827', drawing = false, last = null;
-    const undo = [];
+    let tool = 'pen', size = 6, col = '#111827', finger = null, last = null;
+    const undo = dwKept ? dwKept.undo : [];
 
     /* White, not transparent. A PNG with an alpha background looks right here
        and then appears as a black rectangle wherever it is pasted. */
@@ -2342,7 +2343,15 @@ IMPL['draw'] = {
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, cv.width, cv.height);
     }
-    blank();
+    if (dwKept) ctx.drawImage(dwKept.cv, 0, 0); else blank();
+    dwKept = { cv: cv, undo: undo };
+
+    /* One stroke is one sheet of ink, laid over the drawing once. Each small
+       movement used to be laid over the one before, so a marker drawn slowly
+       was not see-through at all. */
+    const ink = document.createElement('canvas'), ix = ink.getContext('2d');
+    const base = document.createElement('canvas'), bx = base.getContext('2d');
+    ink.width = base.width = cv.width; ink.height = base.height = cv.height;
 
     function push() {
       try {
@@ -2376,42 +2385,44 @@ IMPL['draw'] = {
               (e.clientY - r.top) * (cv.height / r.height)];
     }
 
+    /* colour, width, and how much of it is seen */
     function styleFor() {
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-      if (tool === 'eraser') { ctx.strokeStyle = '#fff'; ctx.lineWidth = size * 2.2; return; }
-      ctx.strokeStyle = col;
-      if (tool === 'marker') { ctx.globalAlpha = 0.35; ctx.lineWidth = size * 2.6; return; }
-      if (tool === 'pencil') { ctx.globalAlpha = 0.75; ctx.lineWidth = Math.max(1, size * 0.6); return; }
-      ctx.lineWidth = size;                                     // pen
+      if (tool === 'eraser') return ['#fff', size * 2.2, 1];
+      if (tool === 'marker') return [col, size * 2.6, 0.35];
+      if (tool === 'pencil') return [col, Math.max(1, size * 0.6), 0.75];
+      return [col, size, 1];                                    // pen
+    }
+    function line(a, b) {
+      const [colour, width, seen] = styleFor();
+      ix.lineCap = ix.lineJoin = 'round'; ix.strokeStyle = colour; ix.lineWidth = width;
+      ix.beginPath(); ix.moveTo(a[0], a[1]); ix.lineTo(b[0], b[1]); ix.stroke();
+      const x = Math.floor(Math.min(a[0], b[0]) - width), y = Math.floor(Math.min(a[1], b[1]) - width);
+      const w = Math.ceil(Math.abs(a[0] - b[0]) + width * 2) + 2, h = Math.ceil(Math.abs(a[1] - b[1]) + width * 2) + 2;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+      ctx.drawImage(base, 0, 0);
+      ctx.globalAlpha = seen; ctx.drawImage(ink, 0, 0);
+      ctx.restore();
     }
 
     cv.addEventListener('pointerdown', e => {
-      cv.setPointerCapture(e.pointerId);
+      if (finger !== null || e.button > 0) return;
+      finger = e.pointerId;
+      try { cv.setPointerCapture(finger); } catch (x) {}
       push();
-      drawing = true;
+      ix.clearRect(0, 0, ink.width, ink.height); bx.drawImage(cv, 0, 0);
       last = at(e);
       /* A tap with no drag should still leave a mark. */
-      styleFor();
-      ctx.beginPath();
-      ctx.moveTo(last[0], last[1]);
-      ctx.lineTo(last[0] + 0.01, last[1]);
-      ctx.stroke();
+      line(last, [last[0] + 0.01, last[1]]);
     });
     cv.addEventListener('pointermove', e => {
-      if (!drawing) return;
+      if (e.pointerId !== finger) return;
       const p = at(e);
-      styleFor();
-      ctx.beginPath();
-      ctx.moveTo(last[0], last[1]);
-      ctx.lineTo(p[0], p[1]);
-      ctx.stroke();
+      line(last, p);
       last = p;
     });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev =>
-      cv.addEventListener(ev, () => { drawing = false; ctx.globalAlpha = 1; }));
+      cv.addEventListener(ev, e => { if (e.pointerId === finger) finger = null; }));
 
     $('dwUndo').onclick = () => {
       const d = undo.pop();
@@ -2454,7 +2465,10 @@ IMPL['animate-drawing'] = {
     'Draw on white paper with a dark pen and it lifts off the page cleanly. Nothing is uploaded.</p>',
   wire() {
     const cv = $('adC'), ctx = cv.getContext('2d', { willReadFrequently: true });
-    let img = null, cut = null, playing = false, raf = 0, t0 = 0, drag = -1, rec = null;
+    let img = null, cut = null, playing = false, raf = 0, t0 = 0, drag = -1, rec = null, paper = '#fff';
+    const move = $('adMove');
+    /* false once the tool has been closed, or another one opened in its place */
+    const here = () => cv.isConnected && $('sheet').classList.contains('show');
 
     /* Nine joints. Elbows and knees are derived rather than placed: asking for
        thirteen taps to animate a doodle is how a toy stops being a toy. */
@@ -2507,17 +2521,28 @@ IMPL['animate-drawing'] = {
       const x = c.getContext('2d', { willReadFrequently: true });
       x.drawImage(image, 0, 0, w, h);
       const im = x.getImageData(0, 0, w, h), d = im.data;
-      let r = 0, g = 0, b = 0, n = 0;
+      let r = 0, g = 0, b = 0, n = 0, all = 0, ink = 0, much = 0;
       const edge = (px, py) => px < 3 || py < 3 || px > w - 4 || py > h - 4;
       for (let py = 0; py < h; py += 2) for (let px = 0; px < w; px += 2) {
         if (!edge(px, py)) continue;
-        const i = (py * w + px) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+        const i = (py * w + px) * 4; all++;
+        if (d[i + 3] < 128) continue;
+        r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
       }
-      r /= n; g /= n; b /= n;
+      /* Nothing around it at all: it has been lifted already. See-through reads
+         as black, and black lines were cleared away with it. */
+      const cutOut = n < all / 2;
+      if (!cutOut) { r /= n; g /= n; b /= n; }
       for (let i = 0; i < d.length; i += 4) {
-        const dist = Math.hypot(d[i] - r, d[i + 1] - g, d[i + 2] - b);
-        d[i + 3] = dist < 46 ? 0 : Math.min(255, dist * 4);
+        if (!cutOut) {
+          const dist = Math.hypot(d[i] - r, d[i + 1] - g, d[i + 2] - b);
+          d[i + 3] = Math.min(d[i + 3], dist < 46 ? 0 : Math.min(255, dist * 4));
+        }
+        ink += (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) * d[i + 3]; much += d[i + 3];
       }
+      /* What is behind the figure in a clip: a video has no see-through, and
+         players showed a dark pen on black. */
+      paper = much && ink / much > 170 ? '#111827' : '#fff';
       x.putImageData(im, 0, 0);
       return c;
     }
@@ -2558,7 +2583,8 @@ IMPL['animate-drawing'] = {
     function draw(t) {
       ctx.clearRect(0, 0, cv.width, cv.height);
       if (!cut) return;
-      const m = playing ? MOVES[$('adMove').value](t) : MOVES.idle(0);
+      if (rec) { ctx.fillStyle = paper; ctx.fillRect(0, 0, cv.width, cv.height); }
+      const m = playing ? MOVES[move.value](t) : MOVES.idle(0);
       const rot = { 'neck>shoulderL': m.armL, 'shoulderL>handL': m.armL * 0.6,
                     'neck>shoulderR': m.armR, 'shoulderR>handR': m.armR * 0.6,
                     'hip>footL': m.legL, 'hip>footR': m.legR,
@@ -2624,6 +2650,12 @@ IMPL['animate-drawing'] = {
 
     function loop(now) {
       if (!playing) return;
+      if (!here()) {
+        playing = false;
+        if (rec) { if (rec.state !== 'inactive') rec.stop(); }
+        else if (cv.isConnected) { $('adPlay').textContent = 'Play'; draw(0); }
+        return;
+      }
       if (!t0) t0 = now;
       draw((now - t0) / 1000);
       raf = requestAnimationFrame(loop);
@@ -2651,20 +2683,24 @@ IMPL['animate-drawing'] = {
         .find(t => MediaRecorder.isTypeSupported(t));
       if (!type) return setOut('This browser has no video encoder available.', true);
       const chunks = [];
+      let limit = 0;
       rec = new MediaRecorder(cv.captureStream(30), { mimeType: type, videoBitsPerSecond: 4000000 });
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
         const blob = new Blob(chunks, { type: 'video/webm' });
         dl(URL.createObjectURL(blob), 'animation.webm');
+        clearTimeout(limit); rec = null; playing = false; cancelAnimationFrame(raf);
+        if (!cv.isConnected) return;
         setOut('Saved animation.webm  ·  ' + kb(blob.size));
-        rec = null; $('adRec').textContent = 'Record a clip';
-        playing = false; $('adPlay').textContent = 'Play'; cancelAnimationFrame(raf); draw(0);
+        $('adRec').textContent = 'Record a clip';
+        $('adPlay').textContent = 'Play'; draw(0);
       };
       if (!playing) { playing = true; t0 = 0; raf = requestAnimationFrame(loop); $('adPlay').textContent = 'Stop'; }
+      draw(0);
       rec.start();
       $('adRec').textContent = 'Stop recording';
       setOut('Recording… it stops on its own after six seconds.');
-      setTimeout(() => { if (rec) rec.stop(); }, 6000);
+      limit = setTimeout(() => { if (rec && rec.state !== 'inactive') rec.stop(); }, 6000);
     };
   }
 };
