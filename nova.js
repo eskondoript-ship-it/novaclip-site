@@ -5384,8 +5384,11 @@ async function ncApi(path, opts) {
        already spent" without "you took it from RuiEdits" is the half that
        helps nobody. Carried on the Error so any caller can use it, and
        ignored by every caller that does not. */
-    if ((r.status === 401 && body.error === 'signed_out') || (r.status === 403 && ncPendingKey())) ncKeyRefused(ncKeyIn(opts), body.error === 'signed_out');
-    const err = new Error(body.error === 'signed_out' ? body.detail : (body.error || ('HTTP ' + r.status)));
+    /* Only an answer about the key. A wrong PIN, a parent's lock and a pause are
+       "no" as well, and say nothing about it. */
+    const over = body.error === 'account_deleted', out = body.error === 'signed_out' || over;
+    if (out || (r.status === 403 && body.error === 'that code and key do not match' && ncPendingKey())) ncKeyRefused(ncKeyIn(opts), out, over);
+    const err = new Error(out ? body.detail : (body.error || ('HTTP ' + r.status)));
     err.status = r.status;
     err.detail = body.detail || '';
     err.body = body;
@@ -5664,14 +5667,15 @@ function ncRotateKey(told) {
     let p = ncPendingKey();
     /* The same new key as last time, if this was tried before: that request may
        have arrived, or may still be on its way. */
-    if (!p || p.old !== key) {
+    const half = !!p && p.next === key;              /* in use here already, and never finished */
+    if (!p || (p.old !== key && !half)) {
       const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
       p = { old: key, next: '' };
       crypto.getRandomValues(new Uint8Array(32)).forEach(function (b) { p.next += abc[b % 36]; });
       localStorage.setItem('nc_key_next', JSON.stringify(p));
     }
     const out = await ncApi('/account/rotate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: code, key: key, next: p.next, username: ncLoginName() }) });
+      body: JSON.stringify({ code: code, key: half ? p.old : key, next: p.next, username: ncLoginName() }) });
     if (ncKey() === key) localStorage.setItem('nc_key', out.key);
     localStorage.removeItem('nc_key_next');
     localStorage.removeItem('nc_ai_tok');
@@ -5727,33 +5731,42 @@ function ncKeyIn(opts) {
    changed since. And a new key that was written down but never confirmed is
    tried before it is believed: the request may never have left. */
 let ncAsking = false;
-async function ncKeyRefused(used, gone) {
+async function ncKeyRefused(used, gone, over) {
   if (!used || used !== ncKey() || ncAsking) return;
   ncAsking = true;
   try {
     const p = ncPendingKey();
     if (p && p.old === used) {
+      /* DOES THE NEW KEY OPEN THE ACCOUNT, not "is there a save under it": the server
+         copies the save first and moves the account afterwards, and a change cut
+         short between the two left this browser with a key that opened nothing. */
       let st = 0;
-      try { st = (await fetch(ncServer() + '/save', { headers: { 'X-NC-Key': p.next } })).status; } catch (e) { return; }
+      try {
+        st = (await fetch(ncServer() + '/account/state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: ncCode(), key: p.next }) })).status;
+      } catch (e) { return; }
       if (st === 200) {
         if (ncKey() === used) localStorage.setItem('nc_key', p.next);
         /* Asked again with both keys, so what was cut short is finished and the
-           recovery code nobody saw is made again. */
+           recovery code nobody saw is made again. Until that has been answered both
+           keys stay written down. */
         try {
           const out = await ncApi('/account/rotate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code: ncCode(), key: used, next: p.next, username: ncLoginName() }) });
           localStorage.removeItem('nc_key_next'); localStorage.removeItem('nc_ai_tok');
           ncRecoveryCard(out.recovery, out.names);
-        } catch (e) { localStorage.removeItem('nc_key_next'); }
+        } catch (e) {}
         return;
       }
-      if (st !== 401 && st !== 404) return;            /* no answer is not an answer */
+      if (!gone) return;
+      if (st !== 401 && st !== 403 && st !== 410) return;            /* no answer is not an answer */
       localStorage.removeItem('nc_key_next');
     }
     if (!gone || used !== ncKey()) return;
-    localStorage.setItem('nc_signed_out', String(Date.now()));
+    localStorage.setItem('nc_signed_out', over ? 'deleted' : String(Date.now()));
     ['nc_key', 'nc_code', 'nc_ai_tok', 'nc_push_sig'].forEach(function (k) { localStorage.removeItem(k); });
-    toast('This account was secured on another device. Sign in again on the Profile page.');
+    toast(over ? 'This account was deleted on another device. What is in this browser is still here.'
+               : 'This account was secured on another device. Sign in again on the Profile page.');
     window.dispatchEvent(new Event('nc-signed-out'));
   } catch (e) {} finally { ncAsking = false; }
 }
