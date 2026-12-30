@@ -61,6 +61,14 @@ test('R4TOOL-23 what the pages claim is so', () => {
   const s = text('index.html') + read('novatools/index.html').slice(0, 12000); for (const bad of ['None of them is a shared box', 'It is one HTML file', 'nothing further is fetched', 'No cookies', 'no cookies', 'The only thing stored', 'The only thing kept', 'Nothing is tracked between visits', "rel='preconnect'"]) assert.ok(!s.includes(bad) && !read('novatools/index.html').includes(bad), bad);
   const a = text('about.html') + text('blog/build-a-tool-site.html'); for (const bad of ['load and then nothing further', 'is one HTML file', 'a single HTML file', 'There is also no inflated tool count']) assert.ok(!a.includes(bad), bad); assert.doesNotMatch(read('novatools/nt-config.js'), /Every value below is empty/);
 });
+test('R4TOOL-24 the small things', () => {
+  const p = nt(); p.w.location.pathname = '/novatools/'; p.T.open('uuid', true); const link = p.document.head.kids.filter((k) => k.rel === 'canonical').pop(); assert.equal(new URL(link.href).pathname, '/'); assert.match(link.href, /\/\?t=uuid$/);
+  assert.equal(p.document.activeElement, p.$('sTitle')); assert.equal(p.all().find((e) => e.id === 'sbox')?.attrs.role, 'dialog');
+  for (const f of HTML) assert.match(read('novatools/' + f), /<meta property='og:image' content='https:\/\/mynovatools\.com\/social-card\.png'>[\s\S]*<meta name='twitter:image'/, f); readFileSync(new URL('../novatools/social-card.png', import.meta.url));
+  for (const f of HTML.filter((x) => /^blog\//.test(x))) { const g = JSON.parse(/<script type='application\/ld\+json'>([\s\S]*?)<\/script>/.exec(read('novatools/' + f))[1]); assert.ok(JSON.stringify(g).includes('"image":"https://mynovatools.com/social-card.png"'), f); }
+  p.T.open('calc-views-needed-for-a-target', true); p.$('i0').value = '100'; p.$('i1').value = '-2'; p.$('i0').oninput(); assert.doesNotMatch(p.$('st').textContent, /-\d/); p.$('i1').value = '2'; p.$('i0').oninput(); assert.match(p.$('st').textContent, /50,000/);
+  p.T.open('calc-percentage-change', true); p.$('i0').value = '5'; p.$('i1').value = '10'; p.$('i0').oninput(); assert.match(p.$('st').textContent, /-50%/);
+});
 test('R4TOOL-23 the cookie page names everything the site keeps', () => {
   const keys = new Set([...(read('novatools/index.html') + read('novatools/nt.js')).matchAll(/'(nt_[a-z]+)'/g)].map((m) => m[1])); assert.ok(keys.size >= 4); for (const f of ['cookies.html', 'privacy.html']) for (const k of keys) assert.ok(read('novatools/' + f).includes('<code>' + k + '</code>'), f + ' ' + k);
   assert.match(text('cookies.html'), /Google Analytics is running/); assert.doesNotMatch(read('novatools/cookies.html'), /two local-storage keys|two entries/);

@@ -320,6 +320,7 @@ a.tag:hover, .tag.on { color: var(--foreground);
 @media (max-width: 360px) {
   .navin { padding: 6px 8px; gap: 6px; }
   .page { padding-left: 13px; padding-right: 13px; }
+  .tablewrap { margin-inline: -13px; padding-inline: 13px; }
 }
 
 /* Reading measure is a function of the text, not the screen. On a large

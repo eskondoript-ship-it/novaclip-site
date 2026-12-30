@@ -17,7 +17,11 @@
 <meta property='og:title' content='NovaTools — 2,119 free online tools that never upload your files'>
 <meta property='og:description' content='Social image sizes, character counters, converters and formatters. Everything runs in your browser: nothing uploads, no account, nothing to install.'>
 <meta property='og:locale' content='en_GB'>
+<meta property='og:image' content='https://mynovatools.com/social-card.png'>
+<meta property='og:image:width' content='1200'>
+<meta property='og:image:height' content='630'>
 <meta name='twitter:card' content='summary_large_image'>
+<meta name='twitter:image' content='https://mynovatools.com/social-card.png'>
 <meta name='twitter:title' content='NovaTools — 2,119 free online tools'>
 <meta name='twitter:description' content='Everything runs in your browser. Nothing uploads, no account, nothing to install.'>
 
@@ -1022,9 +1026,9 @@ kbd { font-size: 11px; border-radius: 6px; padding: 1px 5px; font-family: inheri
 </footer>
 
 <div id='sheet'>
-  <div class='sbox'>
+  <div class='sbox' id='sbox' role='dialog' aria-modal='true' aria-labelledby='sTitle' aria-describedby='sDesc'>
     <div class='shead'>
-      <div><h2 id='sTitle'></h2><p id='sDesc'></p></div>
+      <div><h2 id='sTitle' tabindex='-1' style='outline:none'></h2><p id='sDesc'></p></div>
       <button class='sclose' id='sClose' aria-label='Close'>&times;</button>
     </div>
     <div id='sBody'></div>
@@ -3706,15 +3710,13 @@ function setMeta(t) {
     '2,119 free browser tools: image resizers for every social platform, converters, counters and calculators. No signup, nothing uploaded.');
   let link = document.querySelector('link[rel="canonical"]');
   if (!link) { link = document.createElement('link'); link.rel = 'canonical'; document.head.appendChild(link); }
-  /* "/index.html" and "/" are the same page, and the sitemap lists "/". Left
-     alone they are two URLs with identical content, which is the same problem
-     one step smaller. */
-  const path = location.pathname.replace(/\/index\.html$/, '/');
-  link.href = siteOrigin() + (t ? path + '?t=' + t.id : path);
+  /* Always the front page of the real site: "/index.html", or the folder this copy
+     happens to be in, are other addresses for the same thing. */
+  link.href = siteOrigin() + (t ? '/?t=' + t.id : '/');
 }
 
 /* What was typed in a tool comes back when it is opened again. In this tab only. */
-const TYPED = {}; let current = '';
+const TYPED = {}; let current = '', cameFrom = null;
 const fields = () => [...$('sBody').querySelectorAll('textarea, input, select')].filter(e => e.id && e.type !== 'file' && (e.getAttribute('type') || '') !== 'file');
 function keepTyped() {
   if (!current) return;
@@ -3735,13 +3737,16 @@ function open(id, fromUrl) {
   $('sTitle').textContent = t.name;
   $('sDesc').textContent = t.desc;
   $('sBody').innerHTML = impl.html;
+  if (!$('sheet').classList.contains('show')) cameFrom = document.activeElement;
   $('sheet').classList.add('show');
+  $('sTitle').focus();                  /* the keyboard and a screen reader go where the eyes go */
   impl.wire();
   putBack(id);
 }
 function close(fromUrl) {
   keepTyped();
   $('sheet').classList.remove('show'); setMeta(null);
+  if (cameFrom && cameFrom.focus) cameFrom.focus({ preventScroll: true }); cameFrom = null;
   if (fromUrl) return;
   /* Opening a tool added a step, so closing it takes that step back. Adding a
      second one made the Back button open the tool again. */
@@ -3758,7 +3763,15 @@ $('sClose').onclick = () => close();
 let pressedOutside = false;
 $('sheet').addEventListener('pointerdown', e => { pressedOutside = e.target === $('sheet'); });
 $('sheet').onclick = e => { if (e.target === $('sheet') && pressedOutside) close(); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('sheet').classList.contains('show')) close(); });
+document.addEventListener('keydown', e => {
+  if (!$('sheet').classList.contains('show')) return;
+  if (e.key === 'Escape') return close();
+  if (e.key !== 'Tab' || !$('sbox').contains(document.activeElement)) return;
+  /* Tab goes round inside the tool, not on to the page behind it. */
+  const all = [...$('sbox').querySelectorAll('button, input, select, textarea, a[href]')].filter(x => !x.disabled && x.offsetParent), a = all[0], z = all[all.length - 1];
+  if (e.shiftKey && (document.activeElement === a || document.activeElement === $('sTitle'))) { e.preventDefault(); z.focus(); }
+  else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+});
 
 
 /* ---- unit conversions as individual entries ----
@@ -4054,6 +4067,8 @@ const UNIT_TABLES = {
         const run = () => {
           const a = parseFloat($('i0').value), b = $('i1') ? parseFloat($('i1').value) : undefined;
           if (isNaN(a)) return $('st').innerHTML = '';
+          /* Views, money and days cannot be less than nothing. A change can. */
+          if ((a < 0 || b < 0) && name !== 'Percentage change') return $('st').innerHTML = '<p class="note">Use numbers that are not below zero.</p>';
           const res = fn(a, isNaN(b) ? 0 : b);
           if (!res) return $('st').innerHTML = '<p class="note">The second number cannot be zero.</p>';
           $('st').innerHTML = res.map(([v, unit, label]) => {

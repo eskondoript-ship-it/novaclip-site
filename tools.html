@@ -3003,6 +3003,8 @@ const UNIT_TABLES = {
         const run = () => {
           const a = parseFloat($('i0').value), b = $('i1') ? parseFloat($('i1').value) : undefined;
           if (isNaN(a)) return $('st').innerHTML = '';
+          /* Views, money and days cannot be less than nothing. A change can. */
+          if ((a < 0 || b < 0) && name !== 'Percentage change' && name !== 'Hours to partner' && name !== 'Subs to partner') return $('st').innerHTML = '<p class="note">Use numbers that are not below zero.</p>';
           const res = fn(a, isNaN(b) ? 0 : b);
           if (typeof res === 'string') return $('st').innerHTML = '<p class="note">' + res + '</p>';
           if (!res) return $('st').innerHTML = '<p class="note">The second number cannot be zero.</p>';
