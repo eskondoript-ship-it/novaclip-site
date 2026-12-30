@@ -33,15 +33,13 @@
 (function () {
   'use strict';
 
-  function boot() {
-    var P = window.NC_PHOTO;
-    if (!P || P.__fx) return;
-    P.__fx = true;
-
-    var pointFilter = P.pointFilter, convolve = P.convolve;
-    var push = P.push, render = P.render, touch = P.touch, toast = P.toast;
-    var active = P.active, ctxOf = P.ctxOf, region = P.region, makeCanvas = P.makeCanvas;
-    var esc = P.esc;
+  /* Everything that is arithmetic over pixels. It may use nothing but P and K:
+     photo.html also runs its text in a worker, where this file is not. */
+  function effects(P, K) {
+    var pointFilter = K.pointFilter, blurData = K.blurData;
+    var active = P.active, ctxOf = P.ctxOf, region = P.region, touch = P.touch;
+    /* a size made for a picture 1000 pixels wide, on this one */
+    var sized = function (n) { return Math.max(1, Math.round(n * P.unit())); };
 
     var lum = function (r, g, b) { return r * 0.2126 + g * 0.7152 + b * 0.0722; };
     var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
@@ -60,53 +58,6 @@
       return { l: l, r: r, cx: cx, img: cx.getImageData(r.x, r.y, r.w, r.h) };
     }
     function put(g) { g.cx.putImageData(g.img, g.r.x, g.r.y); touch(g.l); }
-
-    /* --------------------------------------------------------------------
-       A SEPARABLE GAUSSIAN
-
-       The existing convolve() is a 3x3 that reads the source for every tap.
-       Half of what follows wants a real blur at a chosen radius — glow, tilt
-       shift, denoise, the unsharp mask, watercolour — and a 25x25 box of that
-       shape is 625 reads per pixel. Separating it into a horizontal pass and a
-       vertical one makes it 2r, which is the difference between a filter that
-       runs and one that appears to hang the tab.
-       -------------------------------------------------------------------- */
-    function blurData(d, W, H, radius) {
-      if (radius < 1) return d;
-      var sigma = radius / 2, k = [], sum = 0, i, x, y, c;
-      for (i = -radius; i <= radius; i++) {
-        var v = Math.exp(-(i * i) / (2 * sigma * sigma));
-        k.push(v); sum += v;
-      }
-      for (i = 0; i < k.length; i++) k[i] /= sum;
-
-      var tmp = new Float32Array(d.length);
-      for (y = 0; y < H; y++) {
-        for (x = 0; x < W; x++) {
-          var ro = 0, go = 0, bo = 0, ao = 0;
-          for (i = -radius; i <= radius; i++) {
-            var sx = clamp(x + i, 0, W - 1), w = k[i + radius], si = (y * W + sx) * 4;
-            ro += d[si] * w; go += d[si + 1] * w; bo += d[si + 2] * w; ao += d[si + 3] * w;
-          }
-          c = (y * W + x) * 4;
-          tmp[c] = ro; tmp[c + 1] = go; tmp[c + 2] = bo; tmp[c + 3] = ao;
-        }
-      }
-      var out = new Uint8ClampedArray(d.length);
-      for (y = 0; y < H; y++) {
-        for (x = 0; x < W; x++) {
-          var r2 = 0, g2 = 0, b2 = 0, a2 = 0;
-          for (i = -radius; i <= radius; i++) {
-            var sy = clamp(y + i, 0, H - 1), w2 = k[i + radius], si2 = (sy * W + x) * 4;
-            r2 += tmp[si2] * w2; g2 += tmp[si2 + 1] * w2;
-            b2 += tmp[si2 + 2] * w2; a2 += tmp[si2 + 3] * w2;
-          }
-          c = (y * W + x) * 4;
-          out[c] = r2; out[c + 1] = g2; out[c + 2] = b2; out[c + 3] = a2;
-        }
-      }
-      return out;
-    }
 
     /* Resample a region through a coordinate function. Every distortion below
        is this plus a different (x,y) -> (sx,sy). Bilinear, because nearest
@@ -164,6 +115,12 @@
       }
       return t;
     }
+    /* what the two Auto buttons do. An even area has nothing to stretch: a flat
+       sky came out black. */
+    function stretch(hist, n) {
+      var lo = percentile(hist, n, 0.005), hi = percentile(hist, n, 0.995);
+      return hi - lo < 2 ? levelsMap(0, 255, 1) : levelsMap(lo, hi, 1);
+    }
     function applyMaps(mr, mg, mb) {
       pointFilter(function (d, i) {
         d[i] = mr[d[i]]; d[i + 1] = mg[d[i + 1]]; d[i + 2] = mb[d[i + 2]];
@@ -177,7 +134,7 @@
        they appear in the panel with the eleven that were already there and
        obey the same rules: active layer, inside the selection, undoable.
        ==================================================================== */
-    var F = P.FILTERS;
+    var F = K.FILTERS;
 
     /* ---- tone ---------------------------------------------------------- */
     F['Invert'] = function () {
@@ -194,16 +151,14 @@
       var h = histogram(); if (!h) return;
       /* Per channel, so a colour cast is corrected rather than preserved —
          this is the difference between auto levels and auto contrast. */
-      var mk = function (ch) {
-        return levelsMap(percentile(ch, h.n, 0.005), percentile(ch, h.n, 0.995), 1);
-      };
+      var mk = function (ch) { return stretch(ch, h.n); };
       applyMaps(mk(h.r), mk(h.g), mk(h.b));
     };
     F['Auto contrast'] = function () {
       var h = histogram(); if (!h) return;
       /* One map for all three channels: the tones are stretched and the colour
          relationship between them is left alone. */
-      var m = levelsMap(percentile(h.l, h.n, 0.005), percentile(h.l, h.n, 0.995), 1);
+      var m = stretch(h.l, h.n);
       applyMaps(m, m, m);
     };
     F['Auto colour'] = function () {
@@ -293,19 +248,22 @@
       /* A 3x3 median. Slower than a blur and worth it: it removes dust and
          single hot pixels outright while leaving edges where they are. */
       var W = g.r.w, H = g.r.h, src = new Uint8ClampedArray(g.img.data), d = g.img.data;
-      var buf = new Array(9);
+      /* The middle of nine by nineteen comparisons. Sorting a list for each of
+         36 million values took a phone photo eighteen seconds. */
+      var v = new Uint8Array(9), t, order = [1,2,4,5,7,8,0,1,3,4,6,7,1,2,4,5,7,8,0,3,5,8,4,7,3,6,1,4,2,5,4,7,4,2,6,4,4,2];
       for (var y = 0; y < H; y++) {
+        var up = (y > 0 ? y - 1 : 0) * W, me = y * W, dn = (y < H - 1 ? y + 1 : y) * W;
         for (var x = 0; x < W; x++) {
+          var lf = x > 0 ? x - 1 : 0, rt = x < W - 1 ? x + 1 : x, o = (me + x) * 4;
+          if (!src[o + 3]) continue;
+          var at = [(up + lf) * 4, (up + x) * 4, (up + rt) * 4, (me + lf) * 4, o, (me + rt) * 4, (dn + lf) * 4, (dn + x) * 4, (dn + rt) * 4];
+          for (var q = 0; q < 9; q++) if (!src[at[q] + 3]) at[q] = o;      /* what cannot be seen has no say */
           for (var c = 0; c < 3; c++) {
-            var n = 0;
-            for (var ky = -1; ky <= 1; ky++) {
-              for (var kx = -1; kx <= 1; kx++) {
-                var sy = clamp(y + ky, 0, H - 1), sx = clamp(x + kx, 0, W - 1);
-                buf[n++] = src[(sy * W + sx) * 4 + c];
-              }
+            for (q = 0; q < 9; q++) v[q] = src[at[q] + c];
+            for (q = 0; q < 38; q += 2) {
+              if (v[order[q]] > v[order[q + 1]]) { t = v[order[q]]; v[order[q]] = v[order[q + 1]]; v[order[q + 1]] = t; }
             }
-            buf.sort(function (a, b) { return a - b; });
-            d[(y * W + x) * 4 + c] = buf[4];
+            d[o + c] = v[4];
           }
         }
       }
@@ -321,7 +279,7 @@
         bright[i] = d[i] * t; bright[i + 1] = d[i + 1] * t;
         bright[i + 2] = d[i + 2] * t; bright[i + 3] = d[i + 3];
       }
-      var soft = blurData(bright, W, H, 12);
+      var soft = blurData(bright, W, H, sized(12));
       for (i = 0; i < d.length; i += 4) {
         for (var c = 0; c < 3; c++) {
           d[i + c] = 255 - (255 - d[i + c]) * (255 - soft[i + c] * 0.85) / 255;
@@ -354,23 +312,30 @@
          its neighbourhood and the average colour of the pixels in it. That is
          what gives the flat, brush-loaded look rather than a blur. */
       var W = g.r.w, H = g.r.h, src = new Uint8ClampedArray(g.img.data), d = g.img.data;
-      var R = 3, LV = 20;
+      var R = 3, LV = 20, bin = new Uint8Array(W * H), i;
+      for (i = 0; i < bin.length; i++) bin[i] = src[i * 4 + 3] ? (lum(src[i * 4], src[i * 4 + 1], src[i * 4 + 2]) * LV / 256) | 0 : 255;
       var cnt = new Int32Array(LV), ar = new Int32Array(LV), ag = new Int32Array(LV), ab = new Int32Array(LV);
+      /* One column of the window in, one out: the window moves along a row and
+         is not counted again from nothing for every pixel. */
+      function col(x, y, by) {
+        var sx = clamp(x, 0, W - 1);
+        for (var ky = -R; ky <= R; ky++) {
+          var p = clamp(y + ky, 0, H - 1) * W + sx, b = bin[p];
+          if (b === 255) continue;
+          p *= 4; cnt[b] += by; ar[b] += by * src[p]; ag[b] += by * src[p + 1]; ab[b] += by * src[p + 2];
+        }
+      }
       for (var y = 0; y < H; y++) {
+        cnt.fill(0); ar.fill(0); ag.fill(0); ab.fill(0);
+        for (var kx = -R; kx <= R; kx++) col(kx, y, 1);
         for (var x = 0; x < W; x++) {
-          cnt.fill(0); ar.fill(0); ag.fill(0); ab.fill(0);
-          for (var ky = -R; ky <= R; ky++) {
-            for (var kx = -R; kx <= R; kx++) {
-              var sy = clamp(y + ky, 0, H - 1), sx = clamp(x + kx, 0, W - 1);
-              var si = (sy * W + sx) * 4;
-              var b = (lum(src[si], src[si + 1], src[si + 2]) * LV / 256) | 0;
-              cnt[b]++; ar[b] += src[si]; ag[b] += src[si + 1]; ab[b] += src[si + 2];
-            }
+          if (bin[y * W + x] !== 255) {
+            var best = 0;
+            for (var k = 1; k < LV; k++) if (cnt[k] > cnt[best]) best = k;
+            var o = (y * W + x) * 4, n = cnt[best] || 1;
+            d[o] = ar[best] / n; d[o + 1] = ag[best] / n; d[o + 2] = ab[best] / n;
           }
-          var best = 0;
-          for (var k = 1; k < LV; k++) if (cnt[k] > cnt[best]) best = k;
-          var o = (y * W + x) * 4, n = cnt[best] || 1;
-          d[o] = ar[best] / n; d[o + 1] = ag[best] / n; d[o + 2] = ab[best] / n;
+          col(x - R, y, -1); col(x + R + 1, y, 1);
         }
       }
       put(g);
@@ -440,7 +405,7 @@
       /* Scatter seed points, give every pixel the colour of the nearest one,
          and darken the pixels that sit on a boundary between two cells. */
       var d = g.img.data, W = g.r.w, H = g.r.h, src = new Uint8ClampedArray(d);
-      var cell = 22, cols = Math.ceil(W / cell) + 1, rows = Math.ceil(H / cell) + 1;
+      var cell = sized(22), cols = Math.ceil(W / cell) + 1, rows = Math.ceil(H / cell) + 1;
       var pts = [];
       for (var j = 0; j < rows; j++) {
         for (var i2 = 0; i2 < cols; i2++) {
@@ -468,13 +433,15 @@
       }
       var sum = {};
       for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
-        var o = owner[y * W + x], s = sum[o] || (sum[o] = [0, 0, 0, 0]), k = (y * W + x) * 4;
-        s[0] += src[k]; s[1] += src[k + 1]; s[2] += src[k + 2]; s[3]++;
+        var o = owner[y * W + x], s = sum[o] || (sum[o] = [0, 0, 0, 0]), k = (y * W + x) * 4, a;
+        a = src[k + 3];
+        s[0] += src[k] * a; s[1] += src[k + 1] * a; s[2] += src[k + 2] * a; s[3] += a;
       }
       for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
         var oo = owner[y * W + x], ss = sum[oo], kk = (y * W + x) * 4;
         var lead = (x > 0 && owner[y * W + x - 1] !== oo) || (y > 0 && owner[(y - 1) * W + x] !== oo);
         var f = lead ? 0.25 : 1;
+        if (!ss[3]) continue;
         d[kk] = ss[0] / ss[3] * f; d[kk + 1] = ss[1] / ss[3] * f; d[kk + 2] = ss[2] / ss[3] * f;
       }
       put(g);
@@ -482,33 +449,29 @@
     F['Halftone'] = function () {
       var g = grab(); if (!g) return;
       /* Print dots: a grid of circles whose radius is the local darkness. */
-      var l = active(), r = g.r, cell = 6;
-      var tmp = makeCanvas(r.w, r.h), tx = tmp.getContext('2d');
-      var d = g.img.data;
-      tx.fillStyle = '#fff'; tx.fillRect(0, 0, r.w, r.h);
-      tx.fillStyle = '#000';
-      for (var y = 0; y < r.h; y += cell) {
-        for (var x = 0; x < r.w; x += cell) {
-          var sr = 0, n = 0;
-          for (var j = 0; j < cell && y + j < r.h; j++) {
-            for (var i = 0; i < cell && x + i < r.w; i++) {
-              var k = ((y + j) * r.w + (x + i)) * 4;
-              sr += lum(d[k], d[k + 1], d[k + 2]); n++;
+      var d = g.img.data, W = g.r.w, H = g.r.h, cell = sized(6);
+      for (var y = 0; y < H; y += cell) {
+        for (var x = 0; x < W; x += cell) {
+          var sr = 0, n = 0, i, j, k, a;
+          for (j = 0; j < cell && y + j < H; j++) {
+            for (i = 0; i < cell && x + i < W; i++) {
+              k = ((y + j) * W + (x + i)) * 4; a = d[k + 3];
+              sr += lum(d[k], d[k + 1], d[k + 2]) * a; n += a;
             }
           }
-          var rad = (1 - (sr / n) / 255) * (cell * 0.72);
-          if (rad > 0.3) {
-            tx.beginPath();
-            tx.arc(x + cell / 2, y + cell / 2, rad, 0, Math.PI * 2);
-            tx.fill();
+          var rad = n ? (1 - (sr / n) / 255) * (cell * 0.72) : 0;
+          if (rad <= 0.3) rad = -1;
+          for (j = 0; j < cell && y + j < H; j++) {
+            for (i = 0; i < cell && x + i < W; i++) {
+              k = ((y + j) * W + (x + i)) * 4;
+              d[k] = d[k + 1] = d[k + 2] = clamp(Math.hypot(i + 0.5 - cell / 2, j + 0.5 - cell / 2) - rad + 0.5, 0, 1) * 255;
+            }
           }
         }
       }
-      g.cx.clearRect(r.x, r.y, r.w, r.h);
-      g.cx.drawImage(tmp, r.x, r.y);
-      touch(l);
+      put(g);
     };
-    F['Mosaic tiles'] = function () { P.pixelate(14); };
+    F['Mosaic tiles'] = function () { K.pixelate(sized(14)); };
 
     /* ---- distort ------------------------------------------------------- */
     F['Twirl'] = function () {
@@ -538,50 +501,63 @@
       warp(function (x, y, cx, cy) {
         var max = Math.min(cx, cy), d = Math.sqrt(x * x + y * y);
         if (d === 0 || d > max) return [x, y];
-        var k = Math.atan(d / max * 2.2) / Math.atan(2.2);
+        /* where to look FROM, so it is the inverse of what a lens does: tan */
+        var k = Math.tan(d / max * 1.1) / Math.tan(1.1);
         return [x * k * max / d, y * k * max / d];
       });
     };
     F['Ripple'] = function () {
+      var u = P.unit();
       warp(function (x, y) {
         var d = Math.sqrt(x * x + y * y);
-        var off = Math.sin(d / 9) * 7;
+        var off = Math.sin(d / (9 * u)) * 7 * u;
         return [x + (x / (d || 1)) * off, y + (y / (d || 1)) * off];
       });
     };
     F['Wave'] = function () {
-      warp(function (x, y) { return [x + Math.sin(y / 14) * 9, y]; });
+      var u = P.unit();
+      warp(function (x, y) { return [x + Math.sin(y / (14 * u)) * 9 * u, y]; });
     };
 
     /* ---- edges of the frame -------------------------------------------- */
     F['Border'] = function () {
-      var l = active(); if (!l) return;
-      var doc = P.doc(), cx = ctxOf(l), w = Math.max(4, Math.round(Math.min(doc.w, doc.h) * 0.03));
-      cx.save();
-      cx.strokeStyle = P.brush().color;
-      cx.lineWidth = w;
-      cx.strokeRect(w / 2, w / 2, doc.w - w, doc.h - w);
-      cx.restore();
-      touch(l);
+      var g = grab(); if (!g) return;
+      var d = g.img.data, W = g.r.w, H = g.r.h, w = Math.max(4, Math.round(Math.min(W, H) * 0.03)), c = hex2rgb(P.brush().color);
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+        if (x >= w && x < W - w && y >= w && y < H - w) { x = W - w - 1; continue; }
+        var i = (y * W + x) * 4;
+        d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+      }
+      put(g);
     };
     F['Edge fade'] = function () {
-      var l = active(); if (!l) return;
+      var g = grab(); if (!g) return;
       /* Fades the ALPHA rather than towards a colour, so it works over
          whatever is on the layer below instead of only over white. */
-      var doc = P.doc(), cx = ctxOf(l);
-      var img = cx.getImageData(0, 0, doc.w, doc.h), d = img.data;
-      var fx = doc.w * 0.14, fy = doc.h * 0.14;
-      for (var y = 0; y < doc.h; y++) {
-        for (var x = 0; x < doc.w; x++) {
+      var d = g.img.data, W = g.r.w, H = g.r.h, fx = W * 0.14, fy = H * 0.14;
+      for (var y = 0; y < H; y++) {
+        for (var x = 0; x < W; x++) {
           var t = Math.min(
-            clamp(x / fx, 0, 1), clamp((doc.w - 1 - x) / fx, 0, 1),
-            clamp(y / fy, 0, 1), clamp((doc.h - 1 - y) / fy, 0, 1));
-          d[(y * doc.w + x) * 4 + 3] *= t;
+            clamp(x / fx, 0, 1), clamp((W - 1 - x) / fx, 0, 1),
+            clamp(y / fy, 0, 1), clamp((H - 1 - y) / fy, 0, 1));
+          d[(y * W + x) * 4 + 3] *= t;
         }
       }
-      cx.putImageData(img, 0, 0);
-      touch(l);
+      put(g);
     };
+
+    return { levelsMap: levelsMap, applyMaps: applyMaps, hex2rgb: hex2rgb, clamp: clamp, sized: sized };
+  }
+
+  function boot() {
+    var P = window.NC_PHOTO;
+    if (!P || P.__fx) return;
+    P.__fx = true;
+
+    var push = P.push, render = P.render, touch = P.touch, toast = P.toast;
+    var active = P.active, ctxOf = P.ctxOf, region = P.region, makeCanvas = P.makeCanvas;
+    var esc = P.esc;
+    var E = P.add(effects), levelsMap = E.levelsMap, applyMaps = E.applyMaps, hex2rgb = E.hex2rgb, clamp = E.clamp, sized = E.sized;
 
     /* ======================================================================
        THE TOOLS THAT NEED A GESTURE
@@ -593,7 +569,8 @@
     T.push(['redeye', 'Red eye', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 100 6 3 3 0 000-6z']);
     T.push(['gradient', 'Gradient', 'M3 3h18v18H3zM3 12h18']);
 
-    var wandTol = 32, healSize = 26, gradKind = 'linear';
+    /* healSize and eyeSize for a picture 1000 pixels wide: sized() makes them fit */
+    var wandTol = 32, healSize = 26, eyeSize = 36, gradKind = 'linear';
 
     /* --- magic wand: flood fill over colour distance, result becomes the
        selection box. The editor's selection is rectangular, so this reports
@@ -627,7 +604,7 @@
           if (qy > 0) stack.push(q - W);
           if (qy < H - 1) stack.push(q + W);
         }
-        if (hits < 2) { toast('Nothing close enough in colour there'); return null; }
+        if (hits < 2 || maxx - minx < 2 || maxy - miny < 2) { toast('Nothing close enough in colour there'); return null; }
         P.setSel({ x: minx, y: miny, w: maxx - minx + 1, h: maxy - miny + 1 });
         toast('Selected the area around that colour — ' + hits.toLocaleString() + ' pixels');
         return null;
@@ -640,7 +617,9 @@
     P.tools.lasso = {
       down: function (p) { return { ext: 'lasso', pts: [[p.x, p.y]] }; },
       move: function (p, e, drag) {
-        drag.pts.push([p.x, p.y]);
+        /* the picture's edge is as far as it goes */
+        var doc = P.doc();
+        drag.pts.push([clamp(p.x, 0, doc.w), clamp(p.y, 0, doc.h)]);
         var xs = drag.pts.map(function (a) { return a[0]; });
         var ys = drag.pts.map(function (a) { return a[1]; });
         P.setSel({ x: Math.min.apply(null, xs), y: Math.min.apply(null, ys),
@@ -648,7 +627,8 @@
                    h: Math.max.apply(null, ys) - Math.min.apply(null, ys) });
       },
       up: function (p, e, drag) {
-        if (drag.pts.length < 3) { P.setSel(null); return; }
+        var s = P.sel();
+        if (drag.pts.length < 3 || !s || s.w < 3 || s.h < 3) { P.setSel(null); return; }
         toast('Selected the area you drew around');
       }
     };
@@ -661,7 +641,7 @@
       down: function (p) {
         var l = active(); if (!l || l.locked) { toast('That layer is locked'); return null; }
         push();
-        var doc = P.doc(), cx = ctxOf(l), R = Math.round(healSize / 2);
+        var doc = P.doc(), cx = ctxOf(l), R = Math.round(sized(healSize) / 2);
         var x0 = clamp(p.x - R, 0, doc.w - 1), y0 = clamp(p.y - R, 0, doc.h - 1);
         var w = Math.min(doc.w - x0, R * 2), h = Math.min(doc.h - y0, R * 2);
         if (w < 3 || h < 3) return null;
@@ -695,29 +675,50 @@
       }
     };
 
-    /* --- red eye. Only touches pixels that are actually red-dominant, so
-       clicking near an eye rather than exactly on it does not grey out the
-       skin around it. */
+    /* --- red eye. Starts at the reddest pixel near the tap and goes on only
+       through pixels as red as a flash makes them. Red means twice as red as
+       green AND as blue, with those two about equal: skin is orange, its green
+       well above its blue. One and a half times red was the rule before, and
+       ordinary brown skin is that: it came out green. */
+    function flashRed(r, g, b) {
+      var m = Math.max(g, b), lo = Math.min(g, b);
+      return r > 2 * m && r - m > 60 && m - lo < 0.3 * (r - lo);
+    }
     P.tools.redeye = {
       down: function (p) {
         var l = active(); if (!l || l.locked) { toast('That layer is locked'); return null; }
-        push();
-        var doc = P.doc(), cx = ctxOf(l), R = 18;
+        var doc = P.doc(), cx = ctxOf(l), R = Math.max(2, Math.round(sized(eyeSize) / 2));
         var x0 = clamp(p.x - R, 0, doc.w - 1), y0 = clamp(p.y - R, 0, doc.h - 1);
         var w = Math.min(doc.w - x0, R * 2), h = Math.min(doc.h - y0, R * 2);
         if (w < 3 || h < 3) return null;
         var img = cx.getImageData(x0, y0, w, h), d = img.data, hit = 0;
-        for (var i = 0; i < d.length; i += 4) {
-          var r = d[i], gg2 = d[i + 1], b = d[i + 2];
-          if (r > 60 && r > gg2 * 1.5 && r > b * 1.4) {
-            var keep = (gg2 + b) / 2;
-            d[i] = keep * 0.8; d[i + 1] = gg2 * 0.9; d[i + 2] = b * 0.9;
-            hit++;
-          }
+        var start = -1, near = Infinity, q, x, y;
+        for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+          q = (y * w + x) * 4;
+          if (!d[q + 3] || !flashRed(d[q], d[q + 1], d[q + 2])) continue;
+          var far = Math.hypot(x0 + x - p.x, y0 + y - p.y);
+          if (far < near) { near = far; start = y * w + x; }
+        }
+        if (start < 0 || near > R * 0.7) { toast('No red eye found there — click on the pupil'); return null; }
+        push();
+        var stack = [start], seen = new Uint8Array(w * h);
+        while (stack.length) {
+          var i = stack.pop();
+          if (seen[i]) continue;
+          seen[i] = 1; q = i * 4; x = i % w; y = (i - x) / w;
+          /* round, like an eye, and not the square that was read */
+          if (Math.hypot(x0 + x - p.x, y0 + y - p.y) > R || !flashRed(d[q], d[q + 1], d[q + 2])) continue;
+          var keep = (d[q + 1] + d[q + 2]) / 2;
+          d[q] = keep * 0.8; d[q + 1] *= 0.9; d[q + 2] *= 0.9;
+          hit++;
+          if (x > 0) stack.push(i - 1);
+          if (x < w - 1) stack.push(i + 1);
+          if (y > 0) stack.push(i - w);
+          if (y < h - 1) stack.push(i + w);
         }
         cx.putImageData(img, x0, y0);
         touch(l); render();
-        toast(hit ? 'Fixed ' + hit + ' red pixels' : 'No red eye found there — click on the pupil');
+        toast('Fixed ' + hit + ' red pixels');
         return null;
       }
     };
@@ -824,9 +825,9 @@
           curve = [0, 64, 128, 192, 255];
           P.repaint();
         };
-        if ($('fxAutoL')) $('fxAutoL').onclick = function () { push(); F['Auto levels'](); render(); };
-        if ($('fxAutoC')) $('fxAutoC').onclick = function () { push(); F['Auto contrast'](); render(); };
-        if ($('fxAutoK')) $('fxAutoK').onclick = function () { push(); F['Auto colour'](); render(); };
+        if ($('fxAutoL')) $('fxAutoL').onclick = function () { P.run('Auto levels'); };
+        if ($('fxAutoC')) $('fxAutoC').onclick = function () { P.run('Auto contrast'); };
+        if ($('fxAutoK')) $('fxAutoK').onclick = function () { P.run('Auto colour'); };
         Array.prototype.forEach.call(document.querySelectorAll('.fxCv'), function (el) {
           el.oninput = function () { curve[+el.dataset.c] = +el.value; };
         });
@@ -859,14 +860,17 @@
         if (tool === 'heal') {
           return '<div class="sect"><h3>Blemish remover</h3><div class="in">' +
             '<label class="f">Size</label><div class="row">' +
-            '<input type="range" id="fxHeal" min="8" max="90" value="' + healSize + '">' +
-            '<span class="val">' + healSize + '</span></div>' +
+            '<input type="range" id="fxHeal" min="8" max="' + sized(90) + '" value="' + sized(healSize) + '">' +
+            '<span class="val">' + sized(healSize) + '</span></div>' +
             '<p class="hint">Click a spot and the skin around it is blended over the top, softly enough ' +
             'to leave no rim. It works on an even background and not on a busy one — for that, the clone ' +
             'stamp with <kbd>Alt</kbd>-click is the better tool.</p></div></div>';
         }
         if (tool === 'redeye') {
           return '<div class="sect"><h3>Red eye</h3><div class="in">' +
+            '<label class="f">Size</label><div class="row">' +
+            '<input type="range" id="fxEye" min="8" max="' + sized(120) + '" value="' + sized(eyeSize) + '">' +
+            '<span class="val">' + sized(eyeSize) + '</span></div>' +
             '<p class="hint">Click the pupil. Only pixels that are genuinely red-dominant are changed, ' +
             'so a click that lands slightly off does not grey the skin — it says it found nothing ' +
             'instead.</p></div></div>';
@@ -891,8 +895,12 @@
           this.parentNode.querySelector('.val').textContent = wandTol;
         };
         if ($('fxHeal')) $('fxHeal').oninput = function () {
-          healSize = +this.value;
-          this.parentNode.querySelector('.val').textContent = healSize;
+          healSize = this.value / P.unit();
+          this.parentNode.querySelector('.val').textContent = this.value;
+        };
+        if ($('fxEye')) $('fxEye').oninput = function () {
+          eyeSize = this.value / P.unit();
+          this.parentNode.querySelector('.val').textContent = this.value;
         };
         if ($('fxGradC')) $('fxGradC').oninput = function () { P.brush().color = this.value; };
         Array.prototype.forEach.call(document.querySelectorAll('[data-grad]'), function (b) {
@@ -970,11 +978,19 @@
         };
         if ($('fxBg')) $('fxBg').onclick = function () {
           var l = active(); if (!l) return;
-          push();
           var doc = P.doc(), cx = ctxOf(l);
           var img = cx.getImageData(0, 0, doc.w, doc.h), d = img.data;
-          var tr = d[0], tg = d[1], tb = d[2], tol = wandTol * wandTol * 3, n = 0;
+          /* A corner that is see-through has no colour to go by; it reads as
+             black, and black hair went with it. After a first press the colour
+             that was cut is remembered, so a second one with more tolerance
+             takes more of the same. */
+          var key = d[3] ? [d[0], d[1], d[2]] : l.cutKey;
+          if (!key) { toast('The top-left corner is already see-through, so there is no background colour to cut'); return; }
+          push();
+          l.cutKey = key;
+          var tr = key[0], tg = key[1], tb = key[2], tol = wandTol * wandTol * 3, n = 0;
           for (var i = 0; i < d.length; i += 4) {
+            if (!d[i + 3]) continue;
             var dr = d[i] - tr, dg = d[i + 1] - tg, db = d[i + 2] - tb;
             if (dr * dr + dg * dg + db * db <= tol) { d[i + 3] = 0; n++; }
           }

@@ -79,6 +79,10 @@
     for (var k2 in part) next[k2] = part[k2];
     st.updateClip(c.id, { color: next });
   }
+  /* One Undo step, taken BEFORE a drag, a pick or a Reset changes anything. The
+     store keeps no steps by itself: without this, Undo went past the grade and
+     took back whatever had been done before it. */
+  function step() { var s = store(), st = s && s.getState(); try { if (st && st.pushHistory) st.pushHistory(); } catch (e) {} }
 
   /* ---- the sheet ---------------------------------------------------------- */
   var veil = null, current = null, mode = 'curves';
@@ -163,28 +167,39 @@
     hint.style.cssText = 'margin:0;font-size:11.5px;color:var(--nc-dim,#8c96ad);text-align:center';
     hint.textContent = 'Drag a point. Above the line is brighter, below is darker.';
 
-    function pointsFor(ch) {
+    function copy(list) { return list.map(function (p) { return { x: p.x, y: p.y }; }); }
+    function stored(key) {
       var c = clipById(id);
       var cu = (c && c.color && c.color.curves) || {};
-      /* "All" is stored as the three channels held together — there is no
-         separate rgb curve in the filter, because feComponentTransfer has one
-         function per channel and nothing above them. */
-      var key = ch === 'rgb' ? 'r' : ch;
-      return (cu[key] && cu[key].length === 4) ? cu[key].map(function (p) { return { x: p.x, y: p.y }; }) : defaultCurve();
+      return (cu[key] && cu[key].length === 4) ? copy(cu[key]) : defaultCurve();
+    }
+    /* "All" is the three channels held together — there is no separate rgb curve
+       in the filter, because feComponentTransfer has one function per channel
+       and nothing above them. So its line is the middle of the three, and moving
+       a point moves that point of each channel by as much: a green curve
+       somebody drew keeps its own shape. */
+    function pointsFor(ch) {
+      if (ch !== 'rgb') return stored(ch);
+      var r = stored('r'), g = stored('g'), b = stored('b');
+      return r.map(function (p, i) { return { x: (p.x + g[i].x + b[i].x) / 3, y: (p.y + g[i].y + b[i].y) / 3 }; });
     }
 
-    function write(pts) {
+    /* Always copies: the list being dragged goes on changing, and an Undo step
+       that held the same one would change with it. */
+    function write(pts, from) {
       var c = clipById(id);
       var cu = {};
       var old = (c && c.color && c.color.curves) || {};
       for (var k in old) cu[k] = old[k];
-      if (chan === 'rgb') {
-        if (isDefault(pts)) { delete cu.r; delete cu.g; delete cu.b; }
-        else { cu.r = pts; cu.g = pts; cu.b = pts; }
-      } else {
-        if (isDefault(pts)) delete cu[chan];
-        else cu[chan] = pts;
-      }
+      (chan === 'rgb' ? ['r', 'g', 'b'] : [chan]).forEach(function (key) {
+        var next = copy(pts);
+        if (chan === 'rgb' && from) {
+          var was = from[key], lim = function (v) { return Math.max(0, Math.min(1, v)); };
+          next = pts.map(function (p, i) { return { x: lim(was[i].x + p.x - from.all[i].x), y: lim(was[i].y + p.y - from.all[i].y) }; });
+          for (var j = 1; j < next.length; j++) next[j].x = Math.max(next[j].x, next[j - 1].x + 0.01);
+        }
+        if (isDefault(next)) delete cu[key]; else cu[key] = next;
+      });
       patch(id, { curves: cu });
     }
 
@@ -208,7 +223,21 @@
       /* the curve, sampled the same way grade.js samples it so what is drawn
          is what is applied rather than a prettier relative of it */
       var col = CH.filter(function (c) { return c[0] === chan; })[0][2];
-      g.strokeStyle = col; g.lineWidth = 2;
+      /* under "All", thin lines for the channels that have a curve of their own */
+      if (chan === 'rgb') CH.slice(1).forEach(function (c) {
+        var own = stored(c[0]);
+        if (own.some(function (p, i) { return Math.abs(p.x - pts[i].x) + Math.abs(p.y - pts[i].y) > 0.004; })) line(own, c[2], 1);
+      });
+      line(pts, col, 2);
+      /* handles */
+      pts.forEach(function (p) {
+        g.fillStyle = col;
+        g.beginPath(); g.arc(p.x * S, S - p.y * S, 7, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#080b14';
+        g.beginPath(); g.arc(p.x * S, S - p.y * S, 3, 0, Math.PI * 2); g.fill();
+      });
+      function line(pts, col, wide) {
+      g.strokeStyle = col; g.lineWidth = wide;
       g.beginPath();
       for (var px = 0; px <= S; px++) {
         var x = px / S, y = x, k;
@@ -226,21 +255,17 @@
         if (px === 0) g.moveTo(px, py); else g.lineTo(px, py);
       }
       g.stroke();
-      /* handles */
-      pts.forEach(function (p) {
-        g.fillStyle = col;
-        g.beginPath(); g.arc(p.x * S, S - p.y * S, 7, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#080b14';
-        g.beginPath(); g.arc(p.x * S, S - p.y * S, 3, 0, Math.PI * 2); g.fill();
-      });
+      }
     }
 
-    var dragging = -1;
+    var dragging = -1, from = null;
     function at(e) {
       var r = cv.getBoundingClientRect();
       return { x: (e.clientX - r.left) / r.width, y: 1 - (e.clientY - r.top) / r.height };
     }
     cv.addEventListener('pointerdown', function (e) {
+      if (dragging >= 0) return;
+      pts = pointsFor(chan); from = null;                /* an Undo may have moved them */
       var p = at(e), best = -1, bd = 1e9;
       pts.forEach(function (q, i) {
         var d = Math.hypot(q.x - p.x, q.y - p.y);
@@ -253,6 +278,7 @@
     });
     cv.addEventListener('pointermove', function (e) {
       if (dragging < 0) return;
+      if (!from) { from = { all: copy(pts), r: stored('r'), g: stored('g'), b: stored('b') }; step(); }
       var p = at(e);
       var q = pts[dragging];
       /* The ends stay at the ends. A curve whose first point has slid inwards
@@ -263,8 +289,8 @@
         q.x = Math.max(lo, Math.min(hi, p.x));
       }
       q.y = Math.max(0, Math.min(1, p.y));
+      write(pts, from);
       draw();
-      write(pts);
     });
     function up(e) {
       if (dragging < 0) return;
@@ -292,8 +318,9 @@
     draw();
 
     return function reset() {
-      patch(id, { curves: {} });
-      pts = defaultCurve();
+      step();
+      write(defaultCurve());
+      pts = pointsFor(chan);
       draw();
     };
   }
@@ -332,8 +359,10 @@
         var inp = el('input');
         inp.type = 'range'; inp.min = '-100'; inp.max = '100'; inp.step = '1';
         inp.value = String(Math.round(w[range[0]][ch[0]] * 100));
-        var out = el('span', 'v', inp.value);
+        var out = el('span', 'v', inp.value), held = false;
+        inp.addEventListener('change', function () { held = false; });
         inp.addEventListener('input', function () {
+          if (!held) { held = true; step(); w = wheelsOf(); }
           out.textContent = inp.value;
           w[range[0]][ch[0]] = Number(inp.value) / 100;
           var next = {};
@@ -349,6 +378,7 @@
     return function reset() {
       var zero = {};
       RANGES.forEach(function (r) { zero[r[0]] = { r: 0, g: 0, b: 0 }; });
+      step();
       patch(id, { wheels: zero });
       [].forEach.call(body.querySelectorAll('input[type=range]'), function (i) {
         i.value = '0';
@@ -369,7 +399,7 @@
         '<b>' + L[1] + '</b><span>' + L[2] + '</span>');
       b.type = 'button';
       b.onclick = function () {
-        chosen = L[0];
+        chosen = L[0]; step();
         [].forEach.call(grid.children, function (x) { x.classList.toggle('on', x === b); });
         patch(id, { lut: L[0] });
       };
@@ -377,7 +407,7 @@
     });
     body.appendChild(grid);
     return function reset() {
-      chosen = 'none';
+      chosen = 'none'; step();
       [].forEach.call(grid.children, function (x, i) { x.classList.toggle('on', i === 0); });
       patch(id, { lut: 'none' });
     };
