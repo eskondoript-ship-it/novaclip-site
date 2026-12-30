@@ -1391,7 +1391,10 @@ function applyLangText() {
   try { if (typeof window.ncApplyGenZ === 'function') window.ncApplyGenZ(); } catch (e) {}
 }
 function applyLang(code) {
-  localStorage.setItem('nc_lang', code);
+  const had = localStorage.getItem('nc_lang');
+  /* Nothing chosen yet: the default is written down, but it is not a choice. */
+  if (had === null) { const was = ncStamping; ncStamping = false; try { localStorage.setItem('nc_lang', code); } finally { ncStamping = was; } }
+  else if (had !== code) localStorage.setItem('nc_lang', code);
   applyLangText();
   if (window.__ncPhraseOn) window.__ncPhraseOn();
   /* For the handful of strings a page builds itself out of a template and a
@@ -2009,6 +2012,7 @@ function ncCategoryPhoto() {
     root.style.removeProperty('--nc-cat-img-o');
     root.style.removeProperty('--nc-cat-blur');
   };
+  if (root.getAttribute('data-bgvideo')) return;        /* their own video is behind the page */
   if (!C || !C.presetOf || root.getAttribute('data-skin')) { clear(); return; }
 
   var p = C.presetOf();
@@ -4210,13 +4214,28 @@ const CERT_REQS = {
   }
 };
 
+/* ALL OF THESE OR NONE, and one plain sentence when the browser is full. A
+   storage that is full threw here, and whatever came after stopped with it. */
+let ncFullTold = false;
+function ncPutAll(o) {
+  const was = {};
+  try {
+    for (const k in o) { was[k] = localStorage.getItem(k); localStorage.setItem(k, o[k]); }
+    return true;
+  } catch (e) {
+    for (const k in was) { try { if (was[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, was[k]); } catch (x) {} }
+    if (!ncFullTold) { ncFullTold = true; try { toast("This browser's storage is full, so this could not be saved. Delete an old project to make room."); } catch (x) {} }
+    return false;
+  }
+}
 function getSkills() { try { return JSON.parse(localStorage.getItem('nc_skills') || '{}') || {}; } catch (e) { return {}; } }
 function skillCount(id) { const n = getSkills()[id]; return typeof n === 'number' && n > 0 ? n : 0; }
 function logSkill(id, n) {
   if (!SKILLS[id]) return;
   const s = getSkills();
   s[id] = (s[id] || 0) + (n > 0 ? Math.round(n) : 1);
-  localStorage.setItem('nc_skills', JSON.stringify(s)); ncSyncSoon();
+  if (!ncPutAll({ nc_skills: JSON.stringify(s) })) return;
+  ncSyncSoon();
   refreshPanels();
   if (typeof window.onSkillLogged === 'function') window.onSkillLogged(id, s[id]);
 }
@@ -4796,12 +4815,31 @@ const NC_EARN = {
   make:  { mult: 0.6,  cap: 80,  label: 'making' },
   game:  { mult: 0.1,  cap: 6,   label: 'games' },
   gift:  { mult: 1,    cap: 200, label: 'gifts' },
+  streak: { mult: 1,   cap: 25,  label: 'the streak' },
   other: { mult: 0.5,  cap: 40,  label: 'the rest' }
 };
 /* The ceiling over everything has to clear the editing ceiling, or editing
    could never reach its own: a day cap below the biggest source cap silently
    makes that source smaller than it says it is. */
 const NC_EARN_DAY_CAP = 700;
+
+/* The same five words in the languages that have the sentence around them. */
+const NC_EARN_SAID = {
+  id: ['mengedit', 'berkarya', 'game', 'hadiah', 'streak', 'aktivitas lain'], pt: ['edição', 'criação', 'jogos', 'presentes', 'sequência', 'outras coisas'],
+  es: ['la edición', 'crear', 'los juegos', 'los regalos', 'la racha', 'lo demás'], fr: ['du montage', 'de la création', 'des jeux', 'des cadeaux', 'de la série', 'du reste'],
+  de: ['Schnitt', 'Erstellen', 'Spielen', 'Geschenken', 'der Serie', 'allem anderen'], it: ['montaggio', 'creazione', 'giochi', 'regali', 'serie', 'tutto il resto'],
+  ru: ['монтажа', 'создания', 'игр', 'подарков', 'серии', 'остального'],
+  uk: ['монтажу', 'створення', 'ігор', 'подарунків', 'серії', 'решти'], pl: ['montażu', 'tworzenia', 'gier', 'prezentów', 'serii', 'reszty'],
+  tr: ['kurgu', 'üretim', 'oyunlar', 'hediyeler', 'seri', 'diğerleri'], ar: ['المونتاج', 'الإنشاء', 'الألعاب', 'الهدايا', 'السلسلة', 'الباقي'],
+  fa: ['تدوین', 'ساختن', 'بازی‌ها', 'هدیه‌ها', 'زنجیره', 'بقیه'], hi: ['एडिटिंग', 'बनाने', 'गेम', 'उपहार', 'स्ट्रीक', 'बाकी'], bn: ['এডিটিং', 'তৈরি', 'গেম', 'উপহার', 'স্ট্রিক', 'বাকি'],
+  zh: ['剪辑', '创作', '游戏', '礼物', '连续打卡', '其他'], ja: ['編集', '制作', 'ゲーム', 'ギフト', '連続記録', 'その他'], ko: ['편집', '제작', '게임', '선물', '연속 기록', '기타'],
+  vi: ['chỉnh sửa', 'sáng tạo', 'trò chơi', 'quà tặng', 'chuỗi ngày', 'phần còn lại'],
+  ur: ['ایڈیٹنگ', 'بنانے', 'گیمز', 'تحائف', 'اسٹریک', 'باقی']
+};
+function ncEarnName(rule) {
+  const i = ['edit', 'make', 'game', 'gift', 'streak', 'other'].findIndex((k) => NC_EARN[k] === rule);
+  return (NC_EARN_SAID[lang()] || [])[i] || rule.label;
+}
 
 const NC_EARN_PAGES = [
   [/(^|\/)(editor|photo|hype)\.html$/i, 'edit'],
@@ -4839,8 +4877,8 @@ function ncEarnAllow(source, n) {
   log[day] = today;
   const days = Object.keys(log).sort();
   while (days.length > 14) delete log[days.shift()];
-  try { localStorage.setItem('nc_earn_log', JSON.stringify(log)); } catch (e) {}
-  return { give, rule, used: used + give, all: all + give };
+  /* Written down together with the coins, by addPts. */
+  return { give, rule, used: used + give, all: all + give, log: JSON.stringify(log) };
 }
 
 /* THE COIN: AN EXPLODING STAR.
@@ -4912,7 +4950,7 @@ function spendPts(n) {
   if (!(n > 0)) return false;
   const bal = getPts();
   if (bal < n) return false;
-  try { const was = getPtsSpent(); localStorage.setItem('nc_points', bal - n); localStorage.setItem('nc_points_spent', was + n); } catch (e) {}
+  if (!ncPutAll({ nc_points_spent: String(getPtsSpent() + n), nc_points: String(bal - n) })) return false;
   if (typeof ncSyncSoon === 'function') ncSyncSoon();
   ncPaintBadge();
   try { refreshPanels(); } catch (e) {}
@@ -4929,19 +4967,21 @@ function addPts(n, source) {
   /* THE ONE PLACE COINS ARE MADE, so it is the one place the rules live. The
      game pages call this from bundles nothing here can edit; routing the
      policy through the chokepoint catches them anyway. */
+  let log = null;
   if (n > 0) {
     const out = ncEarnAllow(source || ncEarnSource(), n);
+    log = out.log;
     if (out.give <= 0) {
-      toast(tr('ui_earn_capped').replace('{what}', out.rule.label));
+      toast(tr('ui_earn_capped').replace('{what}', ncEarnName(out.rule)));
       return 0;
     }
     n = out.give;
   }
   if (n < 0) return spendPts(-n) ? n : 0;
   const spent = getPtsSpent();
-  const p = getPts() + n; localStorage.setItem('nc_points', p); localStorage.setItem('nc_points_spent', spent);
+  const p = getPts() + n;
   /* Earning raises both; spending (spendPts) lowers only the balance. */
-  try { localStorage.setItem('nc_points_lifetime', p + spent); } catch (e) {}
+  if (!ncPutAll(Object.assign({ nc_points: String(p), nc_points_spent: String(spent), nc_points_lifetime: String(p + spent) }, log ? { nc_earn_log: log } : {}))) return 0;
   ncSyncSoon(); ncPaintBadge(); toast((n >= 0 ? '+' : '') + n + ' ' + NC_COIN_CHAR); checkUnlocks(p); refreshPanels();
   return n;
 }
@@ -5009,7 +5049,9 @@ function ncStrkMs(key) {
   var e = log[key];
   return (e && e.ms) ? e.ms : 0;
 }
-function ncStrkDone(key) { return ncStrkMs(key) >= NC_STRK_NEED; }
+function ncStrkDone(key) { return ncStrkMs(key) >= NC_STRK_NEED || ncDaysElsewhere().indexOf(key) >= 0; }
+/* Days finished on another device of the same account. */
+function ncDaysElsewhere() { try { var d = JSON.parse(localStorage.getItem('nc_days') || '[]'); return Array.isArray(d) ? d : []; } catch (e) { return []; } }
 
 /* One day earlier, as a log key. */
 function ncStrkPrev(key) {
@@ -5025,6 +5067,7 @@ function ncStrkPrev(key) {
    absence are consecutive in the key list and are not consecutive days. */
 function ncStrkBest() {
   var log = ncStRead();
+  ncDaysElsewhere().forEach(function (k) { log[k] = log[k] || {}; });
   var keys = Object.keys(log).sort();
   var run = 0, best = 0, prev = '';
   for (var i = 0; i < keys.length; i++) {
@@ -5073,20 +5116,25 @@ window.ncStreakState = ncStreakState;
 /* Called from the screen-time tick, which is the only thing that moves the
    number this watches. It fires the once-a-day reward on the tick that crosses
    fifteen minutes, and the stored day makes that once — not once per page. */
+var ncStrkTry = '';                         /* asked once a page, not once a second */
 function ncStreakCheck() {
   var today = ncStDay();
   if (!ncStrkDone(today)) return;
   var r = ncStrkRaw();
   if (r.paid === today) return;
-  r.paid = today;
+  /* The day’s reward, and the reason a streak is worth keeping: a sixth of
+     the cheapest avatar, every day it is held. It has a line of its own among the
+     daily ceilings: as "whatever page this is" it paid 12, or nothing. And the day
+     is only marked paid when something was. addPts announces the coins with a toast
+     of its own, so the streak line waits for that one to clear rather than
+     replacing it. */
+  if (ncStrkTry === today) return;
+  ncStrkTry = today;
+  if (!addPts(25, 'streak')) return;
+  r = ncStrkRaw(); r.paid = today;
   var st = ncStreakState();                 /* also updates `best` */
   r.best = Math.max(r.best, st.n);
   try { localStorage.setItem(NC_STRK_KEY, JSON.stringify(r)); } catch (e) {}
-  /* The day’s reward, and the reason a streak is worth keeping: a sixth of
-     the cheapest avatar, every day it is held. addPts announces the coins with
-     a toast of its own, so the streak line waits for that one to clear rather
-     than replacing it. */
-  try { addPts(25); } catch (e) {}
   setTimeout(function () {
     try { toast('\u{1F525} ' + tr('ui_st_got').replace('{n}', st.n)); } catch (e) {}
   }, 3200);
@@ -5094,6 +5142,8 @@ function ncStreakCheck() {
   try { dispatchEvent(new Event('nc-streak')); } catch (e) {}
 }
 window.ncStreakCheck = ncStreakCheck;
+/* Coins from another tab show here too, without a reload. */
+window.addEventListener('storage', function (e) { if (e.key === 'nc_points' || e.key === null) { ncPaintBadge(); try { refreshPanels(); } catch (x) {} } });
 
 /* THE COINS BADGE, WHICH NOW CARRIES TWO NUMBERS.
    Centralised here because three places used to write the badge’s text by
@@ -5589,7 +5639,7 @@ window.ncParentSet = function () {
    when they return: put aside and not deleted, because the footage of a
    project exists nowhere but here. */
 function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
-const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|courses|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url|proj_)/;
+const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|courses|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|days|earn_log|points|pts_by|name|avatar_url|proj_)/;
 function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
 function ncSwitchTo(code) {
   try {
@@ -5890,6 +5940,85 @@ function ncMergeProjects(remote) {
   return n;
 }
 
+/* WHO EARNED WHAT, so that two devices add up. Taking the larger of two totals
+   lost whatever the other one had earned meanwhile, and gave back what it had
+   spent. nc_pts_by = { device: { e: earned, s: spent, k: { skill: times } } }:
+   each device only ever raises its own line, so the larger of each line is right
+   and the total is their sum. '0' is everything from before this was kept.
+   Nothing else has to know: whatever the totals went up by since the last look
+   was done here. */
+function ncDev() {
+  let d = localStorage.getItem('nc_dev') || '';
+  if (!/^[a-z0-9]{6,12}$/.test(d)) { d = Math.random().toString(36).slice(2, 10).padEnd(6, 'x'); localStorage.setItem('nc_dev', d); }
+  return d;
+}
+const ncInt = (v) => Math.max(0, parseInt(v, 10) || 0);
+function ncBySum(by) {
+  const t = { e: 0, s: 0, k: {} };
+  for (const d in by) { t.e += ncInt(by[d].e); t.s += ncInt(by[d].s); for (const id in by[d].k || {}) t.k[id] = (t.k[id] || 0) + ncInt(by[d].k[id]); }
+  return t;
+}
+/* Raises the line `d` until the totals are at least these. */
+function ncByLift(by, d, want) {
+  const t = ncBySum(by), row = by[d] || { e: 0, s: 0, k: {} }; row.k = row.k || {};
+  row.e = ncInt(row.e) + Math.max(0, ncInt(want.e) - t.e); row.s = ncInt(row.s) + Math.max(0, ncInt(want.s) - t.s);
+  for (const id in want.k || {}) { const more = ncInt(want.k[id]) - (t.k[id] || 0); if (more > 0) row.k[id] = ncInt(row.k[id]) + more; }
+  if (row.e || row.s || Object.keys(row.k).length) by[d] = row;
+}
+/* The same thing always written the same way, or it looks like a change. */
+function ncByText(by) {
+  const out = {};
+  Object.keys(by).sort().forEach((d) => { const k = {}; Object.keys(by[d].k || {}).sort().forEach((id) => { if (ncInt(by[d].k[id])) k[id] = ncInt(by[d].k[id]); }); out[d] = { e: ncInt(by[d].e), s: ncInt(by[d].s), k: k }; });
+  return JSON.stringify(out);
+}
+function ncPtsBy() {
+  let by = ncJson('nc_pts_by', null); const old = !!by && typeof by === 'object' && !Array.isArray(by);
+  if (!old) by = {};
+  ncByLift(by, old ? ncDev() : '0', { e: getPtsLifetime(), s: getPtsSpent(), k: getSkills() });
+  const v = ncByText(by); if (v !== localStorage.getItem('nc_pts_by')) localStorage.setItem('nc_pts_by', v);
+  return by;
+}
+function ncMergePts(remote, first) {
+  let their = null, sk = {}, changed = 0;
+  try { their = JSON.parse(remote.nc_pts_by || 'null'); } catch (e) {}
+  try { sk = JSON.parse(remote.nc_skills || '{}') || {}; } catch (e) {}
+  if (remote.nc_points === undefined && remote.nc_points_lifetime === undefined && !their && !Object.keys(sk).length) return 0;
+  let by = ncPtsBy();
+  /* Meeting this account for the first time: one line, so the larger total wins. */
+  if (first) { const t = ncBySum(by); by = {}; ncByLift(by, '0', t); }
+  if (their && typeof their === 'object') Object.keys(their).slice(0, 60).forEach((d) => {
+    if (!/^[a-z0-9]{1,12}$/.test(d) || !their[d]) return;
+    const a = by[d] || { e: 0, s: 0, k: {} }, b = their[d], k = Object.assign({}, a.k);
+    for (const id in b.k || {}) k[id] = Math.max(ncInt(k[id]), ncInt(b.k[id]));
+    by[d] = { e: Math.max(ncInt(a.e), ncInt(b.e)), s: Math.max(ncInt(a.s), ncInt(b.s)), k: k };
+  });
+  /* A copy from before this was kept only has its totals. */
+  const life = Math.max(ncInt(remote.nc_points_lifetime), ncInt(remote.nc_points));
+  ncByLift(by, '0', { e: life, s: remote.nc_points_spent !== undefined ? ncInt(remote.nc_points_spent) : life - ncInt(remote.nc_points), k: sk });
+  const t = ncBySum(by), s = Math.min(t.e, t.s), skills = Object.assign(getSkills(), t.k);
+  const put = { nc_points_lifetime: t.e, nc_points_spent: s, nc_points: t.e - s };
+  for (const k in put) if (localStorage.getItem(k) !== String(put[k]) && (put[k] || localStorage.getItem(k) !== null)) { localStorage.setItem(k, String(put[k])); changed++; }
+  if (Object.keys(t.k).length && JSON.stringify(skills) !== localStorage.getItem('nc_skills')) { localStorage.setItem('nc_skills', JSON.stringify(skills)); changed++; }
+  localStorage.setItem('nc_pts_by', ncByText(by));
+  return changed;
+}
+/* THE STREAK BELONGS TO THE PERSON. Only which days were finished goes along, and
+   the longest run; how many minutes stays in this browser. */
+function ncDaysText() {
+  const r = ncStrkRaw(), d = Object.keys(ncStRead()).filter(ncStrkDone).concat(ncDaysElsewhere());
+  const v = { best: Math.max(r.best, ncStrkBest()), paid: r.paid, d: Array.from(new Set(d)).sort().slice(-NC_ST_KEEP) };
+  return v.best || v.d.length ? JSON.stringify(v) : '';
+}
+function ncMergeDays(text) {
+  let v = null; try { v = JSON.parse(text || 'null'); } catch (e) {}
+  if (!v || !Array.isArray(v.d)) return 0;
+  const before = ncDaysText(), good = (x) => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
+  localStorage.setItem('nc_days', JSON.stringify(Array.from(new Set(ncDaysElsewhere().concat(v.d.filter(good)))).sort().slice(-NC_ST_KEEP)));
+  const r = ncStrkRaw(); r.best = Math.max(r.best, Math.min(9999, ncInt(v.best))); if (good(v.paid) && v.paid > r.paid) r.paid = v.paid;
+  localStorage.setItem(NC_STRK_KEY, JSON.stringify(r));
+  return ncDaysText() === before ? 0 : 1;
+}
+
 /* WHEN EACH OF THESE LAST CHANGED, HERE. Two copies used to be settled by
    keeping the longer string, so shortening a note, clearing a list or changing
    a name back was undone by the other device. The newer one wins now, and a
@@ -5923,6 +6052,7 @@ function ncCollect() {
     if (k === 'nc_lang' && localStorage.getItem('nc_lang_auto') === '1') return;
     const v = localStorage.getItem(k); if (v !== null) data[k] = v;
   });
+  try { data.nc_pts_by = ncByText(ncPtsBy()); const d = ncDaysText(); if (d) data.nc_days = d; } catch (e) {}
   /* The projects, by shape rather than by name, with the frames taken out.
 
      AND ONLY AS MANY AS FIT. The server takes 64 KB for the whole save and
@@ -6031,19 +6161,10 @@ function ncMergeNow(remote) {
      merged with -1 rather than being silently overwritten by a slower go from
      another device. */
   const numeric = { nc_flap_best: 1, nc_aim_best: 1, nc_reaction_best: -1 };
-  /* Coins: the larger of what was ever earned, the larger of what was ever
-     spent, and the balance is what is left. */
-  const int = (v) => Math.max(0, parseInt(v, 10) || 0);
-  if (remote.nc_points !== undefined || remote.nc_points_lifetime !== undefined) {
-    const theirLife = Math.max(int(remote.nc_points_lifetime), int(remote.nc_points));
-    const theirSpent = remote.nc_points_spent !== undefined ? int(remote.nc_points_spent) : theirLife - int(remote.nc_points);
-    const life = Math.max(getPtsLifetime(), theirLife), spent = Math.min(life, Math.max(getPtsSpent(), theirSpent));
-    const put = { nc_points_lifetime: life, nc_points_spent: spent, nc_points: life - spent };
-    for (const k in put) if (localStorage.getItem(k) !== String(put[k]) && (put[k] || localStorage.getItem(k) !== null)) { localStorage.setItem(k, String(put[k])); changed++; }
-  }
+  changed += ncMergePts(remote, first) + ncMergeDays(remote.nc_days);
   changed += ncMergeProjects(remote);
   for (const k in remote) {
-    if (!ncIsSyncable(k) || /^nc_points|^nc_proj_/.test(k) || NC_PROJECT_KEY.test(k)) continue;
+    if (!ncIsSyncable(k) || /^nc_points|^nc_skills$|^nc_proj_/.test(k) || NC_PROJECT_KEY.test(k)) continue;
     const mine = localStorage.getItem(k), theirs = remote[k];
     if (mine === theirs) continue;
     if (numeric[k]) {
@@ -6089,7 +6210,9 @@ async function ncPull() {
      it): send it again, even though nothing changed here. */
   try {
     const mine = ncCollect(), at = (v) => { try { return +JSON.parse(v).at || 0; } catch (e) { return -1; } };
-    if (Object.keys(mine).some((k) => k.indexOf(NC_SNAP) === 0 && at(mine[k]) > at((out.data || {})[k]))) localStorage.removeItem('nc_push_sig');
+    if (Object.keys(mine).some((k) => k.indexOf(NC_SNAP) === 0 && at(mine[k]) > at((out.data || {})[k])) ||
+        /* and the same for coins, skills and finished days */
+        ['nc_pts_by', 'nc_days'].some((k) => mine[k] && mine[k] !== (out.data || {})[k])) localStorage.removeItem('nc_push_sig');
   } catch (e) {}
   if (n) { refreshPanels(); ncPaintBadge(); }
   return n;
@@ -6186,10 +6309,13 @@ function ncSyncSoon() {
   try {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (k, v) {
+      /* Writing down what is there already is not a change. Every page does that with
+         the language, and it made this the newest device of all. */
+      const mine = this === window.localStorage && typeof k === 'string', same = mine && NC_SYNC_KEYS.indexOf(k) >= 0 && this.getItem(k) === String(v);
       const out = set.apply(this, arguments);
       try {
-        if (this === window.localStorage && typeof k === 'string') {
-          if (NC_PROJECT_KEY.test(k)) ncSyncSoon(); else ncStamp(k);
+        if (mine) {
+          if (NC_PROJECT_KEY.test(k)) ncSyncSoon(); else if (!same) ncStamp(k);
         }
       } catch (e) {}
       return out;
@@ -6208,12 +6334,17 @@ async function ncSyncBoot() {
   if (ncCode() && !localStorage.getItem('nc_data_of')) ncSwitchTo(ncCode());
   window.addEventListener('pagehide', () => {
     if (!ncPushTimer || !ncKey() || !navigator.sendBeacon) return;
+    /* Once a minute is enough for somebody going from page to page. */
+    if (Date.now() - (Number(localStorage.getItem('nc_beacon_at')) || 0) < 60000) return;
     const p = ncPending();
     if (!p) return;
+    /* SENT IS NOT SAVED. Nobody hears the answer to this one, so nothing is written
+       down as done: the next page looks again, and the server does not write the
+       same thing twice. As plain text, because a browser asks permission before it
+       sends JSON to another address, and a page that is closing never gets it. */
     if (navigator.sendBeacon(ncServer() + '/save',
-      new Blob([JSON.stringify({ key: ncKey(), data: p.data })], { type: 'application/json' }))) {
-      ncSentNote(p.data);
-      try { localStorage.setItem('nc_push_sig', p.sig); localStorage.setItem('nc_synced_at', String(Date.now())); } catch (e) {}
+      new Blob([JSON.stringify({ key: ncKey(), data: p.data })], { type: 'text/plain' }))) {
+      try { localStorage.setItem('nc_beacon_at', String(Date.now())); } catch (e) {}
     }
   });
   /* No account, nothing to fetch — and none is made for looking. Fetched once
@@ -6690,6 +6821,11 @@ function ncScreenTime() {
     last = now;
     if (!active) { badge.style.display = 'none'; return; }
 
+    /* A REST ALREADY TAKEN COUNTS. Eighty minutes in the morning and ten in the
+       evening used to be a forced break. As long away as the break is, and it starts
+       again from nothing. */
+    if (now - get('nc_st_seen', now) >= NC_ST_BREAK) set('nc_st_used', 0);
+    set('nc_st_seen', now);
     const used = get('nc_st_used', 0) + delta;
     set('nc_st_used', used);
     ncStLog(delta, 0);              // banked per day, so a parent can see a week
@@ -7191,7 +7327,7 @@ function ncProfile() {
            is the one line that decides what the account wears, and a locked
            avatar getting saved because of some future bug up there should fail
            closed to the free set rather than hand out a 5000-coin one. */
-        localStorage.setItem('nc_avatar', ncOwnsAvatar(pick) ? pick : NC_AVATARS[0]);
+        localStorage.setItem('nc_avatar', ncOwnsAvatar(pick) || /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(pick) ? pick : NC_AVATARS[0]);
       } catch (e) {}
       if (stopSpin) stopSpin();
       paint(); o.remove();
@@ -10624,6 +10760,8 @@ window.addEventListener('DOMContentLoaded', () => {
       /* Same rules the profile sheet uses: control characters out, angle
          brackets out — this string is written into the rail as markup. */
       var v = String(nameIn.value || '').replace(/[\x00-\x1f<>&]/g, '').trim().slice(0, 20);
+      /* The same check as the profile sheet: it was only made there. */
+      if (v && window.ncModerate && !ncModerate(v).ok) { nameIn.value = ''; nameIn.placeholder = tr('ui_name_taken'); nameIn.setAttribute('aria-invalid', 'true'); nameIn.focus(); return; }
       if (v) {
         try {
           localStorage.setItem('nc_name', v);
@@ -12162,7 +12300,10 @@ window.ncSlang = function () {
      means swap now. If the store cannot be read at all, the cautious answer
      stands. */
   function risky() {
-    var here = (location.pathname.split('/').pop() || '').toLowerCase();
+    /* A page of this site in a frame on this one has its own answer. */
+    var fr = document.querySelectorAll('iframe');
+    for (var f = 0; f < fr.length; f++) { try { if (fr[f].contentWindow.ncRisky && fr[f].contentWindow.ncRisky()) return true; } catch (e) {} }
+    var here = ncPagePath().split('/').pop();        /* "/editor" is editor.html too */
     if (window.NC_UNSAVED) return true;              // any page may declare itself busy
     /* A game in its frame, or a sentence somebody has begun. */
     if (/^(game|typing|aim|flap|reaction)\.html$/.test(here)) return true;
@@ -12182,6 +12323,8 @@ window.ncSlang = function () {
        the reader. An open image is exactly the thing not to swap under. */
     return here === 'photo.html';
   }
+
+  window.ncRisky = risky;
 
   function takeOver(worker) {
     if (!worker) return;

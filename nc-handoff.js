@@ -406,7 +406,7 @@
   /* THE VIDEO EDITOR. React has not necessarily rendered the input yet, so
      this is retried the same way editor-rail.js waits for its rail. */
   function asEditor() {
-    if (!/\/editor\.html$/.test(location.pathname)) return false;
+    if (!/\/editor(\.html)?\/?$/i.test(location.pathname)) return false;
     acceptDrops();
     listen();
     var tries = 0;
