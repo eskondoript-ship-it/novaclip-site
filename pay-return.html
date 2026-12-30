@@ -263,19 +263,21 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
       crypto.subtle.digest('SHA-256', new TextEncoder().encode('nc-sale|' + sid)).then(function (b) {
         var ref = [].map.call(new Uint8Array(b).slice(0, 8), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
         window.gtag('event', 'purchase', { transaction_id: ref, currency: String(j.currency || 'eur').toUpperCase(),
-          value: j.amount == null ? undefined : j.amount / 100, items: [{ item_name: String(j.plan || 'NovaClip') }] });
+          value: j.amount == null ? undefined : whole(j.amount, j.currency), items: [{ item_name: String(j.plan || 'NovaClip') }] });
       });
     } catch (e) {}
   }
 
-  /* Stripe returns the amount in the smallest unit. Three currencies here have
-     no minor unit at all, and dividing those by 100 would report a tenth of
-     what somebody actually paid. */
+  /* Stripe returns the amount in the smallest unit. A few currencies have no
+     smaller unit at all, and dividing those by 100 would report a hundredth of
+     what somebody actually paid: on this page, and in what is counted above. */
+  function whole(amount, cur) {
+    return ['JPY', 'KRW', 'VND', 'CLP', 'ISK'].indexOf(String(cur || '').toUpperCase()) >= 0 ? amount : amount / 100;
+  }
   function money(amount, cur) {
     if (amount == null) return '—';
     cur = String(cur || '').toUpperCase();
-    var zero = ['JPY', 'KRW', 'VND', 'CLP', 'ISK'];
-    var v = zero.indexOf(cur) >= 0 ? amount : amount / 100;
+    var v = whole(amount, cur);
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }).format(v);
     } catch (e) {
