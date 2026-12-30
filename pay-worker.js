@@ -82,7 +82,9 @@
         is where Stripe sends the buyer back. It is a var and not a secret
         because it is not one.
 
-     4  wrangler deploy --name novaclip-pay
+     4  wrangler deploy -c wrangler.pay.toml --keep-vars
+        (--keep-vars leaves the variables set in the dashboard alone: PORTAL_LINK,
+        STRIPE_TAX and XENDIT_CHANNELS are not in the file.)
         Then in pricing.html set NC_PAY to that worker's URL.
 
      5  THE WEBHOOK. NOTHING IS SOLD WITHOUT IT: /checkout refuses to open on a
@@ -199,7 +201,7 @@
 function taxOn(env) { return /^(on|true|1|yes)$/i.test(String((env && env.STRIPE_TAX) || '')); }
 function taxInclusive(env) { return !/^exclusive$/i.test(String((env && env.STRIPE_TAX_PRICES) || '')); }
 
-const PLANS = {
+const PLANS = { __proto__: null,          /* so that "constructor" is not a plan */
   family: {
     name: 'NovaClip Family Plus',
     mode: 'subscription',
@@ -358,7 +360,8 @@ async function route(request, env) {
            what is wrong with it; this says whether it can be used. */
         configured: stripeKeyOK(env.STRIPE_SECRET_KEY),
         webhook: !!env.STRIPE_WEBHOOK_SECRET,
-        selling: sellable(env) || 'on',
+        selling: sellable(env) || (!stripeKeyOK(env.STRIPE_SECRET_KEY) ? 'off — no usable Stripe key'
+          : !(env.GRANT_URL && env.GRANT_SECRET) ? 'off — nothing bought would reach an account; see grant below' : 'on'),
         portal: portalLink(env) ? 'ready' : 'not set — people cannot cancel by themselves; see step 5b',
         /* Both prefixes, because the key this should be given is a RESTRICTED
            one. Stripe's own advice is a restricted key (rk_) over a secret key
@@ -770,12 +773,12 @@ async function tellAccounts(env, note) {
    The timestamp check is not decoration: without it a captured webhook can be
    replayed for ever, and it stays valid because the signature is still good. */
 async function verifySignature(payload, header, secret) {
-  const parts = Object.fromEntries(
-    header.split(',').map((kv) => kv.split('=').map((s) => s.trim()))
-  );
-  const t = parts.t;
-  const v1 = parts.v1;
-  if (!t || !v1) return false;
+  const parts = header.split(',').map((kv) => kv.split('=').map((s) => s.trim()));
+  const t = (parts.find((x) => x[0] === 't') || [])[1];
+  /* SEVERAL, while the secret is being changed: Stripe signs with the old one
+     and the new one, and either will do. */
+  const v1s = parts.filter((x) => x[0] === 'v1' && x[1]).map((x) => x[1]).slice(0, 5);
+  if (!t || !v1s.length) return false;
 
   const age = Math.abs(Math.floor(Date.now() / 1000) - Number(t));
   if (!Number.isFinite(age) || age > 300) return false;      // five minutes
@@ -789,10 +792,14 @@ async function verifySignature(payload, header, secret) {
 
   /* Constant-time compare. A === on a MAC leaks how much of it was right, one
      byte at a time, to anybody willing to send enough requests. */
-  if (hex.length !== v1.length) return false;
-  let diff = 0;
-  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ v1.charCodeAt(i);
-  return diff === 0;
+  let ok = false;
+  for (const v1 of v1s) {
+    if (hex.length !== v1.length) continue;
+    let diff = 0;
+    for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ v1.charCodeAt(i);
+    if (diff === 0) ok = true;
+  }
+  return ok;
 }
 
 /* ============================================================================

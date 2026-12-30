@@ -13,7 +13,12 @@
 #  AI feature answer 500 once already. So this file is named for its worker and
 #  is passed explicitly:
 #
-#      wrangler deploy -c wrangler.pay.toml
+#      wrangler deploy -c wrangler.pay.toml --keep-vars
+#
+#  --keep-vars IS NOT OPTIONAL. A deploy without it removes every plain
+#  variable that is set in the dashboard and not written here: PORTAL_LINK
+#  (people could not cancel any more), STRIPE_TAX and XENDIT_CHANNELS.
+#  keep_vars below says the same, for when it is forgotten.
 #
 #  NO SECRETS IN HERE. This file is in a public repo. SITE_ORIGIN is a var
 #  because a URL is not a secret; STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET
@@ -29,6 +34,8 @@ main = "pay-worker.js"
 #  alter behaviour on a deploy that changed no code — on the one worker where
 #  that means money.
 compatibility_date = "2026-10-01"
+
+keep_vars = true
 
 [vars]
 #  Where Stripe sends the buyer back after paying. A var rather than a secret
