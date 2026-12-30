@@ -11,3 +11,6 @@ test('R4SITE-01 no saved card is described: there is none', () => {
   for (const f of [...PRIV, ...TERMS]) assert.doesNotMatch(read(f), /last four digits|[Ee]mpat digit terakhir|quatro dígitos|that checkout is a demonstration|hanya demonstrasi|simulated purchase|Pembelian simulasi/, f);
   for (const f of TERMS) assert.match(read(f), /Stripe's own page|halaman milik Stripe sendiri/, f);
 });
+test('R4SITE-02 no list of sign-in attempts is promised', () => {
+  for (const f of PRIV) assert.doesNotMatch(read(f), /sign-in attempts|percobaan masuk|tentativas de início de sessão/, f);
+});
