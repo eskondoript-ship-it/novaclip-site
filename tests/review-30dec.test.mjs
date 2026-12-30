@@ -77,7 +77,7 @@ test('5 a trend names its own article, with the date the search gave', async () 
 
 test('6 and 7 the links go where they say', () => {
   assert.match(read('trends-nav.js'), /h === '\/voice'\) wantVoice = true/); assert.match(read('editor-voice.js'), /\[\?&\]voice=1/);
-  const h = read('index.html'), to = [...h.matchAll(/<a href='([^']+)'><button[^>]*data-t='startchannel'/g)].map((m) => m[1]);
+  const h = read('index.html'), to = [...h.matchAll(/<a href='([^']+)'[^>]*data-t='startchannel'/g)].map((m) => m[1]);
   assert.deepEqual(to, ['start.html', 'start.html']);
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.html'))) assert.ok(!/<a href='analytics\.html'[^>]*data-t='studio'/.test(read(f)), f);
   assert.match(h, /<a href='analytics\.html' data-t='analytics'/, 'control');
