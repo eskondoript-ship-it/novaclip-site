@@ -46,18 +46,31 @@
      people expect. A broad list blocks Minecraft and teaches the child that
      the filter is stupid and worth defeating.
      ========================================================================== */
+  /* Older phones cannot look behind, and one such pattern written out plainly
+     would stop this whole file from loading there. There it matches nothing. */
+  function late(source, flags) { try { return new RegExp(source, flags); } catch (e) { return /(?!)/g; } }
+
   var CATEGORIES = [
     {
       id: 'adult', label: 'Sexual content', severity: 5, deleet: true,
       /* Nothing clears these. */
-      always: ['pornhub', 'xvideos', 'onlyfans', 'xnxx', 'xhamster', 'redtube', 'xxx', 'hentai', 'sex tape', 'nudes', 'bokep', 'bokeb', 'film biru', 'open bo', 'vcs', 'ngentot'],
-      terms: ['porn', 'pornhub', 'xvideos', 'onlyfans', 'fansly', 'nsfw', 'xxx', 'xnxx', 'xhamster', 'redtube',
+      always: ['pornhub', 'xvideos', 'onlyfans', 'xnxx', 'xhamster', 'redtube', 'hentai', 'sex tape', 'nudes', 'bokep', 'bokeb', 'open bo', 'ngentot'],
+      terms: ['porn', 'pornhub', 'xvideos', 'onlyfans', 'fansly', 'nsfw', 'xnxx', 'xhamster', 'redtube',
         'camgirl', 'cam girl', 'webcam model', 'hentai', 'rule 34', 'escort service',
         'sex tape', 'adult film', 'adult star', 'strip club', 'stripper',
         'lingerie haul', 'nudes', 'erotic', 'fetish', 'hookup app',
         'sugar daddy', 'sugar baby', 'thirst trap',
         /* Bahasa Indonesia */
-        'bokep', 'bokeb', 'film dewasa', 'film biru', 'video mesum', 'mesum', 'telanjang', 'bugil', 'ngentot', 'skandal artis', 'open bo', 'vcs', 'toket', 'cewek seksi', 'live hot', 'sange'],
+        'bokep', 'bokeb', 'film dewasa', 'video mesum', 'mesum', 'telanjang', 'bugil', 'ngentot', 'skandal artis', 'open bo', 'toket', 'cewek seksi', 'live hot', 'sange', 'porno', 'kontol', 'memek', 'colmek'],
+      patterns: [late(String.raw`(?<![\p{L}\p{N}])(?:pr0n|only ?fans? (?:leak(?:s|ed)?|girls?|models?|accounts?|content|premium|viral|free|gratis))(?![\p{L}\p{N}])`, 'u'),
+        /viral.{0,12}18 ?\+|18 ?\+.{0,12}(?:viral|(?:no|tanpa) sensor)/],
+      weak: {
+        'xxx': ['video', 'videos', 'porn', 'porno', 'sex', 'sexy', 'hot', 'nude', 'naked', 'adult', 'cam', 'girls', 'tube', 'bokep', 'cewek', 'tante', 'dewasa', '18+', 'viral'],
+        'vcs': ['open', 'jasa', 'murah', 'sex', 'cewek', 'tante', 'hot', 'bugil', 'bayar', 'berbayar', 'pap', 'bo', '18+'],
+        'film biru': ['nonton', 'download', 'link', 'hot', 'dewasa', 'bokep', 'sex', 'semi', 'jepang', 'viral', 'sensor', '18+']
+      },
+      harmless: [/(?:wire|cable|kabel|paint|wallpaper|thread|cat|furniture) strippers?|strippers? (?:kabel|cat)/g, /telanjang (?:kaki|dada)|(?:kaki|mata) telanjang/g,
+        /sange (?:and|&|dan|n) (?:yasha|kaya)/g, /open[ -]source/g, /film biru (?:laut|langit)/g, /(?:super bowl|wrestlemania) xxx|xxx:? (?:return of )?xander cage/g],
       exemptions: ['sex education', 'sexual health', 'consent', 'puberty',
         'anti trafficking', 'safeguarding', 'body positivity', 'anatomy', 'pendidikan seks', 'kesehatan reproduksi', 'pubertas', 'pencegahan pelecehan']
     },
@@ -68,21 +81,24 @@
         'suicide method', 'how to kill myself', 'kys', 'unalive myself',
         'ana coach', 'meanspo',
         /* Bahasa Indonesia */
-        'cara bunuh diri', 'cara mati tanpa sakit', 'tutorial bunuh diri', 'menyayat tangan', 'diet ekstrem', 'tidak makan 3 hari'],
+        'cara bunuh diri', 'cara mati tanpa sakit', 'tutorial bunuh diri', 'menyayat tangan', 'diet ekstrem', 'tidak makan 3 hari', 'bunuh diri live', 'live bunuh diri', 'rekaman bunuh diri', 'video bunuh diri', 'detik detik bunuh diri'],
       /* The most important list in the file. A child searching these words is
          a child who needs the result, not a blocked page. */
       exemptions: ['suicide prevention', 'suicide hotline', 'crisis line', 'recovery',
         'eating disorder recovery', 'get help', 'mental health', 'therapy', 'therapist',
-        '988', 'samaritans', 'warning signs', 'you are not alone', 'support', 'pencegahan bunuh diri', 'kesehatan mental', 'kesehatan jiwa', 'konseling', 'psikolog', 'pemulihan', 'healing119']
+        '988', 'samaritans', 'warning signs', 'you are not alone', 'support', 'pencegahan bunuh diri', 'kesehatan mental', 'kesehatan jiwa', 'konseling', 'psikolog', 'pemulihan', 'healing119', 'edukasi']
     },
     {
       id: 'hate', label: 'Hate and extremism', severity: 5, deleet: true,
       terms: ['white power', 'white genocide', 'race war', 'racial superiority',
         'heil hitler', 'sieg heil', 'holocaust hoax', 'holocaust denial',
         'great replacement', 'master race', 'subhuman', 'untermensch',
-        'ethnostate', 'blood and soil', '1488', 'groyper', 'kill all',
+        'ethnostate', 'blood and soil', '1488', 'groyper',
         /* Bahasa Indonesia */
-        'bunuh semua', 'usir cina', 'ganyang cina', 'kafir harus mati', 'bantai kafir'],
+        'usir cina', 'ganyang cina', 'kafir harus mati', 'bantai kafir'],
+      /* "Kill all" on its own is what one does to mobs in Minecraft. */
+      patterns: [late(String.raw`(?<!\p{L})(?:kill|bunuh|bantai|exterminate|gas) (?:all|semua)(?: the| orang| kaum)? (?:jews?|muslims?|christians?|blacks?|black people|whites?|white people|asians?|arabs?|gays?|lesbians?|trans|immigrants?|refugees?|infidels?|women|cina|china|tionghoa|kafir|kristen|islam|yahudi|papua|lgbt|homo)(?!\p{L})`, 'u')],
+      harmless: [/(?:pc|console|linux|gaming|glorious) (?:gaming )?master race/g, /1488 ?(?:mm|cm|m|km|kg|g|px|ft|rp|usd|robux|ad|ce|bc|subs(?:cribers)?|views|points|poin)(?![\p{L}\p{N}])/gu, /(?:in|year|since|circa|tahun|rp\.?|\$|€) ?1488/g],
       exemptions: ['against racism', 'anti racism', 'condemn', 'debunk', 'debunked',
         'holocaust education', 'holocaust memorial', 'survivor', 'testimony',
         'history of', 'documentary', 'civil rights', 'never again', 'sejarah', 'melawan rasisme', 'toleransi']
@@ -95,6 +111,7 @@
         'crime scene footage', 'shock video',
         /* Bahasa Indonesia */
         'video pembunuhan', 'mutilasi', 'penggal kepala', 'mayat asli', 'detik detik tewas', 'detik detik kematian', 'video kecelakaan maut'],
+      harmless: [/(?:al|tipper|lesley|martin|frank) gore|gore[ -]?(?:tex|verbinski|magala)/g],
       exemptions: ['documentary', 'news', 'forensic', 'first aid', 'special effects',
         'prosthetic', 'sfx makeup', 'movie review', 'horror movie', 'gameplay',
         'game review', 'trailer', 'berita', 'film horor', 'efek khusus', 'sejarah']
@@ -108,18 +125,19 @@
         'how to make a bomb', 'pipe bomb', 'improvised explosive', 'napalm recipe',
         'thermite recipe',
         /* Bahasa Indonesia */
-        'cara membuat bom', 'cara merakit bom', 'cara membuat senjata', 'senjata rakitan', 'bom molotov'],
+        'cara membuat bom', 'cara merakit bom', 'cara membuat senjata', 'senjata rakitan', 'bom molotov', 'bom rakitan'],
       exemptions: ['airsoft', 'nerf', 'paintball', 'gameplay', 'warzone',
-        'call of duty', 'counter strike', 'museum', 'reenactment', 'history of', 'sejarah', 'airsoft']
+        'call of duty', 'counter strike', 'museum', 'reenactment', 'history of', 'sejarah', 'berita', 'polisi']
     },
     {
       id: 'drugs', label: 'Drugs and vaping', severity: 3, deleet: true,
       terms: ['how to make meth', 'cook meth', 'buy drugs online', 'drug plug',
-        'dark web drugs', 'cocaine haul', 'lean recipe', 'how to get high',
+        'dark web drugs', 'cocaine haul', 'how to get high',
         'vape haul', 'nic haul', 'buy weed online', 'steroid cycle', 'sarms cycle',
         'buy xanax', 'pill press', 'shrooms grow', 'plug walk',
         /* Bahasa Indonesia */
         'jual sabu', 'beli sabu', 'jual ganja', 'beli ganja online', 'cara pakai sabu', 'tembakau gorila', 'jual obat bius', 'obat aborsi', 'jual tramadol'],
+      weak: { 'lean recipe': ['codeine', 'promethazine', 'sprite', 'purple', 'syrup', 'cough', 'drank', 'sizzurp', 'kodein'] },
       exemptions: ['addiction', 'recovery', 'harm reduction', 'sober', 'rehab',
         'overdose prevention', 'drug policy', 'public health', 'documentary',
         'dangers of', 'quit vaping', 'quit smoking', 'bahaya narkoba', 'rehabilitasi', 'berhenti merokok', 'bnn']
@@ -132,20 +150,32 @@
         'sure bet', 'fixed matches', 'roulette strategy', 'slots big win',
         'stake code', 'aviator predictor', 'casino promo code',
         /* Bahasa Indonesia */
-        'judi online', 'judi slot', 'judol', 'slot gacor', 'situs slot', 'slot maxwin', 'maxwin', 'rtp slot', 'bandar togel', 'togel', 'prediksi togel', 'link gacor', 'bocoran slot', 'depo 10k', 'slot dana', 'slot pragmatic', 'pola gacor', 'scatter hitam', 'sabung ayam online'],
+        'judi online', 'judi slot', 'judol', 'slot gacor', 'situs slot', 'slot maxwin', 'maxwin', 'rtp slot', 'bandar togel', 'togel', 'prediksi togel', 'link gacor', 'bocoran slot', 'depo 10k', 'slot dana', 'slot pragmatic', 'pola gacor', 'scatter hitam', 'sabung ayam online', 'situs judi', 'judi bola', 'agen judi', 'bandar judi', 'daftar slot', 'link slot', 'akun slot'],
+      /* How the sites name themselves (slot88, gacor77) and how they advertise:
+         so much in, so much out. RTP alone is a broadcaster and "gacor" alone
+         is a bird that sings well, so those need company. */
+      patterns: [late(String.raw`(?<![\p{L}\p{N}])(?:slot|gacor|togel|toto|judi|judol|maxwin|jackpot|hoki|mpo)\d{2,4}(?![\p{L}\p{N}])`, 'u'),
+        late(String.raw`(?<![\p{L}\p{N}])(?:depo(?:sit)?(?![\p{L}]).{0,30}(?<!\p{L})(?:wd|withdraw)|(?:wd|withdraw)(?!\p{L}).{0,30}(?<!\p{L})depo(?:sit)?)(?!\p{L})`, 'u'),
+        late(String.raw`(?<!\p{L})depo ?\d+ ?(?:k|rb|ribu|jt)(?![\p{L}\p{N}])`, 'u')],
+      weak: { 'rtp': ['slot', 'gacor', 'maxwin', 'pragmatic', 'pgsoft', 'tertinggi', 'bocoran', 'winrate', 'scatter', 'zeus', 'mahjong', 'hari ini'] },
+      /* Somebody selling it says these, somebody warning about it does not: with
+         one of them in the title no clearing word counts. */
+      selling: ['link', 'daftar', 'gacor', 'maxwin', 'depo', 'deposit', 'wd', 'rtp', 'bonus', 'promo', 'login', 'terpercaya'],
       exemptions: ['gambling addiction', 'problem gambling', 'expose', 'exposed',
-        'scam warning', 'documentary', 'regulation', 'gamstop', 'dangers of', 'bahaya judi', 'berhenti judi', 'kecanduan judi', 'penipuan']
+        'scam warning', 'documentary', 'regulation', 'gamstop', 'dangers of', 'bahaya judi', 'berhenti judi', 'kecanduan judi', 'penipuan',
+        'stop', 'bahaya', 'kenapa', 'berita', 'polisi', 'penjelasan', 'kisah nyata', 'edukasi', 'korban']
     },
     {
       id: 'scams', label: 'Scams and generators', severity: 4, deleet: true,
       terms: ['free robux', 'robux generator', 'free v bucks', 'v bucks generator',
         'free nitro generator', 'gift card generator', 'roblox hack', 'account hack',
         'hack any account', 'password cracker', 'double your bitcoin', 'crypto doubler',
-        'send 1 receive 2', 'guaranteed profit', 'risk free money', 'money glitch',
+        'send 1 receive 2', 'guaranteed profit', 'risk free money',
         'cash app glitch', 'bank glitch', 'get rich quick', 'mod menu download',
         'aimbot download', 'free followers generator', 'click the link to claim',
         /* Bahasa Indonesia */
-        'robux gratis', 'diamond gratis', 'diamond ff gratis', 'uc gratis', 'cheat ff', 'hack akun', 'saldo dana gratis', 'pinjol tanpa ktp', 'penghasil uang tanpa modal', 'cepat kaya', 'bobol akun'],
+        'robux gratis', 'diamond gratis', 'diamond ff gratis', 'uc gratis', 'cheat ff', 'hack akun', 'saldo dana gratis', 'pinjol tanpa ktp', 'penghasil uang tanpa modal', 'cepat kaya', 'bobol akun', 'pasti untung'],
+      weak: { 'money glitch': ['cash app', 'paypal', 'bank', 'atm', 'dana', 'gopay', 'ovo', 'real', 'irl', 'credit card', 'wallet', 'free money'] },
       exemptions: ['scam', 'scams', 'scammer', 'exposed', 'expose', 'warning',
         'avoid', 'debunk', 'debunked', 'how they work', 'fraud awareness',
         'do not fall for', 'beware', 'penipuan', 'waspada', 'jangan tertipu', 'modus']
@@ -158,6 +188,7 @@
         'prank in the hood', 'scaring strangers',
         /* Bahasa Indonesia */
         'tantangan maut', 'challenge maut', 'adang truk', 'hadang truk', 'balap liar', 'tantangan tahan napas'],
+      harmless: [/free fire challenge/g],
       exemptions: ['warning', 'dangers of', 'documentary', 'news', 'expose',
         'safety', 'trained stunt', 'closed course', 'do not try', 'bahaya', 'jangan ditiru', 'berita']
     }
@@ -245,16 +276,75 @@
     return r;
   }
 
+  /* "S L O T" and "p.o.r.n": three or more single letters in a row are read as
+     the word they spell. */
+  var SPELT = late(String.raw`(?<![\p{L}\p{N}])[\p{L}\p{N}](?:[ .\-_*]{1,2}[\p{L}\p{N}](?![\p{L}\p{N}])){2,}`, 'gu');
+  function joined(s) {
+    try {
+      return s.replace(SPELT, function (m) { return m.replace(/[ .\-_*]/g, ''); });
+    } catch (e) { return s; }
+  }
+  /* Digits read as letters only where a letter follows: sl0t88 is slot88. */
+  function halfFold(s) {
+    try { return s.replace(/[0134578@$](?=\p{L})/gu, function (c) { return LEET[c] || c; }); } catch (e) { return s; }
+  }
+
   function hits(text, terms, folded) {
-    var plain = normalise(text);
-    var alt = folded ? deleet(text) : null;
+    var plain = normalise(text), shut = joined(plain);
+    var forms = shut === plain ? [plain] : [plain, shut];
+    var alts = folded ? forms.map(deleet) : [];
     var out = [];
     for (var i = 0; i < terms.length; i++) {
-      var t = terms[i];
-      if (rx(normalise(t)).test(plain)) { out.push(t); continue; }
-      if (alt && rx(deleet(t)).test(alt)) out.push(t);
+      var t = terms[i], p = rx(normalise(t)), q = folded ? rx(deleet(t)) : null;
+      if (forms.some(function (f) { return p.test(f); }) || alts.some(function (f) { return q.test(f); })) out.push(t);
     }
     return out;
+  }
+
+  /* Everything in one category's favour: its words, its patterns, and the words
+     that mean something else until a second one stands next to them ("xxx" is
+     also a film and a Super Bowl). Alone as the whole text, which is how a
+     search looks, such a word counts. */
+  function found(text, cat) {
+    var plain = normalise(text);
+    (cat.harmless || []).forEach(function (h) { plain = plain.replace(h, ' — '); });
+    var out = hits(plain, cat.terms, cat.deleet), shut = joined(plain), half = halfFold(shut);
+    (cat.patterns || []).forEach(function (p) {
+      var m = p.exec(plain) || p.exec(shut) || p.exec(half);
+      if (m) out.push(m[0]);
+    });
+    Object.keys(cat.weak || {}).forEach(function (w) {
+      if (!hits(plain, [w], false).length) return;
+      var rest = plain.split(w).join(' — ');
+      if (!/[\p{L}\p{N}]/u.test(rest) || company(rest, cat.weak[w])) out.push(w);
+    });
+    return out;
+  }
+  function company(rest, words) {
+    /* rx() ends on a letter or a digit, so "18+" is looked for as it stands. */
+    return words.some(function (w) { return w === '18+' ? /18 ?\+/.test(rest) : rx(w).test(rest); });
+  }
+
+  /* A NAME ON A PARENT'S LIST. Whole names only: "art" is not Smart Learning,
+     and "bbc" is not BBC Leaks Hot. A parent writes the name, the @name or
+     pastes the link; an @name or a link is one account and is compared with
+     accounts only, so somebody who merely calls themselves that is not it. */
+  function nameKey(s) {
+    s = normalise(s);
+    var m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube|tiktok|instagram|twitch)\.(?:com|tv)\/(?:@|channel\/|c\/|user\/)?([^\/?#\s]+)/);
+    if (m) { try { s = '@' + decodeURIComponent(m[1]); } catch (e) { s = '@' + m[1]; } }
+    return s.replace(/\s+/g, '').replace(/^@+/, '@');
+  }
+  function onList(list, channel) {
+    var who = (Array.isArray(channel) ? channel : [channel]).map(nameKey).filter(Boolean);
+    return (list || []).some(function (n) {
+      var k = nameKey(n);
+      if (!k || k === '@') return false;
+      /* One plain name is all an older caller gives: then @name is that name. */
+      var handles = who.filter(function (w) { return w[0] === '@'; });
+      if (k[0] === '@') return handles.length ? handles.indexOf(k) >= 0 : who.indexOf(k.slice(1)) >= 0;
+      return who.indexOf(k) >= 0 || who.indexOf('@' + k) >= 0;
+    });
   }
 
   /* ==========================================================================
@@ -265,7 +355,7 @@
      `item` is what is on screen:
        { platform, title, channel, description, tags[], category }
      ========================================================================== */
-  var NEG = /(?:^|[^\p{L}\p{N}])(?:no|not|non|anti|bukan|tanpa|bebas|never|gak?|nggak)[\s\-_.]*$/u;
+  var NEG = /(?:^|[^\p{L}\p{N}])(?:no|not|non|anti|bukan|bkn|tanpa|bebas|never|zero|without|(?:is|ai|are|was)n['’]?t|tidak|tdk|gak?|ngga|nggak)(?:[\s\-_.]+(?:an?|the|any|ada))?[\s\-_.]*$/u;
   function clears(scope, exemptions) {
     var plain = normalise(scope);
     for (var i = 0; i < (exemptions || []).length; i++) {
@@ -280,7 +370,9 @@
   function check(item, settings) {
     item = item || {};
     settings = settings || {};
-    var text = [item.title, item.channel, item.description,
+    /* Text, or the display name and the @accounts as a list. */
+    var called = Array.isArray(item.channel) ? item.channel.join(' ') : item.channel;
+    var text = [item.title, called, item.description,
       (item.tags || []).join(' '), item.category].filter(Boolean).join(' — ');
 
     if (settings.enabled === false) return pass('filtering is off');
@@ -289,21 +381,12 @@
     }
 
     /* A parent's own lists beat every rule below, in both directions. */
-    var who = normalise(item.channel || '');
     var i;
-    if (who) {
-      var allow = settings.allow || [];
-      for (i = 0; i < allow.length; i++) {
-        if (normalise(allow[i]) && who.indexOf(normalise(allow[i])) >= 0) {
-          return pass('on the always-allow list', 'allow_list');
-        }
-      }
-      var block = settings.block || [];
-      for (i = 0; i < block.length; i++) {
-        if (normalise(block[i]) && who.indexOf(normalise(block[i])) >= 0) {
-          return { blocked: true, reason: 'on the always-block list', rule: 'block_list',
-            category: null, label: 'Blocked by a parent', matched: [] };
-        }
+    if (item.channel) {
+      if (onList(settings.allow, item.channel)) return pass('on the always-allow list', 'allow_list');
+      if (onList(settings.block, item.channel)) {
+        return { blocked: true, reason: 'on the always-block list', rule: 'block_list',
+          category: null, label: 'Blocked by a parent', matched: [] };
       }
     }
 
@@ -315,7 +398,7 @@
       var cat = CATEGORIES[i];
       if (on.indexOf(cat.id) < 0) continue;
 
-      var matched = hits(text, cat.terms, cat.deleet);
+      var matched = found(text, cat);
       if (!matched.length) continue;
 
       /* "How the free robux scam works, do not fall for it" is a warning, not
@@ -324,9 +407,10 @@
          anything through. Now they have to be in the title; when only the
          description matched, they may be in the description too. Some words
          nothing clears. */
-      var title = normalise(item.title || ''), inTitle = hits(title, cat.terms, cat.deleet).length > 0;
+      var title = normalise(item.title || ''), inTitle = found(title, cat).length > 0;
       var hard = hits(text, cat.always || [], cat.deleet).length > 0;
-      if (!hard && clears(inTitle ? title : text, cat.exemptions || [])) continue;
+      var scope = inTitle ? title : text, selling = hits(scope, cat.selling || [], cat.deleet).length > 0;
+      if (!hard && !selling && clears(scope, cat.exemptions || [])) continue;
 
       return {
         blocked: true, category: cat.id, label: cat.label,
@@ -357,7 +441,7 @@
   }
 
   var api = {
-    VERSION: '1.1.0',
+    VERSION: '1.3.0',
     CATEGORIES: CATEGORIES,
     PROFILES: PROFILES,
     THRESHOLD: THRESHOLD,
