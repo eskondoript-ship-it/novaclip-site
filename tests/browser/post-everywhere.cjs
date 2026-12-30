@@ -38,11 +38,12 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
         yt.opens.push(JSON.parse(rq.postData())); yt.got = 0;
         return send(200, {}, { Location: 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=u' + yt.opens.length });
       }
+      if (yt.dead) return q.abort();
       const range = h['content-range'] || '', n = (rq.postDataBuffer() || Buffer.alloc(0)).length; yt.puts.push(range + '|' + n);
       const done = () => { const st = { ...yt.opens[yt.opens.length - 1].status }; if (yt.force) Object.assign(st, yt.force); if (!yt.made.length || yt.finished !== yt.opens.length) { yt.made.push(st); yt.finished = yt.opens.length; } return { id: 'vid-0000' + yt.made.length, status: st }; };
       if (range.startsWith('bytes */')) return yt.finished === yt.opens.length ? send(200, done()) : yt.got ? send(308, null, { Range: 'bytes=0-' + (yt.got - 1) }) : send(308);
       if (step === 'half') { yt.got = 1000; return q.abort(); }
-      if (step === 'lostanswer') { done(); return q.abort(); }
+      if (step === 'lostanswer' || step === 'lost for good') { done(); if (step !== 'lostanswer') yt.dead = true; return q.abort(); }
       if (step && step.status) return send(step.status, step.body);
       if (step && step.slow) await new Promise((k) => setTimeout(k, step.slow));
       if (step === 'slow') await new Promise((k) => setTimeout(k, 1500));
@@ -53,7 +54,7 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
     await c.addInitScript((phone) => { try { sessionStorage.setItem('nc_ask_seen', '1'); } catch (e) {}
       window.__shares = []; window.__opens = []; window.__sent = [];
       /* the browser tool cannot see a file inside a request, so what is handed over is measured here */
-      const send = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (b) { if (b instanceof Blob) window.__sent.push(b.size); return send.call(this, b); }; window.open = (u, t, f) => { window.__opens.push([String(u), t, f]); return null; };
+      const send = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (b) { if (b instanceof Blob) window.__sent.push(b.size); return send.call(this, b); }; window.open = (u, t) => { const w = window.__block ? null : { opener: window }; window.__opens.push([String(u), t, w]); return w; };
       const def = (k, v) => Object.defineProperty(navigator, k, { configurable: true, value: v });
       if (phone) { def('canShare', (d) => !!(d && d.files && d.files.length)); def('share', (d) => { window.__shares.push({ files: (d.files || []).map((f) => f.name + ':' + f.size), text: d.text }); return Promise.resolve(); }); }
       else { def('canShare', undefined); def('share', undefined); } }, phone);
@@ -119,7 +120,7 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
     const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { p, downloads } = o, tag = 'laptop: ';
     await fillIn(p); await mode(p, 'now'); await p.click('#peGo'); await p.click('.pe-send'); await p.waitForSelector('.pe-no');
     const op = await p.evaluate(() => window.__opens);
-    say(op.length === 1 && /youtube\.com\/upload/.test(op[0][0]) && /noopener/.test(op[0][2]), tag + 'the press opens the upload page', op);
+    say(op.length === 1 && /youtube\.com\/upload/.test(op[0][0]) && !op[0][2].opener, tag + 'the press opens the upload page', op);
     say((await p.evaluate(() => navigator.clipboard.readText())).startsWith(TITLE + '\n\nI finished'), tag + 'copies title and description');
     await p.click('.pe-no'); await p.click('.pe-send'); await p.waitForTimeout(700); say(downloads.map((d) => d[0]).join() === name, tag + 'the video is saved once, not once for each app', downloads);
     await p.screenshot({ path: SHOTS + '/post-laptop.png', fullPage: true }); return o;
@@ -209,6 +210,44 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
     /* control: one that is to be posted by hand is left alone */
     yt.plan = [{ status: 403, body: { error: { message: 'x', errors: [{ reason: 'quotaExceeded' }] } } }]; await add('By hand'); await p.click('input[name=peKids][value=n]'); await p.click('#peGo'); await until(p, 'yt', 'fail'); await card('By hand').locator('button', { hasText: 'by hand' }).click(); await p.waitForTimeout(300);
     await p.click('#peConnect'); await p.waitForTimeout(300); await p.click('#peConnect'); await p.waitForTimeout(1500); say(await st('By hand') === 'wait' && yt.made.length === 2, tag + 'control: "Post it by hand" is not sent behind their back', [await st('By hand'), yt.made.length]); return o;
+  });
+
+  await part('small', async () => {
+    const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { p, yt, downloads } = o, tag = 'small: ';
+    const add = async (t, f) => { if (!await p.locator('#peTitle').count()) await p.click('#peNew'); await fillIn(p); if (t) await p.fill('#peTitle', t); await pick(p, 'ig', false); await pick(p, 'tt', false); if (await p.locator('input[name=peKids]').count()) await p.click('input[name=peKids][value=n]'); await mode(p, 'pick'); await at(p, 5 * 3600e3); if (f) await f(); await p.click('#peGo'); };
+    const st = () => p.evaluate(() => { const l = window.NC_POST._posts(), s = l[l.length - 1].st.yt; return s.s + (s.why ? ' ' + s.why : ''); });
+    const wipe = async () => { await p.click('.pe-post .ghost'); await p.click('text=Yes, remove'); await p.waitForTimeout(200); };
+    /* a blocked tab */
+    await add('', () => mode(p, 'now')); await p.waitForSelector('.pe-send'); await p.evaluate(() => { window.__block = 1; }); await p.click('.pe-send'); await p.waitForTimeout(500);
+    say(/blocked/.test(await text(p, '.pe-step .say')), tag + 'a blocked tab is called blocked', await text(p, '.pe-step .say'));
+    await p.evaluate(() => { window.__block = 0; }); await p.click('.pe-send'); await p.waitForTimeout(500); say(/new tab/.test(await text(p, '.pe-step .say')) && !/blocked/.test(await text(p, '.pe-step .say')), tag + 'control: an open one is not', await text(p, '.pe-step .say')); await wipe();
+    /* the reminder file */
+    await add('\u{1F600}'.repeat(40) + ' judul, dengan; koma', () => pick(p, 'tt', true)); await p.waitForSelector('.pe-post'); await p.click('text=Remind me'); await p.waitForTimeout(500);
+    const d = downloads.filter((x) => x[0].endsWith('.ics'))[0], ics = d ? fs.readFileSync(d[1], 'utf8') : '';
+    say(ics && ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75), tag + 'no line of the calendar file is over 75 bytes', ics.split('\r\n').map((l) => Buffer.byteLength(l)).join());
+    say(ics.replace(/\r\n /g, '').includes('\u{1F600}'.repeat(40) + ' judul\\, dengan\\; koma\r\n'), tag + 'and unfolded it has the whole title'); await wipe();
+    /* an account with no channel, and a pass that ran out */
+    await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on');
+    yt.plan = [{ status: 401, body: { error: { message: 'Unauthorized', errors: [{ reason: 'youtubeSignupRequired' }] } } }]; await add(); await until(p, 'yt', 'fail'); say(/no YouTube channel/.test(await text(p, '.pe-post .say')), tag + 'a 401 for an account with no channel says so', await text(p, '.pe-post .say')); await wipe();
+    /* a title YouTube would get empty */
+    if (!await p.locator('.pe-chan.is-on').count()) { await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on'); }
+    await add('<<<>>>'); await p.waitForTimeout(500); say(!yt.opens.length && /</.test(await text(p, '#peSayW')), tag + 'a title of only < and > is stopped before it is sent', [yt.opens.length, await text(p, '#peSayW')]);
+    /* long words in letters of three bytes: the hashtags have to arrive */
+    await add('', async () => { await p.fill('#peDesc', '\u3042'.repeat(4000)); }); await until(p, 'yt', 'sched'); const de = ((yt.opens[0] || {}).snippet || {}).description || '';
+    say(/#viral$/.test(de) && Buffer.byteLength(de) <= 5000 && Buffer.byteLength(de) > 4500, tag + 'a long description is shortened, the hashtags stay', de.slice(-60)); await wipe();
+    await add('', async () => { await p.click('[data-cap=yt]'); await p.fill('#peCap', '\u3042'.repeat(1700) + ' #mine'); }); await p.waitForTimeout(700); say(yt.opens.length === 1 && /too long/.test(await text(p, '#peSayW')), tag + 'words of their own that are too long for YouTube are not cut in silence', await text(p, '#peSayW'));
+    await p.click('#peAuto'); await p.click('#peCancel');
+    /* the answer is lost, then the post is changed, or posted by hand */
+    for (const how of ['Change', 'Post it by hand']) {
+      yt.opens = []; yt.made = []; yt.finished = 0; yt.plan = [null, 'lost for good'];      /* and every question about it goes unanswered, until it gives up */
+      await add('Once only'); await until(p, 'yt', 'fail'); yt.dead = false; yt.plan = [];
+      say(await st() === 'fail net' && yt.made.length === 1, tag + how + ': it is at YouTube, but the answer never came', [await st(), yt.made.length]);
+      await p.click('button:text-is("' + how + '")'); if (how === 'Change') { await p.fill('#peTitle', 'Once only, new title'); await p.click('#peGo'); }
+      await p.waitForFunction(() => /sched|live/.test(window.NC_POST._posts()[0].st.yt.s), null, { timeout: 6000 }).catch(() => {});
+      say(yt.made.length === 1 && /sched/.test(await st()), tag + how + ': it is found at YouTube, not sent again', [yt.made.length, await st()]);
+      say(/before/.test(await text(p, '.pe-post')) === (how === 'Change'), tag + how + ': and it says whose words it has', await text(p, '.pe-post')); await wipe();
+    }
+    return o;
   });
 
   await part('cancel', async () => {

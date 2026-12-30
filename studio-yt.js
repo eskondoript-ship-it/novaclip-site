@@ -121,11 +121,11 @@
   function said(d) { return String((d && d.error && d.error.message) || '').replace(/<[^>]*>/g, '').slice(0, 200); }
   function why(status, d) {
     var r = reason(d);
+    if (/youtubeSignupRequired/i.test(r)) return 'nochannel';     /* this one is a 401 as well */
     if (status === 401) return 'auth';
     if (/uploadLimitExceeded/i.test(r)) return 'limit';
     if (/quota|rateLimit|RESOURCE_EXHAUSTED/i.test(r) || status === 429) return 'quota';
     if (/insufficient|PERMISSION_DENIED|forbidden/i.test(r)) return 'perm';
-    if (/youtubeSignupRequired/i.test(r)) return 'nochannel';
     if (/invalidPublishAt/i.test(r)) return 'when';
     return 'other';
   }
@@ -133,6 +133,8 @@
   /* --------------------------------------------------------------- the words */
   function plain(s) { return String(s || '').replace(/[<>]/g, ''); }
   /* YouTube counts a description in bytes, and one emoji is four of them. */
+  var MOST = 5000;
+  function weight(s) { return new TextEncoder().encode(plain(s)).length; }
   function bytes(s, n) {
     var enc = new TextEncoder();
     if (enc.encode(s).length <= n) return s;
@@ -149,7 +151,7 @@
     var st = { privacyStatus: job.when ? 'private' : (job.vis || 'public'), selfDeclaredMadeForKids: !!job.kids };
     if (job.when) st.publishAt = new Date(job.when).toISOString();
     if (job.ai) st.containsSyntheticMedia = true;
-    return { snippet: { title: plain(job.title).trim().slice(0, 100), description: bytes(plain(job.desc), 4900), tags: tags, categoryId: '22' }, status: st };
+    return { snippet: { title: plain(job.title).trim().slice(0, 100), description: bytes(plain(job.desc), MOST), tags: tags, categoryId: '22' }, status: st };
   }
 
   /* -------------------------------------------------------------- the upload */
@@ -171,21 +173,34 @@
   }
   function rest(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+  function refused(r) { var c = why(r.s, r.d); if (c === 'auth') expire(); return bad(c, said(r.d)); }
   function open(job) {
     return ask('POST', UP, {
       'Content-Type': 'application/json; charset=UTF-8',
       'X-Upload-Content-Length': String(job.file.size),
       'X-Upload-Content-Type': job.file.type || 'video/mp4'
     }, JSON.stringify(resource(job))).then(function (r) {
-      if (r.s !== 200) { if (r.s === 401) expire(); throw bad(why(r.s, r.d), said(r.d)); }
+      if (r.s !== 200) throw refused(r);
       var to = r.h('Location');
       if (!to || to.indexOf('https://') !== 0 || !/(^|\.)googleapis\.com$/.test(new URL(to).hostname)) throw bad('other', 'no upload address');
       return to;
     });
   }
 
+  function video(r) {
+    var st = (r.d && r.d.status) || {};
+    return r.d && r.d.id ? { id: String(r.d.id), privacy: st.privacyStatus || '', publishAt: st.publishAt || '' } : null;
+  }
+  /* Did an upload whose answer never came arrive after all? The video, or null. */
+  function sent(s) {
+    if (!ready() || !s || !s.to || s.ch !== channel().id) return Promise.resolve(null);
+    return ask('PUT', s.to, { 'Content-Range': 'bytes */' + s.size }).then(function (r) { return r.s === 200 || r.s === 201 ? video(r) : null; }, function () { return null; });
+  }
+
   /* job: { file, title, desc, tags[], when (ms, or 0 for now), vis, kids, ai,
-            session: {to, ch, size} or null }
+            session: {to, ch, size, old} or null. `old` means the words were
+            changed after that upload began: it is asked whether it finished,
+            and if it did not, a new one is begun with the new words. }
      on:  { progress(0..1), session(obj) }
      gives back { id, privacy, publishAt } */
   function upload(job, on) {
@@ -203,6 +218,7 @@
     function check() {
       return ask('PUT', at, { 'Content-Range': 'bytes */' + size }).then(function (r) {
         if (r.s === 200 || r.s === 201) return finish(r);
+        if (r.s === 308 && s && s.old && at === s.to) return fresh();
         if (r.s === 308) { var m = /(\d+)\s*$/.exec(r.h('Range') || ''); return send(m ? +m[1] + 1 : 0); }
         if (r.s === 404 || r.s === 410) return fresh();
         return again(r);
@@ -221,17 +237,18 @@
     /* A dropped connection, or YouTube having a bad minute, is tried again:
        after 1, 2, 4, 8 and 16 seconds. Being refused is not. */
     function again(r) {
-      if (r && r.s < 500) { if (r.s === 401) expire(); throw bad(why(r.s, r.d), said(r.d)); }
+      if (r && r.s < 500) throw refused(r);
       if (++tries > 5) throw bad('net');
       return rest(window.NC_YT._wait * Math.pow(2, tries - 1)).then(check);
     }
     function finish(r) {
-      if (!r.d || !r.d.id) throw bad('other', 'no video id');
-      var st = r.d.status || {};
-      return { id: String(r.d.id), privacy: st.privacyStatus || '', publishAt: st.publishAt || '' };
+      var v = video(r);
+      if (!v) throw bad('other', 'no video id');
+      v.old = !!(s && s.old && at === s.to);
+      return v;
     }
     return at ? check() : fresh();
   }
 
-  window.NC_YT = { ready: ready, channel: channel, warm: warm, connect: connect, drop: drop, upload: upload, _resource: resource, _wait: 1000 };
+  window.NC_YT = { ready: ready, channel: channel, warm: warm, connect: connect, drop: drop, upload: upload, sent: sent, weight: weight, plain: plain, most: MOST, _resource: resource, _wait: 1000 };
 })();
