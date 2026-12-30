@@ -493,9 +493,9 @@ const ta = (id, ph) => '<div class="field"><label>Input</label><textarea id="' +
 const outBox = '<div class="out" id="out"></div>';
 function setOut(v, isErr) { const o = $('out'); o.textContent = v; o.className = 'out' + (isErr ? ' err' : ''); }
 function copyOut() {
-  const v = $('out').textContent;
-  if (!v) return;
-  navigator.clipboard.writeText(v).then(() => { const b = $('copy'); if (b) { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1400); } });
+  const v = ($('out') || $('o')).textContent;
+  if (!v || v === '—') return;
+  navigator.clipboard.writeText(v).then(() => { const b = $('copy'); if (b && b.textContent !== 'Copied') { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => b.textContent = was, 1400); } });
 }
 const goRow = '<div class="btns"><button class="go" id="go">Run</button><button class="alt" id="copy">Copy</button></div>';
 
@@ -2835,6 +2835,13 @@ function open(id, fromUrl) {
   $('sBody').innerHTML = impl.html;
   $('sheet').classList.add('show');
   impl.wire();
+  /* An answer that cannot be copied has to be typed over by hand. The older tools
+     draw this button themselves; every other one with an answer gets it here. */
+  const answer = $('out') || $('o');
+  if (answer && !$('copy') && !$('file')) {
+    answer.insertAdjacentHTML('afterend', '<div class="btns"><button class="alt" id="copy">Copy</button></div>');
+    $('copy').onclick = copyOut;
+  }
   putBack(id);
 }
 function close(fromUrl) {

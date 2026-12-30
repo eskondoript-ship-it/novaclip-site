@@ -922,8 +922,14 @@
 
   add('srt-shift', 'video', 'Subtitle timing shifter', 'Move every subtitle earlier or later by a set amount.',
     ta('t', 'Paste an .srt file') +
-    field('Shift by (seconds, may be negative)', inp('s', '', '-1.5', 'number')) + OUT + NOTE,
+    field('Shift by (seconds, may be negative)', inp('s', '', '-1.5', 'number')) + OUT +
+    "<div class='btns'><button class='go' id='save'>Save as a file</button><button class='alt' id='copy'>Copy</button></div>" + NOTE,
     function () {
+      $('copy').onclick = function () { window.copyOut(); };
+      $('save').onclick = function () {
+        var v = $('o').textContent; if (!v || v === '—') return;
+        window.dl(URL.createObjectURL(new Blob([v], { type: 'text/plain' })), 'subtitles.' + (/^\uFEFF?WEBVTT/.test(v) ? 'vtt' : 'srt'));
+      };
       live(['t', 's'], function () {
         var v = $('t').value || '', off = parseFloat($('s').value) || 0;
         if (!v.trim()) return say('—', '');

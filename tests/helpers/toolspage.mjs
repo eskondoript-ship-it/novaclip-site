@@ -31,7 +31,7 @@ export function page({ search = '', esc = false, phrases = null, lang = 'en', fi
     get innerHTML() { return this.html || ''; }
     setAttribute(k, v) { this.attrs[k] = v; } getAttribute(k) { return this.attrs[k] ?? null; } removeAttribute(k) { delete this.attrs[k]; } hasAttribute(k) { return k in this.attrs; }
     appendChild(e) { all.push(e); this.kids.push(e); return e; } insertBefore(e) { return this.appendChild(e); } insertAdjacentHTML(_, h) { const e = new El('', 'div'); e.innerHTML = h; this.kids.push(e); } remove() { all = all.filter((x) => x !== this); }
-    focus() { document.activeElement = this; } blur() {} click() { if (this.onclick) this.onclick({ target: this }); if (this.tagName === 'A') saved.push(this.download); } contains(e) { return this === e || this.kids.some((k) => k.contains(e)); } closest() { return null; } getContext() { return {}; } getBoundingClientRect() { return { left: 0, top: 0, width: 1, height: 1 }; }
+    focus() { document.activeElement = this; } blur() {} click() { if (this.onclick) this.onclick({ target: this }); if (this.tagName === 'A') saved.push(this.download); } contains(e) { return this === e || this.kids.some((k) => k.contains(e)); } closest() { return null; } getContext() { return new Proxy({}, { get: (t, k) => k in t ? t[k] : () => ({ data: [], addColorStop() {} }) }); } getBoundingClientRect() { return { left: 0, top: 0, width: 1, height: 1 }; }
     querySelector(s) { return pick(s, this.kids)[0] || null; } querySelectorAll(s) { return pick(s, this.kids); }
     get parentNode() { return body; }
   }

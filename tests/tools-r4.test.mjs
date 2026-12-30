@@ -79,3 +79,10 @@ test('R4TOOL-13 no number-base tool opens on a mistake', () => {
   let n = 0; for (const t of EN.T.ALL()) if (t.gen === 'base') { n++; EN.T.open(t.id, true); assert.match(EN.$('wk').textContent, /in decimal/, t.id); }
   assert.ok(n > 300); assert.match(EN.use('base-3-10', { v: '3' }), /not a base-3/);
 });
+test('R4TOOL-12 every tool with an answer can copy it, and shifted subtitles can be saved', async () => {
+  for (const t of EN.T.ALL()) { if (t.go || t.ai || (t.gen && t.id.length % 9)) continue; EN.T.open(t.id, true); if ((EN.$('out') || EN.$('o')) && !EN.$('file')) assert.ok(EN.$('copy'), t.id); else assert.ok(EN.$('file') || !EN.$('copy') || EN.$('out'), t.id); }
+  EN.use('csv-to-json', { t: 'a\n1' }); EN.w.copied = ''; EN.$('copy').click(); assert.match(EN.w.copied, /"a": 1|"a": "1"/);
+  EN.use('gradient'); EN.w.copied = ''; const b = EN.$('copy'); assert.equal(b.textContent, 'Copy CSS'); b.click(); assert.match(EN.w.copied, /^background/); await Promise.resolve(); await Promise.resolve(); assert.equal(b.textContent, 'Copied');
+  EN.use('json-to-csv', { t: '{' }); EN.w.copied = ''; EN.$('copy').click(); assert.equal(EN.w.copied, '', 'a dash is not an answer');
+  EN.use('srt-shift', { t: '1\n00:00:02,000 --> 00:00:04,000\nHi' }); EN.w.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} }; EN.$('save').click(); assert.equal(EN.saved.at(-1), 'subtitles.srt');
+});
