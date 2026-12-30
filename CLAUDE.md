@@ -90,3 +90,4 @@ found, so redo the research when it is more than six months old.
 - **No more videos set in the NovaClip Roblox game.** The owner asked for actual
   content: a story or a joke that stands on its own, for people who have never
   heard of NovaClip. The brand is at most a small line at the end.
+- **No more marketing videos made from cartoons** (owner, 30 December 2026).
