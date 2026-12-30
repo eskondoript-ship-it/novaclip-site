@@ -2332,8 +2332,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     if (working) { if (e.key === 'Escape') working.stop(); return; }
     var tag = e.target.tagName || '', slider = tag === 'INPUT' && /^(range|checkbox|color)$/.test(e.target.type);
     var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag) && !(slider && (e.ctrlKey || e.metaKey));
-    /* Space belongs to the button that has the focus, for everybody without a mouse. */
-    if (e.code === 'Space' && !typing && !spaceHeld && !(e.target.closest && e.target.closest('button,a,summary,label,[role=button]'))) {
+    /* Space belongs to the button that has the focus, for everybody without a
+       mouse. A button that was only clicked does not show the focus, and there
+       it still pans. */
+    var ring = false; try { ring = !!(e.target.closest && e.target.closest('button,a,summary') && e.target.matches(':focus-visible')); } catch (x) {}
+    if (e.code === 'Space' && !typing && !spaceHeld && !ring) {
       spaceHeld = true; prevTool = tool; setTool('pan'); e.preventDefault(); return;
     }
     if (typing) return;
