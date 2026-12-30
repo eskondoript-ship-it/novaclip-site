@@ -78,7 +78,7 @@
       nokeep: 'This device has no room to keep the video. It works now, but do not close this page before it is posted.',
       q_none: 'Nothing is lined up.', q_none_p: 'Press New post to add your first video.', d_none: 'Nothing posted yet.',
       today: 'Today', tomorrow: 'Tomorrow', due: 'It is time', due_n: '{n} of your posts are ready to go out.', due_1: '1 of your posts is ready to go out.', due_see: 'Show me',
-      s_wait: 'Waiting', s_due: 'Needs your press', s_up: 'Sending {p}%', s_sched: 'Set on YouTube', s_live: 'On YouTube', s_fail: 'Not sent', s_done: 'Posted', s_priv: 'On YouTube, private',
+      s_wait: 'Waiting', s_due: 'Needs your press', s_ask: 'Needs your answer', s_up: 'Sending {p}%', s_sched: 'Set on YouTube', s_live: 'On YouTube', s_fail: 'Not sent', s_done: 'Posted', s_priv: 'On YouTube, private',
       up_stay: 'Keep this page open until it reaches 100%. After that you can close it.',
       sched_p: 'YouTube has the video and will make it public at this time. You can close NovaClip.',
       noat_p: 'YouTube has the video but did not take the time. It is private now. Set the time in YouTube Studio.',
@@ -98,6 +98,7 @@
       send_phone: 'Send to {name}', send_lap: 'Copy the caption and open {name}',
       p_phone: 'Your phone\u2019s share menu opens. Choose {name} there. The caption is copied too, in case the app leaves it out: press and hold to paste it.',
       p_lap: 'This copies the caption, saves the video to your Downloads folder and opens {name} in a new tab.', p_lap2: 'This copies the caption and opens {name} in a new tab. Your video is already in your Downloads folder.',
+      ay_p: 'YouTube is connected now. Answer this and it is sent.', ay_p2: 'YouTube is connected now. Press once and it is sent.', ay_vis: 'Who can see it: {vis}. Press Change to pick something else.', ay_go: 'Send to YouTube',
       ask: 'Is it up?', yes: 'Yes, it is posted', no: 'Not yet',
       sent_phone: 'Handed to your phone. Finish it in the app, then come back here.', sent_lap: 'Caption copied. Finish it in the new tab, then come back here.',
       closed: 'You closed the share menu. Press the button to try again.', refused: 'Your phone would not share the file, so the caption was copied and the upload page was opened instead.',
@@ -132,7 +133,7 @@
       nokeep: 'Perangkat ini tidak punya ruang untuk menyimpan videonya. Sekarang tetap bisa, tetapi jangan tutup halaman ini sebelum diposting.',
       q_none: 'Antrean masih kosong.', q_none_p: 'Tekan Posting baru untuk menambah video pertamamu.', d_none: 'Belum ada yang diposting.',
       today: 'Hari ini', tomorrow: 'Besok', due: 'Sudah waktunya', due_n: '{n} postinganmu siap dikirim.', due_1: '1 postinganmu siap dikirim.', due_see: 'Tampilkan',
-      s_wait: 'Menunggu', s_due: 'Perlu kamu tekan', s_up: 'Mengirim {p}%', s_sched: 'Terjadwal di YouTube', s_live: 'Di YouTube', s_fail: 'Belum terkirim', s_done: 'Sudah diposting', s_priv: 'Di YouTube, pribadi',
+      s_wait: 'Menunggu', s_due: 'Perlu kamu tekan', s_ask: 'Perlu jawabanmu', s_up: 'Mengirim {p}%', s_sched: 'Terjadwal di YouTube', s_live: 'Di YouTube', s_fail: 'Belum terkirim', s_done: 'Sudah diposting', s_priv: 'Di YouTube, pribadi',
       up_stay: 'Biarkan halaman ini terbuka sampai 100%. Setelah itu boleh ditutup.',
       sched_p: 'YouTube sudah punya videonya dan akan menayangkannya pada waktu ini. Kamu boleh menutup NovaClip.',
       noat_p: 'YouTube sudah punya videonya tetapi tidak menerima waktunya. Sekarang videonya pribadi. Atur waktunya di YouTube Studio.',
@@ -152,6 +153,7 @@
       send_phone: 'Kirim ke {name}', send_lap: 'Salin teks dan buka {name}',
       p_phone: 'Menu bagikan di HP-mu akan terbuka. Pilih {name} di sana. Teksnya juga disalin, kalau-kalau aplikasinya tidak mengisinya: tekan lama untuk menempel.',
       p_lap: 'Ini menyalin teks, menyimpan video ke folder Unduhan, dan membuka {name} di tab baru.', p_lap2: 'Ini menyalin teks dan membuka {name} di tab baru. Videomu sudah ada di folder Unduhan.',
+      ay_p: 'YouTube sudah terhubung. Jawab ini dan videonya dikirim.', ay_p2: 'YouTube sudah terhubung. Tekan sekali dan videonya dikirim.', ay_vis: 'Yang bisa melihat: {vis}. Tekan Ubah untuk memilih yang lain.', ay_go: 'Kirim ke YouTube',
       ask: 'Sudah tayang?', yes: 'Ya, sudah diposting', no: 'Belum',
       sent_phone: 'Sudah diserahkan ke HP-mu. Selesaikan di aplikasinya, lalu kembali ke sini.', sent_lap: 'Teks disalin. Selesaikan di tab baru, lalu kembali ke sini.',
       closed: 'Kamu menutup menu bagikan. Tekan tombolnya untuk mencoba lagi.', refused: 'HP-mu tidak mau membagikan filenya, jadi teks disalin dan halaman unggah dibuka.',
@@ -633,9 +635,20 @@
   function join() {
     if (locked()) return chans('no', t('e_lock'));
     var b = $('#peConnect'); if (b) b.disabled = true;
-    Y().connect().then(function (c) { chans('ok', t('connected', { name: c.title })); }, function (e) { chans('no', t('e_' + ((e && e.code) || 'other')) || t('e_other')); })
-      .then(function () { if (OPEN) { ytBox(); whenBox(); } list(); });
+    Y().connect().then(function (c) { chans('ok', t('connected', { name: c.title })); return true; }, function (e) { chans('no', t('e_' + ((e && e.code) || 'other')) || t('e_other')); })
+      .then(function (on) { if (OPEN) { ytBox(); whenBox(); } list(); if (on === true) catchUp(); });
   }
+  /* What was lined up before YouTube was connected. A post that has its answers
+     goes now, one after another, for the time that is on it. One without them
+     asks on its card (askYt). One whose time has passed, or that is to be posted
+     by hand, waits for a press. */
+  function catchUp() {
+    load().then(function () {
+      POSTS.filter(function (p) { return canYt(p) && p.kids != null && p.when > Date.now() + MIN; })
+        .reduce(function (q, p) { return q.then(function () { return canYt(p) && yts() ? sendYt(p) : null; }); }, Promise.resolve());
+    });
+  }
+  function canYt(p) { var s = p.st.yt; return !!(s && s.s === 'wait' && !s.hand && p.file); }
   function leave() { Y().drop(); chans('ok', t('dropped')); if (OPEN) ytBox(); list(); }
 
   /* --------------------------------------------------------------- the composer */
@@ -832,7 +845,7 @@
     function btn(key, f, cls) { acts.appendChild(el('button', { cls: cls || '', 'data-f': p.id + key, text: t(key), onclick: f })); }
     main = el('div', { cls: 'pe-main' }, [el('h3', { text: p.title }), el('div', { cls: 'pe-time', text: dated ? whenText(p.when) : now ? whenText(p.when) : hm(p.when) }),
       el('ul', { cls: 'pe-st' }, p.sites.map(function (id) {
-        var s = p.st[id] || {}, k = s.s === 'wait' ? (now ? 's_due' : 's_wait') : s.s === 'noat' || (id === 'yt' && s.s === 'live' && p.vis === 'private') ? 's_priv' : 's_' + s.s;
+        var s = p.st[id] || {}, k = id === 'yt' && yts() && canYt(p) ? (p.kids == null ? 's_ask' : 's_due') : s.s === 'wait' ? (now ? 's_due' : 's_wait') : s.s === 'noat' || (id === 'yt' && s.s === 'live' && p.vis === 'private') ? 's_priv' : 's_' + s.s;
         return el('li', { 'data-site': id, 'data-s': s.s }, [logo(id), el('span', { cls: (OVER[s.s] || s.s === 'sched' ? 'pe-ok' : s.s === 'fail' ? 'pe-bad' : s.s === 'up' ? 'pe-up' : ''), text: site(id).name + ': ' + t(k, { p: p._pc || 0 }) })]);
       }))]);
     var upEl = main.querySelector('.pe-up'); if (upEl) upEl.textContent = t('s_up', { p: p._pc || 0 });
@@ -840,15 +853,16 @@
     if (y.s === 'sched' && !now) main.appendChild(el('p', { cls: 'pe-hint', text: t('sched_p') }));
     if (y.s === 'noat' || y.s === 'priv') main.appendChild(el('p', { cls: 'pe-hint', text: t(y.s + '_p') }));
     if (y.s === 'fail') main.appendChild(el('div', { cls: 'say no', role: 'status', text: (t('e_' + y.why) || t('e_other')) + (y.why === 'other' && y.more ? ' (' + y.more + ')' : '') }));
-    if (now && waiting(p).length) main.appendChild(step(p));
+    if (yts() && canYt(p)) main.appendChild(askYt(p));
+    var hs = now && waiting(p).length ? step(p) : null; if (hs) main.appendChild(hs);
     if (y.s === 'fail') {
       if (y.why !== 'lock') btn('retry', function () { sendYt(p); }, 'go');
-      btn('byhand', function () { change(p, function (r) { if (r.st.yt.s === 'fail') { r.st.yt.s = 'wait'; r.st.yt.sess = null; } }).then(list); });
+      btn('byhand', function () { change(p, function (r) { if (r.st.yt.s === 'fail') { r.st.yt.s = 'wait'; r.st.yt.hand = true; r.st.yt.sess = null; } }).then(list); });
     }
     if (y.vid && /^[\w-]{5,20}$/.test(y.vid)) acts.appendChild(el('a', { cls: 'pe-btn', href: 'https://studio.youtube.com/video/' + y.vid + '/edit', target: '_blank', rel: 'noopener noreferrer', text: t('open_yt') }));
     if (!now && waiting(p).length) {
       if (waiting(p).some(function (id) { return id !== 'yt'; })) btn('remind', function () { download(new Blob([ics(p)], { type: 'text/calendar' }), 'novaclip-reminder.ics'); say('#peSay', 'ok', t('remind_p')); });
-      if (!fixed(p)) btn('now_btn', function () { change(p, function (r) { if (!fixed(r)) r.when = Date.now(); }).then(function () { if (p.st.yt && p.st.yt.s === 'wait' && yts() && p.kids != null) sendYt(p); list(); }); });
+      if (!fixed(p)) btn('now_btn', function () { change(p, function (r) { if (!fixed(r)) r.when = Date.now(); }).then(function () { if (p.st.yt && canYt(p) && yts() && p.kids != null) sendYt(p); list(); }); });
     }
     if (!fixed(p) && !finished(p) && !p.sites.some(function (id) { return (p.st[id] || {}).s === 'done'; })) btn('edit', function () { compose(p); });
     if (y.s !== 'up') {
@@ -858,9 +872,22 @@
     main.appendChild(acts);
     return el('article', { cls: 'pe-post' + (now && waiting(p).length ? ' is-due' : ''), 'data-id': p.id }, [p.thumb ? el('img', { cls: 'pe-th', alt: '', src: p.thumb }) : el('span', { cls: 'pe-th', 'aria-hidden': 'true' }), main]);
   }
+  /* YouTube is connected and this post is still waiting for it. */
+  function askYt(p) {
+    function go(kids) { return function () { change(p, function (r) { if (r.kids == null) r.kids = kids; }).then(function () { return sendYt(p); }); }; }
+    var vis = t({ unlisted: 'unl', 'private': 'pri' }[p.vis] || 'pub');
+    return el('div', { cls: 'pe-step pe-asky' }, [
+      el('p', { text: t(p.kids == null ? 'ay_p' : 'ay_p2') + ' ' + t('ay_vis', { vis: vis }) }),
+      p.kids == null ? el('p', {}, [el('b', { text: t('kids') })]) : null,
+      el('div', { cls: 'pe-acts' }, p.kids == null
+        ? [el('button', { cls: 'go', 'data-f': p.id + 'kn', text: t('kids_n'), onclick: go(false) }), el('button', { 'data-f': p.id + 'ky', text: t('kids_y'), onclick: go(true) })]
+        : [el('button', { cls: 'go', 'data-f': p.id + 'yg', text: t('ay_go'), onclick: go(p.kids) })])
+    ]);
+  }
   /* One place at a time: hand it over, then ask. Only a yes is written down. */
   function step(p) {
-    var left = waiting(p);
+    var left = waiting(p).filter(function (id) { return id !== 'yt' || !(yts() && canYt(p)); });
+    if (!left.length) return null;
     if (left.indexOf(p._at) < 0) { p._at = left[0]; p._sent = false; }
     var id = p._at, name = site(id).name, f = asFile(p), phone = canShare(f);
     if (!f) return el('div', { cls: 'say no', text: t('e_lost') });

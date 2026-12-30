@@ -189,6 +189,28 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
     say(new Date(yt.opens[2].status.publishAt).getTime() === when, tag + 'control: "Everyone" with a time still gets the time', yt.opens[2]); return o;
   });
 
+  await part('late', async () => {
+    const o = await open({ viewport: { width: 360, height: 740 } }, 'en', true), { p, yt } = o, tag = 'connected later: ';
+    const add = async (t) => { if (!await p.locator('#peTitle').count()) await p.click('#peNew'); await fillIn(p); await p.fill('#peTitle', t); await pick(p, 'ig', false); await mode(p, 'pick'); await at(p, 5 * 3600e3); };
+    const card = (t) => p.locator('.pe-post', { hasText: t });
+    const st = (t) => p.evaluate((t) => (window.NC_POST._posts().filter((x) => x.title === t)[0] || { st: { yt: {} } }).st.yt.s, t);
+    await add('Never asked'); await p.click('#peGo'); await p.waitForSelector('.pe-post');
+    /* this one has its answers: it was written while connected, and the pass had run out by the time it was queued */
+    await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on'); await add('Answered'); await p.click('input[name=peKids][value=n]');
+    await p.evaluate(() => { const k = JSON.parse(sessionStorage.nc_yt_up); k.exp = 0; sessionStorage.nc_yt_up = JSON.stringify(k); }); await p.click('#peGo'); await p.waitForTimeout(500);
+    say(await st('Answered') === 'wait' && !yt.opens.length, tag + 'nothing is sent while it is not connected', await st('Answered'));
+    await p.reload(); await p.waitForSelector('.pe-post'); await p.evaluate(() => { window.NC_YT._wait = 20; });
+    await p.click('#peConnect'); await p.waitForFunction(() => window.NC_POST._posts().some((x) => x.st.yt.s === 'sched'), null, { timeout: 9000 }).catch(() => {}); await p.waitForTimeout(400);
+    say(await st('Answered') === 'sched' && yt.made.length === 1, tag + 'the waiting post that has its answers goes by itself', [await st('Answered'), yt.made.length]);
+    say(await st('Never asked') === 'wait' && /children/.test(await card('Never asked').textContent()), tag + 'the other one asks its question on the card', await card('Never asked').textContent());
+    await fits(p, tag); await p.screenshot({ path: SHOTS + '/post-late.png', fullPage: true });
+    await card('Never asked').locator('.pe-asky button').first().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(1200);
+    say(await st('Never asked') === 'sched' && yt.made.length === 2 && yt.opens[1].status.selfDeclaredMadeForKids === false && !!yt.opens[1].status.publishAt, tag + 'one press on the answer sends it, with its time', [await st('Never asked'), yt.opens[1]]);
+    /* control: one that is to be posted by hand is left alone */
+    yt.plan = [{ status: 403, body: { error: { message: 'x', errors: [{ reason: 'quotaExceeded' }] } } }]; await add('By hand'); await p.click('input[name=peKids][value=n]'); await p.click('#peGo'); await until(p, 'yt', 'fail'); await card('By hand').locator('button', { hasText: 'by hand' }).click(); await p.waitForTimeout(300);
+    await p.click('#peConnect'); await p.waitForTimeout(300); await p.click('#peConnect'); await p.waitForTimeout(1500); say(await st('By hand') === 'wait' && yt.made.length === 2, tag + 'control: "Post it by hand" is not sent behind their back', [await st('By hand'), yt.made.length]); return o;
+  });
+
   await part('cancel', async () => {
     const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { p } = o, tag = 'cancel: ';
     const posts = () => p.evaluate(() => window.NC_POST._posts().map((x) => ({ title: x.title, caps: Object.values(x.caps).map((c) => c.length).join() })));
