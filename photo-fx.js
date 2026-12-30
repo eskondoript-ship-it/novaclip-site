@@ -597,7 +597,8 @@
     T.push(['redeye', 'Red eye', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 100 6 3 3 0 000-6z']);
     T.push(['gradient', 'Gradient', 'M3 3h18v18H3zM3 12h18']);
 
-    var wandTol = 32, healSize = 26, gradKind = 'linear';
+    /* healSize and eyeSize for a picture 1000 pixels wide: sized() makes them fit */
+    var wandTol = 32, healSize = 26, eyeSize = 36, gradKind = 'linear';
 
     /* --- magic wand: flood fill over colour distance, result becomes the
        selection box. The editor's selection is rectangular, so this reports
@@ -699,25 +700,46 @@
       }
     };
 
-    /* --- red eye. Only touches pixels that are actually red-dominant, so
-       clicking near an eye rather than exactly on it does not grey out the
-       skin around it. */
+    /* --- red eye. Starts at the reddest pixel near the tap and goes on only
+       through pixels as red as a flash makes them. Red means twice as red as
+       green AND as blue, with those two about equal: skin is orange, its green
+       well above its blue. One and a half times red was the rule before, and
+       ordinary brown skin is that: it came out green. */
+    function flashRed(r, g, b) {
+      var m = Math.max(g, b), lo = Math.min(g, b);
+      return r > 2 * m && r - m > 60 && m - lo < 0.3 * (r - lo);
+    }
     P.tools.redeye = {
       down: function (p) {
         var l = active(); if (!l || l.locked) { toast('That layer is locked'); return null; }
-        push();
-        var doc = P.doc(), cx = ctxOf(l), R = 18;
+        var doc = P.doc(), cx = ctxOf(l), R = Math.max(2, Math.round(sized(eyeSize) / 2));
         var x0 = clamp(p.x - R, 0, doc.w - 1), y0 = clamp(p.y - R, 0, doc.h - 1);
         var w = Math.min(doc.w - x0, R * 2), h = Math.min(doc.h - y0, R * 2);
         if (w < 3 || h < 3) return null;
         var img = cx.getImageData(x0, y0, w, h), d = img.data, hit = 0;
-        for (var i = 0; i < d.length; i += 4) {
-          var r = d[i], gg2 = d[i + 1], b = d[i + 2];
-          if (r > 60 && r > gg2 * 1.5 && r > b * 1.4) {
-            var keep = (gg2 + b) / 2;
-            d[i] = keep * 0.8; d[i + 1] = gg2 * 0.9; d[i + 2] = b * 0.9;
-            hit++;
-          }
+        var start = -1, near = Infinity, q, x, y;
+        for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+          q = (y * w + x) * 4;
+          if (!d[q + 3] || !flashRed(d[q], d[q + 1], d[q + 2])) continue;
+          var far = Math.hypot(x0 + x - p.x, y0 + y - p.y);
+          if (far < near) { near = far; start = y * w + x; }
+        }
+        if (start < 0 || near > R * 0.7) { toast('No red eye found there — click on the pupil'); return null; }
+        push();
+        var stack = [start], seen = new Uint8Array(w * h);
+        while (stack.length) {
+          var i = stack.pop();
+          if (seen[i]) continue;
+          seen[i] = 1; q = i * 4; x = i % w; y = (i - x) / w;
+          /* round, like an eye, and not the square that was read */
+          if (Math.hypot(x0 + x - p.x, y0 + y - p.y) > R || !flashRed(d[q], d[q + 1], d[q + 2])) continue;
+          var keep = (d[q + 1] + d[q + 2]) / 2;
+          d[q] = keep * 0.8; d[q + 1] *= 0.9; d[q + 2] *= 0.9;
+          hit++;
+          if (x > 0) stack.push(i - 1);
+          if (x < w - 1) stack.push(i + 1);
+          if (y > 0) stack.push(i - w);
+          if (y < h - 1) stack.push(i + w);
         }
         cx.putImageData(img, x0, y0);
         touch(l); render();
@@ -871,6 +893,9 @@
         }
         if (tool === 'redeye') {
           return '<div class="sect"><h3>Red eye</h3><div class="in">' +
+            '<label class="f">Size</label><div class="row">' +
+            '<input type="range" id="fxEye" min="8" max="' + sized(120) + '" value="' + sized(eyeSize) + '">' +
+            '<span class="val">' + sized(eyeSize) + '</span></div>' +
             '<p class="hint">Click the pupil. Only pixels that are genuinely red-dominant are changed, ' +
             'so a click that lands slightly off does not grey the skin — it says it found nothing ' +
             'instead.</p></div></div>';
@@ -895,8 +920,12 @@
           this.parentNode.querySelector('.val').textContent = wandTol;
         };
         if ($('fxHeal')) $('fxHeal').oninput = function () {
-          healSize = +this.value;
-          this.parentNode.querySelector('.val').textContent = healSize;
+          healSize = this.value / P.unit();
+          this.parentNode.querySelector('.val').textContent = this.value;
+        };
+        if ($('fxEye')) $('fxEye').oninput = function () {
+          eyeSize = this.value / P.unit();
+          this.parentNode.querySelector('.val').textContent = this.value;
         };
         if ($('fxGradC')) $('fxGradC').oninput = function () { P.brush().color = this.value; };
         Array.prototype.forEach.call(document.querySelectorAll('[data-grad]'), function (b) {
