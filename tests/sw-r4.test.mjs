@@ -25,3 +25,8 @@ test('R4SITE-09 what follows the question mark is not kept, and the payment page
   assert.deepEqual([...w.store.keys()], ['/tools.html', '/a.js?v=2']);
   let p; w.on.message({ data: { type: 'KEEP', paths: ['/pay-return.html', '/start.html?x=1', '/ok.js'] }, waitUntil: (x) => { p = x; } }); await p; assert.ok(![...w.store.keys()].some((k) => /pay-return|start\.html\?/.test(k))); assert.ok(w.store.has('/ok.js'));
 });
+test('R4SITE-20 a server that never answers gives way to the stored copy', async () => {
+  const w = worker({ held: { '/start.html': 'old', '/nova.js': 'old js' }, net: () => new Promise(() => {}) }); assert.equal(await w.go('/start.html'), 'old'); assert.equal(await w.go('/nova.js', 'no-cors'), 'old js'); assert.ok(w.slow.length === 2 && w.slow.every((ms) => ms >= 3000 && ms <= 6000)); assert.equal(await w.go('/new.html'), 'NOTHING', 'nothing stored: it goes on waiting for the server');
+  const fast = worker({ held: { '/start.html': 'old' }, net: (p, res) => res('new') }); assert.equal(await fast.go('/start.html'), 'new'); assert.equal(fast.store.get('/start.html'), 'new');
+  const late = worker({ held: { '/start.html': 'old' }, net: (p, res) => new Promise((ok) => setTimeout(() => ok(res('late')), 40)) }); assert.equal(await late.go('/start.html'), 'old'); await new Promise((ok) => setTimeout(ok, 60)); assert.equal(late.store.get('/start.html'), 'late', 'the answer that came late is there next time');
+});
