@@ -219,9 +219,9 @@ textarea:focus, .field input:focus { border-color: var(--cyan); }
 </div>
 
 <div id='sheet'>
-  <div class='sbox'>
+  <div class='sbox' id='sbox' role='dialog' aria-modal='true' aria-labelledby='sTitle' aria-describedby='sDesc'>
     <div class='shead'>
-      <div><h2 id='sTitle'></h2><p id='sDesc'></p></div>
+      <div><h2 id='sTitle' tabindex='-1' style='outline:none'></h2><p id='sDesc'></p></div>
       <button class='sclose' id='sClose' aria-label='Close'>&times;</button>
     </div>
     <div id='sBody'></div>
@@ -498,6 +498,18 @@ function copyOut() {
   if (!v || v === '—') return;
   navigator.clipboard.writeText(v).then(() => { const b = $('copy'); if (b && b.textContent !== 'Copied') { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => b.textContent = was, 1400); } });
 }
+/* Any colour CSS knows, as [red, green, blue, opacity]. The browser reads it. The
+   newer ways of writing one (oklch, lab, color()) come back as they went in, so
+   those are painted on one pixel and read from there. */
+function cssColour(v) {
+  v = v.trim(); if (!v || /^(inherit|initial|unset|revert|currentcolor|var\()/i.test(v)) return null;
+  const probe = document.createElement('div'); probe.style.color = v; if (!probe.style.color) return null;
+  document.body.appendChild(probe); const c = getComputedStyle(probe).color; probe.remove();
+  const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/.exec(c);
+  if (m) return [Math.round(m[1]), Math.round(m[2]), Math.round(m[3]), m[4] === undefined ? 1 : +m[4]];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1; const x = cv.getContext('2d'); x.fillStyle = v; x.fillRect(0, 0, 1, 1);
+  const d = x.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], Math.round(d[3] / 255 * 100) / 100];
+}
 const goRow = '<div class="btns"><button class="go" id="go">Run</button><button class="alt" id="copy">Copy</button></div>';
 
 const IMPL = {
@@ -507,7 +519,7 @@ const IMPL = {
       const calc = () => {
         const v = $('t').value;
         const words = (v.match(/\S+/g) || []).length;
-        const sentences = v.split(/[.!?]+(?=\s|$)|\n+/).filter(x => /[\p{L}\p{N}]/u.test(x)).length;
+        const sentences = ncText.sentences(v);
         const lines = v ? v.split(/\n/).length : 0;
         // 200 wpm is the usual silent-reading figure for adults
         const mins = words / 200;
@@ -531,7 +543,7 @@ const IMPL = {
         let r = v;
         if (m === 'UPPERCASE') r = v.toUpperCase();
         else if (m === 'lowercase') r = v.toLowerCase();
-        else if (m === 'Title Case') r = v.replace(/[\p{L}\p{N}_]\S*/gu, w => { const [a, ...z] = w; return a.toUpperCase() + z.join('').toLowerCase(); });
+        else if (m === 'Title Case') r = v.replace(/[\p{L}\p{N}_]\S*/gu, w => ncText.capital(w, ncText.shouting(v)));
         else if (m === 'Sentence case') r = v.toLowerCase().replace(/(^\s*\p{L}|[.!?]\s+\p{L}|\n\s*\p{L})/gu, c => c.toUpperCase());
         else if (m === 'camelCase') r = words(v).map((w,i) => i ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()).join('');
         else if (m === 'PascalCase') r = words(v).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join('');
@@ -547,8 +559,7 @@ const IMPL = {
       '<p class="note">Removes zero-width and other invisible characters too — the ones that survive a copy from a PDF and break search.</p>',
     wire() {
       $('go').onclick = () => {
-        const r = $('t').value
-          .replace(/[​-‍﻿]/g, '')       // zero-width
+        const r = ncText.clean($('t').value)
           .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
           .replace(/[–—]/g, '-').replace(/…/g, '...')
           .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n')
@@ -679,13 +690,10 @@ const IMPL = {
       const run = () => {
         const v = $('t').value.trim();
         if (!v) return setOut('');
-        // let the browser parse it — it already knows every CSS colour format
-        const probe = document.createElement('div');
-        probe.style.color = ''; probe.style.color = v;
-        if (!probe.style.color) return setOut('That is not a colour CSS understands.', true);
-        document.body.appendChild(probe);
-        const rgb = getComputedStyle(probe).color; probe.remove();
-        const [r,g,b] = rgb.match(/\d+/g).map(Number);
+        const rgb = cssColour(v);
+        if (!rgb) return setOut('That is not a colour CSS understands.', true);
+        const [r,g,b,a] = rgb;
+        if (!a) { $('sw').style.background = 'none'; return setOut('Fully transparent: there is no colour to convert.'); }
         const hex = '#' + [r,g,b].map(x => x.toString(16).padStart(2,'0')).join('').toUpperCase();
         const mx = Math.max(r,g,b)/255, mn = Math.min(r,g,b)/255, l = (mx+mn)/2, d = mx-mn;
         let h = 0, s = 0;
@@ -697,7 +705,8 @@ const IMPL = {
         }
         $('sw').style.background = hex;
         setOut('HEX  ' + hex + '\nRGB  rgb(' + r + ', ' + g + ', ' + b + ')\nHSL  hsl(' +
-               h + ', ' + Math.round(s*100) + '%, ' + Math.round(l*100) + '%)');
+               h + ', ' + Math.round(s*100) + '%, ' + Math.round(l*100) + '%)' + (a < 1 ? '\n\nOpacity ' + Math.round(a*100) + '%, which is not in the lines above.\nWith it   ' +
+               hex + Math.round(a*255).toString(16).padStart(2,'0').toUpperCase() + '  or  rgba(' + r + ', ' + g + ', ' + b + ', ' + a + ')' : ''));
       };
       $('go').onclick = run; $('t').oninput = run; $('copy').onclick = copyOut;
     }
@@ -709,14 +718,24 @@ const IMPL = {
       const run = () => {
         const v = $('t').value.trim();
         if (!v) return setOut('');
-        let d;
+        let d, read = '';
         /* Any whole number is a timestamp, 0 and negatives included. A year
            typed on its own ("2026") is the one exception worth making. */
         const num = /^-?\d+(\.\d+)?$/.test(v) && !/^(19|20)\d\d$/.test(v);
         if (num) d = new Date(Math.abs(+v) < 1e11 ? +v * 1000 : +v);  // seconds, else milliseconds
-        else d = new Date(v);
+        else {
+          /* 25/12/2026: the day first, as nearly everywhere outside the US. When it
+             could be either, the answer says which way it was read. */
+          const q = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?:[ ,T]+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?)?$/.exec(v);
+          if (q) {
+            const us = +q[2] > 12, day = us ? +q[2] : +q[1], mon = us ? +q[1] : +q[2];
+            d = new Date(+q[3], mon - 1, day, +q[4] || 0, +q[5] || 0, +q[6] || 0);
+            if (d.getMonth() !== mon - 1 || d.getDate() !== day) d = new Date(NaN);
+            else read = 'Read as  ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + (us ? ' (month first)' : ' (day first)') + '\n\n';
+          } else d = new Date(v);
+        }
         if (isNaN(d)) return setOut('Could not read that as a date or a timestamp.', true);
-        setOut('Local    ' + d.toLocaleString() +
+        setOut(read + 'Local    ' + d.toLocaleString() +
                '\nUTC      ' + d.toUTCString() +
                '\nISO      ' + d.toISOString() +
                '\nSeconds  ' + Math.floor(d.getTime()/1000) +
@@ -918,37 +937,17 @@ const IMPL = {
       '<div class="btns"><button class="go" id="go">CSV to JSON</button><button class="alt" id="back">JSON to CSV</button>' +
       '<button class="alt" id="copy">Copy</button></div>' + outBox,
     wire() {
-      /* A hand-rolled splitter because "a,b" inside quotes is the whole problem
-         with CSV — split(',') gets it wrong on the first real file. */
-      const table = text => {
-        const rows=[]; let row=[], cur='', q=false;
-        for(let i=0;i<text.length;i++){
-          const c=text[i];
-          if(q){ if(c==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
-          else if(c==='"' && cur.trim()===''){ q=true; cur=''; }
-          else if(c===','){ row.push(cur); cur=''; }
-          else if(c==='\n'){ row.push(cur); rows.push(row); row=[]; cur=''; }
-          else if(c!=='\r') cur+=c;
-        }
-        row.push(cur); rows.push(row);
-        return rows.filter(x=>x.length>1||x[0].trim()!=='');
-      };
-      /* Only a number that comes back the same is turned into one: 007 and a
-         phone number starting with 0 are text, and stay text. */
-      const val=raw=>raw!=='' && String(Number(raw))===raw ? Number(raw) : raw;
+      /* Quotes, commas inside quotes and the semicolons of Excel: tools-text.js. */
       $('go').onclick=()=>{
-        const lines=table($('t').value.replace(/^\uFEFF/,''));
-        if(lines.length<2) return setOut('Needs a header row and at least one row of data.',true);
-        const head=lines[0].map(h=>h.trim());
-        setOut(JSON.stringify(lines.slice(1).map(c=>Object.fromEntries(head.map((h,i)=>[h,val((c[i]??'').trim())]))),null,2));
+        const r=ncText.objects($('t').value);
+        if(!r.list.length) return setOut('Needs a header row and at least one row of data.',true);
+        setOut(JSON.stringify(r.list,null,2));
       };
       $('back').onclick=()=>{
         try {
           const a=JSON.parse($('t').value);
-          if(!Array.isArray(a)||!a.length||a.some(o=>!o||typeof o!=='object')) throw new Error('Expected a non-empty array of objects.');
-          const head=[...new Set(a.flatMap(o=>Object.keys(o)))];
-          const q=v=>{ const s=v===undefined||v===null?'':typeof v==='object'?JSON.stringify(v):String(v); return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
-          setOut([head.map(q).join(','),...a.map(o=>head.map(h=>q(o[h])).join(','))].join('\n'));
+          if(!Array.isArray(a)||!a.length) throw new Error('Expected a list with something in it.');
+          setOut(ncText.toCsv(a).text);
         } catch(e){ setOut('Could not read that JSON: '+e.message,true); }
       };
       $('copy').onclick=copyOut;
@@ -1207,7 +1206,7 @@ const IMPL = {
   },
   /* ---- generators ---- */
   'picker': {
-    html: ta('t','One name per line') +
+    html: ta('t','One name per line, or a range of numbers such as 1-100') +
       '<div class="row2"><div class="field"><label>How many to pick</label><input id="n" type="number" value="1" min="1"></div>' +
       '<div class="field"><label><input type="checkbox" id="rep" style="width:auto;margin-right:7px">Allow repeats</label></div></div>' +
       '<div class="btns"><button class="go" id="go">Pick</button><button class="alt" id="copy">Copy</button></div>' + outBox +
@@ -1217,6 +1216,10 @@ const IMPL = {
       $('go').onclick=()=>{
         let L=$('t').value.split('\n').map(x=>x.trim()).filter(Boolean);
         if(!L.length) return setOut('Add some options first.',true);
+        const range=L.length===1 && /^(-?\d+)\s*(?:-|–|—|to|sampai|\.\.)\s*(-?\d+)$/i.exec(L[0]);
+        if(range){ const lo=Math.min(+range[1],+range[2]), hi=Math.max(+range[1],+range[2]);
+          if(hi-lo>=100000) return setOut('Up to 100,000 numbers at a time.',true);
+          L=Array.from({length:hi-lo+1},(_,i)=>lo+i); }
         const n=Math.max(1,+$('n').value||1);
         if(!$('rep').checked && n>L.length) return setOut('Only '+L.length+' options — tick "allow repeats" to pick '+n+'.',true);
         const out=[];
@@ -1252,7 +1255,7 @@ const IMPL = {
         const set=[['Base',hsl2hex(h,s,l)],['Complement',hsl2hex((h+180)%360,s,l)],
           ['Triad A',hsl2hex((h+120)%360,s,l)],['Triad B',hsl2hex((h+240)%360,s,l)],
           ['Analogous −30',hsl2hex((h+330)%360,s,l)],['Analogous +30',hsl2hex((h+30)%360,s,l)],
-          ['Light',hsl2hex(h,s,Math.min(92,l+25))],['Dark',hsl2hex(h,s,Math.max(8,l-25))]];
+          ['Light',hsl2hex(h,s,Math.max(l,Math.min(92,l+25)))],['Dark',hsl2hex(h,s,Math.min(l,Math.max(8,l-25)))]];
         $('sw2').innerHTML=set.map(([n,c])=>'<div><div style="height:52px;border-radius:9px;background:'+c+
           ';border:1px solid var(--line)"></div><div style="font-size:.64rem;color:var(--dim);margin-top:5px">'+n+'</div>'+
           '<div style="font-size:.7rem;font-family:ui-monospace,monospace">'+c+'</div></div>').join('');
@@ -1287,9 +1290,8 @@ const IMPL = {
       '<div class="btns"><button class="alt" id="copy">Copy CSS</button></div>' + outBox,
     wire() {
       const run=()=>{
-        const hex=$('c').value.replace('#','');
-        const full=hex.length===3?hex.split('').map(c=>c+c).join(''):hex;
-        const r=parseInt(full.slice(0,2),16)||0,g=parseInt(full.slice(2,4),16)||0,b=parseInt(full.slice(4,6),16)||0;
+        const rgb=cssColour($('c').value); if(!rgb) return setOut('That is not a colour CSS understands.',true);
+        const [r,g,b]=rgb;
         const css=$('x').value+'px '+$('y').value+'px '+$('b').value+'px '+$('s').value+'px rgba('+r+','+g+','+b+','+$('o').value+')';
         $('prev').style.boxShadow=css;
         ['x','y','b','s','o'].forEach(i=>{const l=$(i[0]+'v'); if(l) l.textContent=$(i).value;});
@@ -1357,16 +1359,17 @@ const IMPL = {
   'timezone': {
     html: '<div class="field"><label>Date &amp; time (yours)</label><input id="d" type="datetime-local"></div>' + outBox,
     wire() {
-      const ZONES=['UTC','America/Los_Angeles','America/New_York','Europe/London','Europe/Lisbon','Europe/Berlin',
+      const NAMED={'Asia/Jakarta':'Jakarta WIB','Asia/Makassar':'Makassar WITA','Asia/Jayapura':'Jayapura WIT'};
+      const ZONES=['UTC','Asia/Jakarta','Asia/Makassar','Asia/Jayapura','America/Los_Angeles','America/New_York','Europe/London','Europe/Lisbon','Europe/Berlin',
                    'Africa/Lagos','Asia/Tehran','Asia/Dubai','Asia/Kolkata','Asia/Singapore','Asia/Tokyo','Australia/Sydney'];
       const run=()=>{
         const v=$('d').value;
         const d=v?new Date(v):new Date();
         if(isNaN(d)) return setOut('Pick a date and time.',true);
         setOut(ZONES.map(z=>{
-          try { return z.split('/').pop().replace('_',' ').padEnd(14)+
+          try { return (NAMED[z]||z.split('/').pop().replace('_',' ')).padEnd(15)+
             new Intl.DateTimeFormat('en-GB',{timeZone:z,dateStyle:'medium',timeStyle:'short'}).format(d); }
-          catch(e){ return z.padEnd(14)+'unavailable'; }
+          catch(e){ return z.padEnd(15)+'unavailable'; }
         }).join('\n'));
       };
       $('d').oninput=run;
@@ -1380,9 +1383,7 @@ const IMPL = {
       '<div class="stats" id="st"></div>' + outBox,
     wire() {
       $('go').onclick=()=>{
-        /* Empty pieces go first: Number('') is 0, so one spare line at the
-           end used to add a zero to the list. */
-        const n=$('t').value.split(/[\s,;]+/).filter(Boolean).map(Number).filter(x=>isFinite(x));
+        const read=ncText.numbers($('t').value), n=read.list;
         if(!n.length) return setOut('Add some numbers, one per line or comma separated.',true);
         const sorted=[...n].sort((a,b)=>a-b);
         const sum=n.reduce((a,b)=>a+b,0), mean=sum/n.length;
@@ -1397,7 +1398,7 @@ const IMPL = {
         $('st').innerHTML=stat(n.length,'values')+stat(r(mean),'mean')+stat(r(median),'median')+stat(r(sd),'std dev');
         setOut('Sum      '+r(sum)+'\nMin      '+sorted[0]+'\nMax      '+sorted[sorted.length-1]+
           '\nRange    '+r(sorted[sorted.length-1]-sorted[0])+
-          '\nMode     '+(modes.length?modes.join(', '):'none repeats'));
+          '\nMode     '+(modes.length?modes.join(', '):'none repeats')+(read.comma?'\n\nCommas inside a number were read as the decimal point: 1,5 is one and a half.':''));
       };
     }
   },
@@ -1452,7 +1453,7 @@ const IMPL = {
       const run=()=>{
         const u=$('u').value.trim();
         if(!u) return setOut('');
-        let url; try{ url=new URL(u.startsWith('http')?u:'https://'+u); }catch(e){ return setOut('That is not a URL.',true); }
+        let url; try{ url=new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(u)?u:'https://'+u); }catch(e){ return setOut('That is not a URL.',true); }
         const add=(k,v)=>{ if(v.trim()) url.searchParams.set(k, v.trim().toLowerCase().replace(/\s+/g,'-')); };
         add('utm_source',$('s').value); add('utm_medium',$('m').value);
         add('utm_campaign',$('c').value); add('utm_content',$('ct').value);
@@ -1571,7 +1572,8 @@ function dl(url, name) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
-function kb(b) { return b > 1048576 ? (b / 1048576).toFixed(2) + ' MB' : (b / 1024).toFixed(1) + ' KB'; }
+/* A megabyte is a million bytes, as in every other tool here (and on the box of the memory card). */
+function kb(b) { return b >= 1e6 ? (b / 1e6).toFixed(2) + ' MB' : (b / 1e3).toFixed(1) + ' KB'; }
 
 /* ===========================================================================
    SOUND EFFECTS BOARD
@@ -2631,7 +2633,7 @@ const SOCIAL_LIMITS = [
   ['Instagram caption',2200,'instagram','Truncates after ~125 characters.'],
   ['Instagram bio',150,'instagram',''],
   ['Instagram alt text',100,'instagram',''],
-  ['X post',280,'x','Links count as 23 whatever their length.'],
+  ['X post',280,'x','Links count as 23 whatever their length, and an emoji as 2.'],
   ['X bio',160,'x',''],
   ['X display name',50,'x',''],
   ['Facebook post',63206,'facebook','Truncates after ~477 characters.'],
@@ -2670,9 +2672,9 @@ const SOCIAL_CALC = [
   ['Watch time to hours', 'Minutes watched into the hours YouTube counts.',
    ['Average view duration (s)','Views'], (a,b)=>[[(a*b/3600),'h','total watch time']]],
   ['Hours to partner', 'How far 4,000 hours is at your current rate.',
-   ['Watch hours so far','Hours per week'], (a,b)=>a>=4000?[[0,'wk','you already have 4,000 hours']]:b?[[((4000-a)/b),'wk','until 4,000 hours']]:null],
+   ['Watch hours so far','Hours per week'], (a,b)=>a>=4000?[[0,'wk','you already have 4,000 hours']]:b>0?[[((4000-a)/b),'wk','until 4,000 hours']]:'At that rate you never get there: it has to be more than zero.'],
   ['Subs to partner', 'Weeks to 1,000 subscribers at your rate.',
-   ['Subscribers now','Gained per week'], (a,b)=>a>=1000?[[0,'wk','you already have 1,000 subs']]:b?[[((1000-a)/b),'wk','until 1,000 subs']]:null],
+   ['Subscribers now','Gained per week'], (a,b)=>a>=1000?[[0,'wk','you already have 1,000 subs']]:b>0?[[((1000-a)/b),'wk','until 1,000 subs']]:'At that rate you never get there: it has to be more than zero.'],
   ['Upload consistency', 'Videos per month from your gap between uploads.',
    ['Days between uploads',''], a=>a>0?[[(30.44/a),'','videos per month']]:[[0,'','enter the days between uploads']]]
 ];
@@ -2680,22 +2682,26 @@ const SOCIAL_CALC = [
 /* ---- one-input text utilities ---- */
 const SOCIAL_TEXT = [
   ['Hashtag extractor','Pull every #tag out of a caption.', v=>ncText.tags(v).join('\n')||'No hashtags found.'],
-  ['Mention extractor','Pull every @handle out of a caption.', v=>(v.match(/@[\w.]+/g)||[]).join('\n')||'No mentions found.'],
+  ['Mention extractor','Pull every @handle out of a caption.', v=>[...v.matchAll(/(^|[^\w.@])(@\w[\w.]*)/g)].map(m=>m[2].replace(/\.+$/,'')).join('\n')||'No mentions found.'],
   ['Hashtag formatter','Turn a list of words into clean hashtags.', v=>v.split(/[\s,\n]+/).filter(Boolean).map(w=>ncText.tagWord(w).toLowerCase()).filter(Boolean).map(w=>'#'+w).join(' ')],
   ['Hashtag counter','Count tags against the platform caps.', v=>{const n=ncText.tags(v).length;
     return n+' hashtags\n\nInstagram   max 30'+(n>30?'  OVER':'')+'\nTikTok      no hard cap, 3-5 works best'+
     '\nYouTube     max 15 (more and they are all ignored)'+(n>15?'  OVER':'')+'\nLinkedIn    3-5 recommended';}],
-  ['Emoji remover','Strip every emoji from text.', v=>v.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu,'').replace(/ {2,}/g,' ').trim()],
-  ['Emoji counter','How many emoji, and where.', v=>{const e=v.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu)||[];
+  ['Emoji remover','Strip every emoji from text.', v=>ncText.noEmoji(v).replace(/ {2,}/g,' ').trim()],
+  ['Emoji counter','How many emoji, and where.', v=>{const e=ncText.emoji(v);
     return e.length+' emoji'+(e.length?'\n\n'+[...new Set(e)].join(' '):'');}],
   ['Line break cleaner','Instagram eats blank lines — this uses a character it keeps.', v=>v.split('\n').map(l=>l.trim()===''?'⁣':l).join('\n')],
   ['Thread splitter','Break a long post into numbered 280-character parts.', v=>{
-    const words=v.split(/\s+/), parts=[]; let cur='';
-    for(let w of words){
-      /* A single word (a long link) past the limit is cut, not left too long. */
-      while(w.length>265){ if(cur.trim()) parts.push(cur.trim()); parts.push(w.slice(0,265)); cur=''; w=w.slice(265); }
-      if((cur+' '+w).trim().length>265){ parts.push(cur.trim()); cur=w; } else cur+=' '+w; }
-    if(cur.trim()) parts.push(cur.trim());
+    /* Paragraphs stay paragraphs, a link counts as X counts it, and a word that
+       has to be cut is cut between two characters, never inside an emoji. */
+    const X=ncText.xLength, parts=[]; let cur='';
+    for(const m of v.trim().matchAll(/(\s*)(\S+)/g)){
+      const gap=!cur?'':/\n\s*\n/.test(m[1])?'\n\n':m[1].includes('\n')?'\n':' '; let w=m[2];
+      if(X(cur+gap+w)<=265){ cur+=gap+w; continue; }
+      if(cur) parts.push(cur);
+      if(X(w)>265){ let bit=''; for(const g of ncText.graphemes(w)){ if(X(bit+g)>265){ parts.push(bit); bit=''; } bit+=g; } w=bit; }
+      cur=w; }
+    if(cur) parts.push(cur);
     return parts.map((p,i)=>(i+1)+'/'+parts.length+' '+p).join('\n\n');}],
   ['First comment builder','Move the hashtags out of the caption into a first comment.', v=>{
     const tags=ncText.tags(v);
@@ -2703,7 +2709,8 @@ const SOCIAL_TEXT = [
       '\n\nFIRST COMMENT\n'+(tags.length?tags.join(' '):'(no hashtags found to move)');}],
   ['Title case for titles','Proper title case, small words kept lowercase.', v=>{
     const small=new Set(['a','an','the','and','but','or','for','nor','on','at','to','from','by','of','in','with','as','is']);
-    return v.toLowerCase().split(/\s+/).map((w,i,arr)=>(i>0&&i<arr.length-1&&small.has(w))?w:w.charAt(0).toUpperCase()+w.slice(1)).join(' ');}],
+    const all=ncText.shouting(v);
+    return v.split(/\s+/).filter(Boolean).map((w,i,arr)=>(i>0&&i<arr.length-1&&small.has(w.toLowerCase()))?w.toLowerCase():ncText.capital(w,all)).join(' ');}],
   ['ALL CAPS title','For thumbnails and shouty titles.', v=>v.toUpperCase()],
   ['Reading time','How long a script takes to read aloud.', v=>{
     const w=(v.match(/\S+/g)||[]).length;
@@ -2714,15 +2721,11 @@ const SOCIAL_TEXT = [
       for(const w of s.split(' ')){ if((cur+' '+w).trim().length>42){ out.push(cur.trim()); cur=w; } else cur+=' '+w; }
       if(cur.trim()) out.push(cur.trim()); return out; }).join('\n')],
   ['Keyword density','Which words you actually repeat.', v=>{
-    const stop=new Set(['the','and','a','to','of','in','is','it','you','that','for','on','with','this','my','i','are','be','was','as','at','but','or','so','if','we','they','not']);
-    const w=(v.toLowerCase().match(/[\p{L}']{3,}/gu)||[]).filter(x=>!stop.has(x));
-    if(!w.length) return 'Not enough words.';
-    const c=Object.create(null); w.forEach(x=>c[x]=(c[x]||0)+1);
-    return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,15)
-      .map(([k,n])=>k.padEnd(18)+n+'  '+(n/w.length*100).toFixed(1)+'%').join('\n');}],
+    const d=ncText.density(v); if(!d.total) return 'Not enough words.';
+    return d.top.slice(0,15).map(([k,n])=>k.padEnd(18)+n+'  '+(n/d.total*100).toFixed(1)+'%').join('\n');}],
   ['Caption from filename','Turn my_video_final_v2.mp4 into something readable.', v=>
     v.split('\n').map(x=>x.replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ')
-      .replace(/\bfinal\b|\bv\d+\b|\bcopy\b/gi,'').replace(/\s+/g,' ').trim()
+      .replace(/\s+/g,' ').trim().replace(/(?:\s+(?:final|v\d+|copy))+$/i,'')
       .replace(/^\w/,c=>c.toUpperCase())).join('\n')],
   ['Duplicate hashtag finder','Repeated tags are wasted slots.', v=>{
     const t=ncText.tags(v).map(x=>x.toLowerCase()), seen=Object.create(null), dup=[];
@@ -2733,7 +2736,8 @@ const SOCIAL_TEXT = [
     v.split(/\s+/).reduce((a,w)=>{ const l=a[a.length-1];
       if((l+' '+w).trim().length>30) a.push(w); else a[a.length-1]=(l+' '+w).trim(); return a; },['']).join('\n')],
   ['Strip formatting','Remove markdown and stray symbols for a plain caption.', v=>
-    v.replace(/[*_~`#>]/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/ {2,}/g,' ').trim()],
+    /* The marks of markdown, where they are marks: @my_name and #gaming stay. */
+    v.replace(/^ {0,3}(?:#{1,6}|>+)[ \t]+/gm,'').replace(/[*~`]/g,'').replace(/(^|[^\p{L}\p{N}_@#])_{1,3}([^_\n]+)_{1,3}(?![\p{L}\p{N}_])/gu,'$1$2').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/ {2,}/g,' ').trim()],
   ['Character count by line','Which line is too long.', v=>
     v.split('\n').map((l,i)=>String(i+1).padStart(3)+'  '+String(l.length).padStart(4)+'  '+l.slice(0,44)).join('\n')],
   ['Sentence splitter','One sentence per line, for scripting.', v=>
@@ -2807,7 +2811,7 @@ function setMeta(t) {
 }
 
 /* What was typed into each tool, for as long as the page is open. */
-const TYPED = {}; let current = '';
+const TYPED = {}; let current = '', cameFrom = null;
 const fields = () => [...$('sBody').querySelectorAll('textarea, input, select')].filter(e => e.id && e.type !== 'file' && (e.getAttribute('type') || '') !== 'file');
 function keepTyped() {
   if (!current) return;
@@ -2834,12 +2838,14 @@ function open(id, fromUrl) {
   $('sTitle').textContent = t.name;
   $('sDesc').textContent = t.desc;
   $('sBody').innerHTML = impl.html;
+  if (!$('sheet').classList.contains('show')) cameFrom = document.activeElement;
   $('sheet').classList.add('show');
+  $('sTitle').focus();                  /* the keyboard and a screen reader go where the eyes go */
   impl.wire();
   /* An answer that cannot be copied has to be typed over by hand. The older tools
      draw this button themselves; every other one with an answer gets it here. */
   const answer = $('out') || $('o');
-  if (answer && !$('copy') && !$('file')) {
+  if (answer && !$('copy') && !$('file') && !/<canvas/.test(impl.html)) {
     answer.insertAdjacentHTML('afterend', '<div class="btns"><button class="alt" id="copy">Copy</button></div>');
     $('copy').onclick = copyOut;
   }
@@ -2847,8 +2853,12 @@ function open(id, fromUrl) {
 }
 function close(fromUrl) {
   keepTyped();
-  $('sheet').classList.remove('show');
-  if (!fromUrl) { history.pushState({}, '', location.pathname); setMeta(null); }
+  $('sheet').classList.remove('show'); setMeta(null);
+  if (cameFrom && cameFrom.focus) cameFrom.focus({ preventScroll: true }); cameFrom = null;
+  if (fromUrl) return;
+  /* Opening a tool added a step, so closing it takes that step back. Adding a
+     second one made the Back button open the tool again. */
+  if (history.state && history.state.t) history.back(); else history.replaceState({}, '', location.pathname);
 }
 /* Back and forward move through the tools, which is what a URL per tool is for. */
 addEventListener('popstate', () => {
@@ -2901,7 +2911,15 @@ $('sClose').onclick = () => close();
 let pressedOutside = false;
 $('sheet').addEventListener('pointerdown', e => { pressedOutside = e.target === $('sheet'); });
 $('sheet').onclick = e => { if (e.target === $('sheet') && pressedOutside) close(); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('sheet').classList.contains('show')) close(); });
+document.addEventListener('keydown', e => {
+  if (!$('sheet').classList.contains('show')) return;
+  if (e.key === 'Escape') return close();
+  if (e.key !== 'Tab' || !$('sbox').contains(document.activeElement)) return;
+  /* Tab goes round inside the tool, not on to the page behind it. */
+  const all = [...$('sbox').querySelectorAll('button, input, select, textarea, a[href]')].filter(x => !x.disabled && x.offsetParent), a = all[0], z = all[all.length - 1];
+  if (e.shiftKey && (document.activeElement === a || document.activeElement === $('sTitle'))) { e.preventDefault(); z.focus(); }
+  else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+});
 
 
 /* ---- unit conversions as individual entries ----
@@ -2959,7 +2977,7 @@ const UNIT_TABLES = {
         (note ? '<p class="note">' + note + '</p>' : ''),
       wire() {
         const run = () => {
-          const n = $('t').value.length, over = n > max, pct = Math.min(100, n / max * 100);
+          const n = name === 'X post' ? ncText.xLength($('t').value) : $('t').value.length, over = n > max, pct = Math.min(100, n / max * 100);
           $('bar').innerHTML = '<div style="display:flex;justify-content:space-between;font-size:.86rem;margin-top:14px;color:' +
             (over ? '#FF2E97' : 'var(--dim)') + '"><span>' + name + '</span><span>' + n.toLocaleString() +
             ' / ' + max.toLocaleString() + (over ? '  — over by ' + (n - max).toLocaleString() : '') + '</span></div>' +
@@ -2981,6 +2999,7 @@ const UNIT_TABLES = {
           const a = parseFloat($('i0').value), b = $('i1') ? parseFloat($('i1').value) : undefined;
           if (isNaN(a)) return $('st').innerHTML = '';
           const res = fn(a, isNaN(b) ? 0 : b);
+          if (typeof res === 'string') return $('st').innerHTML = '<p class="note">' + res + '</p>';
           if (!res) return $('st').innerHTML = '<p class="note">The second number cannot be zero.</p>';
           $('st').innerHTML = res.map(([v, unit, label]) => {
             const shown = unit === '$' ? money(v)
