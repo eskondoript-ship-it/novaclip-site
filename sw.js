@@ -175,16 +175,26 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(fresh(req));
 });
 
+/* One page, one address. The site answers at / and /index.html, and at /tools and
+   /tools.html; the menu uses one and the store used to know only the other. */
+function pathOf(address) {
+  const p = new URL(address, self.location.origin).pathname;
+  if (p === '/index.html' || p === '/index') return '/';
+  return p.endsWith('/') || /\.[a-z0-9]+$/i.test(p) ? p : p + '.html';
+}
+async function stored(address) {
+  return (await caches.match(pathOf(address))) || (await caches.match(address, { ignoreSearch: true }));
+}
+
 /* A page: the server's copy when there is a network, the last one seen when
    there is not, and an honest offline page when neither exists. */
 async function page(req) {
   try {
     const res = await fetch(req);
-    if (res && res.ok) keep(req, res.clone());
+    if (res && res.ok) keep(pathOf(req.url), res.clone());
     return res;
   } catch (e) {
-    return (await caches.match(req)) ||
-           (await caches.match(req, { ignoreSearch: true })) ||
+    return (await stored(req.url)) ||
            (await caches.match('/offline.html')) ||
            new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
   }

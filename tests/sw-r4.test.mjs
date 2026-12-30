@@ -1,0 +1,22 @@
+/* The service worker itself, with a small store and a network that can answer, refuse or say nothing. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const src = readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), O = 'https://novaclip.org';
+function worker({ held = {}, net }) {
+  const store = new Map(Object.entries(held)), on = {}, slow = [], url = (r) => new URL(typeof r === 'string' ? r : r.url, O).href, res = (body, ok = true) => ({ body, ok, status: ok ? 200 : 500, type: 'basic', headers: new Headers(), clone() { return this; } });
+  const match = async (r, o = {}) => { const u = url(r); for (const [k, v] of store) if (new URL(k, O).href === u || (o.ignoreSearch && new URL(k, O).href.split('?')[0] === u.split('?')[0])) return res(v); };
+  const cache = { match, put: async (r, x) => { store.set(url(r).slice(O.length), x.body); }, keys: async () => [...store.keys()].map((k) => ({ url: O + k })) };
+  const self = { location: { origin: O }, addEventListener: (n, f) => { on[n] = f; }, skipWaiting() {}, clients: {} };
+  new Function('self', 'caches', 'fetch', 'setTimeout', 'Request', src)(self, { open: async () => cache, match, keys: async () => [], delete: async () => {} }, async (r) => net(url(r).slice(O.length), res), (f, ms) => { slow.push(ms); return setTimeout(f, 5); }, class { constructor(u) { this.url = O + u; } });
+  const go = async (path, mode = 'navigate') => { let out; const more = []; on.fetch({ request: { url: O + path, method: 'GET', mode, headers: new Headers() }, respondWith: (p) => { out = p; }, waitUntil: (p) => more.push(p) }); const r = await Promise.race([out, new Promise((ok) => setTimeout(() => ok('NOTHING'), 150))]); await new Promise((ok) => setTimeout(ok, 5)); return r && r.body ? r.body : r; };
+  return { go, store, slow, on };
+}
+const down = () => { throw new TypeError('no network'); };
+test('R4SITE-08 without a network the home page opens at every address it has', async () => {
+  const w = worker({ held: { '/': 'home', '/offline.html': 'offline', '/start.html': 'start' }, net: down });
+  assert.equal(await w.go('/'), 'home'); assert.equal(await w.go('/index.html'), 'home'); assert.equal(await w.go('/index.html?x=1'), 'home'); assert.equal(await w.go('/start'), 'start'); assert.equal(await w.go('/start.html?a=1'), 'start');
+  assert.equal(await w.go('/study.html'), 'offline', 'never opened: still the honest page');
+  const seen = worker({ net: (p, res) => res('x' + p) }); await seen.go('/index.html'); await seen.go('/tools'); assert.deepEqual([...seen.store.keys()], ['/', '/tools.html'], 'one copy of a page, not one for each way to write its address');
+  assert.match(readFileSync(new URL('../offline.html', import.meta.url), 'utf8'), /<a href='\/'>Go to the home page/);
+});
