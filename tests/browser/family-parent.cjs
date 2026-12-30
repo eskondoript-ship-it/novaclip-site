@@ -91,7 +91,7 @@ const SHIELD = (s) => { window.__s = s; window.__got = []; const say = () => s.i
 
   if (WHICH === 'all' || WHICH === 'scan') {
     const [c, p] = await ctx(null); const back = []; let mode = 'ok';
-    const T = ['chat me on WhatsApp 0812-3456-7890', "I don't hate you", 'i hate you lol this is so good', 'matematika dasar bodoh amat', "this isn't boring at all", 'the worst day of my life, this cheered me up', 'убей себя', '死ねばいいのに', 'i hate you', 'kill yourself', 'so boring', 'you are ugly <b>x</b>'];
+    const T = ['chat me on WhatsApp 0812-3456-7890', "I don't hate you", 'i hate you lol this is so good', 'matematika dasar bodoh amat', "this isn't boring at all", 'the worst day of my life, this cheered me up', 'убей себя', '死ねばいいのに', 'i hate you', 'kill yourself', 'so boring', 'you are ugly <b>x</b>', 'какое хорошее видео', 'とても面白い動画'];
     await c.route('https://*.googleapis.com/**', (q) => { const u = q.request().url(), send = (s, b) => q.fulfill({ status: s, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*, authorization' }, contentType: 'application/json', body: JSON.stringify(b) });
       if (/revoke/.test(u)) { back.push(1); return send(200, {}); } if (q.request().method() === 'OPTIONS') return send(200, {}); if (/\/channels/.test(u)) return send(200, { items: [{ id: 'UC', contentDetails: { relatedPlaylists: { uploads: 'UU' } } }] });
       if (/commentThreads/.test(u)) return mode === 'no' ? send(403, { error: { code: 403, errors: [{ reason: 'commentsDisabled' }] } }) : send(200, { items: /moderation/.test(u) ? [] : T.map((t, i) => ({ snippet: { videoId: 'v', topLevelComment: { id: 'c' + i, snippet: { textDisplay: t, authorDisplayName: 'A' + i, videoId: 'v' } } } })) }); return send(200, { items: [] }); });
@@ -99,7 +99,7 @@ const SHIELD = (s) => { window.__s = s; window.__got = []; const say = () => s.i
     let s = await scan();
     check('R4FAM-31 the parent sees and mails what was written', /WhatsApp 0812-3456-7890/.test(s[0]) && /WhatsApp 0812-3456-7890/.test(s[2]), s[0].slice(0, 200));
     check('R4FAM-33 compliments and other meanings are not flagged', !['A1:', 'A2:', 'A3:', 'A4:', 'A5:'].some((x) => s[1].includes(x)), s[1]);
-    check('R4FAM-33 real ones still are', ['A0:', 'A8:', 'A9:', 'A10:', 'A11:'].every((x) => s[1].includes(x)), s[1]);
+    check('R4FAM-33 real ones still are', ['A0:', 'A6:', 'A7:', 'A8:', 'A9:', 'A10:', 'A11:'].every((x) => s[1].includes(x)), s[1]);
     check('R4FAM-33 it says how many it could not read', /cannot read: 2\./.test(s[0]), s[0].slice(-300));
     mode = 'no'; back.length = 0; s = await scan(); await p.waitForTimeout(300);
     check('R4FAM-32 the permission goes back to Google after a scan that read nothing too', back.length === 1 && !s[3], [back.length, s[3]]);
