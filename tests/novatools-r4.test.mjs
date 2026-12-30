@@ -27,3 +27,7 @@ test('R4TOOL-19 leaving a tool puts the title and the address of the page back',
   const n = p.pushed.length; for (let i = 0; i < 3; i++) p.on.keydown.forEach((f) => f({ key: 'Escape', preventDefault() {} })); assert.equal(p.pushed.length, n, 'Esc with nothing open does nothing');
   p.T.open('uuid'); p.$('sClose').onclick({}); assert.doesNotMatch(p.document.title, /UUID/); assert.equal(p.w.backs, 1); assert.equal(p.pushed.length, n + 1);
 });
+test('R4TOOL-20 a drag past the edge does not close the tool', () => {
+  const p = nt(); p.T.open('word-counter', true); const s = p.$('sheet'), down = (t) => { const f = s.onpointerdown || (s.on.pointerdown || [])[0]; if (f) f({ target: t }); };
+  p.$('t').value = 'text'; down(p.$('t')); s.onclick({ target: s }); assert.ok(s.classList.contains('show')); down(s); s.onclick({ target: s }); assert.ok(!s.classList.contains('show')); p.T.open('word-counter', true); assert.equal(p.$('t').value, 'text', 'what was typed is still there');
+});

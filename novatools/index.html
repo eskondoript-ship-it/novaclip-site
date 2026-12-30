@@ -3735,19 +3735,34 @@ function setMeta(t) {
   link.href = siteOrigin() + (t ? path + '?t=' + t.id : path);
 }
 
+/* What was typed in a tool comes back when it is opened again. In this tab only. */
+const TYPED = {}; let current = '';
+const fields = () => [...$('sBody').querySelectorAll('textarea, input, select')].filter(e => e.id && e.type !== 'file' && (e.getAttribute('type') || '') !== 'file');
+function keepTyped() {
+  if (!current) return;
+  TYPED[current] = {}; fields().forEach(e => { TYPED[current][e.id] = [e.value, e.checked]; }); current = '';
+}
+function putBack(id) {
+  current = id; const was = TYPED[id]; if (!was) return;
+  const mine = fields().filter(e => was[e.id]); mine.forEach(e => { e.value = was[e.id][0]; e.checked = was[e.id][1]; });
+  mine.forEach(e => { const f = e.oninput || e.onchange; if (f) f({ target: e }); });
+}
 function open(id, fromUrl) {
   const t = TOOLS.find(x => x.id === id);
   if (!t) return;
   if (!fromUrl) history.pushState({ t: id }, '', toolUrl(id));
   setMeta(t);
   const impl = t.ai ? aiTool(t) : IMPL[t.id];
+  keepTyped();
   $('sTitle').textContent = t.name;
   $('sDesc').textContent = t.desc;
   $('sBody').innerHTML = impl.html;
   $('sheet').classList.add('show');
   impl.wire();
+  putBack(id);
 }
 function close(fromUrl) {
+  keepTyped();
   $('sheet').classList.remove('show'); setMeta(null);
   if (fromUrl) return;
   /* Opening a tool added a step, so closing it takes that step back. Adding a
@@ -3760,7 +3775,11 @@ addEventListener('popstate', () => {
   if (id && TOOLS.some(x => x.id === id)) open(id, true); else close(true);
 });
 $('sClose').onclick = () => close();
-$('sheet').onclick = e => { if (e.target === $('sheet')) close(); };
+/* Only a press that began outside closes it. Selecting text and letting go past
+   the edge is a click on the sheet too, as far as the browser is concerned. */
+let pressedOutside = false;
+$('sheet').addEventListener('pointerdown', e => { pressedOutside = e.target === $('sheet'); });
+$('sheet').onclick = e => { if (e.target === $('sheet') && pressedOutside) close(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('sheet').classList.contains('show')) close(); });
 
 
