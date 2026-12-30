@@ -239,6 +239,19 @@
     else if (e.key === ' ' || e.code === 'Space') e.stopPropagation();
   }, true);
 
+  /* 16b. AND SPACE ON A BUTTON PLAYED THE VIDEO. Somebody going round the editor
+     with Tab could not press anything with Space. A button reached by Tab gets
+     its Space; one that was only clicked last with the mouse does not, so Space
+     still plays after pressing anything. */
+  var byTab = false;
+  window.addEventListener('pointerdown', function () { byTab = false; }, true);
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab') { byTab = true; return; }
+    if (!byTab || (e.key !== ' ' && e.code !== 'Space')) return;
+    var t = e.target;
+    if (t && t.closest && t.closest('button, a[href], summary, [role=button], [role=tab], [role=slider], [role=switch], [role=menuitem]')) e.stopPropagation();
+  }, true);
+
   var origPush = null, lastPushAt = -1e9, pushCtx = '', lastCtx = '', lastCtxGesture = -1;
   var recent = {}, stats = { steps: 0, merged: 0, edits: 0, last: [] };
   function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
@@ -980,6 +993,31 @@
   }
 
   var AFTER = .002;        /* seconds: a clip that starts this little before another one's end comes after it */
+  /* The buttons under the keyframe graph. The first four say how every move of
+     this control arrives; Bounce and Elastic write the little moves at the end
+     of the last one, and pressing another takes those off again. */
+  var EASES = { 'Linear': 'linear', 'Ease In': 'easeIn', 'Ease Out': 'easeOut', 'Ease In Out': 'easeInOut' };
+  var TAILS = { 'Bounce': [[.45, 1, 'easeIn'], [.62, .8, 'easeOut'], [.78, 1, 'easeIn'], [.89, .94, 'easeOut']], 'Elastic': [[.4, 1.2, 'easeOut'], [.6, .9, 'easeInOut'], [.8, 1.05, 'easeInOut']] };
+  function ease(id, prop, name) {
+    var c = clipOf(id), list = c && c.keyframes && c.keyframes[prop];
+    if (!c || !(EASES[name] || TAILS[name])) return false;
+    if (refuseIfLocked(c)) return false;
+    var r = (list || []).filter(function (f) { return f && !f.tailOf; }).sort(function (a, b) { return a.time - b.time; });
+    if (r.length < 2) { say('Add two keyframes first: this is how it moves from one to the next.', 4200); return false; }
+    if (EASES[name]) r = r.map(function (f) { return Object.assign({}, f, { easing: EASES[name] }); });
+    else {
+      var a = r[r.length - 2], b = r[r.length - 1], n = Date.now().toString(36);
+      TAILS[name].forEach(function (s, i) {
+        r.splice(r.length - 1, 0, { id: 'kf_' + n + i, time: +(a.time + (b.time - a.time) * s[0]).toFixed(4), value: +(a.value + (b.value - a.value) * s[1]).toFixed(5), easing: s[2], tailOf: name });
+      });
+      r[r.length - 1] = Object.assign({}, b, { easing: name === 'Bounce' ? 'easeIn' : 'easeInOut' });
+    }
+    try { state().pushHistory(); } catch (e) {}
+    var keys = Object.assign({}, c.keyframes); keys[prop] = r;
+    store().setState({ clips: state().clips.map(function (x) { return x.id === id ? Object.assign({}, x, { keyframes: keys }) : x; }) });
+    return true;
+  }
+
   /* ---- the replacements ---------------------------------------------------- */
   function install() {
     var st = state();
@@ -1562,5 +1600,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
-  window.NC_CORE = { place: place, say: say, stats: stats, locked: locked, draw: drawStats, mend: mend, mended: function () { return mended; }, installed: function () { var st = state(); return !!(st && st.pushHistory && st.pushHistory.__ncCore); } };
+  window.NC_CORE = { ease: ease, place: place, say: say, stats: stats, locked: locked, draw: drawStats, mend: mend, mended: function () { return mended; }, installed: function () { var st = state(); return !!(st && st.pushHistory && st.pushHistory.__ncCore); } };
 })();
