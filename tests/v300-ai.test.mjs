@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
-const src = readFileSync(new URL('../ai-worker.js', import.meta.url), 'utf8'), SITE = 'https://novaclip.org'; let n = 0;
+const src = readFileSync(process.env.SRC || new URL('../ai-worker.js', import.meta.url), 'utf8'), SITE = 'https://novaclip.org'; let n = 0;
 const say = (t, extra = {}, gc = {}) => ({ provider: 'gemini', model: 'gemini-3.6-flash', payload: { contents: [{ parts: [{ text: t }] }], generationConfig: { temperature: 0.5, ...gc } }, light: false, ...extra });
 const good = { candidates: [{ content: { parts: [{ text: 'hello' }] }, finishReason: 'STOP' }] };
 async function setup(google = () => [200, good], env = {}) {
@@ -57,4 +57,16 @@ test('R4AI-10: limits that say what they are, and a class that is not one person
   let last = 0; for (let i = 0; i < 21; i++) last = (await s.call(say('q'), who(99))).status; assert.equal(last, 429, 'control: one person still has a limit');
   const p = await setup(); let st = []; for (let i = 0; i < 4; i++) st.push((await p.call(null, {}, '/health?probe=1', 'GET')).status); assert.deepEqual(st, [200, 200, 200, 429]);
   assert.ok(!/'get:' \+ addrOf/.test(src)); assert.match(src, /This connection has used all its AI for today/);
+});
+
+test('R4STU-08: a refusal by YouTube is an error, never an empty list the page keeps all day', async () => {
+  const id = 'UC' + 'a'.repeat(22), no = (st) => [st, { error: { message: 'backend' } }];
+  const ok = { channels: [200, { items: [{ id, snippet: { title: 'T' }, contentDetails: { relatedPlaylists: { uploads: 'UU1' } } }] }], playlistItems: [200, { items: [{ contentDetails: { videoId: 'v1' } }] }],
+    videos: [200, { items: [{ id: 'v1', snippet: { title: 'one' }, statistics: { viewCount: '5' }, contentDetails: { duration: 'PT5M' } }] }], search: [200, { items: [{ id: { channelId: id } }] }] };
+  const ask = async (over, name = id) => { const s = await setup((b, u) => ({ ...ok, ...over })[/v3\/(\w+)/.exec(u)[1]], { YOUTUBE_API_KEY: 'y' }); return { ...(await s.call(null, {}, '/yt?channel=' + encodeURIComponent(name), 'GET')), sent: s.sent }; };
+  const good = await ask({}); assert.equal(good.status, 200); assert.equal(good.j.videos.length, 1);
+  for (const part of ['channels', 'playlistItems', 'videos']) { const r = await ask({ [part]: no(500) }); assert.equal(r.status, 502, part); assert.equal(r.j.error, 'backend'); }
+  assert.equal((await ask({ videos: no(403) })).status, 429, 'the quota is a wait, not a fault');
+  assert.equal((await ask({ playlistItems: no(404) })).j.state, 'NONE', 'control: a channel that never posted has no list at all');
+  const h = await ask({ channels: no(500) }, '@somebody'); assert.equal(h.status, 502); assert.equal(h.sent.length, 1, 'and a failed handle does not go on to the search, which costs 100 times as much');
 });

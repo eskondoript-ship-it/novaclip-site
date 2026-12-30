@@ -2513,19 +2513,22 @@ async function handle(request, env) {
       /* An id needs no looking up, and a handle has a call of its own: 1 unit, not 100. */
       if (!chanId && /^UC[\w-]{22}$/.test(name)) chanId = name;
 
+      /* A refusal is said as one. Read as an empty list, it was an answer the
+         page kept for the whole day: "nothing came back for that channel". */
+      const bad = (r, j) => r.ok ? null : json({ error: (j && j.error && j.error.message) || ('YouTube said ' + r.status) },
+        r.status === 403 || r.status === 429 ? 429 : 502);
+      let no;
       try {
         if (!chanId && /^@[\w.\-]{3,30}$/.test(name)) {
-          const hj = await (await fetch(YT + 'channels?part=id&forHandle=' + encodeURIComponent(name) + '&key=' + K)).json();
+          const hr = await fetch(YT + 'channels?part=id&forHandle=' + encodeURIComponent(name) + '&key=' + K), hj = await hr.json();
+          if ((no = bad(hr, hj))) return no;
           chanId = (hj.items && hj.items[0] && hj.items[0].id) || null;
         }
         if (!chanId) {
           const sr = await fetch(YT + 'search?part=snippet&type=channel&maxResults=1&q=' +
             encodeURIComponent(name) + '&key=' + K);
           const sj = await sr.json();
-          if (!sr.ok) {
-            const why = (sj && sj.error && sj.error.message) || ('YouTube said ' + sr.status);
-            return json({ error: why }, sr.status === 403 ? 429 : 502);
-          }
+          if ((no = bad(sr, sj))) return no;
           const hit = sj.items && sj.items[0];
           chanId = hit && (hit.id && hit.id.channelId);
           if (!chanId) {
@@ -2541,6 +2544,7 @@ async function handle(request, env) {
         const cr = await fetch(YT + 'channels?part=snippet,contentDetails,statistics&id=' +
           chanId + '&key=' + K);
         const cj = await cr.json();
+        if ((no = bad(cr, cj))) return no;
         const chan = cj.items && cj.items[0];
         if (!chan) return json({ state: 'NONE', reason: 'That channel has gone.' }, 404);
         const uploads = chan.contentDetails &&
@@ -2551,6 +2555,7 @@ async function handle(request, env) {
         const pr = await fetch(YT + 'playlistItems?part=contentDetails&maxResults=50&playlistId=' +
           uploads + '&key=' + K);
         const pj = await pr.json();
+        if (pr.status !== 404 && (no = bad(pr, pj))) return no;      /* 404: a channel that never posted */
         const ids = (pj.items || [])
           .map(function (i) { return i.contentDetails && i.contentDetails.videoId; })
           .filter(Boolean);
@@ -2561,6 +2566,7 @@ async function handle(request, env) {
         const vr = await fetch(YT + 'videos?part=snippet,statistics,contentDetails&id=' +
           ids.slice(0, 50).join(',') + '&key=' + K);
         const vj = await vr.json();
+        if ((no = bad(vr, vj))) return no;
 
         const vids = (vj.items || []).map(function (v) {
           const th = (v.snippet && v.snippet.thumbnails) || {};
