@@ -25,3 +25,7 @@ test('R4SITE-04 the outside services named are the ones contacted, and all of th
   const used = code.filter(([f]) => !/worker\.js$/.test(f)).map(([, s]) => s.replace(/http-equiv="Content-Security-Policy"[^>]*>/g, '')).join('\n'); assert.match(used, /api\.imgflip\.com/); assert.match(used, /cdn\.jsdelivr\.net/); assert.doesNotMatch(used, /https:\/\/unpkg\.com|arcgisonline|maps\.googleapis\.com\/maps/);
   for (const f of PRIV) { const s = read(f); assert.doesNotMatch(s, /unpkg|ArcGIS|Google Maps/, f); assert.match(s, /imgflip/, f); assert.match(s, /jsDelivr/, f); } for (const f of TERMS) assert.doesNotMatch(read(f), /map providers|penyedia peta/, f);
 });
+test('R4SITE-05 the copies say what the English says', () => {
+  assert.doesNotMatch(read('privacy-id.html'), /Akun adalah <strong>sebuah kode/); assert.match(read('privacy-id.html'), /Akun adalah <strong>kunci yang disimpan browser ini/); for (const f of TERMS) assert.doesNotMatch(read(f), /Your account is a code|Akunmu adalah sebuah kode/, f);
+  assert.match(read('privacy-id.html'), /menambahkan aturan untuk pengguna remaja/); assert.match(read('privacy-id.html'), /dibaca dulu oleh model keamanan/); assert.match(read('privacy-id.html'), /setelah tanda tanya/); assert.match(read('privacy-pt.html'), /depois de um ponto de interrogação/); assert.match(read('privacy-id.html'), /nomor pembayaran itu sendiri/);
+});
