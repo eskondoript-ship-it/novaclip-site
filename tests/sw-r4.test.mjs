@@ -20,3 +20,8 @@ test('R4SITE-08 without a network the home page opens at every address it has', 
   const seen = worker({ net: (p, res) => res('x' + p) }); await seen.go('/index.html'); await seen.go('/tools'); assert.deepEqual([...seen.store.keys()], ['/', '/tools.html'], 'one copy of a page, not one for each way to write its address');
   assert.match(readFileSync(new URL('../offline.html', import.meta.url), 'utf8'), /<a href='\/'>Go to the home page/);
 });
+test('R4SITE-09 what follows the question mark is not kept, and the payment page not at all', async () => {
+  const w = worker({ net: (p, res) => res('x' + p) }); await w.go('/pay-return.html?session_id=cs_1'); await w.go('/pay-return?session_id=cs_1'); await w.go('/tools.html?t=charcount'); await w.go('/a.js?v=2', 'no-cors');
+  assert.deepEqual([...w.store.keys()], ['/tools.html', '/a.js?v=2']);
+  let p; w.on.message({ data: { type: 'KEEP', paths: ['/pay-return.html', '/start.html?x=1', '/ok.js'] }, waitUntil: (x) => { p = x; } }); await p; assert.ok(![...w.store.keys()].some((k) => /pay-return|start\.html\?/.test(k))); assert.ok(w.store.has('/ok.js'));
+});

@@ -134,7 +134,7 @@ self.addEventListener('message', (event) => {
     event.waitUntil((async () => {
       const cache = await caches.open(CACHE);
       for (const p of event.data.paths.slice(0, 80)) {
-        if (typeof p !== 'string' || p[0] !== '/' || p[1] === '/' || p.startsWith('/api/') || MEDIA.test(p)) continue;
+        if (typeof p !== 'string' || p[0] !== '/' || p[1] === '/' || p.startsWith('/api/') || p.includes('?') || PRIVATE.test(pathOf(p)) || MEDIA.test(p)) continue;
         if (await cache.match(p)) continue;
         try { const res = await fetch(p); if (res.ok && res.type === 'basic') await cache.put(p, res); } catch (e) {}
       }
@@ -182,6 +182,10 @@ function pathOf(address) {
   if (p === '/index.html' || p === '/index') return '/';
   return p.endsWith('/') || /\.[a-z0-9]+$/i.test(p) ? p : p + '.html';
 }
+/* Pages are kept under their address without what follows the question mark, and
+   the page somebody comes back to from a payment is not kept: its address holds
+   the number of that payment. */
+const PRIVATE = /^\/pay-return\./;
 async function stored(address) {
   return (await caches.match(pathOf(address))) || (await caches.match(address, { ignoreSearch: true }));
 }
@@ -191,7 +195,7 @@ async function stored(address) {
 async function page(req) {
   try {
     const res = await fetch(req);
-    if (res && res.ok) keep(pathOf(req.url), res.clone());
+    if (res && res.ok && !PRIVATE.test(pathOf(req.url))) keep(pathOf(req.url), res.clone());
     return res;
   } catch (e) {
     return (await stored(req.url)) ||
