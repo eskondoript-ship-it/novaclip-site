@@ -47,7 +47,7 @@ export function page({ search = '', esc = false, phrases = null, lang = 'en', fi
   vm.createContext(w); const errors = [];
   for (const m of src.slice(src.indexOf('<body>')).matchAll(/<script(?: src='([^']+)')?[^>]*>([\s\S]*?)<\/script>/g)) {
     if (m[1] && (!/^tools|^categories\.js/.test(m[1]) || !existsSync(new URL(m[1], root)))) continue;
-    try { vm.runInContext(m[1] ? read(m[1]) : m[2] + "\n;try{window.__T={open,close,IMPL,implFor,matching,ALL:()=>ALL,BY_ID:()=>BY_ID,search:(v)=>{q=v;return matching()}}}catch(e){}", w); } catch (e) { errors.push(e); }
+    try { vm.runInContext(m[1] ? read(m[1]) : m[2] + "\n;try{window.__T={open,close,IMPL,implFor,matching,renderAll:()=>{SFX_LIB.forEach(r=>sfxRender(r));return SFX_LIB.length},ALL:()=>ALL,BY_ID:()=>BY_ID,search:(v)=>{q=v;return matching()}}}catch(e){}", w); } catch (e) { errors.push(e); }
   }
   const $ = (i) => document.getElementById(i), T = w.__T;
   /* open a tool, type into it, press what is to be pressed, and read what a person would */

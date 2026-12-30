@@ -62,3 +62,11 @@ test('R4TOOL-08 a drag that ends outside does not close the tool, and the text i
   p.T.open('case-converter', true); assert.equal(p.$('t').value, '', 'another tool starts empty'); p.$('mode').value = 'lowercase'; p.T.close(true);
   p.T.open('word-counter', true); assert.equal(p.$('t').value, 'my long text'); assert.match(p.$('st').textContent, /3words/); p.T.open('case-converter', true); assert.equal(p.$('mode').value, 'lowercase');
 });
+test('R4TOOL-09 no sound effect stops before its last note', () => {
+  const need = [];
+  EN.w.OfflineAudioContext = class { constructor(_, n, rate) { need.push([n / rate, this]); this.end = 0; this.destination = {}; this.sampleRate = rate; this.currentTime = 0; }
+    startRendering() { return Promise.resolve({}); } createBuffer() { return { getChannelData: () => [] }; }
+    node() { const self = this, par = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }); return { connect() {}, start(t) { if (this.buffer === undefined) self.end = Math.max(self.end, t || 0); }, stop(t) { self.end = Math.max(self.end, t); }, gain: par(), frequency: par(), Q: par(), detune: par(), playbackRate: par(), delayTime: par(), offset: par() }; }
+    createGain() { return this.node(); } createOscillator() { return this.node(); } createBiquadFilter() { return this.node(); } createBufferSource() { return this.node(); } createDelay() { return this.node(); } };
+  const n = EN.w.__T.renderAll(); assert.equal(n, 97); for (const [i, [long, c]] of need.entries()) assert.ok(long >= c.end + 0.05, i + ': ' + long + ' s for ' + c.end);
+});

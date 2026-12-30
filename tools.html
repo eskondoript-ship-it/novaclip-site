@@ -1847,7 +1847,8 @@ const SFX_CATS = [['all', 'Everything'], ['ui', 'Interface'], ['alert', 'Alerts'
 /* An OfflineAudioContext renders faster than real time and hands back samples,
    which is what makes "play it" and "save it as a WAV" the same code path. */
 function sfxRender(rec) {
-  const dur = Math.max(0.1, (rec[3].dur || 0.4) + 0.25);
+  const p = rec[3];                      /* a run of notes lasts until the last one has rung out */
+  const dur = Math.max(0.1, (p.dur || (p.notes ? (p.notes.length - 1) * p.gap + (p.len || p.gap) : 0.4)) + 0.25);
   const rate = 44100;
   const C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const c = new C(1, Math.ceil(rate * dur), rate);
@@ -1916,7 +1917,7 @@ IMPL['soundboard'] = {
       const buf = await sfxRender(rec);
       const src = ctx.createBufferSource();
       src.buffer = buf; src.connect(ctx.destination); src.start();
-      if (btn) { btn.style.borderColor = 'var(--primary)'; setTimeout(() => btn.style.borderColor = '', 220); }
+      if (btn) { btn.style.borderColor = 'var(--cyan)'; setTimeout(() => btn.style.borderColor = '', 220); }
     }
 
     async function save(name) {
