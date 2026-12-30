@@ -498,7 +498,7 @@
               "<p style='font-size:13px;color:var(--tv-n300);line-height:1.6;margin:0 0 14px'>" +
               esc(c.about || 'No description yet.') + '</p>' +
               "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-join='" +
-              esc(c.id || c.name) + "'><span>" + (c.joined ? 'Open' : 'Join') + '</span></button></div>';
+              esc(c.id || c.name) + "'><span>Open</span></button></div>";
           }).join('') + '</div>'
         : "<div class='tv-empty'><h3>No clubs yet</h3><p>" +
           (server() ? 'Nobody has started one. It takes about ten seconds.'
@@ -598,7 +598,7 @@
   function paintPom() {
     var c = $('tvClock'), ph = $('tvPhase');
     if (!c) return;
-    var left = pom.running ? Math.max(0, Math.round((pom.endsAt - Date.now()) / 1000)) : POM[pom.mode];
+    var left = pom.running ? Math.max(0, Math.round((pom.endsAt - Date.now()) / 1000)) : pom.left || POM[pom.mode];
     var m = Math.floor(left / 60), s = left % 60;
     c.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
     ph.textContent = pom.mode === 'focus' ? 'FOCUS' : pom.mode === 'short' ? 'SHORT BREAK' : 'LONG BREAK';
@@ -606,7 +606,8 @@
       pom.running = false;
       clearInterval(pom.tick);
       toast(pom.mode === 'focus' ? 'Time. Take the five.' : 'Break over.', 'success');
-      try { if (typeof logSkill === 'function') logSkill('focus'); } catch (e) {}
+      /* a finished break is not a finished piece of work */
+      try { if (pom.mode === 'focus' && typeof logSkill === 'function') logSkill('focus'); } catch (e) {}
       var go = $('tvPomGo');
       if (go) go.innerHTML = '<span>' + I.play + '</span><span>Start</span>';
     }
@@ -841,6 +842,7 @@
           if (window.ncNotPosted && ncNotPosted(r)) return;
           if (r.error) return toast(whyOf(r), 'error');
           toast('Posted.', 'success');
+          if (typeof logSkill === 'function') logSkill('community');
           $('tvCreateModal').hidden = true;
           load();
         }).catch(function () { toast('Could not reach the server.', 'error'); });
@@ -911,6 +913,10 @@
 
   function wire() {
     var m = $('tvMain');
+    /* A club has its own feed, on the Community page. These are the ones they are in. */
+    [].forEach.call(m.querySelectorAll('[data-join],[data-club]'), function (b) {
+      b.onclick = function () { location.href = 'community.html#g-' + encodeURIComponent(b.getAttribute('data-join') || b.getAttribute('data-club')); };
+    });
 
     [].forEach.call(m.querySelectorAll('[data-ch]'), function (b) {
       b.onclick = function () { S_.channel = b.getAttribute('data-ch'); render(); };
@@ -991,7 +997,7 @@
     [].forEach.call(m.querySelectorAll('[data-pom]'), function (b) {
       b.onclick = function () {
         pom.mode = b.getAttribute('data-pom');
-        pom.running = false;
+        pom.running = false; pom.left = 0;
         clearInterval(pom.tick);
         paintPom();
       };
@@ -1000,13 +1006,14 @@
     if (pg) pg.onclick = function () {
       if (pom.running) {
         pom.running = false;
+        pom.left = Math.max(1, Math.round((pom.endsAt - Date.now()) / 1000));
         clearInterval(pom.tick);
         pg.innerHTML = '<span>' + I.play + '</span><span>Start</span>';
       } else {
         /* Wall clock, not a counter: a background tab has its timers throttled
            and a counted-down pomodoro comes back minutes wrong. */
-        pom.endsAt = Date.now() + POM[pom.mode] * 1000;
-        pom.running = true;
+        pom.endsAt = Date.now() + (pom.left || POM[pom.mode]) * 1000;
+        pom.running = true; pom.left = 0;
         pom.tick = setInterval(paintPom, 250);
         pg.innerHTML = '<span>' + I.pause + '</span><span>Pause</span>';
       }
@@ -1014,7 +1021,7 @@
     };
     var pr = $('tvPomReset');
     if (pr) pr.onclick = function () {
-      pom.running = false; clearInterval(pom.tick); paintPom();
+      pom.running = false; pom.left = 0; clearInterval(pom.tick); paintPom();
       if (pg) pg.innerHTML = '<span>' + I.play + '</span><span>Start</span>';
     };
     var ga = $('tvGoalAdd');
@@ -1147,7 +1154,8 @@
         $('tvPip').hidden = true;
       }
     };
-    document.addEventListener('click', function (e) {
+    /* Once for the page: these were added again each time the page drew itself. */
+    if (!boot.on) document.addEventListener('click', function (e) {
       var d = $('tvNotifs');
       if (d && !d.hidden && !d.contains(e.target) && e.target.closest('#tvBell') === null) d.hidden = true;
     });
@@ -1175,7 +1183,7 @@
       var x = m.querySelector('.x');
       if (x) x.onclick = function () { m.hidden = true; };
     });
-    document.addEventListener('keydown', function (e) {
+    if (!boot.on) document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       [].forEach.call(document.querySelectorAll('.tv-modal'), function (m) { m.hidden = true; });
       var d = $('tvNotifs'); if (d) d.hidden = true;
@@ -1184,6 +1192,7 @@
     $('tvPSave').onclick = function () {
       var v = ($('tvPName').value || '').trim().slice(0, 24);
       if (!v) return toast('Names cannot be blank.', 'error');
+      if (window.ncModerate && !ncModerate(v).ok) return toast(L('That name cannot be used. Pick another.', 'Nama itu tidak bisa dipakai. Pilih yang lain.'), 'error');
       try { localStorage.setItem('nc_name', v); } catch (e) {}
       $('tvProfileModal').hidden = true;
       toast('Saved.', 'success');
@@ -1192,11 +1201,12 @@
     };
 
     var h = (location.hash || '').replace('#', '');
-    if (VIEWS[h]) S_.tab = h;
-    addEventListener('hashchange', function () {
+    if (VIEWS[h] && !boot.on) S_.tab = h;
+    if (!boot.on) addEventListener('hashchange', function () {
       var id = (location.hash || '').replace('#', '');
       if (VIEWS[id] && id !== S_.tab) { S_.tab = id; render(); }
     });
+    boot.on = true;
 
     render();
   }

@@ -426,6 +426,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       say('postSay', 'yes', 'Posted', '');
       drawPosts(out.posts);
       if (window.addPts) addPts(2);
+      if (window.logSkill) logSkill('community');
     } catch (e) {
       if (!handleSuspension(e)) say('postSay', 'no', 'Not posted', e.why || e.detail || e.error || 'The server refused it.');
       else say('postSay', 'no', 'Not posted', '');
@@ -508,6 +509,12 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         out.groups.map(g => '<option value="g-' + esc(g.id) + '">' + esc(g.name) + '</option>').join('');
       $('room').value = room;
 
+      /* Sent here from the Clubs tab in Socials, for one of them. */
+      const club = /^#g-([a-z0-9]+)$/i.exec(location.hash);
+      if (club && out.groups.some(g => g.id === club[1])) {
+        history.replaceState(null, '', location.pathname);
+        setTimeout(() => { const b = document.querySelector('[data-open="' + club[1] + '"]'); if (b) b.click(); }, 0);
+      }
       document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
         room = 'g-' + b.getAttribute('data-open');
         $('room').value = room;

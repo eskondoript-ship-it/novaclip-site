@@ -218,6 +218,7 @@
       ev.preventDefault();
       var v = tidyName(input.value);
       if (v.length < 2) { input.focus(); return; }
+      if (window.ncModerate && !ncModerate(v).ok) { input.value = ''; input.placeholder = document.documentElement.lang === 'id' ? 'Pilih nama lain' : 'Pick another name'; input.focus(); return; }
       try { localStorage.setItem('nc_name', v); } catch (e) {}
       var s = self.held;
       self.clearNote();
