@@ -19,6 +19,16 @@
    ========================================================================= */
 (function () {
   var M = {
+ "One caption written": "Satu teks ditulis",
+ "Two captions written": "Dua teks ditulis",
+ "Three captions written": "Tiga teks ditulis",
+ "Edit any of them — they are only a starting point.": "Ubah sesukamu — ini hanya titik awal.",
+ "There was nowhere to put the words": "Tidak ada tempat untuk teksnya",
+ "This plan has no captions in it. Tick the words above and ask again.": "Rencana ini tidak punya teks. Centang teks di atas lalu tanya lagi.",
+ "On a beat of the music. There is no cut of yours close to it.": "Tepat pada ketukan musik. Tidak ada potonganmu di dekatnya.",
+ "On the timeline.": "Sudah di lini masa.",
+ "It is where the old voice was, and the old voice is turned down to 0.": "Letaknya di tempat suara lama, dan suara lama dikecilkan ke 0.",
+ "That music is no longer on the timeline. Find the beats again.": "Musik itu sudah tidak ada di lini masa. Cari ketukannya lagi.",
  "You have changed the timeline since the plan ran. This puts it back to before the plan, so those changes go too. Undo brings them back.": "Kamu sudah mengubah lini masa sejak rencana ini dijalankan. Ini mengembalikannya ke sebelum rencana, jadi perubahan itu ikut hilang. Urungkan bisa mengembalikannya.",
  "The sound of this project could not be prepared here, so the video is being recorded live instead. Keep this tab open, and check that you can hear the sound in the finished file.": "Suara proyek ini tidak bisa disiapkan di sini, jadi videonya direkam langsung. Biarkan tab ini tetap terbuka, dan periksa apakah suaranya terdengar di file yang sudah jadi.",
  "That sound is too long to reverse in one go. Cut it to ten minutes or less first.": "Suara itu terlalu panjang untuk dibalik sekaligus. Potong dulu menjadi sepuluh menit atau kurang.",
@@ -1610,6 +1620,7 @@
   var NEW = [
     { re: new RegExp("^([\\s\\S]+?)\\s+Click: set at the end \u00b7 Shift-click: set at the start$"), id: "$1\n\nKlik: pasang di akhir · Shift-klik: pasang di awal" },
     { re: new RegExp("^([\\s\\S]+?)\\s+Click: 70% \u00b7 Shift-click: full \u00b7 Alt-click: subtle \u00b7 Point at it to see it move$"), id: "$1\n\nKlik: 70% · Shift-klik: penuh · Alt-klik: halus · Arahkan kursor untuk melihat gerakannya" },
+    { re: new RegExp("^The file will be (\\d+) × (\\d+), smaller than your video\\.$"), id: "Filenya akan berukuran $1 × $2, lebih kecil dari videomu." },
     { re: new RegExp("^(\\d{4}-\\d\\d-\\d\\d) \u2014 (\\d+) min$"), id: "$1 — $2 mnt" }
   ];
   for (var j = 0; j < NEW.length; j++) PA.push(NEW[j]);

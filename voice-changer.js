@@ -361,7 +361,7 @@
   if (typeof document === 'undefined') return;
 
   var V = G.NCVoice;
-  var ui = null, srcBuf = null, srcName = '', outBlob = null, outUrl = '';
+  var ui = null, srcBuf = null, srcName = '', srcAsset = '', out = null, outBlob = null, outUrl = '';
   var chosen = 'chipmunk', mediaRec = null, recChunks = [], recStream = null;
   var ac = null;
 
@@ -515,7 +515,8 @@
     });
   }
 
-  function loadFrom(url, name) {
+  /* `from`: the project's asset this sound is from; nothing for a file or a recording. */
+  function loadFrom(url, name, from) {
     say('info', 'Reading the sound…');
     /* Reading the file and decoding it fail for different reasons, and were
        both answered with "the browser may not be able to read its audio
@@ -523,12 +524,12 @@
        added) is not a clip with a strange soundtrack. */
     var gone = false;
     return fetch(url).then(function (r) { return r.arrayBuffer(); }, function (e) { gone = true; throw e; })
-      .then(function (ab) { return audioCtx().decodeAudioData(ab); })
+      .then(function (ab) { return (window.ncDecodeSound || function (c, b) { return c.decodeAudioData(b); })(audioCtx(), ab); })
       .then(function (buf) {
         if (buf.duration > V.limits.maxSeconds)
           say('info', '<b>Long clip.</b> Only the first ' + V.limits.maxSeconds +
             ' seconds will be changed.');
-        srcBuf = buf; srcName = name || 'clip';
+        srcBuf = buf; srcName = name || 'clip'; srcAsset = from || '';
         $('ncVcGo').disabled = false;
         say('ok', '<b>Ready.</b> ' + buf.duration.toFixed(1) + 's of sound from <b>' +
           srcName.replace(/[<>&"']/g, '') + '</b>. Pick a voice and press <b>Change the voice</b>.');
@@ -547,7 +548,7 @@
     var cap = Math.min(srcBuf.length, Math.floor(V.limits.maxSeconds * sr));
     var chans = [];
     var extra = +$('ncVcPitch').value || 0;
-    var p = V.preset(chosen) || {};
+    var p = V.preset(chosen) || {}, made = { voice: chosen, name: p.name || 'Voice', of: srcName, asset: srcAsset, secs: cap / sr };
 
     say('info', 'Changing it…');
     $('ncVcGo').disabled = true;
@@ -559,7 +560,7 @@
       try {
         for (var c = 0; c < srcBuf.numberOfChannels; c++) {
           var raw = srcBuf.getChannelData(c).subarray(0, cap);
-          chans.push(V.apply(raw, sr, chosen, { pitch: (p.pitch || 0) + extra }));
+          chans.push(V.apply(raw, sr, made.voice, { pitch: (p.pitch || 0) + extra }));
         }
         /* Effects with a tail make the channels different lengths if they are
            processed independently; pad to the longest so the file is square. */
@@ -570,6 +571,7 @@
         });
 
         outBlob = new Blob([V.wav(chans, sr)], { type: 'audio/wav' });
+        made.out = len / sr; out = made;
         if (outUrl) URL.revokeObjectURL(outUrl);
         outUrl = URL.createObjectURL(outBlob);
         var au = $('ncVcOut');
@@ -594,7 +596,6 @@
       say('ok', '<b>Saved to your downloads.</b> The editor was not reachable.');
       return;
     }
-    var name = (V.preset(chosen) || {}).name || 'Voice';
     var id = 'asset-voice-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
     /* An asset RECORD, not the Blob. Handing this action a raw file is what
        blanked the editor once already. */
@@ -606,11 +607,18 @@
        file behind it no longer existed. */
     var assetUrl = URL.createObjectURL(outBlob);
     s.addAssets([{
-      id: id, name: name + ' — ' + srcName.replace(/\.[a-z0-9]+$/i, ''),
+      id: id, name: out.name + ' — ' + out.of.replace(/\.[a-z0-9]+$/i, ''),
       kind: 'audio', url: assetUrl,
-      duration: srcBuf ? Math.min(srcBuf.duration, V.limits.maxSeconds) : 0,
+      duration: out.out,                  /* its own length: an echo rings on after the source has ended */
       width: 0, height: 0, thumbnail: '', createdAt: Date.now()
     }]);
+    /* A VOICE FROM THE TIMELINE TAKES THE PLACE OF THE OLD ONE: the same start,
+       the same cut, the same speed, and the old one turned down. It went to the
+       playhead with the original still at full volume, so both voices were
+       heard, out of step. One Undo takes all of it back. */
+    var over = 0;
+    try { (window.__ncOneStep || function (f) { return f(); })(function () { over = replaceVoice(id); }); } catch (e) {}
+    if (over) { say('ok', '<b>On the timeline.</b> It is where the old voice was, and the old voice is turned down to 0.'); return; }
     /* Straight onto an audio track at the playhead, so it can be heard in
        place rather than found in a list and dragged. */
     try {
@@ -624,6 +632,32 @@
     say('ok', '<b>On the timeline.</b> It is on the audio track at the playhead.');
   }
 
+  function replaceVoice(id) {
+    var S = function () { return window.__ncStore.getState(); }, st = S();
+    if (!out.asset) return 0;
+    var mine = st.clips.filter(function (c) { return c.assetId === out.asset && !(c.speed && (c.speed.reverse || c.speed.freezeFrame)); });
+    if (!mine.length) return 0;
+    var is = {}; mine.forEach(function (c) { is[c.id] = 1; });
+    /* a second try takes the first one's place, not a seat beside it */
+    var vol = {}; st.clips.forEach(function (c) { if (c.ncVoiceOf && is[c.ncVoiceOf]) vol[c.ncVoiceOf] = c.volume; });
+    window.__ncStore.setState({ clips: st.clips.filter(function (c) { return !(c.ncVoiceOf && is[c.ncVoiceOf]); }) });
+    var made = 0;
+    mine.forEach(function (c) {
+      var rate = (c.speed && +c.speed.rate) || 1, from = +c.sourceStart || 0, take = c.duration;
+      if (from >= out.out) return;
+      if (from + take * rate >= out.secs - .1) take = (out.out - from) / rate;       /* the last of it: with its echo */
+      var had = {}; S().clips.forEach(function (x) { had[x.id] = 1; });
+      var track = S().tracks.filter(function (t) { return t.kind === 'audio' && !t.locked; })[0];
+      S().addClipFromAsset(id, track ? track.id : '', c.start);
+      var n = S().clips.filter(function (x) { return !had[x.id]; })[0]; if (!n) return;
+      S().updateClip(n.id, { start: c.start, sourceStart: from, duration: +take.toFixed(5), speed: Object.assign({}, n.speed, { rate: rate }), ncVoiceOf: c.id,
+        volume: c.volume > 0 ? c.volume : vol[c.id] > 0 ? vol[c.id] : 1, fadeIn: c.fadeIn || 0, fadeOut: c.fadeOut || 0 });
+      S().updateClip(c.id, { volume: 0 });
+      made++;
+    });
+    return made;
+  }
+
   /* ---- recording a line -------------------------------------------------- */
   function toggleRecord() {
     var btn = $('ncVcRec');
@@ -632,6 +666,9 @@
       return;
     }
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      /* The question can still be open when the panel is closed. A yes after
+         that must not start a recording nobody can see or stop. */
+      if (!ui || !ui.classList.contains('on')) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       recStream = stream; recChunks = [];
       var type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
         .filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
@@ -662,7 +699,7 @@
     };
     $('ncVcUse').onclick = function () {
       var list = soundAssets(), i = +$('ncVcClip').value;
-      if (list[i]) loadFrom(list[i].url, list[i].name || 'clip');
+      if (list[i]) loadFrom(list[i].url, list[i].name || 'clip', list[i].id);
     };
     $('ncVcFile').onchange = function () {
       var f = this.files && this.files[0];
