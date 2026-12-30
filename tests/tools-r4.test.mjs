@@ -70,3 +70,8 @@ test('R4TOOL-09 no sound effect stops before its last note', () => {
     createGain() { return this.node(); } createOscillator() { return this.node(); } createBiquadFilter() { return this.node(); } createBufferSource() { return this.node(); } createDelay() { return this.node(); } };
   const n = EN.w.__T.renderAll(); assert.equal(n, 97); for (const [i, [long, c]] of need.entries()) assert.ok(long >= c.end + 0.05, i + ': ' + long + ' s for ' + c.end);
 });
+test('R4TOOL-11 the chapters box holds only the chapters', () => {
+  assert.equal(EN.use('chapters', { t: '0 A\n1:00 B\n2:00 C' }), '0:00 A\n1:00 B\n2:00 C'); assert.match(EN.$('chk').textContent, /[Vv]alid/);
+  assert.equal(EN.use('chapters', { t: '0:05 A\n1:00 B' }), '0:05 A\n1:00 B'); assert.match(EN.$('chk').textContent, /will NOT work[\s\S]*must start at 0:00[\s\S]*at least three/);
+  EN.use('chapters', { t: 'nothing' }); assert.equal(EN.$('chk').textContent, '');
+});

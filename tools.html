@@ -1119,6 +1119,7 @@ const IMPL = {
   'chapters': {
     html: ta('t','0 Intro\n1:24 The setup\n5:40 What went wrong\n11:02 Fixing it') +
       '<div class="btns"><button class="go" id="go">Format</button><button class="alt" id="copy">Copy</button></div>' + outBox +
+      '<p class="note" id="chk" style="white-space:pre-line"></p>' +
       '<p class="note">YouTube only turns these into chapters if <b>the first one is 0:00</b>, there are <b>at least three</b>, and each lasts <b>10 seconds or more</b>. This checks all three.</p>',
     wire() {
       $('go').onclick=()=>{
@@ -1133,6 +1134,7 @@ const IMPL = {
           if(z) return { secs:0, title:z[1].trim() };
           bad.push(l); return null;
         }).filter(Boolean).sort((a,b)=>a.secs-b.secs);
+        $('chk').textContent='';
         if(!rows.length) return setOut('Could not read any timestamps. Use "1:24 Title" per line.',true);
         const fmt=s=>{const h=Math.floor(s/3600),m2=Math.floor(s%3600/60),s2=s%60;
           return (h?h+':'+String(m2).padStart(2,'0'):String(m2))+':'+String(s2).padStart(2,'0');};
@@ -1141,9 +1143,10 @@ const IMPL = {
         if(rows.length<3) problems.push('YouTube needs at least three chapters; there are '+rows.length+'.');
         rows.forEach((r,i)=>{ const next=rows[i+1]; if(next && next.secs-r.secs<10)
           problems.push('"'+r.title+'" is only '+(next.secs-r.secs)+'s long — the minimum is 10.'); });
-        setOut(rows.map(r=>fmt(r.secs)+' '+r.title).join('\n') +
-          (problems.length ? '\n\n--- will NOT work as chapters ---\n' + problems.map(p=>'• '+p).join('\n')
-                           : '\n\n--- valid, paste into your description ---'), problems.length>0);
+        /* Beside the box, not in it: what is copied goes into a description. */
+        setOut(rows.map(r=>fmt(r.secs)+' '+r.title).join('\n'), problems.length>0);
+        $('chk').textContent = problems.length ? 'This will NOT work as chapters:\n' + problems.map(p=>'• '+p).join('\n')
+          : 'Valid. Paste it into your description.';
       };
       $('copy').onclick=copyOut;
     }

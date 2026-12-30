@@ -1575,6 +1575,7 @@
  "Nothing here yet. If you have a certificate, the Teach tab is how it gets here.": "Belum ada apa-apa di sini. Kalau kamu punya sertifikat, tab Mengajar adalah caranya.",
  "your first one costs nothing": "yang pertama gratis",
  "The PIN stops the rules being changed. It cannot stop somebody removing the extension from the browser on a computer they have full control of; no extension can. If you need that, use a child account in Google Family Link or Windows Family Safety, and keep the shield as the filter inside it.": "PIN mencegah aturan diubah. PIN tidak bisa mencegah seseorang menghapus ekstensi dari browser di komputer yang sepenuhnya ia kuasai; tidak ada ekstensi yang bisa. Kalau kamu butuh itu, pakai akun anak di Google Family Link atau Windows Family Safety, dan biarkan Shield menjadi penyaring di dalamnya.",
+ "Valid. Paste it into your description.": "Sudah benar. Tempel di deskripsimu.",
  "Hashtag extractor": "Pengambil hashtag",
  "Pull every #tag out of a caption.": "Ambil semua #tag dari sebuah caption.",
  "Engagement rate by reach": "Tingkat interaksi per jangkauan",
