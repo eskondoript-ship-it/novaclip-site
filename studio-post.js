@@ -70,6 +70,7 @@
       yt_title: 'YouTube has its own box for the title, so it is not in here.',
       yt_h: 'YouTube needs to know', kids: 'Is this video made for children under 13?', kids_y: 'Yes, for young children', kids_n: 'No',
       ai: 'It shows something realistic that was made or changed with AI', vis: 'Who can see it', pub: 'Everyone', unl: 'Only people with the link', pri: 'Only me',
+      vis_pub: 'YouTube makes it public at that time.', vis_now: 'YouTube gets it straight away and it stays on \u201c{vis}\u201d. A time only works with \u201cEveryone\u201d. The other apps still wait for the time.',
       when: 'When?', w_now: 'Now', w_queue: 'Next free time', w_pick: 'Pick a time', w_next: 'It goes in here: {when}.', w_none: 'No posting times are set. Add one under Posting times.',
       w_at: 'Day and time', go_now: 'Post now', go_queue: 'Add to queue', go_pick: 'Schedule', save: 'Save changes', cancel: 'Cancel',
       need_file: 'Choose your video first.', need_title: 'Write a title first.', need_pick: 'Pick at least one place.', need_kids: 'Answer the question for YouTube: is it made for children?',
@@ -123,6 +124,7 @@
       yt_title: 'YouTube punya kotak sendiri untuk judul, jadi judulnya tidak ada di sini.',
       yt_h: 'YouTube perlu tahu', kids: 'Apakah video ini dibuat untuk anak di bawah 13 tahun?', kids_y: 'Ya, untuk anak kecil', kids_n: 'Tidak',
       ai: 'Video ini menampilkan hal realistis yang dibuat atau diubah dengan AI', vis: 'Siapa yang bisa melihat', pub: 'Semua orang', unl: 'Hanya yang punya tautan', pri: 'Hanya aku',
+      vis_pub: 'YouTube menayangkannya untuk semua orang pada waktu itu.', vis_now: 'YouTube langsung menerimanya dan videonya tetap \u201c{vis}\u201d. Waktu hanya berlaku untuk \u201cSemua orang\u201d. Aplikasi lain tetap menunggu waktunya.',
       when: 'Kapan?', w_now: 'Sekarang', w_queue: 'Jam kosong berikutnya', w_pick: 'Pilih waktu', w_next: 'Masuk di sini: {when}.', w_none: 'Belum ada jam posting. Tambahkan di Jam posting.',
       w_at: 'Hari dan jam', go_now: 'Posting sekarang', go_queue: 'Tambah ke antrean', go_pick: 'Jadwalkan', save: 'Simpan perubahan', cancel: 'Batal',
       need_file: 'Pilih videomu dulu.', need_title: 'Tulis judul dulu.', need_pick: 'Pilih minimal satu tempat.', need_kids: 'Jawab pertanyaan untuk YouTube: apakah dibuat untuk anak-anak?',
@@ -321,10 +323,11 @@
     var d = json(DRAFT, null);
     if (!d) return;
     C.title = String(d.title || '').slice(0, 100); C.desc = String(d.desc || '').slice(0, 5000); C.tags = String(d.tags || '').slice(0, 400);
+    if (d.vis === 'unlisted' || d.vis === 'private') C.vis = d.vis;
     if (d.picks && typeof d.picks === 'object') C.picks = d.picks;
     if (d.own && typeof d.own === 'object') C.own = d.own;
   }
-  function saveDraft() { if (!C.id) put(DRAFT, { title: C.title, desc: C.desc, tags: C.tags, picks: C.picks, own: C.own }); }
+  function saveDraft() { if (!C.id) put(DRAFT, { title: C.title, desc: C.desc, tags: C.tags, picks: C.picks, own: C.own, vis: C.vis }); }
   function picked() { return sites().filter(function (s) { return C.picks[s.id]; }); }
 
   /* One small still, so the queue shows which video is which. */
@@ -349,6 +352,9 @@
   }
 
   /* ---------------------------------------------------------------- YouTube's part */
+  /* A video with a time on it becomes public at that time, whatever else was
+     chosen. So "Only me" and "Only people with the link" go up with no time. */
+  function timed(p) { return (p.vis || 'public') === 'public' && p.when > Date.now() + MIN; }
   function sendYt(p) {
     var s = p.st.yt;
     if (!p.file) { s.s = 'fail'; s.why = 'lost'; return keep(p).then(list); }
@@ -356,7 +362,7 @@
     return lock(p, function () {
       s.s = 'up'; s.why = ''; p._pc = 0; live++; list();
       return keep(p).then(function () {
-        return Y().upload({ file: p.file, title: p.title, desc: p.caps.yt || '', tags: tagList(p.tags), when: p.when > Date.now() + MIN ? p.when : 0,
+        return Y().upload({ file: p.file, title: p.title, desc: p.caps.yt || '', tags: tagList(p.tags), when: timed(p) ? p.when : 0,
           vis: p.vis, kids: p.kids, ai: p.ai, session: s.sess || null }, {
           progress: function (f) { p._pc = Math.floor(f * 100); pct(p); },
           session: function (o) { s.sess = o; return keep(p); }
@@ -364,7 +370,7 @@
       }).then(function (r) {
         s.vid = r.id; s.sess = null;
         if (r.publishAt) s.s = 'sched';
-        else if (p.when > Date.now() + MIN && r.privacy === 'private') s.s = 'noat';
+        else if (timed(p) && r.privacy === 'private') s.s = 'noat';
         else if (r.privacy === 'private' && p.vis !== 'private') s.s = 'priv';
         else s.s = 'live';
         mark(p, 'yt');
@@ -671,8 +677,9 @@
     function kid(v, key) { return el('label', { cls: 'pe-opt' }, [el('input', { type: 'radio', name: 'peKids', value: v, checked: C.kids === v, onchange: function () { C.kids = v; } }), t(key)]); }
     box.appendChild(el('fieldset', {}, [el('legend', { text: t('yt_h') }), el('p', { cls: 'pe-hint', text: t('kids') }), kid('n', 'kids_n'), kid('y', 'kids_y'),
       el('label', { cls: 'pe-opt' }, [el('input', { type: 'checkbox', id: 'peAi', checked: C.ai, onchange: function () { C.ai = this.checked; } }), t('ai')]),
-      C.mode === 'now' ? el('label', { 'for': 'peVis', text: t('vis') }) : null,
-      C.mode === 'now' ? el('select', { id: 'peVis', onchange: function () { C.vis = this.value; } }, [['public', 'pub'], ['unlisted', 'unl'], ['private', 'pri']].map(function (o) { return el('option', { value: o[0], text: t(o[1]), selected: C.vis === o[0] }); })) : null]));
+      el('label', { 'for': 'peVis', text: t('vis') }),
+      el('select', { id: 'peVis', onchange: function () { C.vis = this.value; saveDraft(); ytBox(); $('#peVis').focus(); } }, [['public', 'pub'], ['unlisted', 'unl'], ['private', 'pri']].map(function (o) { return el('option', { value: o[0], text: t(o[1]), selected: C.vis === o[0] }); })),
+      C.mode !== 'now' ? el('p', { cls: 'pe-hint', id: 'peVisP', text: C.vis === 'public' ? t('vis_pub') : t('vis_now', { vis: t(C.vis === 'private' ? 'pri' : 'unl') }) }) : null]));
   }
   function whenBox() {
     var box = $('#peWhen'); if (!box) return;
@@ -763,7 +770,7 @@
     function btn(key, f, cls) { acts.appendChild(el('button', { cls: cls || '', 'data-f': p.id + key, text: t(key), onclick: f })); }
     main = el('div', { cls: 'pe-main' }, [el('h3', { text: p.title }), el('div', { cls: 'pe-time', text: dated ? whenText(p.when) : now ? whenText(p.when) : hm(p.when) }),
       el('ul', { cls: 'pe-st' }, p.sites.map(function (id) {
-        var s = p.st[id] || {}, k = s.s === 'wait' ? (now ? 's_due' : 's_wait') : s.s === 'noat' ? 's_priv' : 's_' + s.s;
+        var s = p.st[id] || {}, k = s.s === 'wait' ? (now ? 's_due' : 's_wait') : s.s === 'noat' || (id === 'yt' && s.s === 'live' && p.vis === 'private') ? 's_priv' : 's_' + s.s;
         return el('li', { 'data-site': id, 'data-s': s.s }, [logo(id), el('span', { cls: (OVER[s.s] || s.s === 'sched' ? 'pe-ok' : s.s === 'fail' ? 'pe-bad' : s.s === 'up' ? 'pe-up' : ''), text: site(id).name + ': ' + t(k, { p: p._pc || 0 }) })]);
       }))]);
     var upEl = main.querySelector('.pe-up'); if (upEl) upEl.textContent = t('s_up', { p: p._pc || 0 });

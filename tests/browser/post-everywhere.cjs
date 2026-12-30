@@ -4,7 +4,7 @@
    Controls: "Not yet" leaves a place unmarked while "Yes" marks it; eight hashtags are typed so a cap of five is
    seen to cut; the same post is sent with and without YouTube connected; the pretend YouTube counts the videos it
    made, so a second copy would be seen.
-   node tests/browser/post-everywhere.cjs [part]   parts: phone-en phone-id laptop youtube trouble rules */
+   node tests/browser/post-everywhere.cjs [part]   parts: phone-en phone-id laptop youtube trouble onlyme late cancel tabs small rules */
 const { rig } = require('./rig.cjs'), { seed } = require('./seed.cjs'); let fails = 0;
 const { execFileSync } = require('child_process'), os = require('os'), path = require('path'), fs = require('fs');
 const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : more == null ? '' : typeof more === 'string' ? more : JSON.stringify(more)); };
@@ -167,6 +167,25 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
     /* the pass runs out */
     await p.click('#peNew').catch(() => {}); await fillIn(p); await pick(p, 'tt', false); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await p.evaluate(() => { const k = JSON.parse(sessionStorage.nc_yt_up); k.t = 'old'; sessionStorage.nc_yt_up = JSON.stringify(k); }); await p.click('#peGo');
     say(await until(p, 'yt', 'fail') && /ran out/.test(await text(p, '.pe-post .say')), tag + 'a pass Google no longer takes asks to connect again', await text(p, '.pe-post .say')); return o;
+  });
+
+  await part('onlyme', async () => {
+    const o = await open({ viewport: { width: 360, height: 740 } }, 'id', false), { p, yt } = o, tag = 'only me: ';
+    await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on');
+    await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'now'); await p.selectOption('#peVis', 'private');
+    for (const [m, i] of [['pick', 0], ['queue', 1]]) {
+      if (i) { await p.click('#peNew'); await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'now'); await p.selectOption('#peVis', 'unlisted'); }
+      await mode(p, m); if (m === 'pick') await at(p, 4 * 3600e3);
+      say(await p.evaluate(() => (document.querySelector('#peVis') || {}).value) === (i ? 'unlisted' : 'private'), tag + m + ': the choice is still on the screen');
+      say(/Hanya/.test(await text(p, '#peVisP')), tag + m + ': and it says what that means', await text(p, '#peVisP'));
+      if (!i) { await fits(p, tag); await p.screenshot({ path: SHOTS + '/post-onlyme.png', fullPage: true }); }
+      await p.click('#peGo'); await p.waitForFunction((n) => window.NC_POST._posts().filter((x) => /live|sched|priv|noat/.test(x.st.yt.s)).length > n, i, { timeout: 9000 }).catch(() => {});
+      const st = (yt.opens[i] || {}).status || {}; say(st.privacyStatus === (i ? 'unlisted' : 'private') && !('publishAt' in st), tag + m + ': no publish time is sent, so it never turns public', st);
+      say((await states(p)).some((x) => x === 'yt:live tt:wait'), tag + m + ': YouTube is done and TikTok still waits', await states(p));
+    }
+    /* control: "Everyone" is still scheduled */
+    await p.click('#peNew'); await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'pick'); const when = await at(p, 6 * 3600e3); await p.click('#peGo'); await until(p, 'yt', 'sched');
+    say(new Date(yt.opens[2].status.publishAt).getTime() === when, tag + 'control: "Everyone" with a time still gets the time', yt.opens[2]); return o;
   });
 
   await part('rules', async () => {
