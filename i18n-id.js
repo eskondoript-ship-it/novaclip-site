@@ -907,6 +907,7 @@
  "The top-left corner is already see-through, so there is no background colour to cut": "Pojok kiri atas sudah transparan, jadi tidak ada warna latar yang bisa dipotong",
  "Keep the shape": "Pertahankan bentuk",
  "Tap inside the selection to fill it": "Ketuk di dalam seleksi untuk mengisinya",
+ "That is too large. The most is 50 million pixels, for example 7000 × 7000.": "Itu terlalu besar. Paling banyak 50 juta piksel, misalnya 7000 × 7000.",
  "Pixelate size": "Ukuran piksel",
  "Blur strength": "Kekuatan blur",
  "To hide a face, draw a selection around it and use Pixelate.": "Untuk menyembunyikan wajah, buat kotak seleksi di sekelilingnya lalu pakai Pixelate.",
