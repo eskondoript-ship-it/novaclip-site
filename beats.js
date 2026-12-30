@@ -351,7 +351,7 @@
            already in timeline seconds and nobody has to remember to add an
            offset — which is the mistake this is fixing. */
         var times = place(src.clip, picked);
-        found = { times: times, all: all, clip: src.clip };
+        found = { picked: picked, id: src.clip.id, asset: src.clip.assetId };
         panel.querySelector('.mark').disabled = !times.length;
         panel.querySelector('.cut').disabled = !times.length;
         if (!all.length) return say('No beats found. If the music has no drums in it, there is '
@@ -368,18 +368,27 @@
       });
     };
 
+    /* WHERE THE MUSIC IS NOW. The places were worked out once, when the beats
+       were found; moving or trimming the music after that left the markers and
+       the cuts at the old ones. */
+    function timesNow() {
+      if (!found) return null;
+      var c = (store().getState().clips || []).filter(function (x) { return x.id === found.id && x.assetId === found.asset; })[0];
+      if (!c) { say('That music is no longer on the timeline. Find the beats again.', 'warn'); return null; }
+      return place(c, found.picked);
+    }
     panel.querySelector('.mark').onclick = function () {
-      if (!found) return;
-      say(mark(found.times) + ' markers on the ruler.', 'ok');
+      var times = timesNow(); if (!times) return;
+      say(mark(times) + ' markers on the ruler.', 'ok');
     };
 
     panel.querySelector('.cut').onclick = function () {
-      if (!found) return;
+      var times = timesNow(); if (!times) return;
       var target = cutTarget();
       if (!target) return say('No video clip to cut.', 'warn');
-      if (found.times.length > 80 &&
-          !confirm('That is ' + found.times.length + ' cuts. Undo puts it back — carry on?')) return;
-      say(cut(found.times, target) + ' cuts made.', 'ok');
+      if (times.length > 80 &&
+          !confirm('That is ' + times.length + ' cuts. Undo puts it back — carry on?')) return;
+      say(cut(times, target) + ' cuts made.', 'ok');
     };
   }
 
