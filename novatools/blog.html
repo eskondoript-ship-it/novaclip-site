@@ -171,6 +171,7 @@ checked rather than skimmed, and updated when a platform changes something.</p>
   var posts = [].slice.call(document.querySelectorAll('#postlist .post'));
   var none = document.getElementById('noposts');
   function apply(c) {
+    if (!chips.some(function (b) { return b.dataset.c === c; })) c = 'all';   /* an address with some other # */
     var n = 0;
     posts.forEach(function (p) {
       var show = c === 'all' || p.dataset.c === c;
