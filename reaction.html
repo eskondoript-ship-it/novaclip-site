@@ -245,10 +245,18 @@ function press() {
   }
 
   if (state === 'go') {
-    times.push(performance.now() - greenAt);
+    const took = performance.now() - greenAt;
+    /* Faster than a person can be, so it was a guess: it does not count, like a
+       press before green, and cannot become the best go. See notHuman() below. */
+    if (took < HUMAN_LIMIT) {
+      state = times.length ? 'between' : 'idle';
+      pad.className = 'early';
+      padTitle.textContent = 'Too early';
+      padNote.textContent = 'That one does not count. Press to try the go again.';
+      return notHuman();
+    }
+    times.push(took);
     drawRuns();
-    /* Faster than a person can be. See notHuman() below. */
-    if (times[times.length - 1] < HUMAN_LIMIT) notHuman();
     if (times.length >= GOES) return finish();
     state = 'between';
     pad.className = '';
@@ -365,7 +373,8 @@ function notHuman() {
 
 pad.addEventListener('pointerdown', (e) => { e.preventDefault(); press(); });
 pad.addEventListener('keydown', (e) => {
-  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); press(); }
+  /* a key held down repeats itself, and the second one was "Too early" */
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) press(); }
 });
 againBtn.addEventListener('click', () => {
   times = []; drawRuns();
