@@ -766,7 +766,7 @@
   [['Drizzle', 60, .05, .6], ['Rain', 130, .08, 1], ['Downpour', 220, .12, 1.5]].forEach(function (R, ri) {
     [['straight', 0], ['slanting', .22], ['driving', .5]].forEach(function (A, ai) {
       fx('rain' + ri + '_' + ai, R[0] + ' · ' + A[0], 'Weather', R[0] + ' falling ' + A[0] + ' across the shot.', function (g, w, h, v, t) {
-        layer(g, w, h, v * (ri === 2 && ai ? .5 : .7), 'screen', function (lg) {
+        layer(g, w, h, v * (ri === 2 ? .5 : .7), 'screen', function (lg) {
           lg.strokeStyle = 'rgba(210,225,255,.95)'; lg.lineWidth = Math.max(1.5, w / 420); lg.beginPath();
           particles(R[1], ri * 9 + ai, t || 0, function (i, a, b, c, tt) {
             var y = ((b + tt * (1.2 + c * .8) * R[3]) % 1.2 - .1) * h, x = ((a + (y / h) * A[1]) % 1.2 - .1) * w, L = h * R[2] * (.6 + c * .7);
@@ -1001,10 +1001,16 @@
   }
   [['Fine grain', 1, 0], ['Grain', 2, 0], ['Coarse grain', 4, 0], ['Colour grain', 2, 1], ['Coarse colour grain', 4, 1], ['Static', 3, 0]].forEach(function (G, gi) {
     fx('grain' + gi, G[0], 'Retro', G[0] + ' over the picture, moving every frame like real film stock.', function (g, w, h, v, t) {
-      layer(g, w, h, v * (gi === 5 ? .7 : .42), gi === 5 ? 'screen' : 'overlay', function (lg) {
-        var k = Math.max(1, Math.round(Math.min(w, h) / 540)) * G[1], tick = Math.floor((t || 0) * 24);
-        lg.save(); lg.scale(k, k); lg.translate(-rnd(tick) * 128, -rnd(tick + 3) * 128);
-        lg.fillStyle = lg.createPattern(noiseTile(G[2]), 'repeat'); lg.fillRect(0, 0, w / k + 260, h / k + 260); lg.restore();
+      /* BIG GRAINS COUNT AS FLASHES. New ones on every frame made coarse grain and
+         static flash four to seven times a second (WCAG 2.3.1 allows three). So the
+         strong pattern changes six times a second, and a faint one keeps the shimmer. */
+      var big = G[1] > 2, all = v * (gi === 5 ? .7 : .42);
+      [[big ? 6 : 24, all], [24, big ? all * .22 : 0]].forEach(function (N, ni) {
+        if (N[1]) layer(g, w, h, N[1], gi === 5 ? 'screen' : 'overlay', function (lg) {
+          var k = Math.max(1, Math.round(Math.min(w, h) / 540)) * G[1], tick = Math.floor((t || 0) * N[0]) + ni * 7;
+          lg.save(); lg.scale(k, k); lg.translate(-rnd(tick) * 128, -rnd(tick + 3) * 128);
+          lg.fillStyle = lg.createPattern(noiseTile(G[2]), 'repeat'); lg.fillRect(0, 0, w / k + 260, h / k + 260); lg.restore();
+        });
       });
     });
   });
@@ -1141,7 +1147,7 @@
           lg.fillStyle = col(cn);
           if (ki === 2) {
             particles(46, 700 + ci, t, function (i, a, b, c, tt) {
-              var x = ((a + tt * (1.2 + c * 1.6)) % 1.5 - .3) * w, L = w * (.1 + c * .28);
+              var x = ((a + tt * (.8 + c * 1.05)) % 1.5 - .3) * w /* any faster and they flash */, L = w * (.1 + c * .28);
               lg.globalAlpha = .35 + c * .6; lg.fillRect(x, b * h, L, Math.max(1.5, h * (.003 + c * .006)));
             });
             return;
