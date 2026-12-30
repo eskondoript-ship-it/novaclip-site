@@ -1311,7 +1311,7 @@
       if (!(m.tex && m.tex.length && m.uv && m.ft)) return null;
       return { list: m.tex, ft: m.ft, uv: m.uv, tile: 1 };
     }
-    var one = kind === 'pic' ? (M.pic || null) : isPattern(kind) ? pattern(kind, s.color) : null;
+    var one = kind === 'pic' ? picOf(M) : isPattern(kind) ? pattern(kind, s.color) : null;
     if (!one) return null;
     return { list: [one], ft: null, uv: uvFor(M, wrapOf(M)), tile: s.tile > 1 ? s.tile : 1 };
   }
@@ -1437,7 +1437,7 @@
     var c = document.createElement('canvas');
     c.width = c.height = SIZE;
     var nf = m.f.length / 3;
-    return { spec: spec, mesh: m, canvas: c, ctx: c.getContext('2d'), key: '',
+    return { spec: spec, base: spec, mesh: m, canvas: c, ctx: c.getContext('2d'), key: '',
              tv: new Float32Array(m.v.length), rv: new Float32Array(m.v.length),
              z: new Float32Array(nf), order: new Uint32Array(nf) };
   }
@@ -1445,7 +1445,7 @@
     var s = M.spec, m = M.mesh;
     var ry = ((s.spin || 0) * t + (s.turn || 0)) * Math.PI / 180, rx = ((s.tilt || 0) + (s.tumble || 0) * t) * Math.PI / 180;
     var key = ry.toFixed(3) + '|' + rx.toFixed(3) + '|' + s.color + '|' + s.style + '|' + s.zoom + '|' + (s.own ? 1 : 0) +
-              '|' + (s.tex || 'none') + '|' + (s.wrap || '') + '|' + (s.tile || 1) + '|' + (M.picV || 0) + '|' + (exportingNow() ? 'x' : ssPreview);
+              '|' + (s.tex || 'none') + '|' + (s.wrap || '') + '|' + (s.tile || 1) + '|' + (s.tex === 'pic' ? (s.pic || '') + (picOf(M) ? 1 : 0) : 0) + '|' + (exportingNow() ? 'x' : ssPreview);
     if (key === M.key) return;
     M.key = key;
     var g = M.ctx, v = m.v, tv = M.tv, rv = M.rv, f = m.f, nf = f.length / 3, i;
@@ -1519,7 +1519,7 @@
       if (img.__nc3dV === VERSION) M = img.__nc3d;
       else { M = MODELS.get(img.src) || null; img.__nc3d = M; img.__nc3dV = VERSION; }
       if (M) {
-        try { render(M, frameTime()); } catch (e) {}
+        try { M.spec = specOf(M, window.__ncClipNow); render(M, frameTime()); } catch (e) {}
         var a = Array.prototype.slice.call(arguments);
         a[0] = M.canvas;
         return drawImage.apply(this, a);
@@ -1549,7 +1549,7 @@
     } catch (e) {}
   }
   function meshDrop(id) {
-    idb().then(function (db) { try { var os = db.transaction('mesh', 'readwrite').objectStore('mesh'); os.delete(id); os.delete(id + '#pic'); } catch (e) {} }).catch(function () {});
+    idb().then(function (db) { try { var os = db.transaction('mesh', 'readwrite').objectStore('mesh'); os.delete(IDBKeyRange.bound(id, id + '#pic\uffff')); } catch (e) {} }).catch(function () {});
   }
   function idb() {
     return new Promise(function (res, rej) {
@@ -1592,32 +1592,38 @@
   /* A picture somebody put on a model. Kept beside the meshes under the
      model's id with "#pic" on the end, because a built-in model has no mesh
      record of its own to carry it. */
-  function picPut(id, t) {
+  function picPut(id, t, name) {
     return idb().then(function (db) {
       return new Promise(function (res) {
         var tx = db.transaction('mesh', 'readwrite');
-        if (t) tx.objectStore('mesh').put({ w: t.w, h: t.h, px: t.px }, id + '#pic');
-        else tx.objectStore('mesh').delete(id + '#pic');
+        if (t) tx.objectStore('mesh').put({ w: t.w, h: t.h, px: t.px }, id + '#pic' + name);
+        else tx.objectStore('mesh').delete(id + '#pic' + name);
         tx.oncomplete = function () { res(true); }; tx.onerror = function () { res(false); };
       });
     }).catch(function () { return false; });
   }
-  function picGet(id) {
+  function picGet(id, name) {
     return idb().then(function (db) {
       return new Promise(function (res) {
-        var q = db.transaction('mesh').objectStore('mesh').get(id + '#pic');
+        var q = db.transaction('mesh').objectStore('mesh').get(id + '#pic' + name);
         q.onsuccess = function () { var x = q.result; res(x && x.px ? { w: x.w, h: x.h, px: x.px, cut: false } : null); };
         q.onerror = function () { res(null); };
       });
     }).catch(function () { return null; });
   }
-  function picLoad(id, M) {
-    if (!M || (M.spec.tex || 'none') !== 'pic' || M.pic) return;
-    picGet(id).then(function (t) { if (t && BY_ASSET[id] === M) { M.pic = t; M.picV = (M.picV || 0) + 1; poke(); } });
+  /* The picture a model is showing now. One made before pictures had names is under ''. */
+  function picOf(M) {
+    var name = M.spec.pic || '', p = M.pics = M.pics || {};
+    if (p[name] === undefined && M.id) wantPic(M.id, M, name);
+    return p[name] || null;
+  }
+  function wantPic(id, M, name) {
+    M.pics[name] = null;                                /* asked for once */
+    picGet(id, name).then(function (t) { if (t && BY_ASSET[id] === M) { M.pics[name] = t; M.key = ''; poke(); } });
   }
 
   function register(assetId, url, M) {
-    MODELS.set(url, M); BY_ASSET[assetId] = M; VERSION++;
+    M.id = assetId; MODELS.set(url, M); BY_ASSET[assetId] = M; VERSION++;
   }
   /* PUT THEM BACK AFTER A RELOAD.
      The editor restores a project's clips and not its media — a video's
@@ -1647,9 +1653,9 @@
       var finish = function (m) {
         if (!m || BY_ASSET[id]) return;
         var M = makeModel(rec.spec, m);
-        if (a && a.url) { register(id, a.url, M); picLoad(id, M); return; }
+        if (a && a.url) { register(id, a.url, M); return; }
         try { state().addAssets([assetFor(id, label, M)]); } catch (e) {}
-        picLoad(id, M);
+       
       };
       if (rec.shape && isWeb(rec.shape) && WEB.state !== 'ready') {
         /* A model from the web library, and the library is not here yet. */
@@ -1705,11 +1711,17 @@
     }
     return M;
   }
+  /* THE SETTINGS ARE THE CLIP'S. They used to be the model's, so two clips of
+     one model changed together and Undo knew nothing of it. A clip that has
+     none of its own yet is drawn with the ones the model was made with. */
+  function specOf(M, clip) { return (clip && BY_ASSET[clip.assetId] === M && clip.nc3d) || M.base; }
   /* The model of the clip that is selected, if it is one of these. */
   function current() {
     var st = state(); if (!st || !st.selectedClipId) return null;
     var c = st.clips.filter(function (x) { return x.id === st.selectedClipId; })[0];
-    return c && c.assetId && BY_ASSET[c.assetId] ? { M: BY_ASSET[c.assetId], id: c.assetId } : null;
+    var M = c && c.assetId && BY_ASSET[c.assetId]; if (!M) return null;
+    M.spec = specOf(M, c);
+    return { M: M, id: c.assetId, clip: c };
   }
   function change(patch) {
     var cur = current();
@@ -1720,11 +1732,19 @@
       poke();                                          /* so a list that was set to it goes back */
       return;
     }
-    if (patch && patch.tex === 'pic' && !cur.M.pic) { pickPicture(); poke(); return; }
-    for (var j in patch) cur.M.spec[j] = patch[j];
-    var rec = saved()[cur.id] || { shape: '', spec: cur.M.spec };
-    rec.spec = cur.M.spec; save(cur.id, rec);
-    poke();
+    if (patch && patch.tex === 'pic' && !picOf(cur.M)) { pickPicture(); poke(); return; }
+    put(cur.M, cur.clip.id, patch);
+  }
+  var lastPut = 0, lastWhat = '';
+  function put(M, clipId, patch) {
+    /* One Undo step for one change; a slider being dragged is one change. */
+    var now = Date.now(), what = clipId + Object.keys(patch).join();
+    if (now - lastPut > 900 || what !== lastWhat) { try { state().pushHistory(); } catch (e) {} }
+    lastPut = now; lastWhat = what;
+    window.__ncStore.setState({ clips: state().clips.map(function (c) {
+      return c.id !== clipId ? c : Object.assign({}, c, { nc3d: Object.assign({}, specOf(M, c), patch) });
+    }) });
+    current(); poke();
   }
   /* ---- a picture of your own on the selected model ----------------------- */
   function setPicture(file) {
@@ -1734,16 +1754,17 @@
       say('That is not a picture. Use a PNG, JPG or WebP.'); return Promise.resolve(false);
     }
     if (file.size > 30 * 1048576) { say('That picture is bigger than 30 MB.'); return Promise.resolve(false); }
-    var M = cur.M, id = cur.id;
+    var M = cur.M, id = cur.id, clipId = cur.clip.id;
     return file.arrayBuffer().then(function (buf) { return decodeBytes(new Uint8Array(buf), file.type); }).then(function (t) {
       if (!t) { say('That picture could not be opened.'); return false; }
-      M.pic = t; M.picV = (M.picV || 0) + 1;
-      picPut(id, t);
-      M.spec.tex = 'pic';
-      var rec = saved()[id] || { shape: '', spec: M.spec };
-      rec.spec = M.spec; save(id, rec);
+      /* a new name for a new picture: the old one is still there to undo to,
+         and another clip of this model keeps its own */
+      var name = Date.now().toString(36);
+      picOf(M); M.pics[name] = t;
+      picPut(id, t, name);
+      put(M, clipId, { tex: 'pic', pic: name });
       say('Your picture is on the model. Wrap changes how it is laid on.');
-      poke(); paint();
+      paint();
       return true;
     }, function () { say('That picture could not be opened.'); return false; });
   }
@@ -1763,7 +1784,7 @@
     var cur = current(), out = [['None', 'none']];
     if (cur && cur.M.mesh.tex && cur.M.mesh.tex.length) out.push(['From the file', 'file']);
     PATTERNS.forEach(function (p) { out.push([p[1], p[0]]); });
-    out.push([cur && cur.M.pic ? 'My picture' : 'My picture…', 'pic']);
+    out.push([cur && picOf(cur.M) ? 'My picture' : 'My picture…', 'pic']);
     return out;
   }
 
