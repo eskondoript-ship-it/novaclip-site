@@ -38,3 +38,11 @@ test('R4SITE-10 a first visit to a policy goes to the copy in the browser\'s lan
   assert.equal(visit('privacy.html', ['en-GB', 'id']), ''); assert.equal(visit('terms.html', ['pt-PT']), ''); assert.equal(visit('privacy.html', ['id'], { nc_lang: 'en' }), '', 'English was chosen'); assert.equal(visit('privacy.html', ['id'], {}, '?en=1'), ''); assert.equal(visit('privacy.html', ['en'], { nc_lang: 'id' }), '/privacy-id.html#x');
   assert.equal(visit('privacy.html', ['de'], { nc_lang: 'id', nc_lang_auto: '1' }), '', 'a guess is made again'); assert.equal(visit('privacy-id.html', ['id']), '');
 });
+const words = (f) => { const window = {}; new Function('window', 'document', read('i18n-ui.js'))(window, {}); new Function('window', 'document', read('i18n-id.js'))(window, {}); return window; };
+let W; const id = (t) => { W = W || words(); const p = W.NC_PHRASES[t]; if (p && p.id) return p.id; for (const x of W.NC_PHRASE_PATTERNS) if (x.id && x.re.test(t)) return t.replace(x.re, x.id); return ''; };
+/* The words on a page, piece by piece, as the phrase layer sees them. */
+const pieces = (f) => read(f).replace(/<!--[\s\S]*?-->|<(script|style)[\s\S]*?<\/\1>/g, '').split(/<[^>]+>/).map((x) => x.replace(/&mdash;/g, '—').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()).filter(Boolean);
+test('R4SITE-12 no page says NovaClip has no server', () => {
+  for (const f of ['publish.html', 'study.html']) { const p = pieces(f); assert.ok(!p.some((x) => /no server/i.test(x)), f); }
+  for (const [f, start] of [['publish.html', 'NovaClip is a website, and nothing on our server can post'], ['study.html', 'The design this came from has a list of study buddies']]) { const t = pieces(f).find((x) => x.startsWith(start)); assert.ok(t, f); assert.ok(id(t), 'Indonesian: ' + t.slice(0, 40)); assert.ok(W.NC_PHRASES[t].pt); }
+});
