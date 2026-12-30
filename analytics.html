@@ -383,7 +383,7 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
       <li><span class='sp-k'></span><span><b>Where viewers come from, and who they are</b>
         <i>Traffic sources, countries, age and gender — the YouTube Analytics API, not totals.</i></span></li>
       <li><span class='sp-k'></span><span><b>Watch time and average view duration</b>
-        <i>The number YouTube actually pays attention to, per day.</i></span></li>
+        <i>The number YouTube actually pays attention to.</i></span></li>
       <li><span class='sp-k'></span><span><b>Every upload</b>
         <i>With the views, likes and comments YouTube has for it.</i></span></li>
     </ul>
@@ -556,7 +556,7 @@ async function boot() {
       const views = +st.viewCount || 0, vids = +st.videoCount || 0;
       studioFill({
         name: (myStats.snippet && myStats.snippet.title) || 'Your channel',
-        views: views, subs: +st.subscriberCount || 0, videos: vids,
+        views: views, subs: st.hiddenSubscriberCount ? '—' : +st.subscriberCount || 0, videos: vids,
         viewsSub: 'all time', subsSub: st.hiddenSubscriberCount ? 'hidden by the channel' : 'all time',
         videosSub: 'public uploads'
       });
@@ -566,8 +566,9 @@ async function boot() {
       /* Print what YouTube actually said. "Session expired" was the old catch-all
          and it is wrong as often as it is right — a disabled API, a revoked scope
          and a used-up quota all land here, and all three need a different fix. */
-      const why = d.error && d.error.message ? d.error.message : 'The connection expired.';
-      connectRow('Reconnect', 'YouTube would not return your channel: ' + ncEsc(why));
+      if (!d.error) connectRow('Use another account', 'That Google account has no YouTube channel on it. Sign in with the account your channel lives on.');
+      else if (ncYtGone(d.error)) connectRow('Reconnect', YT_GONE);
+      else connectRow('Reconnect', 'YouTube would not return your channel: ' + ncEsc(d.error.message || 'no reason given'));
     }
   } catch (e) {
     connectRow('Reconnect', 'Could not reach YouTube. Try connecting again.');
@@ -601,10 +602,15 @@ async function enterDash() {
   if (pitch) pitch.style.display = 'none';
   /* Looking at your numbers is a tracked skill, counted once per visit. */
   if (typeof logSkill === 'function' && !window.__ncAnalyticsLogged) { window.__ncAnalyticsLogged = true; logSkill('analytics'); }
-  try { myUploads = await fetchUploads(myStats, 50); }
-  catch (e) { console.warn('upload history unavailable', e); }
+  /* The last channel's videos are not this one's, whatever YouTube answers next. */
+  const mine = myStats;
+  let upErr = '', ups = [];
+  try { ups = await fetchUploads(mine, 50); }
+  catch (e) { console.warn('upload history unavailable', e); upErr = ncYtGone(e) ? 'gone' : (e && e.message) || 'no answer'; }
+  if (mine !== myStats) return;      /* another channel was picked meanwhile */
+  myUploads = ups;
   renderYearChart();
-  if (window.NX) NX.refresh({ uploads: myUploads, days: perfDays, yta: yta });
+  if (window.NX) NX.refresh({ uploads: myUploads, upErr: upErr, days: perfDays, yta: yta });
   renderPerformance();
   document.querySelectorAll('.pfp').forEach(b => b.onclick = () => {
     document.querySelectorAll('.pfp').forEach(x => x.classList.remove('on'));
@@ -665,13 +671,18 @@ async function yta(opts) {
   const q = new URLSearchParams(Object.assign({
     ids: 'channel==MINE', startDate: r.start, endDate: r.end
   }, opts));
+/* The pass Google gives lasts about an hour. After that every question is
+   answered 401, in a sentence written for programmers. */
+const YT_GONE = 'Your YouTube connection has run out. Google only gives it for about an hour at a time.';
+function ncYtGone(e) { return !!e && (e.code === 401 || /invalid authentication|invalid credentials|UNAUTHENTICATED/i.test(e.message || '')); }
+
   const res = await fetch(YTA + '?' + q.toString(), { headers: { Authorization: 'Bearer ' + ytToken } });
   const j = await res.json();
   if (j.error) { const e = new Error(j.error.message || 'Analytics request failed'); e.code = j.error.code; throw e; }
   return j;
 }
 
-const nfmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n));
+const nfmt = n => n >= 999950 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n));
 function hms(sec) {
   sec = Math.round(sec || 0);
   const m = Math.floor(sec / 60), s2 = sec % 60;
@@ -722,7 +733,7 @@ function perfChart(id, type, labels, datasets, opts) {
    worse: it makes every line the same height and quietly stops the numbers
    meaning anything.
    ============================================================================ */
-let yearChart = null;
+let yearChart = null, yearRun = 0;
 
 /* The panels below hard-code dark-theme greys and white gridlines, which on the
    light theme means white lines on a white card — invisible. This chart is the
@@ -798,7 +809,7 @@ async function renderYearChart() {
     return;
   }
 
-  const r = yearRange();
+  const r = yearRange(), run = ++yearRun;
   document.getElementById('yearRange').textContent =
     monthLabel(r.start.slice(0, 7)) + ' ' + r.start.slice(0, 4) + ' – ' +
     monthLabel(r.end.slice(0, 7)) + ' ' + r.end.slice(0, 4);
@@ -812,7 +823,10 @@ async function renderYearChart() {
       dimensions: 'month', sort: 'month'
     });
   } catch (e) {
-    yearSay('Could not load the year: ' + (e.message || 'the Analytics request failed') + '.', true);
+    if (run !== yearRun) return;
+    if (yearChart) { try { yearChart.destroy(); } catch (e2) {} yearChart = null; }
+    wrap.classList.add('is-empty');
+    yearSay(ncYtGone(e) ? YT_GONE : 'Could not load the year: ' + (e.message || 'the Analytics request failed') + '.', true);
     return;
   }
 
@@ -820,6 +834,7 @@ async function renderYearChart() {
     label: monthLabel(row[0]), ym: row[0],
     views: +row[1] || 0, mins: +row[2] || 0, subs: +row[3] || 0
   }));
+  if (run !== yearRun) return;
 
   if (!rows.length) {
     wrap.classList.add('is-empty');
@@ -923,10 +938,18 @@ async function renderPerformance() {
   if (!box || typeof Chart === 'undefined') return;
   document.getElementById('perfRange').textContent = 'last ' + perfDays + ' days';
   killPerfCharts();
+/* Each drawing has a number. An answer that comes back after another period was
+   pressed belongs to a drawing nobody is looking at, and is dropped. */
+let perfRun = 0;
   perfSay('Loading your performance…');
 
   /* ---- the headline numbers ---- */
+  const run = ++perfRun, late = () => run !== perfRun;
   let totals = null;
+  document.getElementById('perfKpis').innerHTML = '';
+  document.getElementById('moneyBox').className = 'moneybox';
+  document.getElementById('moneyBox').innerHTML = '';
+  if (window.NX) NX.refresh({ days: perfDays });
   try {
     const j = await yta({ metrics: 'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost' });
     totals = (j.rows && j.rows[0]) || null;
@@ -934,8 +957,12 @@ async function renderPerformance() {
     /* 403 here is almost always the scope: the account connected before this
        page asked for yt-analytics.readonly, so the old token cannot see any of
        it. Telling them to reconnect is the fix; "an error occurred" is not. */
+    if (late()) return;
     const scope = e.code === 403 || /scope|permission|insufficient/i.test(e.message || '');
-    perfSay(scope
+    perfSay(ncYtGone(e)
+      ? YT_GONE + ' Press <a href="#" onclick="ncReconnect();return false;" style="color:#00F0FF">reconnect</a>' + ' and it carries on.'
+      : scope
+    if (late()) return;
       ? '<b>This section needs one more permission.</b> Your connection was made before NovaClip asked for analytics access. ' +
         'Press <a href="#" onclick="ncReconnect();return false;" style="color:#00F0FF">reconnect</a> — the Google screen will ask for ' +
         '“View YouTube Analytics reports”. Everything above still works without it.'
@@ -975,8 +1002,6 @@ async function renderPerformance() {
     kpi(nfmt(gained), 'Subs gained') +
     kpi(nfmt(lost), 'Subs lost');
 
-  if (window.NX) NX.refresh({ days: perfDays });
-
   /* ---- day by day ---- */
   try {
     const j = await yta({ metrics: 'views,estimatedMinutesWatched', dimensions: 'day', sort: 'day' });
@@ -985,16 +1010,24 @@ async function renderPerformance() {
       { label: 'Views', data: rows.map(r => r[1]), borderColor: '#00F0FF', backgroundColor: 'rgba(0,240,255,0.12)', fill: true, tension: 0.35, pointRadius: 0, borderWidth: 2 },
       { label: 'Watch time (min)', data: rows.map(r => r[2]), borderColor: '#FF2E97', backgroundColor: 'rgba(255,46,151,0.10)', fill: true, tension: 0.35, pointRadius: 0, borderWidth: 2 }
     ]);
+    if (late()) return;
   } catch (e) { console.warn('daily series', e); }
 
   /* ---- traffic sources ---- */
   try {
     const j = await yta({ metrics: 'views', dimensions: 'insightTrafficSourceType', sort: '-views', maxResults: 8 });
     const rows = j.rows || [];
-    const pretty = { YT_SEARCH: 'YouTube search', SUGGESTED_VIDEO: 'Suggested', BROWSE: 'Browse / home',
-                     PLAYLIST: 'Playlists', EXT_URL: 'Outside YouTube', CHANNEL: 'Your channel page',
-                     NOTIFICATION: 'Notifications', SHORTS: 'Shorts feed', NO_LINK_OTHER: 'Direct / other' };
+    /* the names YouTube's own documentation lists for this report */
+    const pretty = { YT_SEARCH: 'YouTube search', RELATED_VIDEO: 'Suggested', SUBSCRIBER: 'Home and subscriptions',
+                     YT_CHANNEL: 'Channel pages', YT_OTHER_PAGE: 'Other YouTube pages', EXT_URL: 'Outside YouTube',
+                     PLAYLIST: 'Playlists', YT_PLAYLIST_PAGE: 'Playlist pages', NOTIFICATION: 'Notifications',
+                     SHORTS: 'Shorts feed', NO_LINK_OTHER: 'Direct / other', NO_LINK_EMBEDDED: 'Embedded on a website',
+                     END_SCREEN: 'End screens', ANNOTATION: 'Notes on videos', CAMPAIGN_CARD: 'Campaign cards',
+                     ADVERTISING: 'Adverts', PROMOTED: 'YouTube promotions', HASHTAGS: 'Hashtag pages',
+                     SOUND_PAGE: 'Sound pages', LIVE_REDIRECT: 'Live redirects', PRODUCT_PAGE: 'Product pages',
+                     IMMERSIVE_LIVE: 'Live in the Shorts feed', VIDEO_REMIXES: 'Remixes' };
     perfChart('p_traffic', 'bar', rows.map(r => pretty[r[0]] || r[0]),
+    if (late()) return;
       [{ data: rows.map(r => r[1]), backgroundColor: '#00F0FF', borderRadius: 5 }], { indexAxis: 'y' });
   } catch (e) { console.warn('traffic', e); }
 
@@ -1006,6 +1039,7 @@ async function renderPerformance() {
     perfChart('p_geo', 'bar', rows.map(r => { try { return (names && names.of(r[0])) || r[0]; } catch (x) { return r[0]; } }),
       [{ data: rows.map(r => r[1]), backgroundColor: '#B6FF3C', borderRadius: 5 }], { indexAxis: 'y' });
   } catch (e) { console.warn('geo', e); }
+    if (late()) return;
 
   /* ---- who is watching ---- */
   try {
@@ -1015,6 +1049,7 @@ async function renderPerformance() {
     const pick = g => ages.map(a => { const hit = rows.find(r => r[0] === a && r[1] === g); return hit ? hit[2] : 0; });
     perfChart('p_demo', 'bar', ages.map(a => a.replace('age', '')), [
       { label: 'Female', data: pick('female'), backgroundColor: '#FF2E97', borderRadius: 4 },
+    if (late()) return;
       { label: 'Male', data: pick('male'), backgroundColor: '#00F0FF', borderRadius: 4 }
     ], { scales: { x: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 } }, grid: { display: false } },
                    y: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.05)' } } } });
@@ -1028,6 +1063,7 @@ async function renderPerformance() {
       { label: 'Gained', data: rows.map(r => r[1]), backgroundColor: '#B6FF3C', borderRadius: 3 },
       { label: 'Lost', data: rows.map(r => -r[2]), backgroundColor: '#ff6b6b', borderRadius: 3 }
     ], { scales: { x: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 }, maxRotation: 0, autoSkip: true }, grid: { display: false } },
+    if (late()) return;
                    y: { stacked: true, ticks: { color: '#7E8AA6', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.05)' } } } });
   } catch (e) { console.warn('subs series', e); }
   drawMoney();
@@ -1035,12 +1071,13 @@ async function renderPerformance() {
 
 /* Its own function because a channel with no views in the window stops above,
    and that used to take the earnings button away with the charts. */
+  if (late()) return;
 async function drawMoney() {
   /* ---- money ----
      The one number a fabricated dashboard is most tempting to invent, so it is
      the one to be strictest about. Three honest outcomes: a real figure, "not
      monetised yet", or "you did not grant that permission". Never a zero. */
-  const money = document.getElementById('moneyBox');
+  const money = document.getElementById('moneyBox'), run = perfRun;
   try {
     const j = await yta({ metrics: 'estimatedRevenue,estimatedAdRevenue,cpm' });
     const r = (j.rows && j.rows[0]) || [0, 0, 0];
@@ -1048,7 +1085,8 @@ async function drawMoney() {
     money.innerHTML = r[0] > 0
       ? 'Estimated revenue over these ' + perfDays + ' days: <b>$' + r[0].toFixed(2) + '</b>' +
         (r[2] ? ' &nbsp;·&nbsp; CPM $' + r[2].toFixed(2) : '') +
-        '<br><span style="color:#7E8AA6;font-size:0.8rem">YouTube\'s own estimate, before their share and before tax.</span>'
+    if (run !== perfRun) return;
+        '<br><span style="color:#7E8AA6;font-size:0.8rem">YouTube\'s own estimate of what you earn: after its share, before tax.</span>'
       : 'No revenue in this period. That is normal until a channel is in the YouTube Partner Programme — ' +
         'you need 1,000 subscribers and 4,000 watch hours (or 10M Shorts views) to apply.';
   } catch (e) {
@@ -1057,7 +1095,9 @@ async function drawMoney() {
     let asked = false;
     try { asked = !!(JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null') || {}).money; } catch (e2) {}
     const refused = e.code === 403 || /scope|permission|insufficient|forbidden/i.test(e.message || '');
+    if (run !== perfRun) return;
     money.innerHTML = asked && refused
+    if (ncYtGone(e)) { money.innerHTML = YT_GONE + ' Press <a href="#" onclick="ncReconnect();return false;" style="color:#00F0FF">reconnect</a>' + ' and it carries on.'; return; }
       ? 'YouTube did not give any earnings for this channel. That is normal until a channel is in the YouTube Partner Programme. ' +
         'If you left the earnings box unticked on Google\'s screen, <a href="#" onclick="ncReconnect(\'money\');return false;" style="color:#00F0FF">ask again</a>.'
       : /scope|permission|insufficient|forbidden/i.test(e.message || '') || e.code === 403
@@ -1082,7 +1122,9 @@ async function fetchUploads(channel, max) {
     && channel.contentDetails.relatedPlaylists.uploads;
   if (!pl) return [];
   const items = await yt('playlistItems?part=contentDetails,snippet&playlistId=' + pl + '&maxResults=' + (max || 50));
-  if (!items.items) return [];
+  /* "No uploads" is something to say only when YouTube said it. */
+  if (items.error) { const e = new Error(items.error.message || ''); e.code = items.error.code; throw e; }
+  if (!items.items || !items.items.length) return [];
   const ids = items.items.map(i => i.contentDetails.videoId).join(',');
   const vs = await yt('videos?part=statistics,snippet&id=' + ids);
   return (vs.items || []).map(v => {
@@ -1090,6 +1132,9 @@ async function fetchUploads(channel, max) {
        date come from — so the thumbnail costs nothing extra. The Videos tab
        needs it; medium is 320x180 and is plenty at card size, with high as the
        fallback for the few videos that have no medium. */
+  if (vs.error) { const e = new Error(vs.error.message || ''); e.code = vs.error.code; throw e; }
+  /* a channel can hide its likes, or switch comments off: then there is no number, and that is not 0 */
+  const n = x => x === undefined ? null : parseInt(x, 10) || 0;
     const th = (v.snippet.thumbnails) || {};
     return {
       id: v.id,
@@ -1097,9 +1142,9 @@ async function fetchUploads(channel, max) {
       date: new Date(v.snippet.publishedAt),
       thumb: (th.medium && th.medium.url) || (th.high && th.high.url) ||
              (th.default && th.default.url) || '',
-      views: parseInt(v.statistics.viewCount || 0),
-      likes: parseInt(v.statistics.likeCount || 0),
-      comments: parseInt(v.statistics.commentCount || 0)
+      views: n(v.statistics.viewCount),
+      likes: n(v.statistics.likeCount),
+      comments: n(v.statistics.commentCount)
     };
   });
 }
