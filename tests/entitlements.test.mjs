@@ -164,6 +164,7 @@ test('a certificate needs the course and work that was not all typed in one go',
   await at(now + 6000, async () => assert.equal((await s.call('/cert/issue', { ...a, tier: 'Master Certificate', name: 'Ana' })).j.error, 'not earned yet'));
   for (let d = 1; d <= 3; d++) await at(now + d * DAY, () => s.call('/save', { key: a.key, data: { ...data, nc_ideas: 'x' + d } }));
   await at(now + 4 * DAY, async () => {
+    assert.equal((await s.call('/cert/issue', { ...a, tier: 'Master Certificate', name: 'kontol' })).status, 400, 'R4ACC-16: not a name');
     const c = (await s.call('/cert/issue', { ...a, tier: 'Master Certificate', name: 'Ana' })).j;
     assert.ok(c.serial, JSON.stringify(c));
     assert.equal((await s.call('/cert/verify?c=' + c.serial)).j.valid, true);

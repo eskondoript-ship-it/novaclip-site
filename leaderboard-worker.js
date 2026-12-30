@@ -1488,6 +1488,10 @@ async function setBarred(env, code, on) {
   barredMem = { at: Date.now(), list };
 }
 
+/* What a reporter wrote, whole. It was cut at 24 letters, the length of a name:
+   "dia terus menerus menghina adik saya dan minta foto" lost the photos. */
+const REASON_MAX = 200;
+const addReason = (row, words) => { const w = cleanLine(words, REASON_MAX); if (w && !String(row.reason || '').includes(w)) row.reason = (row.reason ? row.reason + ' / ' : '').concat(w).slice(0, 600); };
 async function modRow(env, row) {
   const queue = (await env.DB.get('mod:queue', 'json')) || [];
   queue.unshift({ postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', ...row });
@@ -1569,8 +1573,8 @@ function onePhone(v) {
    ''. */
 function flooding(posts, code, text, now, under) {
   if (/(.)\1{9,}/.test(text)) return 'a wall of one character';
-  const letters = text.replace(/[^a-z]/gi, '');
-  if (letters.length > 14 && letters === letters.toUpperCase()) return 'shouting in capitals';
+  /* Capitals are let through: "MANTAP BANGET EDITANNYA", said once, was told it
+     was flooding. */
   /* "semangat ya!" under three people's posts is being kind three times, and
      "makasih" to everybody under your own post is thanking them. A short reply
      with no link in it is counted per post, and not at all under your own; a
@@ -2003,8 +2007,10 @@ const ACADEMY_MAX_LISTINGS = 12;       /* per account, so nobody floods the shel
 
 const cleanLine = (v, n) => String(v == null ? '' : v)
   .replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-const cleanText = (v, n) => String(v == null ? '' : v)
-  .replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/[ \t]+/g, ' ')
+/* Lines are kept, and so are < and >: every page escapes what it prints. This
+   made one block of a lesson written as steps, and "volume < 50" lost its sign. */
+const cleanText = (v, n) => String(v == null ? '' : v).replace(/\r\n?/g, '\n')
+  .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/ +/g, ' ').replace(/ ?\n ?/g, '\n')
   .replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
 const cleanCat = (v) => ACADEMY_CATS.includes(String(v)) ? String(v) : 'other';
 const cleanLevel = (v) => ACADEMY_LEVELS.includes(String(v)) ? String(v) : 'starter';
@@ -2083,33 +2089,6 @@ const PROF_TAG_MAX  = 90;
 const PROF_BIO_MAX  = 600;
 const LESSON_DESC_MAX = 1200;
 
-/* The platform names are deliberately only the ones that exist to carry
-   private messages. "tiktok", "instagram" and "youtube" are left out on
-   purpose: they are what these lessons are ABOUT, and refusing a bio for
-   saying "I edit TikToks" is a false accusation that teaches somebody the
-   check is nonsense. */
-const CONTACT_TESTS = [
-  [/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i,                        'an email address'],
-  [/\b(?:https?:\/\/|www\.)\S+/i,                                   'a link'],
-  [/\b[a-z0-9-]{2,}\.(?:com|net|org|io|gg|me|tv|co|id|ly|pt|es|uk|br|app|xyz|link|to|site|bio|ee|live|chat|info|shop|online)\b(?!\.\w)/i,
-                                                                    'a web address'],
-  [/(?:^|[\s(])@[a-z0-9._]{3,}/i,                                   'an @ handle'],
-  [/\b(?:discord|snapchat|snap\s?chat|telegram|whatsapp|whats\s?app|kik|skype|wickr|viber)\b/i,
-                                                                    'somewhere to be messaged privately'],
-  [/\b(?:add|dm|message|msg|text|call|ring)\s+me\b/i,               'a way to be contacted off NovaClip']
-];
-
-/* A phone number, found by how many digits are in a run rather than by shape,
-   because every country writes them differently. Nine to fifteen is a phone;
-   a subscriber count, a year and a frame rate are all shorter. */
-function digitRunLooksLikePhone(text) {
-  const runs = String(text || '').match(/[+()\d][\d\s().\-+]{6,}\d/g) || [];
-  return runs.some(r => {
-    const d = r.replace(/\D/g, '').length;
-    return d >= 9 && d <= 15;
-  });
-}
-
 /* In the body of a lesson a long run of digits is mostly timecodes, so there it
    takes more to be a phone number: it starts like one (+62, 08), or it is one
    unbroken run, or the words before it say so. Timecodes come in twos. */
@@ -2120,7 +2099,7 @@ function phoneInProse(text) {
     if (d.length < 9 || d.length > 15) continue;
     const twos = run.split(/[\s.-]+/).every((x) => x.length === 2) || /^\d{1,3}(?:[., ]\d{3})+$/.test(run);
     const before = text.slice(Math.max(0, m.index - 28), m.index);
-    if (/^\(?\+/.test(run) || (!twos && /^\(?0[1-9]/.test(run)) || /^\d{10,}$/.test(run)
+    if (/^\(?\+/.test(run) || (!twos && /^\(?0[1-9]/.test(run)) || /^08[\s.-]?[1-9]\d[\s.-]\d\d[\s.-]\d\d[\s.-]\d\d/.test(run) || /^\d{10,}$/.test(run)
       || /\b(?:wa|whats\s?app|hp|telp?|telepon|phone|number|no\.?|nomor|nomer|call|text|sms|contact|hubungi)\W*(?:me|aku|saya|is|at|on|ku)?\W*$/i.test(before)) return true;
   }
   return false;
@@ -2133,13 +2112,17 @@ function phoneInProse(text) {
    six thousand words of instructions it is the instructions. The patterns
    that actually matter — an address, a handle, a messaging app — are checked
    everywhere. */
+/* The same reading as a post, so there is one list and not two: this had its own,
+   which passed "WA aku ya kalau bingung" and refused "discord server is fun". In
+   a lesson, long runs of digits are taken out first (phoneInProse has looked at
+   them), and so are the things on a page that are called a line. */
 function contactIn(text, checkDigits) {
   const t = String(text || '');
   if (!t) return '';
-  for (const [re, what] of CONTACT_TESTS) if (re.test(t)) return what;
-  if (/\b(?:ig|insta(?:gram)?|line|wa|tele|dc|snap|tiktok)\s*(?:id|username|user|akun|saya|aku|ku|gue|is)?\s*[:=]\s*@?[a-z0-9._]{3,}/i.test(t) || /\bid line\b|\bline id\b/i.test(t)) return 'a name on another app';
-  if (checkDigits !== false ? digitRunLooksLikePhone(t) : phoneInProse(t)) return 'a phone number';
-  return '';
+  if (checkDigits !== false) return screen(t).kind === 'contact' ? 'a way to be reached outside NovaClip' : '';
+  if (phoneInProse(t)) return 'a phone number';
+  const prose = t.replace(/[+(]?\d[\d\s().,:\-]{7,}\d/g, ' ').replace(/\bline (?:height|spacing|art|breaks?|tool|width|thickness|animation|chart|graph|up|\d+)\b/gi, ' ');
+  return prose.split(/\n+/).some((l) => screen(l).kind === 'contact') ? 'a way to be reached outside NovaClip' : '';
 }
 
 async function profileOf(env, code) {
@@ -3294,6 +3277,8 @@ async function handle(request, env, ctx, tally) {
       if (missing.length) return json({ error: 'not earned yet', missing }, 403);
 
       const name = cleanHolder(body.name);
+      /* The verify page shows this name to anybody who types the number. */
+      if (['swear', 'abuse', 'sexual', 'grooming', 'contact'].includes(screen(name).kind)) return json({ error: 'that name cannot go on a certificate' }, 400);
       /* A DATE, not a timestamp: it is what the certificate prints, and asking
          twice on the same day has to give the same number back rather than
          minting a second credential for the same work. */
@@ -3553,6 +3538,9 @@ async function handle(request, env, ctx, tally) {
           const w = await wallet(env, code); w.bal += back; w.spent = Math.max(0, w.spent - back);
           await walletPut(env, code, w);
         }
+        /* and somebody's one free first lesson, if this is what it went on */
+        const spent = await env.DB.get('free:' + code, 'json');
+        if (spent && spent.id === id) await env.DB.delete('free:' + code);
         return json({ error: 'that lesson was taken down', detail: ord.coins > 0 ? 'the ' + ord.coins + ' NovaCoins you paid for it are back in your wallet' : '', refunded: back }, 410);
       }
       if (row.hidden && !(bought || owner)) return json({ error: 'no such lesson' }, 404);
@@ -4430,7 +4418,7 @@ async function handle(request, env, ctx, tally) {
       for (const id of mine) {
         const row = await env.DB.get('lst:' + id, 'json');
         if (row) rows.push({ id: row.id, title: row.title, price: row.price, coins: row.coins,
-                             coinsOnly: row.coinsOnly, cat: row.cat, hidden: !!row.hidden, at: row.at,
+                             coinsOnly: row.coinsOnly, cat: row.cat, hidden: !!row.hidden, pulled: !!row.pulled, at: row.at,
                              /* Which one of yours is the shop window. Worth
                                 saying out loud, because it is decided by what
                                 you published first rather than chosen. */
@@ -4520,7 +4508,7 @@ async function handle(request, env, ctx, tally) {
       const real = (g, rows) => (rows || []).filter((r) => r.score >= GAMES[g].min && r.score <= GAMES[g].max && (r.ok || screen(r.name).ok)).map((r) => ({ ...r, ok: 1 }));
       /* `ok` says the name was read when it was stored, so that a look at the board,
          which an open page asks for every few seconds, does not read 25 of them. */
-      const shown = (rows) => rows.map(({ ok, ...r }) => r);
+      const shown = (rows) => rows.map(({ ok, a, ...r }) => r);
 
       if (request.method === 'GET') {
         const g = cleanGame(url.searchParams.get('game'));
@@ -4585,9 +4573,17 @@ async function handle(request, env, ctx, tally) {
           const cur = best.get(r.name);
           if (!cur || better(r.score, cur.score)) best.set(r.name, r);
         }
+        /* ONE ROW FOR ONE ACCOUNT, under whatever name it plays today. One account
+           under three names had the first three places. */
+        const acct = (await sha256Hex('score|' + mine0)).slice(0, 12);
+        const others = [...best.values()].filter((r) => r.a === acct && r.name !== wanted);
+        if (others.some((r) => !better(score, r.score))) {
+          return json({ ok: true, improved: false, rank: rows.findIndex((r) => r.a === acct) + 1, dir: spec.dir, label: spec.label, board: shown(rows) });
+        }
+        for (const r of others) best.delete(r.name);
         const mine = best.get(wanted);
         const improved = !mine || better(score, mine.score);
-        if (improved) best.set(wanted, { name: wanted, score: score, at: Date.now(), ok: 1 });
+        if (improved) best.set(wanted, { name: wanted, score: score, at: Date.now(), ok: 1, a: acct });
 
         const top = [...best.values()]
           .sort((a, b) => (spec.dir === 'low' ? a.score - b.score : b.score - a.score) || a.at - b.at)
@@ -4668,12 +4664,21 @@ async function handle(request, env, ctx, tally) {
         if (had) {
           had.by = Array.isArray(had.by) ? had.by : [];
           if (had.by.includes(who) || had.by.length >= 25) return json({ ok: true, already: true });
-          had.by.push(who); had.count = (had.count || 1) + 1; had.at = Date.now();
+          had.by.push(who); addReason(had, body.reason); had.count = (had.count || 1) + 1; had.at = Date.now();
           await env.DB.put('mod:queue', JSON.stringify(q));
           return json({ ok: true });
         }
-        await modRow(env, { kind: 'lesson', lesson: l.id, room: 'academy', reason: cleanName(body.reason || 'Not specified').slice(0, 60), code: l.code,
+        await modRow(env, { kind: 'lesson', lesson: l.id, room: 'academy', reason: cleanLine(body.reason, REASON_MAX) || 'Not specified', code: l.code,
           text: (l.title + ' \u2014 ' + (l.blurb || '') + '\n' + (l.desc || '') + '\n' + (l.content || '')).slice(0, 1500), name: (await publicTeacher(env, l.code)).by, by: [who] });
+        return json({ ok: true });
+      }
+      /* A friend request, which is a line from a stranger to one child. */
+      if (body.friend) {
+        const me = await proves(env, body), them = me && await env.DB.get('hnd:' + cleanHandle(body.friend));
+        const q = them ? (await env.DB.get('frq:' + me, 'json')) || [] : [], asked = q.find((x) => x.code === them);
+        if (!asked) return json({ error: 'that request is not there any more' }, 404);
+        await modRow(env, { kind: 'request', room: 'friends', reason: cleanLine(body.reason, REASON_MAX) || 'Not specified', text: asked.name, name: asked.name, code: them, by: [who] });
+        await env.DB.put('frq:' + me, JSON.stringify(q.filter((x) => x.code !== them)));
         return json({ ok: true });
       }
       const id = String(body.postId || '');
@@ -4704,6 +4709,7 @@ async function handle(request, env, ctx, tally) {
         if (found.by.includes(who) || found.by.length >= 25) return json({ ok: true, already: true });
         found.by.push(who);
         found.count = (found.count || 1) + 1;
+        addReason(found, body.reason);
         found.at = Date.now();
         /* SOMEBODY NEW IS ASKING, SO SOMEBODY HAS TO LOOK AGAIN. The count went
            up and the row stayed closed: dismissed once, a second child's report
@@ -4715,12 +4721,12 @@ async function handle(request, env, ctx, tally) {
            that is on the wall, so that is what the row becomes. */
         if (found.state !== 'open' && found.state !== 'hidden') {
           found.state = 'open';
-          if (found.kind === 'held') { delete found.kind; found.reason = cleanName(body.reason || 'Not specified').slice(0, 60); found.room = room; if (rid) found.re = id; }
+          if (found.kind === 'held') { delete found.kind; found.reason = cleanLine(body.reason, REASON_MAX) || 'Not specified'; found.room = room; if (rid) found.re = id; }
         }
       } else {
         queue.unshift({
           postId: about, room, ...(rid ? { re: id } : {}),
-          reason: cleanName(body.reason || 'Not specified').slice(0, 60),
+          reason: cleanLine(body.reason, REASON_MAX) || 'Not specified',
           note: String(body.note || '').replace(/[\x00-\x1f]/g, '').slice(0, 200),
           /* What was reported, as it was: deleting the post does not empty the
              report. `code` stays on this side (see /mod/queue): without it, taking
@@ -4787,6 +4793,10 @@ async function handle(request, env, ctx, tally) {
       } else if (act === 'post') {
         /* A message the model held back, and a person says is fine. */
         if (!row || row.kind !== 'held' || row.state !== 'open' || !row.code) return json({ error: 'that one is not waiting' }, 400);
+        if (String(row.room).startsWith('g-')) {
+          const grp = await env.DB.get('grp:' + String(row.room).slice(2), 'json');
+          if (!grp || !grp.members.includes(row.code)) return json({ error: 'they are not in that group any more' }, 400);
+        }
         const key = 'feed:' + row.room, feed = (await env.DB.get(key, 'json')) || [];
         if (row.re) {
           /* It was a reply, so it becomes a reply. If the post has gone or the

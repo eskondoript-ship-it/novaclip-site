@@ -709,7 +709,7 @@
     });
   }
 
-  var KINDS = { appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED', lesson: 'LESSON' };
+  var KINDS = { appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED', lesson: 'LESSON', request: 'FRIEND REQUEST' };
   function renderMod(zone, out) {
     var open = (out.queue || []).filter(function (r) { return r.state === 'open'; });
     zone.innerHTML =

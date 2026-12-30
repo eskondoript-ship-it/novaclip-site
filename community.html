@@ -145,6 +145,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   font-size:17px;background:linear-gradient(120deg,var(--violet),var(--cyan))}
 .fr .nm{flex:1;min-width:0;font-weight:580;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fr .cd{font:600 12px/1 ui-monospace,monospace;color:var(--nc-dim,#5C6883)}
+/* on a phone the buttons go under the name: three of them were off the screen */
+@media(max-width:560px){.fr{flex-wrap:wrap}.fr .nm{flex:1 1 calc(100% - 60px)}.fr .mini{min-height:40px}}
 .empty{padding:30px 18px;text-align:center;color:var(--dim);font-size:14px;
   border:1px dashed var(--line);border-radius:15px}
 
@@ -248,7 +250,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         <input type='text' id='grName' maxlength='24' placeholder='e.g. Year 10 editors'>
         <div class='row'><button class='go' id='grMake'>Create</button></div>
         <label class='f' for='grJoin'>Or join one with its code</label>
-        <input type='text' id='grJoin' placeholder='8 letters and numbers' autocomplete='off'>
+        <input type='text' id='grJoin' placeholder='8 letters and numbers' autocomplete='off' autocapitalize='none' spellcheck='false'>
         <div class='row'><button class='alt' id='grJoinBtn'>Join</button></div>
         <div class='say' id='grSay'></div>
       </div>
@@ -367,6 +369,10 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   let room = 'main';
   $('say').oninput = () => { $('cSay').textContent = $('say').value.length + ' / 400'; };
 
+  /* An uploaded picture or a 3D one is never sent, only an emoji is, and what was
+     stored before that is the first eight letters of a picture's address. */
+  const faceOf = f => esc(!f || /^data/.test(f) ? '⭐' : f);
+
   function drawPosts(posts) {
     if (!posts || !posts.length) {
       $('posts').innerHTML = '<div class="empty">Nothing here yet. Say the first thing.</div>';
@@ -380,9 +386,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         const h = Math.round(m / 60);
         return h < 24 ? h + 'h ago' : Math.round(h / 24) + 'd ago';
       })();
-      const face = String(p.face || '⭐').startsWith('data:')
-        ? '<span class="face"><img src="' + esc(p.face) + '" alt=""></span>'
-        : '<span class="face">' + esc(p.face || '⭐') + '</span>';
+      const face = '<span class="face">' + faceOf(p.face) + '</span>';
       return '<div class="post">' + face + '<div class="bd"><div class="hd">' +
         '<span class="nm">' + esc(p.name) + '</span>' +
         (p.mine ? '<span class="tag">YOU</span>' : '') +
@@ -393,7 +397,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         '</div>';
     }).join('');
     $('posts').querySelectorAll('.del').forEach(b => b.onclick = async () => {
-      try { drawPosts((await api('/post/delete', { room: room, id: b.dataset.id })).posts); }
+      const here = room;
+      try { const left = (await api('/post/delete', { room: here, id: b.dataset.id })).posts; if (here === room) drawPosts(left); }
       catch (e) { if (!handleSuspension(e)) say('postSay', 'no', 'Could not delete', e.error || ''); }
     });
     /* A group is where bullying happens out of sight, and it had no way to tell
@@ -408,9 +413,14 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   }
 
   async function loadFeed() {
+    /* The answer for a room that is not the one on the screen any more is
+       dropped: a group's messages used to appear under "Everyone". */
+    const asked = room;
     try {
-      drawPosts((await api('/feed', { room: room })).posts);
+      const got = (await api('/feed', { room: asked })).posts;
+      if (asked === room) drawPosts(got);
     } catch (e) {
+      if (asked !== room) return;
       $('posts').innerHTML = '<div class="empty">' + (e && e.__status === 403 ? 'Only people in this group can read it.' : 'Could not reach the server.') + '</div>';
     }
   }
@@ -421,10 +431,10 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     $('postBtn').disabled = true;
     say('postSay', 'wait', 'Posting…', '');
     try {
-      const out = await api('/post', { room: room, text: text });
+      const here = room, out = await api('/post', { room: here, text: text });
       $('say').value = ''; $('cSay').textContent = '0 / 400';
       say('postSay', 'yes', 'Posted', '');
-      drawPosts(out.posts);
+      if (here === room) drawPosts(out.posts);
       if (window.addPts) addPts(2);
     } catch (e) {
       if (!handleSuspension(e)) say('postSay', 'no', 'Not posted', e.why || e.detail || e.error || 'The server refused it.');
@@ -444,6 +454,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   };
 
   /* ---- friends ----------------------------------------------------------- */
+  /* A list that did not come is not an empty list. */
+  const notNow = e => '<div class="empty">Could not load this. ' + esc((e && (e.why || e.detail || e.error)) || 'Check your connection and open this page again.') + '</div>';
   async function loadFriends() {
     try {
       const out = await api('/friends', {});
@@ -452,14 +464,15 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       $('reqCount').textContent = out.requests.length ? out.requests.length + ' waiting' : '';
 
       $('reqs').innerHTML = out.requests.length ? out.requests.map(f =>
-        '<div class="fr"><span class="face">' + esc(f.face) + '</span>' +
+        '<div class="fr"><span class="face">' + faceOf(f.face) + '</span>' +
         '<span class="nm">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
         '<button class="mini" data-ok="' + esc(f.id) + '">Accept</button>' +
-        '<button class="mini bad" data-no="' + esc(f.id) + '">Ignore</button></div>').join('')
+        '<button class="mini bad" data-no="' + esc(f.id) + '">Ignore</button>' +
+        '<button class="mini" data-rq="' + esc(f.id) + '">Report</button></div>').join('')
         : '<div class="empty">No requests.</div>';
 
       $('friends').innerHTML = out.friends.length ? out.friends.map(f =>
-        '<div class="fr"><span class="face">' + esc(f.face) + '</span>' +
+        '<div class="fr"><span class="face">' + faceOf(f.face) + '</span>' +
         '<span class="nm">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
         '<button class="mini bad" data-rm="' + esc(f.id) + '">Remove</button></div>').join('')
         : '<div class="empty">Nobody yet. Swap friend codes with someone you know.</div>';
@@ -471,8 +484,14 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         });
       wire('data-ok', c => api('/friends/accept', { friend: c }));
       wire('data-no', c => api('/friends/remove', { friend: c }));
+      wire('data-rq', c => {
+        const why = prompt('What is wrong with this request?', '');
+        if (why === null) return;
+        return api('/report', { friend: c, reason: why || 'Not specified' }).then(() =>
+          say('frSay', 'yes', 'Reported', 'A moderator will look at it. The request is gone from your list.'));
+      });
       wire('data-rm', c => api('/friends/remove', { friend: c }));
-    } catch (e) { handleSuspension(e); }
+    } catch (e) { if (!handleSuspension(e)) $('reqs').innerHTML = notNow(e); }
   }
 
   $('frAdd').onclick = async () => {
@@ -521,7 +540,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
           loadGroups();
         } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not leave', e.error || ''); }
       });
-    } catch (e) { handleSuspension(e); }
+    } catch (e) { if (!handleSuspension(e)) $('groups').innerHTML = notNow(e); }
   }
 
   $('grMake').onclick = async () => {

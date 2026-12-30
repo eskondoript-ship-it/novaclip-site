@@ -100,13 +100,16 @@
   mineToo();
 
   /* --------------------------------------------------------------- the shelf */
+  /* Two quick presses on a slow line: only the newest one is drawn. */
+  var asked = { shelf: 0, read: 0 };
   function shelf() {
-    var cat = $('cat').value;
+    var cat = $('cat').value, turn = ++asked.shelf;
     var note = $('shelfnote');
     $('shelf').innerHTML = '';
     note.textContent = 'Loading…';
     window.ncApi('/academy/list' + (cat ? '?cat=' + encodeURIComponent(cat) : ''))
       .then(function (rows) {
+        if (turn !== asked.shelf) return;
         if (!rows.length) {
           note.textContent = 'Nothing here yet. If you have a certificate, the Teach tab is how it gets here.';
           acTiles(0);
@@ -137,12 +140,14 @@
           b.onclick = function () { read(b.getAttribute('data-id')); };
         });
       })
-      .catch(function (e) { note.textContent = (e.unreachable ? e.message : 'Could not reach the Academy: ' + e.message); });
+      .catch(function (e) { if (turn === asked.shelf) note.textContent = (e.unreachable ? e.message : 'Could not reach the Academy: ' + e.message); });
   }
 
   /* ------------------------------------------------------------- one lesson */
   function read(id) {
+    var turn = ++asked.read;
     api('/academy/item', { id: id }).then(function (row) {
+      if (turn !== asked.read) return;
       $('readcard').hidden = false;
       $('r-title').textContent = row.title;
       $('r-who').innerHTML = esc(row.by) +
@@ -160,7 +165,22 @@
       $('r-body').textContent = row.content;
       var out = $('r-out');
       out.innerHTML = '';
-      if (row.open) {
+      if (row.open && !row.owner && !row.bought) {
+        /* NOTHING TO PAY IS NOT THE SAME AS YOURS. It said "Yours to keep" and kept
+           nothing: gone from the list, and gone when the teacher took it down. */
+        out.innerHTML = '<p class="muted">Free to read.' + (signedIn() ? ' Keep it, and it stays yours if the teacher takes it down, and you can rate it.' : '') + '</p>';
+        if (signedIn()) {
+          var kb = document.createElement('button');
+          kb.className = 'go'; kb.id = 'r-keep'; kb.textContent = 'Keep it';
+          kb.onclick = function () {
+            kb.disabled = true;
+            api('/academy/buy', { id: id }).then(function () { read(id); }).catch(function (e) {
+              kb.disabled = false; out.insertAdjacentHTML('beforeend', '<p class="muted">' + esc(e.message) + '</p>');
+            });
+          };
+          out.appendChild(kb);
+        }
+      } else if (row.open) {
         out.innerHTML = '<p class="muted">' + (row.owner ? 'This is yours.' : row.down ? 'Yours to keep. It is not on the shelf any more, but you still have it.' : 'Yours to keep.') + '</p>';
         /* Rating belongs to the person who has the lesson, and belongs here,
            where they have just read it. */
@@ -233,6 +253,7 @@
       }
       $('readcard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }).catch(function (e) {
+      if (turn !== asked.read) return;
       $('readcard').hidden = false;
       $('r-title').textContent = ''; $('r-who').textContent = ''; $('r-teacher').textContent = ''; $('r-out').textContent = '';
       $('r-body').textContent = 'Could not open that lesson: ' + e.message + (e.detail ? ' \u2014 ' + e.detail : '');
@@ -479,7 +500,8 @@
         return '<div class="mine"><span class="grow">' + esc(l.title) +
           (l.firstFree && !l.hidden ? ' <span class="freepill">free first lesson</span>' : '') +
           '</span>' +
-          (l.hidden ? '<span class="pill">taken down</span>'
+          (l.pulled ? '<span class="pill">taken down by a moderator</span><a href="report.html">Ask why</a>'
+           : l.hidden ? '<span class="pill">taken down</span>'
                     : '<button data-off="' + esc(l.id) + '">Take it down</button>') +
           '<span class="pill">' + (l.price > 0 ? '&euro;' + l.price.toFixed(2) : l.coins + ' coins') +
           '</span></div>';
@@ -495,7 +517,9 @@
       }
       [].forEach.call($('mine').querySelectorAll('button[data-off]'), function (b) {
         b.onclick = function () {
-          api('/academy/unpublish', { id: b.getAttribute('data-off') }).then(function () { mine(); shelf(); });
+          b.disabled = true;
+          api('/academy/unpublish', { id: b.getAttribute('data-off') }).then(function () { mine(); shelf(); })
+            .catch(function (e) { b.disabled = false; $('mine').insertAdjacentHTML('beforeend', '<p class="muted" role="alert">It is still up: ' + esc(e.message) + '</p>'); });
         };
       });
       $('earn').innerHTML =
@@ -593,10 +617,16 @@
         };
       });
     }).catch(function () {});
+    balance();
+  }
+  /* Asked when the page opens as well: the tile on top said a dash until somebody
+     found the NovaCoins tab, and went on saying it afterwards. */
+  function balance() {
     if (signedIn()) {
       api('/coins/balance', {}).then(function (w) {
         var el = $('balance');
         if (el) el.textContent = w.bal + ' NovaCoins';
+        var tile = $('acCoins'); if (tile) tile.textContent = w.bal + ' NovaCoins';
       }).catch(function () {});
     }
   }
@@ -692,6 +722,7 @@
       $('pane-coins').hidden = false; $('pane-learn').hidden = true; $('pane-teach').hidden = true;
       coins();
     };
+    balance();
     $('publish').onclick = publish;
     acCats();
     /* The phrase layer rewrites the <option> text after load, so the list is

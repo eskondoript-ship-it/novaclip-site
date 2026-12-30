@@ -130,3 +130,51 @@ test('R5-26, R4AI-02: a harmless-looking meeting is held for a person with no wa
   await post(s, a, 'lets meet in minecraft tonight');
   assert.equal((await s.call('/post', { ...a, text: 'mau pulsa gratis? kirim foto' })).j.warning, 1, 'control');
 });
+
+const lesson = { title: 'Cutting on the beat', blurb: 'Make cuts land with the music', desc: 'You will learn to mark beats.', cat: 'editing', level: 'starter', price: 0, coins: 0, content: 'Mark the beats first: 00 01 30 00 02 45 00 04 10 00 05 55. Then cut at 1920 x 1080, 60 fps, 12000 kbps. Move each clip to the nearest mark and listen again.' };
+const teacher = async (s) => { const a = await s.user('Ana'); s.map.set('teach:' + s.bare(a.code), JSON.stringify({ ok: true, by: 'pin', age: 15, at: 1 })); s.map.set('certof:' + a.key, JSON.stringify({ serial: 'NC-ED-X', tier: 'basic', iso: '2026-01-01', name: 'Ana' })); return a; };
+test('R4SOC-08: a lesson carries no way to be reached, and a harmless one is taken', async () => {
+  const s = await setup(), a = await teacher(s), pub = (more) => s.call('/academy/publish', { ...a, ...lesson, ...more });
+  for (const x of ['WA aku ya kalau bingung', 'line ku budi99', 'add line gue budi', 'ig ayu_cantik', 'my insta is ayucantik', 'dc ku rafi#1234', 'kita pindah ke wa yuk', 'lanjut di wa aja', 'minta wa dong', 'bagi nomer hp dong', 'nol delapan satu dua tiga empat lima enam tujuh', '08 12 34 56 78 90', 'budi at gmail dot com'])
+    { assert.equal((await pub({ content: lesson.content + '\n' + x })).status, 400, 'body: ' + x); assert.equal((await pub({ desc: x })).status, 400, 'description: ' + x); }
+  for (const x of ['cek youtube.com/watch?v=abc', 'buka novaclip.org', 'discord server is fun', 'whatsapp bass sound lucu', 'Set the line height to 120', 'cut at 1, 4, 9, 16, 25, 36, 49, 64, 81'])
+    assert.equal((await pub({ content: lesson.content + '\n' + x })).status, 200, x);
+});
+test('R4SOC-10: a lesson keeps its lines and its signs', async () => {
+  const s = await setup(), a = await teacher(s), steps = 'Langkah 1: buka editor dan pilih klip yang mau dipotong.\r\nLangkah 2: pilih klip.\n\n\n\n- satu\n- dua\nJika volume < 50 naikkan, jika > 80 turunkan lagi.';
+  const id = (await s.call('/academy/publish', { ...a, ...lesson, content: steps })).j.id;
+  assert.equal((await s.call('/academy/item', { ...a, id })).j.content, 'Langkah 1: buka editor dan pilih klip yang mau dipotong.\nLangkah 2: pilih klip.\n\n- satu\n- dua\nJika volume < 50 naikkan, jika > 80 turunkan lagi.');
+});
+test('R4SOC-12: a free first lesson that is taken down gives the free claim back', async () => {
+  const s = await setup(), a = await teacher(s), b = await s.user('Budi'), m = await mod(s), id = (await s.call('/academy/publish', { ...a, ...lesson, coins: 5 })).j.id;
+  assert.equal((await s.call('/academy/free', { ...b, id })).status, 200);
+  await s.call('/report', { ...b, lesson: id, reason: 'bad' }); await s.call('/mod/act', { ...m, act: 'hide', postId: queue(s)[0].postId });
+  assert.equal((await s.call('/academy/item', { ...b, id })).status, 410); assert.ok(!s.map.has('free:' + s.bare(b.code)));
+  assert.equal((await s.call('/academy/mine', a)).j.listings[0].pulled, true, 'the teacher is told it was a moderator');
+});
+test('R4SOC-01, 05: a report is kept whole, and a friend request can be reported', async () => {
+  const s = await setup(), a = await s.user('Ana'), b = await s.user('Budi'), p = await post(s, a, 'a post'), why = 'dia terus menerus menghina adik saya dan minta foto, tolong cepat';
+  await s.call('/report', { ...b, postId: p.id, reason: why }); assert.equal(queue(s)[0].reason, why);
+  await s.call('/report', { postId: p.id, reason: 'he also asks where I live' }); assert.match(queue(s)[0].reason, /where I live/);
+  const ha = (await s.call('/friends', a)).j.handle, hb = (await s.call('/friends', b)).j.handle;
+  assert.equal((await s.call('/report', { ...a, friend: hb, reason: 'x' })).status, 404, 'control: no request, nothing to report');
+  await s.call('/friends/add', { ...b, friend: ha }); assert.equal((await s.call('/report', { ...a, friend: hb, reason: 'I do not know this person' })).status, 200);
+  assert.equal(queue(s)[0].kind, 'request'); assert.equal((await s.call('/friends', a)).j.requests.length, 0);
+  const seen = JSON.stringify((await s.call('/mod/queue', await mod(s))).j); assert.ok(!seen.includes(s.bare(b.code)));
+});
+test('R4SOC-06: capitals are not flooding', async () => {
+  const s = await setup(), a = await s.user('Ana'); await post(s, a, 'MANTAP BANGET EDITANNYA');
+  assert.equal((await s.call('/post', { ...a, text: 'aaaaaaaaaaaaaaaaaaaa' })).status, 429, 'control');
+});
+test('R4SOC-32: one account has one place on a board', async () => {
+  const s = await setup(), a = await s.user('Ana'), b = await s.user('Budi'), go = (u, name, score) => s.call('/scores', { ...u, name, game: 'aim', score });
+  await go(a, 'Ana', 50); await go(a, 'ana', 60); await go(a, 'Ana Dua', 55); await go(b, 'Budi', 40);
+  assert.deepEqual((await s.call('/scores?game=aim')).j.board.map((r) => [r.name, r.score]), [['ana', 60], ['Budi', 40]]);
+});
+test('R4SOC-34: a held message is not put in a group its writer has left', async () => {
+  const s = await setup({ AI: { run: async (_, i) => ({ response: /weird/.test(i.messages[0].content) ? 'unsafe\nS4' : 'safe' }) } }), a = await s.user('Ana'), b = await s.user('Budi'), m = await mod(s);
+  const id = (await s.call('/groups/create', { ...a, groupName: 'team edit' })).j.id; await s.call('/groups/join', { ...b, group: id });
+  await s.call('/post', { ...b, text: 'weird one', room: 'g-' + id }); await s.call('/post', { ...b, text: 'weird two', room: 'g-' + id });
+  const [two, one] = queue(s); assert.equal((await s.call('/mod/act', { ...m, act: 'post', postId: one.postId })).status, 200, 'control: still in it');
+  await s.call('/groups/leave', { ...b, group: id }); assert.equal((await s.call('/mod/act', { ...m, act: 'post', postId: two.postId })).status, 400);
+});
