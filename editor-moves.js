@@ -61,6 +61,7 @@
   function clone(o) { return typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)); }
   function rateOf(c) { var r = c && c.speed && +c.speed.rate; return r > 0 ? r : 1; }
   function assetOf(st, c) { var a = st.assets || []; for (var i = 0; i < a.length; i++) if (a[i].id === c.assetId) return a[i]; return null; }
+  function isSound(st, c) { var a = c && c.kind === 'audio' ? assetOf(st, c) : null; return !!(a && a.url); }
   function isRealVideo(st, c) { var a = c && c.kind === 'video' ? assetOf(st, c) : null; return !!(a && a.kind === 'video'); }
 
   /* ==========================================================================
@@ -554,6 +555,7 @@
      a reversed clip and then un-reversing it keeps the same pictures.
      ========================================================================== */
   var REV_MAX = 60;                       /* seconds of source, per clip */
+  var SONG_MAX = 600;                     /* the same for a sound clip */
   var revCache = {};                      /* key -> reversed asset id */
   var revBusy = {};                       /* clip id -> true */
   var revJobs = {};                       /* key -> promise of asset id */
@@ -622,27 +624,47 @@
       promise.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
     });
   }
+  /* [from, to] of a decoded sound, backwards: { planes, n, sr, loud }. It is
+     always as long as it was asked for. Where the sound ends before the picture
+     does, the missing part is silence at the FRONT of the reversed clip; left
+     out, the sound came early by that much. */
+  function backwards(ab, from, to, channels) {
+    var sr = ab.sampleRate, n = Math.max(1, Math.round((to - from) * sr)), last = Math.round(to * sr) - 1, planes = [], loud = 0;
+    for (var c = 0; c < channels; c++) {
+      var src = ab.getChannelData(Math.min(c, ab.numberOfChannels - 1)), out = new Float32Array(n);
+      for (var i = 0; i < n; i++) { var v = src[last - i] || 0; out[i] = v; if (v > loud) loud = v; else if (-v > loud) loud = -v; }
+      planes.push(out);
+    }
+    return { planes: planes, n: n, sr: sr, loud: loud };
+  }
+  function decode(blob) {
+    var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    return blob.arrayBuffer().then(function (buf) { return window.ncDecodeSound(new Ctx(2, 48000, 48000), buf); });
+  }
+  /* A SOUND CLIP, BACKWARDS, AS A FILE OF ITS OWN. Reverse on a song was heard
+     in the exported file and not in the editor, which went on playing it
+     forwards: no browser plays a file backwards. A plain WAV, so it needs no
+     encoder. */
+  function reversedSong(asset, from, to) {
+    return fetch(asset.url).then(function (r) { return r.blob(); }).then(decode).then(function (ab) {
+      var ch = Math.min(2, ab.numberOfChannels), s = backwards(ab, from, to, ch), dv = new DataView(new ArrayBuffer(44 + s.n * ch * 2));
+      [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [36, 0x64617461]].forEach(function (w) { dv.setUint32(w[0], w[1]); });   /* RIFF WAVE fmt data */
+      dv.setUint32(4, 36 + s.n * ch * 2, true); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, ch, true);
+      dv.setUint32(24, s.sr, true); dv.setUint32(28, s.sr * ch * 2, true); dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true); dv.setUint32(40, s.n * ch * 2, true);
+      for (var i = 0, o = 44; i < s.n; i++) for (var c = 0; c < ch; c++, o += 2) dv.setInt16(o, Math.max(-1, Math.min(1, s.planes[c][i])) * 32767, true);
+      return { file: new File([dv.buffer], String(asset.name || 'sound').replace(/\.[^.]+$/, '') + ' (reversed).wav', { type: 'audio/wav' }), duration: s.n / s.sr, sound: true, encoder: 'WAV' };
+    });
+  }
+
   /* The same stretch of sound, backwards, ready to encode. Null when there is
      no sound, or it cannot be read — a silent reversed clip is better than no
      reversed clip. */
   function reversedSound(blob, from, to) {
     if (!blob || blob.size > 400 * 1048576 || typeof AudioEncoder !== 'function' || typeof AudioData !== 'function') return Promise.resolve(null);
-    var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    if (!Ctx) return Promise.resolve(null);
-    return blob.arrayBuffer().then(function (buf) {
-      try { return window.ncDecodeSound(new Ctx(2, 48000, 48000), buf).catch(function () { return null; }); }
-      catch (e) { return null; }
-    }).then(function (ab) {
+    return decode(blob).then(function (ab) {
       if (!ab || !ab.numberOfChannels) return null;
-      var sr = ab.sampleRate, a = Math.max(0, Math.floor(from * sr)), b = Math.min(ab.length, Math.ceil(to * sr)), n = b - a;
-      if (n < sr * .05) return null;
-      var ch = Math.min(2, ab.numberOfChannels), planes = [], loud = 0;
-      for (var c = 0; c < 2; c++) {
-        var src = ab.getChannelData(Math.min(c, ch - 1)), out = new Float32Array(n);
-        for (var i = 0; i < n; i++) { var v = src[b - 1 - i]; out[i] = v; if (v > loud) loud = v; else if (-v > loud) loud = -v; }
-        planes.push(out);
-      }
-      if (loud < 1e-4) return null;
+      var got = backwards(ab, from, to, 2), sr = got.sr, n = got.n, planes = got.planes;
+      if (n < sr * .05 || got.loud < 1e-4) return null;
       var tries = [{ codec: 'mp4a.40.2', mux: 'aac' }, { codec: 'opus', mux: 'opus' }], k = 0;
       function next() {
         if (k >= tries.length) return null;
@@ -760,18 +782,19 @@
       store().setState({ clips: s2.clips.map(function (x) { if (x.id !== c.id || x.ncRev) return x; var n = clone(x); n.speed = Object.assign({}, n.speed, { reverse: false }); return n; }) });
       toast(why, 6000);
     }
-    if (!canReverse()) return undoFlag('This browser cannot reverse a video. Try Chrome or Edge.');
-    if (to - from > REV_MAX + .01) return undoFlag('That clip is too long to reverse in one go. Cut it to a minute or less first.');
+    var song = isSound(st, c), max = song ? SONG_MAX : REV_MAX;
+    if (!song && !canReverse()) return undoFlag('This browser cannot reverse a video. Try Chrome or Edge.');
+    if (to - from > max + .01) return undoFlag(song ? 'That sound is too long to reverse in one go. Cut it to ten minutes or less first.' : 'That clip is too long to reverse in one go. Cut it to a minute or less first.');
     if (to - from < .03) return undoFlag('There is nothing there to reverse.');
     var fps = Math.max(24, Math.min(60, Math.round((st.settings && st.settings.fps) || 30)));
     var key = revKey(a.id, from, to, fps);
     revBusy[c.id] = true;
-    var job = revCache[key] ? Promise.resolve(revCache[key]) : (revJobs[key] || (revJobs[key] = makeReversed(a, from, to, fps, function (p) {
+    var job = revCache[key] ? Promise.resolve(revCache[key]) : (revJobs[key] || (revJobs[key] = (song ? reversedSong(a, from, to) : makeReversed(a, from, to, fps, function (p) {
       toast('Reversing… ' + Math.round(p * 100) + '%', 0);
-    }).then(function (r) {
+    })).then(function (r) {
       var id = uid('asset_rev');
       var s2 = state();
-      store().setState({ assets: (s2.assets || []).concat([{ id: id, name: r.file.name, kind: 'video', url: URL.createObjectURL(r.file), duration: r.duration,
+      store().setState({ assets: (s2.assets || []).concat([{ id: id, name: r.file.name, kind: song ? 'audio' : 'video', url: URL.createObjectURL(r.file), duration: r.duration,
                                                              width: r.width, height: r.height, thumbnail: a.thumbnail || '', createdAt: Date.now(), ncReversedOf: a.id }]) });
       revCache[key] = id;
       lastEncoder = r.encoder;
@@ -817,7 +840,7 @@
         /* The copy is gone (a reload). If the original is here, make it again. */
         var orig = (st.assets || []).filter(function (a) { return a.id === c.ncRev.assetId; })[0];
         if (orig && !revBusy[c.id]) { put = put || {}; put[c.id] = { assetId: orig.id, sourceStart: c.ncRev.from, again: true }; }
-      } else if (!c.ncRev && c.speed && c.speed.reverse && !revBusy[c.id] && isRealVideo(st, c)) {
+      } else if (!c.ncRev && c.speed && c.speed.reverse && !revBusy[c.id] && (isRealVideo(st, c) || isSound(st, c))) {
         reverseClip(c);
       }
     });
@@ -1000,7 +1023,7 @@
     pose: setPose,
     encoder: function () { return lastEncoder; },
     /* for the tests */
-    _slice: sliceKeys, _mirror: mirrorKeys, _valueAt: valueAt, _reverse: makeReversed
+    _slice: sliceKeys, _mirror: mirrorKeys, _valueAt: valueAt, _reverse: makeReversed, _backwards: backwards
   };
   boot();
 })();
