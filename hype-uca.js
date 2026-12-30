@@ -214,13 +214,20 @@
   async function askAI(prompt) {
     var url = window.NC_AI_WORKER_URL;
     if (!url) throw new Error(L('No AI is set up on this site, so there is nothing to ask.', 'AI belum disiapkan di situs ini, jadi tidak ada yang bisa ditanya.'));
-    var res = await fetch(url, {
-      method: 'POST',
-      headers: window.ncAiHeaders ? await window.ncAiHeaders() : { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'gemini', payload: {
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 3000, responseMimeType: 'application/json' } } })
-    });
+    /* thinkingBudget 0: what a model thinks is counted in the same 3,000 tokens
+       as what it writes, and a long table was cut in half by it. A model that
+       does not know the setting answers 400, and is asked once more without. */
+    async function ask(think) {
+      var gc = { temperature: 0, maxOutputTokens: 3000, responseMimeType: 'application/json' };
+      if (think) gc.thinkingConfig = { thinkingBudget: 0 };
+      return fetch(url, {
+        method: 'POST',
+        headers: window.ncAiHeaders ? await window.ncAiHeaders() : { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'gemini', payload: { contents: [{ parts: [{ text: prompt }] }], generationConfig: gc } })
+      });
+    }
+    var res = await ask(true);
+    if (res.status === 400) res = await ask(false);
     var j = await res.json().catch(function () { return {}; });
     /* The server answers with care, not a table, when the words are about
        somebody hurting themselves. nova.js shows that card; this must not
@@ -231,6 +238,7 @@
     var text = cand && cand.content && cand.content.parts && cand.content.parts.map(function (p) { return p.text || ''; }).join('').trim();
     var m = text && text.match(/\{[\s\S]*\}/), o = null;
     try { o = m && JSON.parse(m[0]); } catch (e) { o = null; }
+    if (!o && cand && cand.finishReason === 'MAX_TOKENS') throw new Error(L('The AI\'s table was too long and was cut off, so nothing was worked out. Try with fewer lines.', 'Tabel dari AI terlalu panjang dan terpotong, jadi tidak ada yang dihitung. Coba dengan baris yang lebih sedikit.'));
     if (!o || typeof o !== 'object') throw new Error(L('The AI did not answer with a table this page could read. Nothing was worked out.', 'AI tidak menjawab dengan tabel yang bisa dibaca halaman ini. Tidak ada yang dihitung.'));
     return o;
   }
