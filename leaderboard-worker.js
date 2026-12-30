@@ -4176,8 +4176,13 @@ async function handle(request, env, ctx, tally) {
       const row = /^[a-z0-9]{16}$/.test(id) ? await env.DB.get('gift:' + id, 'json') : null;
       if (!row) return json({ error: 'those coins have expired' }, 404);
       if (row.from === g.code) return json({ error: 'you made this one' }, 403);
+      /* The same account and the same device's word: the first answer was lost on
+         the way, so it is given again. The page counts it once. */
+      const word = /^[a-z0-9]{12}$/.test(String(body.word || '')) ? String(body.word) : '';
+      if (row.to === g.code && word && row.word === word) return json({ ok: true, pts: row.pts });
       if (row.to) return json({ error: row.to === g.code ? 'already yours' : 'somebody opened this first', mine: row.to === g.code }, 409);
       row.to = g.code;
+      if (word) row.word = word;
       await env.DB.put('gift:' + id, JSON.stringify(row), { expirationTtl: 90 * 86400 });
       return json({ ok: true, pts: row.pts });
     }
