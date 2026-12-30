@@ -648,7 +648,7 @@
       /* a caption is "own" only if it is not what would be written now */
       p.sites.forEach(function (id) { if (p.caps[id] !== captionOf(site(id))) C.own[id] = p.caps[id]; });
     } else if (!C || C.id) loadDraft();
-    OPEN = true; TAB = ''; comp();
+    OPEN = true; TAB = ''; comp(); if (!quiet) say('#peSay', '', '');
     if (!quiet) { var b = $('#peComp'); try { b.scrollIntoView({ block: 'start', behavior: 'smooth' }); $('#peTitle').focus({ preventScroll: true }); } catch (e) {} }
   }
   function shut() { OPEN = false; var b = $('#peComp'); if (b) { b.textContent = ''; b.style.display = 'none'; $('#peNew').style.display = ''; } if (C && C.id) C = null; }
@@ -675,7 +675,7 @@
     box.appendChild(el('div', { cls: 'pe-comp' }, [left, el('div', {}, [el('h3', { cls: 'pe-h2', text: t('caps') }), el('div', { cls: 'pe-look', id: 'peLook' }), el('div', { id: 'peYt' })])]));
     box.appendChild(el('fieldset', { id: 'peWhen' }));
     box.appendChild(el('div', { cls: 'say', id: 'peSayW', role: 'status', style: 'display:none' }));
-    box.appendChild(el('div', { cls: 'row' }, [el('button', { cls: 'go', id: 'peGo', onclick: submit }), el('button', { cls: 'ghost', id: 'peCancel', text: t('cancel'), onclick: function () { shut(); list(); } })]));
+    box.appendChild(el('div', { cls: 'row' }, [el('button', { cls: 'go', id: 'peGo', onclick: submit }), el('button', { cls: 'ghost', id: 'peCancel', text: t('cancel'), onclick: function () { SAVING++; shut(); list(); } })]));
     fileLine(); look(); ytBox(); whenBox();
   }
   function size(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
@@ -751,6 +751,7 @@
     $('#peGo').textContent = t(C.id ? 'save' : 'go_' + C.mode);
   }
 
+  var SAVING = 0;     /* the save that is going on; Cancel makes it an old one */
   function submit() {
     function no(k) { say('#peSayW', 'no', t(k)); }
     var go = $('#peGo'), list0 = picked().map(function (s) { return s.id; }), when, mine = C;
@@ -764,22 +765,27 @@
     else if (C.mode === 'queue') { when = nextFree(C.id); if (!when) return no('need_slot'); }
     else { when = C.at; if (!(when >= Date.now() + SOON - MIN)) return no('need_time'); }
     go.disabled = true;
+    /* Everything is read off the form now. By the time the still is ready the
+       form may be shut, or be about another post. Cancel stops the save. */
+    var my = ++SAVING, v = { title: C.title.trim(), desc: C.desc, tags: C.tags, file: C.file, vis: C.vis, ai: C.ai, kids: C.kids ? C.kids === 'y' : null, caps: {} };
+    list0.forEach(function (id) { v.caps[id] = capNow(id); });
     /* the still is worth a moment, never more than its own five seconds */
     Promise.resolve(C._still).then(function () {
+      if (my !== SAVING) { go.disabled = false; return; }
+      var stop = $('#peCancel'); if (stop) stop.disabled = true;     /* from here it is being written */
       var old = POSTS.filter(function (q) { return q.id === mine.id; })[0];
       var p = old || { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), made: Date.now(), st: {}, sites: [], when: when };
-      var caps = {};
-      list0.forEach(function (id) { caps[id] = capNow(id); });
       p._at = ''; p._sent = false; p._say = null;
       if (POSTS.indexOf(p) < 0) POSTS.push(p);
       return change(p, function (r) {
         var st = {};
         list0.forEach(function (id) { var was = r.st[id]; st[id] = was && (OVER[was.s] || was.s === 'up' || was.s === 'sched') ? was : { s: 'wait' }; });
-        r.title = mine.title.trim(); r.desc = mine.desc; r.tags = mine.tags; r.sites = list0; r.st = st; r.when = when; r.file = mine.file; r.name = mine.file.name || 'video.mp4';
-        r.thumb = mine.thumb; r.vis = mine.vis; r.ai = mine.ai; r.kids = mine.kids ? mine.kids === 'y' : null; r.caps = caps;
+        r.title = v.title; r.desc = v.desc; r.tags = v.tags; r.sites = list0; r.st = st; r.when = when; r.file = v.file; r.name = v.file.name || 'video.mp4';
+        r.thumb = mine.thumb; r.vis = v.vis; r.ai = v.ai; r.kids = v.kids; r.caps = v.caps;
       }, true).then(function (ok) {
         if (!old) { try { localStorage.removeItem(DRAFT); } catch (e) {} }
-        C = null; VIEW = 'queue'; shut(); 
+        if (C === mine) { C = null; shut(); }
+        VIEW = 'queue';
         say('#peSay', ok ? 'ok' : 'no', ok ? (when > Date.now() ? t('ready', { when: whenText(when) }) : '') : t('nokeep'));
         if (auto && p.st.yt.s === 'wait') sendYt(p); else VIEW = 'queue';
         list();

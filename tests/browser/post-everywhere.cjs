@@ -189,6 +189,23 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
     say(new Date(yt.opens[2].status.publishAt).getTime() === when, tag + 'control: "Everyone" with a time still gets the time', yt.opens[2]); return o;
   });
 
+  await part('cancel', async () => {
+    const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { p } = o, tag = 'cancel: ';
+    const posts = () => p.evaluate(() => window.NC_POST._posts().map((x) => ({ title: x.title, caps: Object.values(x.caps).map((c) => c.length).join() })));
+    await fillIn(p); await pick(p, 'yt', false); await mode(p, 'pick'); await at(p, 5 * 3600e3); await p.click('#peGo'); await p.waitForSelector('.pe-post'); const was = JSON.stringify(await posts());
+    /* save and cancel in the same breath, with the picture of the video still being made */
+    const both = () => p.evaluate(() => { document.querySelector('#peGo').click(); document.querySelector('#peCancel').click(); });
+    await p.click('button:text-is("Change")'); await p.setInputFiles('#peFile', VIDEO); await p.fill('#peTitle', 'Another title'); await both(); await p.waitForTimeout(2500);
+    say(JSON.stringify(await posts()) === was, tag + 'Save and then Cancel at once: the post is as it was, captions and all', [was, await posts()]);
+    say(await p.locator('#peTitle').count() === 0 && !/Added/.test(await text(p, '#peSay')), tag + 'and the page does not say "Added"', await text(p, '#peSay'));
+    await p.reload(); await p.waitForSelector('.pe-post'); say(JSON.stringify(await posts()) === was, tag + 'also after a reload', await posts());
+    await p.click('#peNew'); await fillIn(p); await pick(p, 'yt', false); await both(); await p.waitForTimeout(2500); say((await posts()).length === 1, tag + 'a new post that is cancelled is not added', await posts());
+    await p.click('#peNew'); say(await p.inputValue('#peTitle') === TITLE && !(await p.locator('#peGo').isDisabled()), tag + 'and what was typed is still there to use'); await p.click('#peCancel');
+    /* control: Save alone still saves, new words and all */
+    await p.click('button:text-is("Change")'); await p.setInputFiles('#peFile', VIDEO); await p.fill('#peTitle', 'Another title'); await p.click('#peGo'); await p.waitForFunction(() => window.NC_POST._posts()[0].title === 'Another title', null, { timeout: 9000 }).catch(() => {});
+    const now = await posts(); say(now.length === 1 && now[0].title === 'Another title' && now[0].caps.split(',').every((n) => +n > 100), tag + 'control: Save alone saves', now); return o;
+  });
+
   await part('tabs', async () => {
     const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { c, p, yt } = o, tag = 'two tabs: ';
     await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on'); await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'now');
