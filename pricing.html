@@ -540,7 +540,7 @@ function fmt(cur, val) {
 }
 function guessCurrency() {
   const saved = localStorage.getItem('nc_currency');
-  if (saved) return saved;
+  if (saved && Object.prototype.hasOwnProperty.call(CUR, saved)) return saved;
   const loc = (navigator.language || 'en').toLowerCase();
   if (loc.includes('gb')) return 'gbp';
   /* Indonesian, or anything set to Indonesia. Before the India test below,
