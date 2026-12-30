@@ -74,11 +74,23 @@
       /* "12s then" is a time; "5 seconds later" and "3 strikes" are sentences */
       else if ((m = s.match(/^\[?(\d{1,4}(?:\.\d)?)s\]?(?:\s+|\s*[-–:]\s*)(.+)$/i))) { t = Number(m[1]); text = m[2]; }
       if (t !== null && (t < 0 || t >= duration)) t = null;
-      return { t: t, text: text.slice(0, 300) };
+      return { t: t, text: text };
     });
-    var estimated = false, i, last = 0;
-    /* a time that runs backwards is not trusted */
-    for (i = 0; i < lines.length; i++) { if (lines[i].t !== null) { if (lines[i].t < last) lines[i].t = null; else last = lines[i].t; } }
+    var estimated = false, i;
+    /* A time that does not fit the others is not trusted. The largest set of
+       times that runs forward is kept, so one slip (0:50 for 0:05) costs that
+       one time and not every line after it. */
+    var best = [], from1 = [];
+    for (i = 0; i < lines.length; i++) {
+      if (lines[i].t === null) continue;
+      var at = best.length;
+      while (at > 0 && lines[best[at - 1]].t > lines[i].t) at--;
+      from1[i] = at ? best[at - 1] : -1;
+      best[at] = i;
+    }
+    var good = {}, w = best.length ? best[best.length - 1] : -1;
+    while (w >= 0) { good[w] = 1; w = from1[w]; }
+    for (i = 0; i < lines.length; i++) if (!good[i]) lines[i].t = null;
     if (lines.length && lines[0].t === null) { lines[0].t = 0; estimated = lines.length > 1 || estimated; }
     for (i = 1; i < lines.length; i++) {
       if (lines[i].t !== null) continue;
@@ -89,11 +101,17 @@
       for (var j = i; j < b; j++) lines[j].t = from + (to - from) * (j - a) / n;
       i = b - 1;
     }
+    /* lines with the same time are one piece of the video, said together */
+    lines = lines.reduce(function (out, l) {
+      var prev = out[out.length - 1];
+      if (prev && l.t <= prev.t) prev.text += ' ' + l.text; else out.push({ t: l.t, text: l.text });
+      return out;
+    }, []);
     /* at most SEG_MAX segments: neighbours are joined */
     var per = Math.max(1, Math.ceil(lines.length / SEG_MAX)), segs = [];
     for (i = 0; i < lines.length; i += per) {
       var group = lines.slice(i, i + per);
-      segs.push({ start: group[0].t, text: group.map(function (g) { return g.text; }).join(' ').slice(0, 600) });
+      segs.push({ start: group[0].t, text: group.map(function (g) { return g.text; }).join(' ') });
     }
     segs.forEach(function (s, k) { s.end = k + 1 < segs.length ? segs[k + 1].start : duration; });
     segs = segs.filter(function (s) { return s.end > s.start; });
