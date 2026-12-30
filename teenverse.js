@@ -299,7 +299,7 @@
       "<div class='tv-thread' data-th='" + esc(p.id) + "'>" +
         (list.length ? list.map(function (r) {
           return "<div class='tv-reply'><div class='rh'><b>" + esc(r.name || L('Someone', 'Seseorang')) + '</b>' +
-            (r.mine ? "<span class='tv-chip'>" + L('YOU', 'KAMU') + '</span>' : '') +
+            (r.mine ? "<span class='tv-chip'>" + L('YOU', 'KAMU') + '</span>' : r.op ? "<span class='tv-chip'>" + L('WROTE THE POST', 'PENULIS POSTINGAN') + '</span>' : '') +
             "<span class='when'>" + ago(r.at) + '</span></div>' +
             "<p>" + esc(r.text || '') + '</p>' +
             "<div class='ra'>" +
@@ -322,7 +322,7 @@
   }
 
   function postCard(p) {
-    var mine = p.mine || (myName() && p.name === myName());
+    var mine = p.mine || (!server() && myName() && p.name === myName());
     var open = !!(S_.open && S_.open[p.id]), nReplies = (p.replies || []).length;
     var ups = ls('nc_tv_up', {});
     var up = !!ups[p.id];
@@ -811,9 +811,8 @@
     sel.innerHTML = CHANNELS.filter(function (c) { return c.id !== 'all'; })
       .map(function (c) { return "<option value='" + c.id + "'>" + c.emoji + ' ' + c.label + '</option>'; }).join('');
     if (channel) sel.value = channel;
-    $('tvPostTitle').value = '';
-    $('tvPostText').value = '';
-    $('tvPostTags').value = '';
+    /* What was typed stays in the boxes until it is posted: closing this by
+       accident used to throw it away. submitPost() empties them. */
     setTimeout(function () { $('tvPostTitle').focus(); }, 30);
   }
   function openSafety() { $('tvSafetyModal').hidden = false; }
@@ -823,7 +822,12 @@
     $('tvPName').value = myName();
   }
 
+  /* One tap, one post: the button waits for the answer, or a second tap while the
+     first is on its way sends it again. */
+  function emptyPost() { ['tvPostTitle', 'tvPostText', 'tvPostTags'].forEach(function (id) { $(id).value = ''; }); }
   function submitPost() {
+    var btn = $('tvPostGo');
+    if (btn.disabled) return;
     var title = ($('tvPostTitle').value || '').trim();
     var text = ($('tvPostText').value || '').trim();
     var ch = $('tvPostCh').value;
@@ -837,15 +841,18 @@
                  channel: ch, tags: tags, at: Date.now(), up: 0, avatar: DEFAULT_AVATAR };
 
     if (server()) {
+      btn.disabled = true;
       api('/post', { key: myKey(), code: myCode(), name: myName(),
                      text: (title ? title + '\n\n' : '') + text, channel: ch, tags: tags })
         .then(function (r) {
           if (window.ncNotPosted && ncNotPosted(r)) return;
           if (r.error) return toast(whyOf(r), 'error');
           toast('Posted.', 'success');
+          emptyPost();
           $('tvCreateModal').hidden = true;
           load();
-        }).catch(function () { toast('Could not reach the server.', 'error'); });
+        }).catch(function () { toast('Could not reach the server.', 'error'); })
+        .then(function () { btn.disabled = false; });
       return;
     }
     /* No server: keep it on the device rather than losing what somebody typed. */
@@ -853,6 +860,7 @@
     local.unshift(post);
     set('nc_tv_posts', local.slice(0, 100));
     S_.posts = local;
+    emptyPost();
     $('tvCreateModal').hidden = true;
     toast('Kept on this device — there is no community server set.', 'info');
     render();

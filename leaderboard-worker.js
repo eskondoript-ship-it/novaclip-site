@@ -416,15 +416,26 @@ async function codeForKey(env, key, cursor) {
 /* The replies a reader is sent. The twenty a post may hold are counted from
    these: counting the hidden ones as well gave a thread that showed five
    replies and a box, and refused whatever was typed in it as the twenty-first. */
-const showing = (p, gone) => (p.replies || []).filter((r) => r && !r.hidden && !(gone || []).includes(r.id));
+const showing = (p, gone) => (p.replies || []).filter((r) => r && !r.hidden && !(gone || []).includes(r.id) && !(gone || []).includes('by:' + r.code));
 const threadFull = (p, gone) => showing(p, gone).length >= REPLIES_MAX || (p.replies || []).length >= REPLIES_MAX * 3;
 const showPost = (p, me, gone) => {
   /* Replies go out inside their post, oldest first, and like the post they go
      out without the account they came from. One a moderator hid is not sent:
      the mark is on the reply itself as well as in the list of hidden ids,
      because that list only remembers the last five hundred. */
+  /* TWO PEOPLE, ONE NAME. The second Budi in a thread used to be told to change
+     their name. Both may answer now, and the one who came second is shown as
+     "Budi (2)": also somebody who signs with the name of the post's writer, who
+     is always the first and whose own replies are marked. */
+  const who = new Map(), called = (m) => {
+    const k = nameKey(m.name), list = who.get(k) || [];
+    if (!list.includes(m.code)) { list.push(m.code); who.set(k, list); }
+    const n = list.indexOf(m.code) + 1;
+    return n > 1 && m.name !== 'Anonymous' ? m.name + ' (' + n + ')' : m.name;
+  };
+  called(p); (p.replies || []).forEach((r) => r && called(r));
   const replies = showing(p, gone)
-    .map((r) => ({ id: r.id, name: r.name, text: r.text, at: r.at, ...(me && r.code === me ? { mine: true } : {}) }));
+    .map((r) => ({ id: r.id, name: called(r), text: r.text, at: r.at, ...(r.code === p.code ? { op: true } : {}), ...(me && r.code === me ? { mine: true } : {}) }));
   return { id: p.id, name: p.name, face: p.face, text: p.text, at: p.at,
            channel: cleanChannel(p.channel),
            ...(p.tags && p.tags.length ? { tags: p.tags } : {}),
@@ -1256,7 +1267,6 @@ const STOP_SAYS = {
   spam: 'That looks like flooding. Slow down and post it once.',
   name: 'That name cannot be shown to other people. Change it on your Profile page.',
   staff: 'That name looks like it belongs to NovaClip or a moderator. Change it on your Profile page.',
-  twin: 'Somebody else in this conversation already has that name. Change yours a little on your Profile page, so people can tell you apart.',
   abuse: 'That is aimed at hurting somebody, so it was not posted.',
   sexual: 'Sexual messages are not allowed on NovaClip, so it was not posted.',
   grooming: 'Asking for pictures, secrets, meetings or where somebody lives is not allowed here, so it was not posted.',
@@ -1312,7 +1322,7 @@ async function mayRead(env, room, code) {
   const grp = await env.DB.get('grp:' + room.slice(2), 'json');
   return !!(grp && code && grp.members.includes(code));
 }
-const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id));
+const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id) && !(gone || []).includes('by:' + p.code));
 const showAll = (posts, gone, me) => seen(posts, gone).map((p) => showPost(p, me, gone));
 
 /* ---------------------------------------------------------------------------
@@ -1378,6 +1388,23 @@ function fitFeed(posts, keep) {
     kept.splice(i, 1);
   }
   return kept;
+}
+
+/* WHAT NOBODY IS SENT: the posts a moderator hid, and everything written by an
+   account that turned out to belong to a child under 13. Those posts are not
+   deleted, because the child may still take them down; until then nobody reads
+   them. The accounts are one key, read at most once a minute, and it never
+   leaves this server (/mod/hidden sends the ids alone). */
+let barredMem = { at: 0, list: [] };
+async function goneNow(env) {
+  if (Date.now() - barredMem.at > 60000) barredMem = { at: Date.now(), list: (await env.DB.get('barred', 'json')) || [] };
+  return ((await env.DB.get('mod:hidden', 'json')) || []).concat(barredMem.list.map((c) => 'by:' + c));
+}
+async function setBarred(env, code, on) {
+  const was = (await env.DB.get('barred', 'json')) || [], has = was.includes(code);
+  const list = on === has ? was : on ? was.concat(code) : was.filter((c) => c !== code);
+  if (list !== was) await env.DB.put('barred', JSON.stringify(list));
+  barredMem = { at: Date.now(), list };
 }
 
 async function modRow(env, row) {
@@ -1457,16 +1484,20 @@ function onePhone(v) {
    that is about to be written already holds what the account sent and when,
    so it is counted from there and nothing extra is written. Returns why, or
    ''. */
-function flooding(posts, code, text, now) {
+function flooding(posts, code, text, now, under) {
   if (/(.)\1{9,}/.test(text)) return 'a wall of one character';
   const letters = text.replace(/[^a-z]/gi, '');
   if (letters.length > 14 && letters === letters.toUpperCase()) return 'shouting in capitals';
-  const start = text.slice(0, 80);
+  /* "semangat ya!" under three people's posts is being kind three times, and
+     "makasih" to everybody under your own post is thanking them. A short reply
+     with no link in it is counted per post, and not at all under your own; a
+     long one, or a link, is counted across the room as before. */
+  const start = text.slice(0, 80), kind = under && text.length <= 40 && text.split(/\s+/).length <= 3 && !/https?:|www\.|\.\w{2,}\/|@/i.test(text);
   let n = 0, same = 0;
   for (const p of posts || []) for (const m of [p].concat(p.replies || [])) {
     if (!m || m.code !== code || now - m.at >= 60000) continue;
     n++;
-    if (String(m.text || '').slice(0, 80) === start) same++;
+    if (String(m.text || '').slice(0, 80) === start && !(kind && (p !== under || p.code === code))) same++;
   }
   if (n >= 8) return 'more than eight posts in a minute';
   return same >= 2 ? 'the same message over and over' : '';
@@ -1513,7 +1544,7 @@ async function wrongKey(env, key) {
 
 /* Every write goes through this. Returns null when the caller may proceed, or
    a Response when they may not. */
-async function gate(env, body) {
+async function gate(env, body, own) {
   const code = cleanCode(body.code || '');
   const key = String(body.key || '');
   if (!code || !key) return { stop: json({ error: 'sign in first' }, 401) };
@@ -1525,7 +1556,8 @@ async function gate(env, body) {
      passes through, so there is no endpoint to remember to protect and no new
      browser to start again in: the account is barred, wherever it signs in. */
   const minor = await env.DB.get('minor:' + code, 'json');
-  if (minor && minor.blocked) {
+  /* `own` is taking your own things down, which is never refused. */
+  if (minor && minor.blocked && !own) {
     return { stop: json({ error: 'under-13', why: 'NovaClip is for 13 and over' }, 403) };
   }
   return { code };
@@ -2572,6 +2604,7 @@ async function handle(request, env, ctx, tally) {
       if (tcode) {
         const [rec, rules] = await Promise.all([env.DB.get('minor:' + tcode, 'json'), env.DB.get('rules:' + tcode, 'json')]);
         if (rec && rec.blocked) {
+          if (!barredMem.list.includes(tcode)) await setBarred(env, tcode, true);      /* barred before there was a list */
           return json({ error: 'under-13', detail: 'This account is registered to someone under 13 and cannot post, score or publish.' }, 403);
         }
         if (TEEN_ONLY.has(path) && !(rec && rec.age)) {
@@ -2621,7 +2654,7 @@ async function handle(request, env, ctx, tally) {
       const key = String(body.key || '');
       if (code && key) {
         const owner = await env.DB.get('code:' + code);
-        if (owner && owner === key) { await env.DB.delete('minor:' + code); account = true; }
+        if (owner && owner === key) { await env.DB.delete('minor:' + code); await setBarred(env, code, false); account = true; }
       }
       return json({ ok: true, account: account });
     }
@@ -3101,7 +3134,9 @@ async function handle(request, env, ctx, tally) {
       if (await rateLimited(env, 'save:' + key, SAVE_COOLDOWN_MS)) return json({ error: 'slow down' }, 429);
       const existing = await env.DB.get('save:' + key);
       if (!existing) return json({ error: 'no such save' }, 404);
-      const data = (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) ? body.data : {};
+      /* No data is a mistake in whoever sent it, not a wish to have nothing. */
+      if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return json({ error: 'nothing to save' }, 400);
+      const data = body.data;
       /* WHAT SOMEBODY PAID FOR IS NOT SOMETHING A BROWSER CAN SEND. These used
          to be taken with the rest and handed to every other device as fact. An
          old trial record stays until trialOf has read it. */
@@ -3557,6 +3592,7 @@ async function handle(request, env, ctx, tally) {
       await env.DB.put('minor:' + code, JSON.stringify({
         age, blocked: age < MIN_AGE, at: Date.now(), n: again
       }));
+      if (age < MIN_AGE) await setBarred(env, code, true);
       return json({ ok: true, blocked: age < MIN_AGE, adult: age >= ADULT_AGE });
     }
 
@@ -4644,7 +4680,7 @@ async function handle(request, env, ctx, tally) {
           const under = feed.find((x) => x.id === row.re && !x.hidden);
           if (!under) return json({ error: 'the post it answered is not there any more' }, 404);
           under.replies = under.replies || [];
-          if (threadFull(under, await env.DB.get('mod:hidden', 'json'))) return json({ error: 'full', max: REPLIES_MAX }, 409);
+          if (threadFull(under, await goneNow(env))) return json({ error: 'full', max: REPLIES_MAX }, 409);
           under.replies.push({ id: row.postId, code: row.code, name: row.name, text: String(row.text || '').slice(0, REPLY_MAX), at: Date.now() });
           await env.DB.put(key, JSON.stringify(fitFeed(feed, under.id)));
         } else {
@@ -4764,7 +4800,7 @@ async function handle(request, env, ctx, tally) {
       }
       /* Taken out here. It used to be sent to everybody with a list of the ids
          the page should please not show. */
-      const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), env.DB.get('mod:hidden', 'json')]);
+      const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), goneNow(env)]);
       return json({ ok: true, room, posts: showAll(posts, gone, me) });
     }
 
@@ -4811,12 +4847,17 @@ async function handle(request, env, ctx, tally) {
         if (!grp.members.includes(g.code)) return json({ error: 'join the group first' }, 403);
       }
       const posts = (await env.DB.get('feed:' + room, 'json')) || [];
+      /* Two taps on Post, or a phone sending again because the answer got lost:
+         the same words in the same place within a minute are one post. */
+      if (posts.some((p) => p.code === g.code && p.text === text && Date.now() - p.at < 60000 && cleanChannel(p.channel) === channel && (p.tags || []).join() === tags.join())) {
+        return json({ ok: true, same: true, posts: showAll(posts, await goneNow(env), g.code) });
+      }
       if (flooding(posts, g.code, text, Date.now())) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
       const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), code: g.code, name, face, text, at: Date.now(), ...where };
       posts.unshift(made);
       const kept = fitFeed(posts, made.id);
       await env.DB.put('feed:' + room, JSON.stringify(kept));
-      return json({ ok: true, posts: showAll(kept, await env.DB.get('mod:hidden', 'json'), g.code) });
+      return json({ ok: true, posts: showAll(kept, await goneNow(env), g.code) });
     }
 
     /* ---------- replies ----------
@@ -4841,7 +4882,7 @@ async function handle(request, env, ctx, tally) {
       const full = () => json({ error: 'full', max: REPLIES_MAX,
         why: 'This post already has ' + REPLIES_MAX + ' replies, which is as many as one post can hold. Start a new post to carry on.' }, 409);
       const find = async () => {
-        const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), env.DB.get('mod:hidden', 'json')]);
+        const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), goneNow(env)]);
         return { posts, gone, post: POST_ID.test(id) ? seen(posts, gone).find((p) => p.id === id) : null };
       };
       /* Looked at once now, to say "not there" and "full" before anything is
@@ -4851,13 +4892,6 @@ async function handle(request, env, ctx, tally) {
       if (threadFull(early.post, early.gone)) return full();
       const noName = await nameStop(body, name);
       if (noName) return noName;
-      /* ONE NAME IS ONE PERSON IN A CONVERSATION. Budi's account replied under
-         Ana's post signed "Ana", and nothing on the page told the two apart.
-         The name comes with each request, so it is checked against everybody
-         else already in this thread. */
-      if (name !== 'Anonymous' && [early.post].concat(early.post.replies || []).some((m) => m && m.code !== g.code && nameKey(m.name) === nameKey(name))) {
-        return json({ error: 'not_sent', kind: 'name', why: STOP_SAYS.twin }, 400);
-      }
       const no = await judge(env, g.code, text, name, room, '', { row: { re: id } });
       if (no) return no;
       /* A REPLY IS READ WITH WHAT IS ROUND IT. Each one used to be read alone,
@@ -4891,7 +4925,7 @@ async function handle(request, env, ctx, tally) {
       const { posts, gone, post } = await find();
       if (!post) return json({ error: 'that post is not there any more' }, 404);
       if (threadFull(post, gone)) return full();
-      if (flooding(posts, g.code, text, Date.now())) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
+      if (flooding(posts, g.code, text, Date.now(), post)) return json({ error: 'not_sent', kind: 'spam', why: STOP_SAYS.spam }, 429);
       post.replies = post.replies || [];
       post.replies.push({ id: newId(), code: g.code, name, text, at: Date.now() });
       await env.DB.put('feed:' + room, JSON.stringify(fitFeed(posts, id)));
@@ -4901,7 +4935,7 @@ async function handle(request, env, ctx, tally) {
     /* Your own, and nobody else's: not the writer of the post, not another
        replier. A moderator hides; only the writer deletes. */
     if (path === '/post/reply/delete' && request.method === 'POST') {
-      const g = await gate(env, body);
+      const g = await gate(env, body, true);
       if (g.stop) return g.stop;
       const room = roomOf(body.room), id = typeof body.id === 'string' ? body.id : '', rid = typeof body.reply === 'string' ? body.reply : '';
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
@@ -4916,13 +4950,13 @@ async function handle(request, env, ctx, tally) {
          only if you could read it by asking /feed: not one a moderator has
          hidden, and not a group's after you have left the group. It used to
          come back whatever it was, with everything said under it. */
-      const gone = await env.DB.get('mod:hidden', 'json');
+      const gone = await goneNow(env);
       if (!seen([post], gone).length || !(await mayRead(env, room, g.code))) return json({ ok: true });
       return json({ ok: true, post: showPost(post, g.code, gone) });
     }
 
     if (path === '/post/delete' && request.method === 'POST') {
-      const g = await gate(env, body);
+      const g = await gate(env, body, true);
       if (g.stop) return g.stop;
       const room = roomOf(body.room);
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
@@ -4936,7 +4970,7 @@ async function handle(request, env, ctx, tally) {
          your own post down is still allowed after you have left a group; being
          sent what the group says is not. */
       if (!(await mayRead(env, room, g.code))) return json({ ok: true });
-      return json({ ok: true, posts: showAll(left, await env.DB.get('mod:hidden', 'json'), g.code) });
+      return json({ ok: true, posts: showAll(left, await goneNow(env), g.code) });
     }
 
     // ---------- friends ----------
@@ -4989,6 +5023,9 @@ async function handle(request, env, ctx, tally) {
       await env.DB.put('fr:' + g.code, JSON.stringify(mine.slice(-100)));
       await env.DB.put('fr:' + them, JSON.stringify(theirs.slice(-100)));
       await env.DB.put('frq:' + g.code, JSON.stringify(q.filter(f => f.code !== them)));
+      /* They had asked each other: the answer to one is the answer to both. */
+      const theirQ = (await env.DB.get('frq:' + them, 'json')) || [];
+      if (theirQ.some(f => f.code === g.code)) await env.DB.put('frq:' + them, JSON.stringify(theirQ.filter(f => f.code !== g.code)));
       return json({ ok: true });
     }
 

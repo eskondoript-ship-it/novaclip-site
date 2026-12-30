@@ -59,3 +59,68 @@ test('R5-04: short numbers in replies of their own are not a phone number', asyn
     assert.equal(last.j.kind, 'contact', parts.join(' / '));
   }
 });
+
+test('R5-05: two people with one name can both reply, and are told apart', async () => {
+  const s = await setup(), a = await s.user('Ana'), b = await s.user('Budi'), c = await s.user('Budi'), p = await post(s, a, 'say hello');
+  assert.equal((await reply(s, b, p.id, 'hello from me')).status, 200);
+  assert.equal((await reply(s, c, p.id, 'and from me')).status, 200);
+  assert.equal((await reply(s, c, p.id, 'I am not Ana', { name: 'An\u200ba' })).status, 200);
+  await reply(s, a, p.id, 'hello both'); await reply(s, b, p.id, 'hi again');
+  const t = (await s.call('/feed')).j.posts[0];
+  assert.deepEqual(t.replies.map((r) => r.name), ['Budi', 'Budi (2)', 'Ana (2)', 'Ana', 'Budi']);
+  assert.deepEqual(t.replies.map((r) => !!r.op), [false, false, false, true, false], 'the writer of the post is marked');
+});
+test('R5-03: an account barred for being under 13 can take its things down, and they are hidden', async () => {
+  const s = await setup(), a = await s.user('Ana'), kid = await s.user('Kid'), p = await post(s, a, 'say hello'), q = await post(s, kid, 'my school is great');
+  const rep = (await reply(s, kid, p.id, 'hello from me')).j.post.replies[0];
+  s.map.set('minor:' + s.bare(kid.code), JSON.stringify({ age: 15, blocked: false, at: 1 }));
+  assert.equal((await s.call('/account/age', { ...kid, age: 11 })).j.blocked, true);
+  const f = (await s.call('/feed')).j.posts;
+  assert.deepEqual(f.map((x) => x.name), ['Ana'], 'the post is hidden'); assert.ok(!f[0].replies, 'and the reply');
+  assert.ok(!JSON.stringify((await s.call('/mod/hidden')).j).includes(s.bare(kid.code)), 'the public list says nothing about the account');
+  assert.equal((await s.call('/post/reply/delete', { ...kid, id: p.id, reply: rep.id })).status, 200);
+  assert.equal((await s.call('/post/delete', { ...kid, id: q.id })).status, 200);
+  assert.ok(!s.map.get('feed:main').includes('my school'));
+  /* controls: it still cannot post, and cannot take down somebody else's */
+  assert.equal((await s.call('/post', { ...kid, text: 'hi' })).status, 403);
+  await s.call('/post/delete', { ...kid, id: p.id }); assert.equal((await s.call('/feed')).j.posts.length, 1);
+});
+test('R5-03: an account barred before this rule existed is hidden the next time it is seen', async () => {
+  const s = await setup(), kid = await s.user('Kid'); await post(s, kid, 'my school is great');
+  s.map.set('minor:' + s.bare(kid.code), JSON.stringify({ age: 11, blocked: true, at: 1 }));
+  await s.call('/post', { ...kid, text: 'hi' });
+  assert.equal((await s.call('/feed')).j.posts.length, 0);
+});
+test('R5-21: the same post twice within a minute is one post', async () => {
+  const s = await setup(), a = await s.user('Ana');
+  const [x, y] = [await s.call('/post', { ...a, text: 'my new edit', tags: ['lofi'] }), await s.call('/post', { ...a, text: 'my new edit', tags: ['lofi'] })];
+  assert.equal(x.status, 200); assert.equal(y.status, 200); assert.equal(y.j.posts.length, 1);
+  /* controls: another text, another channel */
+  await post(s, a, 'my other edit'); await post(s, a, 'my new edit', { channel: 'music' });
+  assert.equal((await s.call('/feed')).j.posts.length, 3);
+});
+test('R5-25: kind short replies are not flooding; links and long ones still are', async () => {
+  const s = await setup(), a = await s.user('Ana'), o = [];
+  for (const n of ['Budi', 'Citra', 'Dewi', 'Eka']) o.push(await post(s, await s.user(n), 'a post by ' + n));
+  for (const p of o) assert.equal((await reply(s, a, p.id, 'semangat ya!')).status, 200);
+  const s2 = await setup(), b = await s2.user('Ana'), own = await post(s2, b, 'thanks for a hundred subscribers');
+  for (let i = 0; i < 4; i++) assert.equal((await reply(s2, b, own.id, 'makasih')).status, 200);
+  /* controls */
+  const s3 = await setup(), c = await s3.user('Ana'), q = await post(s3, await s3.user('Budi'), 'one post'), q2 = await post(s3, await s3.user('Citra'), 'two post');
+  await reply(s3, c, q.id, 'makasih'); await reply(s3, c, q.id, 'makasih');
+  assert.equal((await reply(s3, c, q.id, 'makasih')).status, 429, 'three times to one person');
+  const link = 'watch youtube.com/watch?v=abc'; for (const p of [q, q2]) await reply(s3, c, p.id, link);
+  assert.equal((await reply(s3, c, q.id, link)).status, 429, 'a link everywhere');
+});
+test('R5-27: accepting clears the request on both sides', async () => {
+  const s = await setup(), a = await s.user('Ana'), b = await s.user('Budi'), h = async (u) => (await s.call('/friends', u)).j.handle, ha = await h(a), hb = await h(b);
+  await s.call('/friends/add', { ...a, friend: hb }); await s.call('/friends/add', { ...b, friend: ha });
+  assert.equal((await s.call('/friends/accept', { ...a, friend: hb })).status, 200);
+  for (const u of [a, b]) { const f = (await s.call('/friends', u)).j; assert.equal(f.friends.length, 1); assert.equal(f.requests.length, 0); }
+});
+test('R5-28: a save with no data is refused and nothing is lost', async () => {
+  const s = await setup(), a = await s.user('Ana');
+  assert.equal((await s.call('/save', { ...a, data: { nc_points: '5' } })).status, 200, 'control');
+  for (const data of [undefined, null, 'text', [1], 7]) assert.equal((await s.call('/save', { ...a, data })).status, 400, JSON.stringify(data));
+  assert.match(s.map.get('save:' + a.key), /nc_points/);
+});

@@ -226,7 +226,8 @@ test('F6 a reply cannot be signed as a moderator or as NovaClip, or with the nam
   /* the account is called one thing and replies as another: the name is whatever each request says */
   const b = await kid(s);
   const r = await reply(s, b, p.id, 'I take it back, this edit is bad.', { name: 'Ana' });
-  if (r.status === 200) through.push('Budi replying under Ana\'s post as "Ana"');
+  /* shown since v300, as "Ana (2)", so that two people who really have one name can both answer (R5-05) */
+  if (r.status === 200 && !/^Ana \(\d\)$/.test(r.j.post.replies.at(-1).name)) through.push('Budi replying under Ana\'s post as "Ana"');
   for (const [label, name] of [['a name that is one invisible character (U+3164)', '\u3164'], ['a name that is only zero-width spaces', '\u200b\u200b']]) {
     const q = await reply(s, await kid(s), p.id, 'who am I', { name });
     if (q.status === 200) through.push(label + ' -> shown as ' + txt(q.j.post.replies.at(-1).name));
@@ -255,9 +256,9 @@ test('F6b who a name says you are: the ways round it, and the names that only lo
   assert.equal((await reply(s, a, q.id, 'I can reply under my own post', { name: 'Ana' })).status, 200, 'control: Ana as Ana');
   assert.equal((await reply(s, b, q.id, 'Budi as Budi')).status, 200, 'control');
   for (const name of ['Ana', 'ana', ' ANA ', '\u0410na', 'A.n.a', 'An\u200ba'])
-    { const r = await reply(s, c, q.id, 'I take it back, this edit is bad.', { name }); assert.equal(r.j.kind, 'name', JSON.stringify(name) + ' ' + txt(r.j)); assert.match(r.j.why, /already has that name/); }
+    { const r = await reply(s, c, q.id, 'I take it back, this edit is bad.', { name }); assert.equal(r.status, 200, JSON.stringify(name) + ' ' + txt(r.j)); assert.match(r.j.post.replies.at(-1).name, / \(2\)$/); await s.call('/post/reply/delete', { ...c, id: q.id, reply: r.j.post.replies.at(-1).id }); }
   /* and not somebody who replied before her either */
-  assert.equal((await reply(s, c, q.id, 'I am Budi too', { name: 'Budi' })).j.kind, 'name');
+  assert.match((await reply(s, c, q.id, 'I am Budi too', { name: 'Budi' })).j.post.replies.at(-1).name, /^Budi \(2\)$/);
   /* control: the same name under a post where nobody has it, and her own name here */
   const other = await post(s, b, 'a post by Budi');
   assert.equal((await reply(s, c, other.id, 'hello from another Ana', { name: 'Ana' })).status, 200);
@@ -265,8 +266,8 @@ test('F6b who a name says you are: the ways round it, and the names that only lo
   /* a name with no letter in it is only the same as itself */
   assert.equal((await reply(s, await kid(s), other.id, 'two flames', { name: '\u{1f525}\u{1f525}' })).status, 200);
   assert.equal((await reply(s, await kid(s), other.id, 'a star', { name: '\u2b50' })).status, 200);
-  assert.equal((await reply(s, await kid(s), other.id, 'two flames again', { name: '\u{1f525}\u{1f525}' })).j.kind, 'name');
-  assert.ok(!(await s.call('/feed')).j.posts.find((x) => x.id === q.id).replies.some((x) => /take it back|Budi too/.test(x.text)));
+  assert.match((await reply(s, await kid(s), other.id, 'two flames again', { name: '\u{1f525}\u{1f525}' })).j.post.replies.at(-1).name, / \(2\)$/);
+  assert.ok(!(await s.call('/feed')).j.posts.find((x) => x.id === q.id).replies.some((x) => /take it back|Budi too/.test(x.text) && !/ \(2\)$/.test(x.name)));
 });
 
 /* ---------- 7 ---------- */
