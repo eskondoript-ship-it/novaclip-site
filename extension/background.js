@@ -212,11 +212,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 async function openTabs() {
   for (const c of chrome.runtime.getManifest().content_scripts) {
     const tabs = await chrome.tabs.query({ url: c.matches }).catch(() => []);
+    /* All at once and without waiting for a page to finish: one slow tab kept
+       every tab after it unprotected. */
     for (const t of tabs) {
-      try {
-        if (c.css) await chrome.scripting.insertCSS({ target: { tabId: t.id }, files: c.css });
-        await chrome.scripting.executeScript({ target: { tabId: t.id }, files: c.js });
-      } catch (e) {}                       /* a tab still loading, or one asleep */
+      const target = { tabId: t.id };
+      if (c.css) chrome.scripting.insertCSS({ target, files: c.css }).catch(() => {});
+      chrome.scripting.executeScript({ target, files: c.js, injectImmediately: true }).catch(() => {});   /* a tab asleep */
     }
   }
 }

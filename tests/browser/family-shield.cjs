@@ -131,6 +131,12 @@ async function state() {
   /* the shield reloaded while tabs are open */
   await o.evaluate((s) => chrome.storage.local.set({ nc_family_settings: s }), rules());
   const t = await c2.newPage(); await t.goto('https://www.youtube.com/watch?v=ok'); const s = await c2.newPage(); await s.goto('https://www.youtube.com/'); await wait(500);
+  /* What the install does to the pages that are open already, by the function that does it. The install page's mark is
+     taken off, as it is in a page from before the shield, and has to come back without a reload. */
+  const n = await c2.newPage(); await n.goto('https://novaclip.org/shield.html'); await wait(700);
+  await n.evaluate(() => { document.documentElement.removeAttribute('data-nc-shield'); }); await wait(300);
+  await sw.evaluate(() => (typeof openTabs === 'function' ? openTabs() : 0)); await n.waitForFunction(() => document.documentElement.hasAttribute('data-nc-shield'), null, { timeout: 4000 }).catch(() => {});
+  check('R4FAM-08 the install page left open meets the shield without a reload', await n.evaluate((id) => document.documentElement.getAttribute('data-nc-shield') === id, id)); await n.close();
   const next = c2.waitForEvent('serviceworker', { timeout: 8000 }).catch(() => null); await sw.evaluate(() => { setTimeout(() => chrome.runtime.reload(), 50); }); await next; await wait(1500);
   await t.evaluate(() => { document.title = 'thinspo tips - YouTube'; }); await wait(700);
   check('R4FAM-28 a tab open during an update is still protected', !!(await covered(t)));
