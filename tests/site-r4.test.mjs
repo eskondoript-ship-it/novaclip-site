@@ -53,3 +53,17 @@ test('R4SITE-13 the question about counting is asked in every language there is'
   const show = (l) => { const made = []; const document = { getElementById: (i) => i === 'nccookie' ? null : { addEventListener() {} }, createElement: () => { const e = { setAttribute() {}, style: {} }; made.push(e); return e; }, head: { appendChild() {} }, body: { appendChild() {} } }; const f = n.slice(n.indexOf('function ncCookieBanner() {')); new Function('document', 'lang', 'location', 'NC_EMBED', 'ncConsent', 'ncMayTalk', 'ncSetConsent', 'NC_ASK', f.slice(0, f.indexOf('\n}\n') + 3) + 'ncCookieBanner();')(document, () => l, { pathname: '/tools.html' }, false, () => '', () => true, () => {}, ask); return made[1].innerHTML; };
   for (const l of langs) { const h = show(l); for (const x of ask[l]) assert.ok(h.includes(x), l); assert.match(h, /id="nccookieyes"[\s\S]*id="nccookieno"/); } assert.match(show('ar'), /href="\/privacy\.html"/); assert.match(show('id'), /privacy-id/); assert.match(show('pt'), /privacy-pt/); assert.ok(show('genz').includes(ask.en[0]));
 });
+test('R4SITE-15 the last English on the Indonesian pages', () => {
+  assert.equal(id('Showing 60 of 10.112'), 'Menampilkan 60 dari 10.112'); assert.equal(id('Showing 60 of 10,112'), 'Menampilkan 60 dari 10,112'); assert.equal(id('0 of 11'), '0 dari 11');
+  for (const t of ['Nobody has posted a score yet. Be the first.', '100 coins per euro, charged in euros', 'Not set yet.', 'YouTube Terms of Service', 'Google Privacy Policy', 'and the', '. You can take the permission back at any time by signing out here, or on', "Google's permissions page", 'Buy']) assert.ok(id(t), t);
+  const long = +/if \(!key \|\| key\.length > (\d+)\) continue;/.exec(read('nova.js'))[1]; for (const f of ['analytics.html', 'publish.html', 'study.html', 'community.html', 'gift.html', 'categories.html']) for (const t of pieces(f)) if (id(t)) assert.ok(t.length <= long, f + ' is in the dictionary and too long to be looked up: ' + t.length);
+  assert.ok(!/<h1>The </.test(read('community.html') + read('study.html'))); assert.equal(id('Someone left you') + ' ' + id('a NovaGift'), 'Seseorang memberimu sebuah NovaGift');
+  const hero = /hero_line1: \{[^\n]* id:"((?:[^"\\]|\\.)*)"/.exec(read('nova.js'))[1]; assert.doesNotMatch(hero, /Anda/); assert.match(hero, /channelmu/);
+});
+test('R4SITE-15 the name on the browser tab is in Indonesian, and goes back', () => {
+  const n = read('nova.js'), i = n.indexOf('function ncTitle('); assert.ok(i > 0); id('x'); const document = { title: '' }, api = new Function('document', 'ncLookup', 'ncPatternPhrase', n.slice(n.lastIndexOf('\nlet ncTitleWas', i), n.indexOf('\n}\n', i) + 3) + '; return ncTitle;')(document, (k) => W.NC_PHRASES[k], () => '');
+  const turn = (t) => { document.title = t; api('id'); return document.title; };
+  for (const f of pages.filter((f) => !/^(privacy|terms|404|offline|app|index)/.test(f))) { const t = /<title[^>]*>([^<]*)/.exec(read(f))[1].replace('&amp;', '&'), left = t.split(' — ').filter((x) => !/^(Nova\w*( AI| Coder| Pro)?|AI|Hype Lab)$/.test(x)); if (left.length) assert.ok(left.every((x) => { const w = id(x); return w && turn(t).includes(w); }), f + ': ' + t); }
+  assert.equal(turn('NovaClip — Plans & Pricing'), 'NovaClip — Paket & Harga'); api(''); assert.equal(document.title, 'NovaClip — Plans & Pricing');
+  turn('Games — NovaClip'); document.title = 'Typing race — NovaClip'; api('id'); assert.equal(document.title, id('Typing race') + ' — NovaClip'); api(''); assert.equal(document.title, 'Typing race — NovaClip');
+});

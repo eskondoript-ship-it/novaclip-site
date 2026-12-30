@@ -780,7 +780,7 @@ const T = {
   t_stats: { en:"My analytics", zh:"我的数据", hi:"मेरी एनालिटिक्स", es:"Mis analíticas", ar:"تحليلاتي", fr:"Mes analytiques", bn:"আমার অ্যানালিটিক্স", pt:"As minhas análises", ru:"Моя аналитика", ur:"میرے تجزیات", id:"Analitik saya", de:"Meine Analysen", ja:"マイ分析", tr:"Analizlerim", ko:"내 분석", fa:"تحلیل‌های من", uk:"Моя аналітика", it:"Le mie analisi", pl:"Moja analityka", vi:"Phân tích của tôi" },
   t_trend: { en:"Trending topics", zh:"热门话题", hi:"ट्रेंडिंग टॉपिक्स", es:"Temas en tendencia", ar:"المواضيع الرائجة", fr:"Sujets tendance", bn:"ট্রেন্ডিং টপিক", pt:"Tópicos em tendência", ru:"В тренде", ur:"ٹرینڈنگ موضوعات", id:"Topik tren", de:"Trend-Themen", ja:"トレンドの話題", tr:"Trend konular", ko:"인기 주제", fa:"موضوعات پرطرفدار", uk:"У тренді", it:"Argomenti di tendenza", pl:"Popularne tematy", vi:"Chủ đề thịnh hành" },
   studio_h: { en:"NovaClip Studio", zh:"NovaClip 工作室", hi:"NovaClip स्टूडियो", es:"Estudio NovaClip", ar:"استوديو NovaClip", fr:"Studio NovaClip", bn:"NovaClip স্টুডিও", pt:"Estúdio NovaClip", ru:"Студия NovaClip", ur:"NovaClip اسٹوڈیو", id:"Studio NovaClip", de:"NovaClip Studio", ja:"NovaClipスタジオ", tr:"NovaClip Stüdyo", ko:"NovaClip 스튜디오", fa:"استودیو NovaClip", uk:"Студія NovaClip", it:"Studio NovaClip", pl:"Studio NovaClip", vi:"Studio NovaClip" },
-  hero_line1: { en:"Run your <b class=\"n\">channel</b>", zh:"<b class=\"n\">频道</b>像游戏一样运营", hi:"अपना <b class=\"n\">चैनल</b> चलाएँ", es:"Gestiona tu <b class=\"n\">canal</b>", ar:"أدر <b class=\"n\">قناتك</b>", fr:"Gérez votre <b class=\"n\">chaîne</b>", bn:"আপনার <b class=\"n\">চ্যানেল</b> চালান", pt:"Gere o seu <b class=\"n\">canal</b>", ru:"Веди свой <b class=\"n\">канал</b>", ur:"اپنا <b class=\"n\">چینل</b> چلائیں", id:"Kelola <b class=\"n\">channel</b> Anda", de:"Führe deinen <b class=\"n\">Kanal</b>", ja:"<b class=\"n\">チャンネル</b>を運営しよう", tr:"<b class=\"n\">Kanalını</b> yönet", ko:"<b class=\"n\">채널</b>을 운영하세요", fa:"<b class=\"n\">کانال</b> خود را اداره کنید", uk:"Веди свій <b class=\"n\">канал</b>", it:"Gestisci il tuo <b class=\"n\">canale</b>", pl:"Prowadź swój <b class=\"n\">kanał</b>", vi:"Quản lý <b class=\"n\">kênh</b> của bạn" },
+  hero_line1: { en:"Run your <b class=\"n\">channel</b>", zh:"<b class=\"n\">频道</b>像游戏一样运营", hi:"अपना <b class=\"n\">चैनल</b> चलाएँ", es:"Gestiona tu <b class=\"n\">canal</b>", ar:"أدر <b class=\"n\">قناتك</b>", fr:"Gérez votre <b class=\"n\">chaîne</b>", bn:"আপনার <b class=\"n\">চ্যানেল</b> চালান", pt:"Gere o seu <b class=\"n\">canal</b>", ru:"Веди свой <b class=\"n\">канал</b>", ur:"اپنا <b class=\"n\">چینل</b> چلائیں", id:"Kelola <b class=\"n\">channelmu</b>", de:"Führe deinen <b class=\"n\">Kanal</b>", ja:"<b class=\"n\">チャンネル</b>を運営しよう", tr:"<b class=\"n\">Kanalını</b> yönet", ko:"<b class=\"n\">채널</b>을 운영하세요", fa:"<b class=\"n\">کانال</b> خود را اداره کنید", uk:"Веди свій <b class=\"n\">канал</b>", it:"Gestisci il tuo <b class=\"n\">canale</b>", pl:"Prowadź swój <b class=\"n\">kanał</b>", vi:"Quản lý <b class=\"n\">kênh</b> của bạn" },
   hero_line2: { en:"like a <b class=\"m\">game.</b>", zh:"就像玩<b class=\"m\">游戏</b>。", hi:"एक <b class=\"m\">गेम</b> की तरह।", es:"como un <b class=\"m\">juego.</b>", ar:"مثل <b class=\"m\">لعبة.</b>", fr:"comme un <b class=\"m\">jeu.</b>", bn:"একটি <b class=\"m\">গেমের</b> মতো।", pt:"como um <b class=\"m\">jogo.</b>", ru:"как <b class=\"m\">игру.</b>", ur:"ایک <b class=\"m\">گیم</b> کی طرح۔", id:"seperti <b class=\"m\">game.</b>", de:"wie ein <b class=\"m\">Spiel.</b>", ja:"<b class=\"m\">ゲーム</b>のように。", tr:"bir <b class=\"m\">oyun</b> gibi.", ko:"<b class=\"m\">게임</b>처럼.", fa:"مثل یک <b class=\"m\">بازی.</b>", uk:"як <b class=\"m\">гру.</b>", it:"come un <b class=\"m\">gioco.</b>", pl:"jak <b class=\"m\">grę.</b>", vi:"như một <b class=\"m\">trò chơi.</b>" },
   sec1_tag: { en:"LEARN & BUILD", zh:"学习与构建", hi:"सीखें और बनाएँ", es:"APRENDE Y CREA", ar:"تعلّم وابنِ", fr:"APPRENDRE & CRÉER", bn:"শিখুন ও গড়ুন", pt:"APRENDA E CRIE", ru:"УЧИСЬ И СОЗДАВАЙ", ur:"سیکھیں اور بنائیں", id:"BELAJAR & BANGUN", de:"LERNEN & BAUEN", ja:"学び、作る", tr:"ÖĞREN & OLUŞTUR", ko:"배우고 만들기", fa:"یاد بگیر و بساز", uk:"ВЧИСЬ І СТВОРЮЙ", it:"IMPARA E CREA", pl:"UCZ SIĘ I TWÓRZ", vi:"HỌC & XÂY DỰNG" },
   /* ------------------------------------------------------------------
@@ -3881,6 +3881,17 @@ function ncPatternPhrase(key, cur) {
    left alone: it no longer says what was put there. */
 const ncSwapped = window.__ncSwapped || new WeakMap();      /* i18n-id-early.js may have begun */ //     /* text node -> { en, as } */
 const ncSwappedAttr = new WeakMap();  /* element   -> { title: { en, as }, ... } */
+/* The name on the browser's tab: "Plans & Pricing" stayed English in every
+   language. Each piece between the dashes is looked up; '' puts the English back. */
+let ncTitleWas = null;
+function ncTitle(cur) {
+  if (ncTitleWas && document.title === ncTitleWas.as) { if (cur) return; document.title = ncTitleWas.en; }
+  ncTitleWas = null;
+  if (!cur) return;
+  const en = document.title, as = en.split(' — ').map(function (x) { return (ncLookup(x) || {})[cur] || ncPatternPhrase(x, cur) || x; }).join(' — ');
+  if (as !== en) { document.title = as; ncTitleWas = { en: en, as: as }; }
+}
+
 let ncPhraseLang = null;              /* the language the swapped words are in */
 function ncUnphrase() {
   try {
@@ -3919,7 +3930,7 @@ function ncUnphrase() {
 });
 function ncPhrase() {
   const cur = lang();
-  if (ncPhraseLang && ncPhraseLang !== cur) ncUnphrase();
+  if (ncPhraseLang && ncPhraseLang !== cur) { ncUnphrase(); ncTitle(''); }
   ncPhraseLang = cur;
   if (cur === 'en') return;
   /* INDONESIAN HAS A SECOND FILE. i18n-id.js holds about 1,400 lines that
@@ -3974,9 +3985,9 @@ function ncPhrase() {
        the longest is 314 characters — and at 120 the twenty-nine longest of
        them were skipped before they were ever looked up, which is why a page
        could look half-translated with every line sitting in the dictionary.
-       400 covers every phrase in the file with room left; a text node longer
-       than that is prose, and prose is not translated by lookup. */
-    if (!key || key.length > 400) continue;
+       400 then left out the honest paragraph on the scheduling page. 900 covers
+       every phrase in the file with room left. */
+    if (!key || key.length > 900) continue;
     const ph = ncLookup(key);
     const val = (ph && ph[cur]) || ncPatternPhrase(key, cur);
     if (val) {
@@ -4005,6 +4016,7 @@ function ncPhrase() {
       try { p.removeAttribute('data-en'); p.removeAttribute('data-en-as'); } catch (e) {}
     }
   }
+  ncTitle(cur);
   /* A LABEL IS NOT ALWAYS A TEXT NODE.
      "Search media…", "Type a channel name…" and the rest live in a placeholder
      attribute, and a tooltip lives in title. Neither is reachable by a tree

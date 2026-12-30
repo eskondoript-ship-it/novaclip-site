@@ -166,7 +166,7 @@ ul.goals .del:hover{color:#FF8A9B}
 </div>
 
 <div class='wrap'>
-  <h1>The <span class='g'>study lounge</span></h1>
+  <h1><span class='g'>Study Lounge</span></h1>
   <p class='lede'>Twenty-five minutes on, five off. A list of what you are actually doing, and
     quiet sound if the room is too loud. Everything here stays on this device.</p>
 
@@ -284,7 +284,7 @@ ul.goals .del:hover{color:#FF8A9B}
     var total = mode.mins * 60;
     ring.style.strokeDashoffset = String(RING * (1 - left / total));
     startBtn.textContent = running ? 'Pause' : (left < total ? 'Resume' : 'Start');
-    document.title = (running ? mmss(left) + ' · ' : '') + 'Study Lounge — NovaClip';
+    document.title = (running ? mmss(left) + ' · ' : '') + (((window.NC_PHRASES || {})['Study Lounge'] || {})[document.documentElement.lang] || 'Study Lounge') + ' — NovaClip';
   }
 
   function stopTicking() { clearInterval(tick); tick = 0; }
