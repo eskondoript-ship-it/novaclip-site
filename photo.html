@@ -1187,10 +1187,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
      instead of towards it, so painting beside a face put down whatever was the
      same distance on the other side. And a quick stroke was separate circles, and
      what had just been painted was copied again. It reads the picture as it was
-     when the stroke began. */
+     when the stroke began. On a layer whose sliders are moved it reads that layer
+     without them: they go over what is painted as well, and went over it twice. */
   function cloneTo(a, b, off) {
     var l = active(); if (!l || !drag) return;
-    if (!drag.ink) { Object.assign(drag, startInk()); drag.onMask = false; drag.base = undoStack[undoStack.length - 1].layers[doc.active].canvas; drag.src = snapOf(composite()); }
+    if (!drag.ink) { Object.assign(drag, startInk()); drag.onMask = false; drag.base = undoStack[undoStack.length - 1].layers[doc.active].canvas; drag.src = snapOf(isNeutral(l.adj) ? composite() : l.canvas); }
     var g = drag.ink.getContext('2d'), p = g.createPattern(drag.src, 'no-repeat');
     p.setTransform(new DOMMatrix().translate(off.x, off.y));
     g.fillStyle = g.strokeStyle = p;
@@ -2276,6 +2277,9 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       push();
       var nl = newLayer('Selection');
       nl.canvas.getContext('2d').drawImage(l.canvas, sel.x, sel.y, sel.w, sel.h, sel.x, sel.y, sel.w, sel.h);
+      /* the look comes along: a red shirt on a Mono photo came out red again */
+      nl.adj = Object.assign({}, l.adj); nl.maskOn = l.maskOn;
+      if (l.mask) nl.mask = cloneCanvas(l.mask);
       doc.layers.splice(doc.active + 1, 0, nl);
       doc.active++;
       render(); paintDock();
