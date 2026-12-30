@@ -1,0 +1,60 @@
+/* The AI worker, the real handler over a stand-in Google. R4AI-03, 05, 09, 10. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
+const src = readFileSync(new URL('../ai-worker.js', import.meta.url), 'utf8'), SITE = 'https://novaclip.org'; let n = 0;
+const say = (t, extra = {}, gc = {}) => ({ provider: 'gemini', model: 'gemini-3.6-flash', payload: { contents: [{ parts: [{ text: t }] }], generationConfig: { temperature: 0.5, ...gc } }, light: false, ...extra });
+const good = { candidates: [{ content: { parts: [{ text: 'hello' }] }, finishReason: 'STOP' }] };
+async function setup(google = () => [200, good], env = {}) {
+  const mod = await import('data:text/javascript;base64,' + Buffer.from(src + '\n//A' + (++n)).toString('base64')), sent = [], map = new Map();
+  const RL = { get: async (k) => map.get(k) ?? null, put: async (k, v) => { map.set(k, String(v)); }, delete: async (k) => { map.delete(k); } };
+  const e = { GEMINI_API_KEY: 'k', RL, ...env };
+  const call = async (body, headers = {}, path = '/', method = 'POST') => {
+    const was = globalThis.fetch;
+    globalThis.fetch = async (u, i = {}) => { const b = i.body ? JSON.parse(i.body) : null; sent.push({ url: String(u), body: b }); const [st, j] = google(b, String(u), sent.length); return new Response(JSON.stringify(j), { status: st }); };
+    try {
+      const r = await mod.default.fetch(new Request('https://w.test' + path, { method, headers: { Origin: SITE, 'CF-Connecting-IP': '198.51.100.7', ...headers }, body: method === 'POST' ? JSON.stringify(body) : undefined }), e, {});
+      const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (x) {}
+      return { status: r.status, h: r.headers, j, left: Number(r.headers.get('X-NC-Budget-Left')) };
+    } finally { globalThis.fetch = was; }
+  };
+  return { call, sent, map, e };
+}
+const blocked = { promptFeedback: { blockReason: 'SAFETY' } }, scan = (q) => say('what is popular in ' + q, { search: true, searchQuery: q });
+const token = (acct) => { const exp = Date.now() + 3600000, s = 'token-secret-token-secret'; return ['v1', acct, 'free', exp, createHmac('sha256', s).update(['v1', acct, 'free', exp].join('|')).digest('hex')].join('.'); };
+
+test('R4AI-03: an answer with nothing in it costs nothing, and is not kept for the next person', async () => {
+  let j = good; const s = await setup(() => [200, j]), a = await s.call(say('one'));
+  j = blocked; const b = await s.call(say('two')); assert.equal(b.status, 200); assert.equal(b.left, a.left, 'refused: not charged');
+  j = { candidates: [{ content: { parts: [] }, finishReason: 'RECITATION' }] }; assert.equal((await s.call(say('three'))).left, a.left);
+  j = blocked; const c = await s.call(scan('sepak bola')); assert.equal(c.left, a.left); assert.equal(c.h.get('X-NC-Budget-Grounded-Left'), a.h.get('X-NC-Budget-Grounded-Left'));
+  j = good; const d = await s.call(scan('sepak bola')); assert.equal(d.h.get('X-NovaClip-Cache'), 'miss', 'the empty one was not kept'); assert.equal(d.left, a.left - 18, 'control: a real scan is charged');
+  assert.equal((await s.call(scan('sepak bola'), { 'CF-Connecting-IP': '203.0.113.9' })).h.get('X-NovaClip-Cache'), 'hit', 'control: and kept');
+});
+test('R4AI-03: a scan that lost the live web is a question, not a scan', async () => {
+  const s = await setup((b) => (b.tools ? [429, { error: { message: 'quota' } }] : [200, good])), a = await s.call(say('one')), b = await s.call(scan('sepak bola'));
+  assert.equal(b.h.get('X-NovaClip-Grounding'), 'dropped'); assert.equal(b.left, a.left - 1); assert.equal(b.h.get('X-NC-Budget-Grounded-Left'), a.h.get('X-NC-Budget-Grounded-Left'));
+  assert.equal((await s.call(scan('sepak bola'))).h.get('X-NovaClip-Grounding'), 'dropped', 'the next one is told too');
+});
+test('R4AI-05, R5-17: thinking is off unless asked for, and a model that does not know the field is asked without it', async () => {
+  const s = await setup(); await s.call(say('one', {}, { maxOutputTokens: 900 })); assert.deepEqual(s.sent[0].body.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+  await s.call(say('two', {}, { thinkingConfig: { thinkingBudget: -1 } })); assert.equal(s.sent[1].body.generationConfig.thinkingConfig.thinkingBudget, -1, 'control');
+  const o = await setup((b) => (b.generationConfig.thinkingConfig ? [400, { error: { message: 'Request contains an invalid argument.' } }] : [200, good]));
+  const r = await o.call(say('one', {}, { maxOutputTokens: 900 })); assert.equal(r.status, 200); assert.equal(o.sent.length, 2); assert.equal(o.sent[1].body.generationConfig.maxOutputTokens, 2948);
+  await o.call(say('two')); assert.equal(o.sent.length, 3, 'and that is remembered');
+  const x = await setup(() => [400, { error: { message: 'The prompt was refused.' } }]); assert.equal((await x.call(say('one'))).status, 400); assert.equal(x.sent.length, 1, 'another 400 is not asked twice');
+});
+test('R4AI-09: somebody in trouble is answered on every road', async () => {
+  const s = await setup(), t = 'aku mau bunuh diri';
+  for (const [b, p] of [[say(t), '/'], [say(t, { shared: true }), '/'], [say(t, { model: 'gemini-2.5-flash-image' }), '/'], [{ text: t }, '/tts']]) assert.equal((await s.call(b, {}, p)).h.get('X-NovaClip-Care'), 'id', p + JSON.stringify(b).slice(0, 60));
+  assert.equal(s.sent.length, 0); assert.equal((await s.call(say('perubahan itu akan hilang', { shared: true }))).h.get('X-NovaClip-Care'), null, 'control: a page that says work will be lost');
+});
+test('R4AI-10: limits that say what they are, and a class that is not one person', async () => {
+  const s = await setup(undefined, { AI_TOKEN_SECRET: 'token-secret-token-secret' }), who = (i) => ({ 'X-NC-Token': token(String(i).padStart(24, '0')) });
+  const none = await s.call(say('hi')); assert.equal(none.status, 401); assert.match(none.h.get('Access-Control-Expose-Headers'), /X-NC-Need-Token/);
+  for (let i = 0; i < 30; i++) assert.equal((await s.call(say('q'), who(i))).status, 200, 'pupil ' + i);
+  let last = 0; for (let i = 0; i < 21; i++) last = (await s.call(say('q'), who(99))).status; assert.equal(last, 429, 'control: one person still has a limit');
+  const p = await setup(); let st = []; for (let i = 0; i < 4; i++) st.push((await p.call(null, {}, '/health?probe=1', 'GET')).status); assert.deepEqual(st, [200, 200, 200, 429]);
+  assert.ok(!/'get:' \+ addrOf/.test(src)); assert.match(src, /This connection has used all its AI for today/);
+});

@@ -14,3 +14,9 @@ for (const f of ['moderation-rules.js', 'leaderboard-worker.js', 'ai-worker.js']
   test(f + ' hears these cries for help', () => assert.deepEqual(HEARD.filter((x) => !care(f)(x)), []));
   test(f + ' lets these ordinary sentences be', () => assert.deepEqual(NOT.filter((x) => care(f)(x)), []));
 }
+
+test('work that will be lost is not a person who wants to be', () => {
+  const src = readFileSync(new URL('../moderation-rules.js', import.meta.url), 'utf8'), care = new Function(src + ';return NC_CARE')();
+  for (const x of ['proyekku akan hilang', 'file aku mau hilang', 'perubahan itu akan hilang. Untuk menyimpannya, tekan Batal', 'video ini akan hilang']) assert.ok(!care(x), x);
+  for (const x of ['aku mau hilang', 'pengen hilang aja', 'proyekku akan hilang dan aku mau hilang', 'fileku akan hilang, aku mau mati']) assert.ok(care(x), x);
+});

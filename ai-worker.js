@@ -652,6 +652,9 @@ const NC_CARE = (function () {
     NOT = '(?:ga|gak|gamau|gabisa|gakuat|gk|nggak|ngga|enggak|engga|tidak|tak|ndak|kagak|males|malas|ogah)', SELF = '(?:diri|diriku|diri sendiri|badanku|tubuhku)';
   const rx = function (s) { return new RegExp('\\b(?:' + s + ')\\b'); };
   /* Sentences that are about something else. Removed before anything is asked. */
+  /* A thing that will be lost: "proyekku akan hilang", "file aku mau hilang".
+     Taken out before the plain sentences are asked, which know "mau hilang". */
+  const LOST = new RegExp('\\b(?:(?:proyek|project|file|video|vid|foto|klip|data|perubahan|akun|draf|draft|suara|sinyal|teks|logo|gambar|lagu|progres|editan)\\w*(?: (?:aku|ku|saya|gue|gw|kamu|kita|ini|itu|nya|semua|semuanya|yang|yg|lama|baru|tidak|tdk|ga|gak|bisa|disimpan|dan|jadi|nanti))* (?:akan|bakal|bakalan|mau) (?:hilang|ilang|menghilang|lenyap))\\b', 'g');
   const OUT = [
     /* sentences the rules below heard as a cry for help and are not */
     'die my hair', '(?:would |d )?rather die than', 'die less', 'dead by daylight', 'die in (?:hardcore|my first)', 'take my life (?:to the|back|story)', '(?:my )?life (?:story|vlog|vlogs|hacks|video|videos)', 'kill my ?self doubt', 'hang my ?self portrait', 'shoot my ?self (?:alone|dancing|playing|cooking|singing|talking|walking)', 'overdose on (?:cute\\w*|coffee|matcha|sugar|tea|boba|candy|chocolate)', 'kms activated', '(?:want|wanna)(?: to)? live in \\w+', 'living in a \\w+ \\w+', 'cut my wrist (?:strap|band|watch)', 'burn my ?self into', 'cut my ?self smaller', 'to respawn', 'alive in among us',
@@ -763,6 +766,7 @@ const NC_CARE = (function () {
     for (const part of parts) {
       let t = part.replace(/([a-z])\1{2,}/g, '$1').replace(/\b(i|want|wanna) 2 /g, '$1 to ').replace(/[^a-z0-9]+/g, ' ').trim();
       if (t.length < 3 || t.length > 6000) continue;
+      t = t.replace(LOST, ' - ');
       if (!JOKE.test(t)) for (const row of SURE) for (const r of row[1]) if (r.test(t)) return row[0];
       for (const o of OUT) t = t.replace(o, ' - ');
       for (const row of SAYS) for (const r of row[1]) if (r.test(t)) return row[0];
@@ -843,6 +847,8 @@ function inspectImages(payload) {
   });
   return { count: count, biggest: biggest, badType: badType };
 }
+const PROBES = 3;                // /health?probe= asks every model something, each time
+const RATE_MAX_PLACE = 200;      // ...and per address when each of them says which account it is
 const RATE_MAX = 20;             // requests per IP...
 const RATE_WINDOW = 60;          // ...per this many seconds
 
@@ -981,16 +987,38 @@ function capOutput(env, payload, model) {
   var gc = payload.generationConfig;
   if (!gc || typeof gc !== 'object') gc = payload.generationConfig = {};
   var asked = parseInt(gc.maxOutputTokens, 10) || 0;
+  /* THINKING IS OFF UNLESS IT WAS ASKED FOR. It is paid for out of the same
+     allowance as the answer, so a request that said nothing about it came back
+     cut in half, and was charged. */
+  if (!gc.thinkingConfig) gc.thinkingConfig = { thinkingBudget: 0 };
   var thinking = gc.thinkingConfig && gc.thinkingConfig.thinkingBudget !== 0 && gc.thinkingConfig.thinkingBudget != null;
   var top = thinking ? Math.max(OUT_MAX_THINKING, outMax(env)) : outMax(env);
   gc.maxOutputTokens = asked > 0 ? Math.min(asked, top) : top;
   return asked;
 }
+/* A model that does not know the field answers 400. It is asked once more without
+   it, with room to think, and that is remembered. Nova.js did this for itself,
+   and three other pages did not. */
+const NO_THINK = new Set();
+function withoutThinking(payload) {
+  const gc = Object.assign({}, payload.generationConfig);
+  delete gc.thinkingConfig;
+  if (gc.maxOutputTokens) gc.maxOutputTokens = Math.min(OUT_MAX_THINKING, gc.maxOutputTokens + 2048);
+  return Object.assign({}, payload, { generationConfig: gc });
+}
+/* Is there anything in it? Blocked and empty answers come as a 200 too. */
+function saidSomething(text) {
+  try {
+    const c = (JSON.parse(text).candidates || [])[0];
+    if (!c || (c.finishReason && !/^(STOP|MAX_TOKENS)$/.test(c.finishReason))) return false;
+    return ((c.content && c.content.parts) || []).some(function (p) { return p && ((typeof p.text === 'string' && p.text.trim()) || p.inlineData || p.inline_data); });
+  } catch (e) { return false; }
+}
 /* Worth keeping for a week? Only a whole answer: one cut off by the length
    cap, or refused, would otherwise be served to everybody until it expired. */
-function wholeAnswer(text) {
+function wholeAnswer(text, most) {
   try {
-    if (!text || text.length > SHARED_MAX_BYTES) return false;
+    if (!text || text.length > (most || SHARED_MAX_BYTES)) return false;
     var c = (JSON.parse(text).candidates || [])[0];
     if (!c || (c.finishReason && c.finishReason !== 'STOP')) return false;
     return ((c.content && c.content.parts) || []).some(function (p) { return p && typeof p.text === 'string' && p.text.length > 0; });
@@ -1326,7 +1354,7 @@ const CORS = {
      so without this the page can see the answer but not who wrote it. It is
      two strings and it is what lets nova.js say "Gemini is out, OpenAI
      answered" instead of leaving somebody to wonder why the voice changed. */
-  'Access-Control-Expose-Headers': 'X-NovaClip-Provider, X-NovaClip-Switched, X-NovaClip-Model, X-NovaClip-Cache, X-NovaClip-Grounding, X-NC-Budget-Left, X-NC-Budget-Max, X-NC-Budget-Kind, X-NC-Budget-Grounded-Left, X-NovaClip-Crash, X-NC-Owner-Mode, X-NC-Owner-Left, X-NovaClip-Care',
+  'Access-Control-Expose-Headers': 'X-NovaClip-Provider, X-NovaClip-Switched, X-NovaClip-Model, X-NovaClip-Cache, X-NovaClip-Grounding, X-NC-Budget-Left, X-NC-Budget-Max, X-NC-Budget-Kind, X-NC-Budget-Grounded-Left, X-NovaClip-Crash, X-NC-Owner-Mode, X-NC-Owner-Left, X-NovaClip-Care, X-NC-Need-Token',
   'Access-Control-Max-Age': '86400'
 };
 
@@ -2044,6 +2072,18 @@ async function refund(env, bud) {
   bud.left += bud.spent; bud.groundedLeft += scan;
   return { left: bud.left, groundedLeft: bud.groundedLeft };
 }
+/* Charged as a live scan, answered from memory: the scan goes back, and what is
+   left is the price of a question. */
+async function reprice(env, bud) {
+  if (!bud || !bud.took) return;
+  const CT = counters(env), was = bud.took.filter(function (t) { return !/^gnd:|:g$/.test(t.key); });
+  await refund(env, bud);
+  for (const t of was) {
+    const n = Math.min(t.n, COST.text);
+    try { await CT.add(t.key, n, t.max, t.ttl); bud.took.push({ key: t.key, n: n, max: t.max, ttl: t.ttl }); } catch (e) {}
+  }
+  if (!bud.paid && typeof bud.left === 'number') { bud.spent = COST.text; bud.left = Math.max(0, bud.left - COST.text); }
+}
 /* There was an answer: write the counts down, where they need writing. */
 async function settle(env, bud) {
   const CT = counters(env);
@@ -2054,10 +2094,10 @@ const CHARGED = new WeakMap();          /* request -> its budget() */
 /* The limiter with no KV behind it: a counter in this isolate's memory. Worst
    case the allowance is per-isolate rather than global, which is the
    approximation this path has always made. */
-function rateLimitedInMemory(key) {
+function rateLimitedInMemory(key, most) {
   const now = Date.now(), rec = memory.get(key);
   if (!rec || now > rec.until) { memory.set(key, { n: 1, until: now + RATE_WINDOW * 1000 }); return false; }
-  if (rec.n >= RATE_MAX) return true;
+  if (rec.n >= (most || RATE_MAX)) return true;
   rec.n++;
   return false;
 }
@@ -2067,15 +2107,15 @@ function rateLimitedInMemory(key) {
    request, which cost more than the thing it was protecting, and when the
    day's writes ran out it took the whole worker down with it. A minute's
    courtesy limit is not worth a write. */
-async function rateLimited(env, ip) {
+async function rateLimited(env, ip, most) {
   const key = 'rl:' + ip;
   if (env.METER) {
     try {
       const slot = key + ':' + Math.floor(Date.now() / (RATE_WINDOW * 1000));
-      return !(await counters(env).add(slot, 1, RATE_MAX, RATE_WINDOW * 2)).ok;
+      return !(await counters(env).add(slot, 1, most || RATE_MAX, RATE_WINDOW * 2)).ok;
     } catch (e) { /* counted in memory instead, just below */ }
   }
-  return rateLimitedInMemory(key);
+  return rateLimitedInMemory(key, most);
 }
 
 /* ---------------------------------------------------------------------------
@@ -2178,8 +2218,7 @@ async function handle(request, env) {
     if (url.pathname === '/health' && url.searchParams.get('probe') === 'cf') {
       if (!hasNeurons(env)) return json({ probe: 'cloudflare', ok: false,
         reason: 'No Workers AI binding called AI. Settings > Bindings > Add > Workers AI, variable name AI.' });
-      const addr = addrOf(request);
-      if (await rateLimited(env, addr)) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
+      if (await rateLimited(env, 'probe:' + await addrTag(env, request), PROBES)) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
       const rows = [];
       for (const m of ALLOWED_MODELS.cloudflare.filter(function (x) { return !isImageModel(x); })) {
         const stop = new AbortController();
@@ -2197,6 +2236,7 @@ async function handle(request, env) {
 
     if (url.pathname === '/health' && url.searchParams.get('probe') === '1') {
       if (!env.GEMINI_API_KEY) return json({ probe: 'gemini', ok: false, reason: 'GEMINI_API_KEY is not set.' });
+      if (await rateLimited(env, 'probe:' + await addrTag(env, request), PROBES)) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
 
       /* EVERY model this worker is allowed to ask for, not just the default.
 
@@ -2453,7 +2493,7 @@ async function handle(request, env) {
        rather than a hundred.
        ====================================================================== */
     if (url.pathname === '/yt') {
-      if (await rateLimited(env, 'get:' + addrOf(request))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
+      if (await rateLimited(env, 'get:' + await addrTag(env, request))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
       if (!env.YOUTUBE_API_KEY) {
         return fail(503, 'This worker has no YOUTUBE_API_KEY secret set, so it cannot look up channels.');
       }
@@ -2564,7 +2604,7 @@ async function handle(request, env) {
     }
 
     if (url.pathname === '/aerial') {
-      if (await rateLimited(env, 'get:' + addrOf(request))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
+      if (await rateLimited(env, 'get:' + await addrTag(env, request))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
       if (!env.GOOGLE_MAPS_KEY) {
         return fail(503, 'This worker has no GOOGLE_MAPS_KEY secret set, so it cannot look up aerial video.');
       }
@@ -2659,7 +2699,7 @@ async function handle(request, env) {
     }
 
     if (url.pathname === '/map') {
-      if (await rateLimited(env, 'get:' + addrOf(request))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
+      if (await rateLimited(env, 'get:' + await addrTag(env, request))) return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
       if (!env.GOOGLE_MAPS_KEY) {
         /* Named clearly, because the page falls back to its drawn globe and a
            silent 404 would look like a bug rather than a missing secret. */
@@ -2719,7 +2759,12 @@ async function handle(request, env) {
     /* The proven owner is not held to the per-minute connection limit either:
        "unlimited" that stops at twenty a minute is not unlimited. Only the
        salted passphrase hash gets this, the same proof budget() checks. */
-    if (!(await isOwner(env, request)) && await rateLimited(env, ip)) {
+    /* A class on one Wi-Fi is one address. Somebody with an account is counted by
+       the account, and the address then only stops a crowd of made-up ones. */
+    const known = (await identify(env, request)).acct;
+    if (!(await isOwner(env, request)) && (known
+      ? await rateLimited(env, 'a:' + known) || await rateLimited(env, 'p:' + ip, RATE_MAX_PLACE)
+      : await rateLimited(env, ip))) {
       return fail(429, 'Too many requests from this connection. Wait a minute and try again.');
     }
 
@@ -2740,12 +2785,17 @@ async function handle(request, env) {
 
     /* Rebuilt before anything reads it, so the price, the cache key and the
        request that goes out are all made from the same clean thing. */
-    if (url.pathname !== '/tts') {
-      const made = cleanRequest(body);
-      if (made.error) return fail(400, made.error);
-      body = made.body;
-      if (body.kind !== 'picture' && !body.shared) {
-        const care = careFor(body.payload);
+    /* The same for a picture, for speech and for a request marked as fixed text:
+       the mark is the page's word for it. */
+    {
+      if (url.pathname !== '/tts') {
+        const made = cleanRequest(body);
+        if (made.error) return fail(400, made.error);
+        body = made.body;
+      }
+      const said = url.pathname === '/tts' ? { contents: [{ parts: [{ text: body && typeof body.text === 'string' ? body.text : '' }] }] } : body.payload;
+      {
+        const care = careFor(said);
         if (care) {
           return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: care.text }] }, finishReason: 'STOP' }] }), {
             status: 200,
@@ -2772,7 +2822,10 @@ async function handle(request, env) {
     const bud = await budget(env, request, ip, url.pathname, body);
     if (bud.allow) CHARGED.set(request, bud);        /* settled, or given back, by the caller */
     if (!bud.allow) {
-      const msg = bud.kind === 'images'
+      const msg = bud.kind === 'ipday'
+        ? 'This connection has used all its AI for today. It is shared by everybody on the same Wi-Fi. ' +
+          'It starts again at midnight UTC, and everything that is not AI carries on working.'
+        : bud.kind === 'images'
         ? 'That is this month\'s ' + bud.cap + ' pictures made. Everything else on your plan carries on ' +
           'working, and the picture count starts again on the 1st.'
         : bud.kind === 'ownerday'
@@ -3011,7 +3064,7 @@ async function handle(request, env) {
       } catch (e) { cacheK = ''; }   /* a broken cache must never break an answer */
     }
     /* Kept only when it is a whole answer; a scan is kept as it always was. */
-    const keep = function (out) { return !!cacheK && (!shared || wholeAnswer(out)); };
+    const keep = function (out) { return !!cacheK && wholeAnswer(out, shared ? SHARED_MAX_BYTES : 1000000); };
 
     /* ------------------------------------------------------------------
        GROUNDING: OUR OWN SEARCH WHERE WE HAVE A KEY FOR ONE
@@ -3115,7 +3168,7 @@ async function handle(request, env) {
        out to have retired the one we asked for, plus the one extra hop that
        dropping the grounding buys. Bounded, and every hop only ever happens on
        a request that already failed. */
-    const MAX_HOPS = FAILOVER_ORDER.length + 6;
+    const MAX_HOPS = FAILOVER_ORDER.length + 8;
     for (let hop = 0; hop < MAX_HOPS; hop++) {
       tried.add(at);
       triedM.add(at + '/' + atModel);
@@ -3127,10 +3180,11 @@ async function handle(request, env) {
         hasVideoPart(payload) ? UPSTREAM_TIMEOUT_VIDEO_MS
           : freeUsed && hop === 0 ? FREE_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS);
       let threw = null;
+      const asks = at === 'gemini' && NO_THINK.has(atModel) ? withoutThinking(payload) : payload;
       try {
         upstream = at === 'cloudflare'
           ? await cloudflareRun(env, atModel, payload, abort.signal)
-          : await upstreamFetch(at, atModel, payload, env[SECRET[at]], abort.signal, grounded);
+          : await upstreamFetch(at, atModel, asks, env[SECRET[at]], abort.signal, grounded);
       } catch (e) {
         threw = e;
       }
@@ -3152,6 +3206,12 @@ async function handle(request, env) {
         lastStatus = upstream.status;
         lastReason = '';
         try { lastReason = (JSON.parse(text).error || {}).message || ''; } catch (e) {}
+      }
+
+      if (at === 'gemini' && lastStatus === 400 && !NO_THINK.has(atModel) && payload.generationConfig && payload.generationConfig.thinkingConfig &&
+          /think|thought|^request contains an invalid argument/i.test(lastReason)) {
+        NO_THINK.add(atModel); upstream = null;
+        continue;
       }
 
       /* The lite model did not answer. Whatever the reason, the model the
@@ -3258,6 +3318,21 @@ async function handle(request, env) {
       return fail(lastStatus || 502, reason || ('The model service answered ' + lastStatus + '.'));
     }
 
+    let answer = text;
+    if (at !== 'gemini') {
+      let shape = null;
+      try { shape = toGeminiShape(JSON.parse(text)); } catch (e) {}
+      if (!shape) return fail(502, 'The AI answered in a shape this worker could not read.');
+      answer = JSON.stringify(shape);
+    }
+    /* AN ANSWER WITH NOTHING IN IT IS NOT CHARGED, and a scan that never saw the
+       web is charged as a question and gives the week's scan back. Neither is
+       kept: the next person asking got the empty one for six hours, or the one
+       from memory with nothing on it to say so. */
+    const some = saidSomething(answer), live = !search || !!hits || grounded;
+    if (!some) await refund(env, bud);
+    else if (!live) await reprice(env, bud);
+
     /* Who actually wrote it. The page reads these to say so out loud. */
     const who = {
       'X-NovaClip-Provider': at,
@@ -3292,25 +3367,9 @@ async function handle(request, env) {
 
     /* Gemini passes through untouched; the chat-completions vendors are folded
        back into Gemini's candidates shape so ncAsk reads them the same way. */
-    if (at === 'gemini') {
-      const out = withSources(text, hits);
-      if (keep(out) && kvRoom()) { try { await env.RL.put(cacheK, out, { expirationTtl: cacheTtl }); } catch (e) {} }
-      return new Response(out, {
-        status: 200,
-        headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...who,
-                   ...(cacheK ? { 'X-NovaClip-Cache': 'miss' } : {}) }
-      });
-    }
-    let upstreamJson;
-    try { upstreamJson = JSON.parse(text); }
-    catch (e) { return fail(502, 'The AI answered in a shape this worker could not read.'); }
-    const geminiShape = toGeminiShape(upstreamJson);
-    if (!geminiShape) {
-      return fail(502, 'The AI answered in a shape this worker could not read.');
-    }
-    const shaped = withSources(JSON.stringify(geminiShape), hits);
-    if (keep(shaped) && kvRoom()) { try { await env.RL.put(cacheK, shaped, { expirationTtl: cacheTtl }); } catch (e) {} }
-    return new Response(shaped, {
+    const out = withSources(answer, hits);
+    if (live && keep(out) && kvRoom()) { try { await env.RL.put(cacheK, out, { expirationTtl: cacheTtl }); } catch (e) {} }
+    return new Response(out, {
       status: 200,
       headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...who,
                  ...(cacheK ? { 'X-NovaClip-Cache': 'miss' } : {}) }

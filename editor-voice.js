@@ -430,6 +430,7 @@
       if (!res.ok || type.indexOf('audio') < 0) {
         return res.text().then(function (body) {
           var why = '';
+          if (window.ncCareCard && window.ncCareCard(res, body)) { var calm = new Error(res.headers.get('X-NovaClip-Care') === 'id' ? 'Istirahat sebentar. Suaranya bisa menunggu.' : 'Take a moment. The voice can wait.'); calm.ours = true; throw calm; }
           try { why = String((JSON.parse(body) || {}).error || ''); } catch (e) {}
           throw refusal(res.status, why.slice(0, 300));
         });

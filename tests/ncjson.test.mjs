@@ -97,7 +97,7 @@ test('thinking is asked for by provider, not by a list of model names', () => {
     'no model-name regex should decide who gets thinkingConfig');
 });
 
-test('any 400 is retried once without thinkingConfig, and remembered', () => {
+test('a 400 that can be about thinking is retried once without thinkingConfig, and remembered', () => {
   /* This used to require the refusal to NAME the field:
 
        ... && /thinking|thought/i.test(out.raw)
@@ -110,7 +110,7 @@ test('any 400 is retried once without thinkingConfig, and remembered', () => {
      The condition is now the presence of the field itself, which is also what
      stops it looping: the branch deletes it before asking again. */
   const m = src.match(
-    /if \(out\.res\.status === 400 && wantThinking && body\.generationConfig\.thinkingConfig\) \{([\s\S]{0,220})/);
+    /if \(out\.res\.status === 400 && wantThinking && body\.generationConfig\.thinkingConfig && \/think\|thought\|invalid argument\/i\.test\(out\.raw \|\| ''\)\) \{([\s\S]{0,220})/);
   assert.ok(m, 'the retry-without-thinking branch is missing or no longer gated on the field');
   const body = m[1];
   /* send() and the model both moved onto the route when ncAsk learned to walk

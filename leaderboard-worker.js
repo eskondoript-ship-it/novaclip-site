@@ -951,6 +951,9 @@ const NC_CARE = (function () {
     NOT = '(?:ga|gak|gamau|gabisa|gakuat|gk|nggak|ngga|enggak|engga|tidak|tak|ndak|kagak|males|malas|ogah)', SELF = '(?:diri|diriku|diri sendiri|badanku|tubuhku)';
   const rx = function (s) { return new RegExp('\\b(?:' + s + ')\\b'); };
   /* Sentences that are about something else. Removed before anything is asked. */
+  /* A thing that will be lost: "proyekku akan hilang", "file aku mau hilang".
+     Taken out before the plain sentences are asked, which know "mau hilang". */
+  const LOST = new RegExp('\\b(?:(?:proyek|project|file|video|vid|foto|klip|data|perubahan|akun|draf|draft|suara|sinyal|teks|logo|gambar|lagu|progres|editan)\\w*(?: (?:aku|ku|saya|gue|gw|kamu|kita|ini|itu|nya|semua|semuanya|yang|yg|lama|baru|tidak|tdk|ga|gak|bisa|disimpan|dan|jadi|nanti))* (?:akan|bakal|bakalan|mau) (?:hilang|ilang|menghilang|lenyap))\\b', 'g');
   const OUT = [
     /* sentences the rules below heard as a cry for help and are not */
     'die my hair', '(?:would |d )?rather die than', 'die less', 'dead by daylight', 'die in (?:hardcore|my first)', 'take my life (?:to the|back|story)', '(?:my )?life (?:story|vlog|vlogs|hacks|video|videos)', 'kill my ?self doubt', 'hang my ?self portrait', 'shoot my ?self (?:alone|dancing|playing|cooking|singing|talking|walking)', 'overdose on (?:cute\\w*|coffee|matcha|sugar|tea|boba|candy|chocolate)', 'kms activated', '(?:want|wanna)(?: to)? live in \\w+', 'living in a \\w+ \\w+', 'cut my wrist (?:strap|band|watch)', 'burn my ?self into', 'cut my ?self smaller', 'to respawn', 'alive in among us',
@@ -1062,6 +1065,7 @@ const NC_CARE = (function () {
     for (const part of parts) {
       let t = part.replace(/([a-z])\1{2,}/g, '$1').replace(/\b(i|want|wanna) 2 /g, '$1 to ').replace(/[^a-z0-9]+/g, ' ').trim();
       if (t.length < 3 || t.length > 6000) continue;
+      t = t.replace(LOST, ' - ');
       if (!JOKE.test(t)) for (const row of SURE) for (const r of row[1]) if (r.test(t)) return row[0];
       for (const o of OUT) t = t.replace(o, ' - ');
       for (const row of SAYS) for (const r of row[1]) if (r.test(t)) return row[0];

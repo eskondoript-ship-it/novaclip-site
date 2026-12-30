@@ -8474,6 +8474,10 @@ async function ncAsk(prompt, opts) {
         const asked = { provider: route.provider, model: route.model,
           payload: body, search: opts.search === true,
           searchQuery: opts.searchQuery || '' };
+        /* The second search and the time it looks back over. Trend Spotter has
+           always passed both, and neither was ever sent. */
+        if (opts.searchQuery2) asked.searchQuery2 = opts.searchQuery2;
+        if (opts.freshness) asked.freshness = opts.freshness;
         /* Two things a caller can tell the worker about its own request.
            shared: the prompt is fixed text with nothing anybody typed in it,
            so one answer can serve everybody who asks the same (a help card
@@ -8484,7 +8488,15 @@ async function ncAsk(prompt, opts) {
         if (opts.light === true || opts.light === false) asked.light = opts.light;
         return fetch(NC_AI_WORKER, { method: 'POST', headers: await ncAiHeaders(), body: JSON.stringify(asked) });
       };
-      const res = await aiFetch();
+      let res = await aiFetch();
+      /* "Which account is asking?" The token has run out or was never taken:
+         a new one, once, instead of telling somebody to reload the page. */
+      if (res.status === 401 && res.headers.get('X-NC-Need-Token') && !opts.__token) {
+        opts.__token = true;
+        try { localStorage.removeItem('nc_ai_tok'); } catch (e) {}
+        ncTokAsked = 0;
+        if (await ncAiToken()) res = await aiFetch();
+      }
       const said = await res.text().catch(function () { return ''; });
       ncCareCard(res, said);
       return { res: res, raw: said };
@@ -8516,13 +8528,16 @@ async function ncAsk(prompt, opts) {
        showed that sentence to a fourteen-year-old, and the self-healing this
        whole block exists for did nothing.
 
-       Any 400 is now enough to try once more without the field. The cost is
+       So a 400 that names nothing is enough to try once more without the field. The cost is
        one extra call, only on a request that already failed, only while
        thinkingConfig was in it — and the answer is remembered for the session,
        so a model that rejects it costs one wasted call per page rather than
        one per feature. If the second attempt fails too, its error is the one
        reported, so a genuine problem is not hidden behind the retry. */
-        if (out.res.status === 400 && wantThinking && body.generationConfig.thinkingConfig) {
+        /* ONLY WHEN IT CAN BE THAT: the refusal names it, or names nothing. Taking
+           every 400 for this one asked a refused question twice and left thinking
+           on for the rest of the page. */
+        if (out.res.status === 400 && wantThinking && body.generationConfig.thinkingConfig && /think|thought|invalid argument/i.test(out.raw || '')) {
           NC_NO_THINKING.add(route.model);
           delete body.generationConfig.thinkingConfig;
           out = await send(route);
@@ -8555,7 +8570,8 @@ async function ncAsk(prompt, opts) {
           const first = JSON.parse(out.raw || '{}');
           const why = first.candidates && first.candidates[0] && first.candidates[0].finishReason;
           const asked = body.generationConfig.maxOutputTokens;
-          if (why === 'MAX_TOKENS' && asked && !opts.__widened) widen = Math.min(asked * 3, 8192);
+          if (why === 'MAX_TOKENS' && asked && !opts.__widened) widen = Math.min(asked * 3, opts.think ? 8192 : 4096);   /* the worker's own limits */
+          if (widen <= asked) widen = 0;
         } catch (e) { /* not JSON, or no candidates — the paths below report it */ }
         if (widen) {
           body.generationConfig.maxOutputTokens = widen;
