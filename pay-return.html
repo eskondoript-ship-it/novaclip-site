@@ -130,16 +130,23 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
       "<div class='btns'>" + btns + '</div>';
   }
 
-  var HOME = "<a class='b' href='index.html'>Open NovaClip</a>";
-  var BACK = "<a class='b alt' href='pricing.html'>Back to pricing</a>";
+  var ID = false;
+  try { ID = String(localStorage.getItem('nc_lang') || '').slice(0, 2) === 'id'; } catch (e) {}
+  var HOME = "<a class='b' href='index.html'>" + (ID ? 'Buka NovaClip' : 'Open NovaClip') + "</a>";
+  var BACK = "<a class='b alt' href='pricing.html'>" + (ID ? 'Kembali ke halaman harga' : 'Back to pricing') + "</a>";
+  /* What was bought, by the name on the price card and not by its id. */
+  var NAMES = ID ? { family: 'Dasbor keluarga', tools: 'Alat kreator', bundle: 'Paket keluarga', basic: 'Sertifikat dasar', advanced: 'Sertifikat lanjutan', master: 'Sertifikat master' }
+                 : { family: 'Family Dashboard', tools: 'Creator Tools', bundle: 'Family Bundle', basic: 'Basic Certificate', advanced: 'Advanced Certificate', master: 'Master Certificate' };
+  function named(p) {
+    var c = /^c(\d+)$/.exec(p || '');
+    return c ? Number(c[1]).toLocaleString(ID ? 'id-ID' : 'en') + ' NovaCoins' : Object.prototype.hasOwnProperty.call(NAMES, p) ? NAMES[p] : p;
+  }
 
   /* BACK FROM XENDIT (GoPay, OVO, DANA, ShopeePay, QRIS, bank transfer).
      Xendit's return address carries no session id, so it is the one the
      pricing page kept in nc_pending_order. Asked of Xendit through the worker,
      like the Stripe one — the address bar decides nothing. */
   var local = qs.get('via') === 'local';
-  var ID = false;
-  try { ID = String(localStorage.getItem('nc_lang') || '').slice(0, 2) === 'id'; } catch (e) {}
   if (local) {
     try { var po = JSON.parse(localStorage.getItem('nc_pending_order') || 'null'); sid = (po && po.local) || ''; } catch (e) { sid = ''; }
   }
@@ -154,8 +161,9 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
            'look at the pricing page to see what you have. Please do not pay again.', '', BACK + HOME);
   }
   if (gone) {
-    return show('no', 'Nothing was paid',
-      'The checkout was closed before it finished, so no money moved and nothing has changed. ' +
+    return show('no', ID ? 'Tidak ada yang dibayar' : 'Nothing was paid',
+      ID ? 'Halaman pembayaran ditutup sebelum selesai, jadi tidak ada uang yang diambil. Keranjangmu masih ada.'
+         : 'The checkout was closed before it finished, so no money moved and nothing has changed. ' +
       'Your basket is still where you left it.',
       '', BACK + HOME);
   }
@@ -181,21 +189,25 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
           '', BACK);
       }
       if (!res.j.paid && res.j.waiting) {
-        return show('warn', 'The payment is still going through',
-          'Your bank has not confirmed it yet. That can take a few days for some payment types. Your plan switches ' +
+        return show('warn', ID ? 'Pembayaran masih diproses' : 'The payment is still going through',
+          ID ? 'Bankmu belum mengonfirmasinya. Untuk beberapa cara bayar ini bisa makan waktu beberapa hari. Paketmu aktif sendiri setelah ' +
+               'pembayarannya masuk. Halaman ini tidak perlu tetap terbuka, dan jangan bayar dua kali.'
+             : 'Your bank has not confirmed it yet. That can take a few days for some payment types. Your plan switches ' +
           'on by itself when it arrives; you do not need to keep this page open, and please do not pay twice.',
           '', HOME + BACK);
       }
       if (!res.j.paid) {
-        return show('no', 'That payment did not complete',
-          'Stripe says this checkout was not paid. If you think it was, check your email for a ' +
+        return show('no', ID ? 'Pembayaran tidak selesai' : 'That payment did not complete',
+          ID ? 'Stripe mengatakan pembayaran ini belum dibayar. Kalau menurutmu sudah, periksa dulu apakah ada bukti bayar ' +
+               'di emailmu sebelum mencoba lagi, dan jangan bayar dua kali.'
+             : 'Stripe says this checkout was not paid. If you think it was, check your email for a ' +
           'receipt before trying again — and do not pay twice.',
           '', BACK);
       }
 
       var sum =
         "<div class='sum'>" +
-          '<div><b>' + (ID ? 'Paket' : 'Plan') + '</b><span>' + esc((res.j.plans && res.j.plans.join(', ')) || res.j.plan || '—') + '</span></div>' +
+          '<div><b>' + (ID ? 'Paket' : 'Plan') + '</b><span>' + esc((res.j.plans && res.j.plans.length ? res.j.plans : [res.j.plan]).filter(Boolean).map(named).join(', ') || '—') + '</span></div>' +
           '<div><b>' + (ID ? 'Dibayar' : 'Paid') + '</b><span>' + esc(money(res.j.amount, res.j.currency)) + '</span></div>' +
         '</div>';
       show('warn', ID ? 'Pembayaran diterima' : 'Payment received',
@@ -204,10 +216,12 @@ a.b.alt,button.b.alt{background:transparent;color:var(--nc-text,#EAF2FF);
       waitForPlan(res.j.plans && res.j.plans.length ? res.j.plans : [res.j.plan], 0, sum);
     })
     .catch(function (e) {
-      show('warn', 'Could not check the payment',
-        esc(e.message) + '<br><br>Nothing has been unlocked here. If the money left your account, ' +
+      show('warn', ID ? 'Pembayaran belum bisa diperiksa' : 'Could not check the payment',
+        esc(e.message) + '<br><br>' + (ID ? 'Belum ada yang diaktifkan di sini. Kalau uangmu sudah terpotong, bukti bayar di emailmu adalah buktinya. ' +
+          'Tidak ada yang hilang, dan ini bisa diselesaikan tanpa membayar lagi.'
+        : 'Nothing has been unlocked here. If the money left your account, ' +
         'the receipt from Stripe is the proof — nothing is lost, and it can be sorted out without ' +
-        'paying again.',
+        'paying again.'),
         '', BACK);
     });
 

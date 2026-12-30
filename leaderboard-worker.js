@@ -410,6 +410,22 @@ async function codeForKey(env, key, cursor) {
   return { code };
 }
 
+/* THE USERNAMES THAT OPEN AN ACCOUNT, looked up at this moment. Nothing keeps
+   that list, so every username is read; `cursor` goes on where one request
+   stopped. */
+async function usernamesOf(env, code, cursor, most = 800) {
+  const page = await env.DB.list({ prefix: 'user:', limit: most, ...(cursor ? { cursor } : {}) }), names = [];
+  for (let i = 0; i < page.keys.length; i += 50) {
+    const part = page.keys.slice(i, i + 50).map((k) => k.name);
+    const rows = await Promise.all(part.map((k) => env.DB.get(k, 'json')));
+    for (let j = 0; j < part.length; j++) {
+      const row = rows[j]; if (!row) continue;
+      if ((row.code || (await env.DB.get('k2c:' + row.key)) || '') === code) names.push({ name: part[j].slice(5), at: row.at || 0 });
+    }
+  }
+  return { names, cursor: page.list_complete ? '' : page.cursor };
+}
+
 /* What the feed may say about a post. The code it is filed under is not on
    the list, and `mine` is worked out here because the page cannot.
    The channel is always said, because a post with none is in the lounge and
@@ -1628,6 +1644,9 @@ async function suspend(env, code, reason) {
 /* A key that was changed gets told to sign in again, which is the one thing
    its holder can do about it; any other gets the plain answer. */
 async function wrongKey(env, key) {
+  if (validKey(key) && await env.DB.get('gone:' + (await sha256Hex('nc-gone|' + key)))) {
+    return json({ error: 'account_deleted', detail: 'This account was deleted, so nothing is saved to it any more.' }, 410);
+  }
   if (validKey(key) && await env.DB.get('rot:' + key)) {
     return json({ error: 'signed_out', detail: 'This account was secured with a new key. Sign in again with your username, or with a new recovery code.' }, 401);
   }
@@ -2898,6 +2917,12 @@ async function handle(request, env, ctx, tally) {
       let code = row.code || (await env.DB.get('k2c:' + row.key)) || '';
       let key = (code && await env.DB.get('code:' + code)) || await currentKey(env, row.key);
       if (!code) code = (await env.DB.get('k2c:' + key)) || '';
+      /* A second username of an account that was deleted. It used to answer ok with
+         a key that opens nothing. */
+      if (code ? !(await env.DB.get('code:' + code)) : !(await env.DB.get('save:' + key))) {
+        await env.DB.delete('user:' + user);
+        return json({ error: 'that username and password do not match' }, 401);
+      }
       if (key !== row.key || (code && !row.code)) {
         /* A NAME ON AN ACCOUNT WHOSE KEY WAS CHANGED. Whoever held the old key
            could have put it there. The names that follow are the one signed in
@@ -3023,6 +3048,11 @@ async function handle(request, env, ctx, tally) {
     if (path === '/account/names' && request.method === 'POST') {
       const code = await proves(env, body);
       if (!code) return wrongKey(env, String(body.key || ''));
+      if (body.act === 'list') {
+        if (!body.cursor && await rateLimited(env, 'nameslist:' + code, 5000)) return json({ error: 'slow down' }, 429);
+        const r = await usernamesOf(env, code, String(body.cursor || '').slice(0, 600)), fine = await env.DB.get('uok:' + code, 'json');
+        return json({ ok: true, names: r.names.map((x) => ({ ...x, held: !!fine && !fine.includes(x.name) })), cursor: r.cursor || undefined });
+      }
       const user = cleanUser(body.username || '');
       const row = validUser(user) ? await env.DB.get('user:' + user, 'json') : null;
       const theirs = row && (row.code || (await env.DB.get('k2c:' + row.key)) || '') === code;
@@ -3103,18 +3133,35 @@ async function handle(request, env, ctx, tally) {
       const queue = (await get('mod:queue')) || [], rest = queue.filter((r) => r.code !== code);
       if (rest.length !== queue.length) await env.DB.put('mod:queue', JSON.stringify(rest));
 
-      /* names on the score boards */
-      const name = cleanName(body.name), nk = 'name:' + name.toLowerCase();
-      if (body.name && (await env.DB.get(nk)) === key) {
-        await drop(nk);
-        for (const g of ['typing', 'flap', 'reaction', 'aim', 'reactionbest', 'aimaccuracy']) {
-          const b = (await get('scores:' + g)) || [], left = b.filter((r) => r.name !== name);
-          if (left.length !== b.length) await env.DB.put('scores:' + g, JSON.stringify(left));
+      /* friend requests it sent, waiting on other people's lists */
+      const asked = (await env.DB.list({ prefix: 'frq:', limit: 200 })).keys.map((k) => k.name).filter((k) => k !== 'frq:' + code);
+      for (let i = 0; i < asked.length; i += 50) {
+        const part = asked.slice(i, i + 50), lists = await Promise.all(part.map(get));
+        for (let j = 0; j < part.length; j++) {
+          const l = lists[j] || [], left = l.filter((x) => x.code !== code);
+          if (left.length !== l.length) await env.DB.put(part[j], JSON.stringify(left));
         }
+      }
+
+      /* names on the score boards, this one and any it used before */
+      const boards = {}, name = cleanName(body.name), names = new Set(body.name ? [name] : []);
+      for (const g of ['typing', 'flap', 'reaction', 'aim', 'reactionbest', 'aimaccuracy']) {
+        boards[g] = (await get('scores:' + g)) || [];
+        for (const r of boards[g]) if (names.size < 250) names.add(r.name);
+      }
+      const theirs = new Set();
+      await Promise.all([...names].map(async (x) => { if ((await env.DB.get('name:' + String(x).toLowerCase())) === key) theirs.add(x); }));
+      for (const x of theirs) await drop('name:' + String(x).toLowerCase());
+      for (const g in boards) {
+        const left = boards[g].filter((r) => !theirs.has(r.name));
+        if (left.length !== boards[g].length) await env.DB.put('scores:' + g, JSON.stringify(left));
       }
       const user = cleanUser(body.username || '');
       const u = validUser(user) ? await get('user:' + user) : null;
       if (u && (u.key === key || (await currentKey(env, u.key)) === key)) await drop('user:' + user);
+      /* and every other username of the account. One this does not reach goes the
+         first time somebody tries to sign in with it. */
+      for (const x of (await usernamesOf(env, code, '', 300)).names) await drop('user:' + x.name);
 
       /* lessons: off the shelf, and the author's name off the ones people have */
       const prof = await get('prof:' + code);
@@ -3126,8 +3173,16 @@ async function handle(request, env, ctx, tally) {
       }
       if (mine.length) await env.DB.put('lstidx', JSON.stringify(idx.filter((id) => !mine.some((m) => (m.id || m) === id))));
 
-      const cert = await get('certof:' + key);
-      if (cert && cert.serial) await drop('cert:' + cert.serial);
+      const cert = await get('certof:' + key), numbers = new Set(certsOf(cert).map((x) => x.serial));
+      /* Numbers from before the list was kept are only in the browser's own copy,
+         and are taken down when they carry the name this account's certificate has. */
+      try {
+        for (const x of JSON.parse((((await get('save:' + key)) || {}).data || {}).nc_certs || '[]').slice(0, 9)) {
+          const c = cleanSerial(x && x.serial), r = c && !numbers.has(c) ? await get('cert:' + c) : null;
+          if (r && !r.w && cert && r.name === cert.name) numbers.add(c);
+        }
+      } catch (e) {}
+      for (const c of numbers) await drop('cert:' + c);
       const rec = await env.DB.get('recof:' + code), h = await env.DB.get('hof:' + code), kid = await env.DB.get('kid:a:' + code);
       if (rec) await drop('rec:' + rec);
       if (h) await drop('hnd:' + h);
@@ -3135,6 +3190,8 @@ async function handle(request, env, ctx, tally) {
       for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
       for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'got:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
         'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'code:']) await drop(k + code);
+      /* so that another device that was signed in can say what happened */
+      await env.DB.put('gone:' + (await sha256Hex('nc-gone|' + key)), '1', { expirationTtl: 180 * 86400 }).catch(() => {});
       return json({ ok: true, deleted: true, paying });
     }
 
@@ -3197,14 +3254,15 @@ async function handle(request, env, ctx, tally) {
       const h = cleanHandle(body.handle);
       const code = h ? await env.DB.get('hnd:' + h) : null;
       if (!code) return json({ error: 'no account with that NovaClip ID' }, 404);
-      const plan = ['family', 'tools', 'bundle'].includes(body.plan) ? body.plan : '';
+      const plan = SUB_PLANS.concat(COURSES).includes(body.plan) ? body.plan : '', course = COURSES.includes(plan);
       const months = Math.min(24, Math.max(1, parseInt(body.months, 10) || 0));
-      if (!plan || !parseInt(body.months, 10)) return json({ error: 'say which plan and for how many months' }, 400);
+      if (!plan || (!course && !parseInt(body.months, 10))) return json({ error: 'say which plan and for how many months' }, 400);
       const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], until: {} };
-      payer(pro, plan, 'owner', Date.now() + months * 31 * 86400000);
+      /* a course has no end */
+      payer(pro, plan, 'owner', course ? 0 : Date.now() + months * 31 * 86400000);
       pro.updated = Date.now();
       await env.DB.put('pro:' + code, JSON.stringify(pro));
-      return json({ ok: true, plan, until: pro.until[plan] });
+      return json({ ok: true, plan, until: pro.until[plan] || 0 });
     }
 
     if (path === '/save' && request.method === 'GET') {
@@ -3269,13 +3327,13 @@ async function handle(request, env, ctx, tally) {
       if (!tier) return json({ error: 'no such certificate' }, 400);
       const row = await env.DB.get('save:' + key, 'json');
       if (!row) return json({ error: 'no such save' }, 404);
-      const had = await env.DB.get('certof:' + key, 'json');
+      const last = await env.DB.get('certof:' + key, 'json'), all = certsOf(last), had = all.find((x) => x.tier === tier);
       /* ENROLLED, which only the payment can say: the page used to ask for a
          certificate on the strength of a list it kept itself. */
       const code = await proves(env, body);
       const pro = code ? await env.DB.get('pro:' + code, 'json') : null;
       const plan = tier.split(' ')[0].toLowerCase();
-      if (!(had && had.tier === tier) && livePlans(pro).indexOf(plan) < 0) {
+      if (!had && livePlans(pro).indexOf(plan) < 0) {
         return json({ error: 'this account is not enrolled for that certificate' }, 402);
       }
       const missing = certMissing(credited(row), tier);
@@ -3289,16 +3347,21 @@ async function handle(request, env, ctx, tally) {
          minting a second credential for the same work. */
       const iso = new Date().toISOString().slice(0, 10);
       const tc = CERT_TIERS[tier].code;
-      const serial = certSerial(tc, await hmacHex(env.CERT_SECRET, name + '|' + tc + '|' + iso));
+      /* WHOSE is in the signed text as well. From the name and the day alone, two
+         people called the same shared one number, and either could take it down.
+         It is a hash, because the record can be read back by its number. */
+      const w = (await hmacHex(env.CERT_SECRET, 'whose|' + (code || key))).slice(0, 16);
+      const serial = certSerial(tc, await hmacHex(env.CERT_SECRET, name + '|' + tc + '|' + iso + '|' + w));
       /* One live number per account and tier: asking again under another name
          replaces the first, so one person's work is not a stack of certificates. */
-      if (had && had.tier === tier && had.name === name) return json({ serial: had.serial, name, tier, issued: had.iso });
-      if (had && had.tier === tier && had.serial !== serial) await env.DB.delete('cert:' + had.serial);
-      await env.DB.put('cert:' + serial, JSON.stringify({ name, tier, iso, at: Date.now() }));
+      if (had && had.name === name) return json({ serial: had.serial, name, tier, issued: had.iso });
+      if (had && had.serial !== serial) await env.DB.delete('cert:' + had.serial);
+      await env.DB.put('cert:' + serial, JSON.stringify({ name, tier, iso, w, at: Date.now() }));
       /* The other way round as well. The Academy has to ask "does this account
          hold a certificate" on every publish, and scanning every certificate
          ever issued to answer it is not a question you can ask twice. */
-      await env.DB.put('certof:' + key, JSON.stringify({ serial, tier, iso, name }));
+      const now = { serial, tier, iso, name }, list = all.filter((x) => x.tier !== tier).concat(now);
+      await env.DB.put('certof:' + key, JSON.stringify({ ...(had && last.tier !== tier ? last : now), all: list }));
       return json({ serial, name, tier, issued: iso });
     }
 
@@ -3316,9 +3379,10 @@ async function handle(request, env, ctx, tally) {
          does. */
       if (env.CERT_SECRET) {
         const tc = (CERT_TIERS[rec.tier] || {}).code || '';
-        const again = certSerial(tc, await hmacHex(env.CERT_SECRET, rec.name + '|' + tc + '|' + rec.iso));
+        const again = certSerial(tc, await hmacHex(env.CERT_SECRET, rec.name + '|' + tc + '|' + rec.iso + (rec.w ? '|' + rec.w : '')));
         if (again !== c) return json({ valid: false, reason: 'the details do not match the number' });
       }
+      if (rec.off) return json({ valid: false, reason: 'this certificate was taken back, because its course was refunded' });
       return json({ valid: true, name: rec.name, tier: rec.tier, issued: rec.iso });
     }
 
@@ -3440,10 +3504,14 @@ async function handle(request, env, ctx, tally) {
       const mine = (await env.DB.get('mine:' + g.code, 'json')) || [];
       const id = cleanLine(body.id, 24) && mine.includes(cleanLine(body.id, 24))
         ? cleanLine(body.id, 24) : listingId();
-      if (!mine.includes(id)) {
-        if (mine.length >= ACADEMY_MAX_LISTINGS) {
+      /* UP, not ever made: one that was taken down gives its place back. */
+      if (mine.length >= ACADEMY_MAX_LISTINGS) {
+        const others = await Promise.all(mine.filter((x) => x !== id).map((x) => env.DB.get('lst:' + x, 'json')));
+        if (others.filter((l) => l && !l.hidden).length >= ACADEMY_MAX_LISTINGS || (mine.length >= 60 && !mine.includes(id))) {
           return json({ error: 'that is as many lessons as one account can have up at once' }, 403);
         }
+      }
+      if (!mine.includes(id)) {
         mine.push(id);
         await env.DB.put('mine:' + g.code, JSON.stringify(mine));
         const idx = (await env.DB.get('lstidx', 'json')) || [];
@@ -3623,16 +3691,20 @@ async function handle(request, env, ctx, tally) {
          with a card now, so a balance the client reports is a balance the
          client can invent. */
       const buyerW = await wallet(env, g.code);
-      if (row.coins > 0 && buyerW.bal < row.coins) {
+      /* PAID, AND THE LESSON NEVER ARRIVED: the day's writes ran out in between. The
+         wallet itself says what it paid for, so pressing again finishes it. */
+      const paid = (buyerW.paid || []).includes(id);
+      if (!paid && row.coins > 0 && buyerW.bal < row.coins) {
         /* Checked before the limiter, like every other refusal in this file:
            somebody who cannot afford a lesson has bought nothing, so they have
            spent none of their allowance either. */
         return json({ error: 'not enough NovaCoins', need: row.coins, have: buyerW.bal }, 402);
       }
       if (await rateLimited(env, 'buy:' + g.code, 2000)) return json({ error: 'slow down' }, 429);
-      if (row.coins > 0) {
+      if (row.coins > 0 && !paid) {
         buyerW.bal -= row.coins;
         buyerW.spent += row.coins;
+        buyerW.paid = [id, ...(buyerW.paid || [])].slice(0, 20);
         await walletPut(env, g.code, buyerW);
       }
 
@@ -3744,7 +3816,8 @@ async function handle(request, env, ctx, tally) {
       const pro0 = await env.DB.get('pro:' + code, 'json');
       for (const plan of (Array.isArray(body.plans) ? body.plans : []).slice(0, 20).map(String)) {
         const by = renewing(pro0, plan);
-        if (by) return json({ error: 'you already have that plan', detail: 'it renews by itself on this account, so nothing was charged. Buying it again would charge you twice every month', have: by }, 409);
+        if (by && COURSES.includes(by)) return json({ error: 'you already have that course', detail: 'it was paid for once and stays on this account, so nothing was charged', have: by }, 409);
+        if (by) return json({ error: by === plan ? 'you already have that plan' : 'you already pay for part of that', detail: 'it renews by itself on this account, so nothing was charged. Buying it again would charge you twice every month', have: by }, 409);
       }
       /* SIGNED, so the pay worker can tell a ticket this worker made from 32
          random characters without asking. It refuses to open a checkout
@@ -3826,6 +3899,19 @@ async function handle(request, env, ctx, tally) {
          course and let the plan run out. */
       const whose = known || !cus ? null : await src(cus);
       const code = (m.ticket ? await env.DB.get('tkt:' + String(m.ticket).slice(0, 90)) : null) || (known && known.code) || (whose && whose.code) || '';
+      /* MONEY BACK BEFORE THE MONEY. Stripe does not promise an order, and a refund
+         that came first used to be forgotten, so the course was given after all. */
+      if (m.kind === 'end' && pi && !known) await env.DB.put('src:' + pi, JSON.stringify({ ended: at || Date.now() }), { expirationTtl: 90 * 86400 });
+      else if (m.kind !== 'end' && pi && !known && ((await src(pi)) || {}).ended) {
+        await done();
+        return json({ ok: true, applied: false, reason: 'already refunded' });
+      }
+      if (code && !(await env.DB.get('code:' + code))) {
+        /* The account was deleted. Writing the plan down would bring a piece of it back. */
+        if (m.kind !== 'end') await alarm(env, 'paid-after-delete', 'A payment (' + event + ') came in for an account that was deleted. In Stripe, cancel the subscription and give the money back.');
+        await done();
+        return json({ ok: true, applied: false, reason: 'that account was deleted' });
+      }
       if (!code) {
         await alarm(env, 'paid-without-account', 'A payment event (' + m.kind + ', ' + event + ') matches no account. Check it in Stripe.');
         return json({ ok: true, applied: false, reason: 'no account for this payment' });
@@ -3852,27 +3938,53 @@ async function handle(request, env, ctx, tally) {
       /* COINS are counted, not held. */
       const packs = COIN_PACKS.filter((c) => plans.includes(c.id)); plans = plans.filter((x) => !packs.some((c) => c.id === x));
       if (packs.length) {
+        /* The wallet remembers which payments it has counted, in the same write. Marked
+           anywhere else, coins were lost or given twice when writes ran out between. */
         const w = await wallet(env, code), n = packs.reduce((a, c) => a + c.coins, 0);
-        if (m.kind === 'end') { w.bal = Math.max(0, w.bal - n); w.bought = Math.max(0, w.bought - n); }
-        else { w.bal += n; w.bought += n; }
-        await done(); await walletPut(env, code, w);
+        if (!(w.ev || []).includes(event)) {
+          if (m.kind === 'end') { w.bal = Math.max(0, w.bal - n); w.bought = Math.max(0, w.bought - n); }
+          else { w.bal += n; w.bought += n; }
+          w.ev = [event, ...(w.ev || [])].slice(0, 20);
+          await walletPut(env, code, w);
+        }
       }
 
       for (const plan of plans) {
         const had = pro.plans.includes(plan), was = pro.until[plan] || 0;
         if (m.kind === 'end') payer(pro, plan, main, null);
         else if (m.kind === 'prepaid') {
-          if (!(had && !was)) payer(pro, plan, main, Math.max(Date.now(), was) + Math.max(1, Math.min(400, parseInt(m.days, 10) || 30)) * 86400000);
+          /* one payment, one period, also when Xendit has to tell us twice */
+          if (!(had && !was) && !((pro.by[plan] || {})[main] > 0)) payer(pro, plan, main, Math.max(Date.now(), was) + Math.max(1, Math.min(400, parseInt(m.days, 10) || 30)) * 86400000);
         } else payer(pro, plan, main, Number(m.until) > 0 ? Number(m.until) : 0);
       }
       pro.at[main] = at || Date.now();
       /* Cancelled, but paid up to a day: may be bought again. */
-      pro.stops = (pro.stops || []).filter((x) => x !== main); if (m.stops) pro.stops.push(main);
+      if (m.kind === 'end' || 'stops' in m) pro.stops = (pro.stops || []).filter((x) => x !== main);
+      if (m.stops) pro.stops = (pro.stops || []).concat(main);
+      /* STILL OPEN AT STRIPE, whether or not it has been paid lately. A card that
+         fails is tried again for weeks, and the plan must not be sold a second time
+         meanwhile. Only the subscription's own end closes it. */
+      pro.open = pro.open || {};
+      if (sub && m.kind === 'paid' && plans.some((x) => SUB_PLANS.includes(x))) pro.open[main] = { plans: plans.filter((x) => SUB_PLANS.includes(x)), at: Date.now() };
+      else if (sub && m.kind === 'end' && !m.open) delete pro.open[main];
+      if (m.kind === 'end' && !sub && pro.open[main] && !(pro.stops || []).includes(main)) {
+        await alarm(env, 'refunded-still-renewing', 'A payment for ' + plans.join(', ') + ' was given back or disputed (' + event + '), but the subscription ' + main
+          + ' still renews. Cancel it in Stripe, or the card is charged again next period.');
+      }
       const live = new Set(Object.values(pro.by).flatMap((x) => Object.keys(x)));
       for (const k of Object.keys(pro.at)) if (!live.has(k) && pro.at[k] < Date.now() - 40 * 86400000) delete pro.at[k];
       delete pro.ai;
       pro.updated = Date.now();
       await env.DB.put('pro:' + code, JSON.stringify(pro));
+      /* A course that was refunded takes its certificate with it, and paying again
+         gives it back. */
+      if (plans.some((x) => COURSES.includes(x))) {
+        const theirs = certsOf(await env.DB.get('certof:' + (await env.DB.get('code:' + code)), 'json'));
+        for (const x of plans) {
+          const c = theirs.find((y) => y.tier.split(' ')[0].toLowerCase() === x), r = c && await env.DB.get('cert:' + c.serial, 'json'), off = !livePlans(pro).includes(x);
+          if (r && !!r.off !== off) { if (off) r.off = 1; else delete r.off; await env.DB.put('cert:' + c.serial, JSON.stringify(r)); }
+        }
+      }
       const all = plans.concat(packs.map((c) => c.id)), rec = JSON.stringify({ code, plans: all, main });
       for (const x of [sub, pi, inv]) if (x && !(known && known.main === main && (await env.DB.get('src:' + x)) === rec)) await env.DB.put('src:' + x, rec, x === sub ? {} : { expirationTtl: 400 * 86400 });
       if (cus) {
@@ -5172,7 +5284,13 @@ async function handle(request, env, ctx, tally) {
     if (path === '/friends/remove' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const them = await env.DB.get('hnd:' + cleanHandle(body.friend));
+      const h = cleanHandle(body.friend);
+      let them = h && await env.DB.get('hnd:' + h);
+      if (h && !them) {
+        /* An account that is gone can still be on a list, under the ID it had. */
+        const rows = [...((await env.DB.get('fr:' + g.code, 'json')) || []), ...((await env.DB.get('frq:' + g.code, 'json')) || [])];
+        them = (rows.find((f) => f.h === h) || {}).code;
+      }
       if (!them) return json({ error: 'nobody has that friend code' }, 404);
       /* Removed from BOTH sides. A one-sided unfriend leaves the other person
          still seeing you on their list, which is worse than not having it.
@@ -5324,7 +5442,10 @@ async function trialOf(env, code, key, hint) {
 async function showPro(env, code) {
   const pro = await env.DB.get('pro:' + code, 'json');
   if (!pro) return null;
-  return { plans: livePlans(pro), until: pro.until || {}, updated: pro.updated };
+  /* `renews`: a card is charged for it again by itself. Everything else that is
+     held ends on its day, or never. */
+  const plans = livePlans(pro);
+  return { plans, until: pro.until || {}, updated: pro.updated, renews: SUB_PLANS.filter((p) => plans.includes(p) && renewing(pro, p) === p) };
 }
 
 /* The plans an account holds right now: a plan paid in advance for a period
@@ -5353,15 +5474,22 @@ function payer(pro, plan, main, until) {
   if (by[best]) pro.until[plan] = by[best];
   if (best !== '?') pro.src[plan] = best;
 }
-const SUB_PLANS = ['family', 'tools', 'bundle'];
-/* The plan, when a card is being charged for it again and again. The bundle is
-   the other two together, so holding it is holding them. */
+/* Every certificate an account has: the record keeps the newest on top and the
+   whole list under `all`. One from before that knows only the newest. */
+function certsOf(c) { return c && Array.isArray(c.all) ? c.all : c && c.serial ? [{ serial: c.serial, tier: c.tier, iso: c.iso, name: c.name }] : []; }
+const SUB_PLANS = ['family', 'tools', 'bundle'], COURSES = ['basic', 'advanced', 'master'];
+/* What makes buying this plan pay twice, or ''. A course is bought once. A
+   subscription counts from its first payment until Stripe says it has ended, and
+   not when it is cancelled. The bundle is the other two together, so either way
+   round one of them is in the other. */
 function renewing(pro, plan) {
-  if (!SUB_PLANS.includes(plan) || !pro) return '';
-  for (const p of [plan, 'bundle']) {
-    for (const [who, until] of Object.entries((pro.by || {})[p] || {})) {
-      if (/^sub_/.test(who) && until > Date.now() && !(pro.stops || []).includes(who)) return p;
-    }
+  if (!pro) return '';
+  if (COURSES.includes(plan)) return livePlans(pro).includes(plan) ? plan : '';
+  if (!SUB_PLANS.includes(plan)) return '';
+  const old = Date.now() - 400 * 86400000, on = (who) => !(pro.stops || []).includes(who);
+  for (const p of plan === 'bundle' ? ['bundle', 'tools', 'family'] : [plan, 'bundle']) {
+    for (const [who, x] of Object.entries(pro.open || {})) if (on(who) && x.at > old && x.plans.includes(p)) return p;
+    for (const [who, until] of Object.entries((pro.by || {})[p] || {})) if (/^sub_/.test(who) && on(who) && until > old) return p;
   }
   return '';
 }

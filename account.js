@@ -264,7 +264,7 @@
     if (pin) body.pass = await window.ncParentPin(pin);
     var out = await window.ncParentApi('/account/delete', body);
     try {
-      ['nc_key', 'nc_code', 'nc_username', 'nc_login', 'nc_data_of', 'nc_ai_tok', 'nc_push_sig', 'nc_pro', 'nc_trial', 'nc_rules', 'nc_age_sent',
+      ['nc_key', 'nc_code', 'nc_username', 'nc_login', 'nc_data_of', 'nc_ai_tok', 'nc_push_sig', 'nc_pro', 'nc_courses', 'nc_trial', 'nc_rules', 'nc_age_sent',
        'nc_parent_set', 'nc_parent_profile', 'nc_parent_email', 'nc_kid_age', 'nc_history', 'nc_yt', 'nc_google'].forEach(function (k) { localStorage.removeItem(k); });
     } catch (e) {}
     return out;
