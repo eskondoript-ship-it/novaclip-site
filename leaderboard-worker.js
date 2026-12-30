@@ -208,6 +208,9 @@ const UNSEEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160
 const shown = (v) => NC_CARE.flip(String(v == null ? '' : v).replace(/\t/g, ' ')).replace(UNSEEN, '');
 /* A post or a reply: line breaks stay, nothing else that cannot be seen does. */
 const said = (v) => shown(v).trim();
+/* The picture by a name is one emoji. Eight characters of anything was room for
+   "ig:rafi9". */
+const cleanFace = (v) => { const s = String(v || '').slice(0, 16), m = s.match(/^(?:\p{Extended_Pictographic}|\p{RI}\p{RI})(?:\ufe0f|\p{EMod}|\u200d\p{Extended_Pictographic}\ufe0f?)*/u); return m ? m[0] : '\u2b50'; };
 function cleanName(v) {
   // no control characters either, so a name cannot smuggle in newlines or escapes
   const s = shown(v).replace(/\n/g, '').trim().slice(0, 24);
@@ -384,12 +387,12 @@ async function currentKey(env, key) {
    back with the place it got to. */
 const spell = (code) => 'NOVA-' + code.slice(0, 4) + '-' + code.slice(4);
 async function codeForKey(env, key, cursor) {
-  if (!cursor) {
-    const known = await env.DB.get('k2c:' + key);
-    if (known && (await env.DB.get('code:' + known)) === key) return { code: known };
-    if (await env.DB.get('rot:' + key)) return { old: true };
-    if (!(await env.DB.get('save:' + key))) return {};
-  }
+  const known = await env.DB.get('k2c:' + key);
+  if (known && (await env.DB.get('code:' + known)) === key) return { code: known };
+  if (await env.DB.get('rot:' + key)) return { old: true };
+  /* Asked on every page of the search, not only the first: a key nobody has,
+     sent with the place of the last page, was given an account. */
+  if (!(await env.DB.get('save:' + key))) return {};
   const page = await env.DB.list({ prefix: 'code:', limit: 800, ...(cursor ? { cursor } : {}) });
   for (let i = 0; i < page.keys.length; i += 50) {
     const names = page.keys.slice(i, i + 50).map((k) => k.name);
@@ -682,7 +685,7 @@ async function visitorHash(env, ip) {
    which is all a save cooldown is for.
    --------------------------------------------------------------------------- */
 const RL_MEM = new Map();
-const RL_STRICT = /^(login|loginip|pw|reg|acct|pmail|pmailto|cert|agepass|kidclaim|resolve|recov|rotate|owner):/;
+const RL_STRICT = /^(login|loginip|pw|reg|acct|pmail|pmailto|cert|agepass|kidclaim|resolve|recov|rotate|owner|codeof|pinhit):/;
 /* An address can be a whole school or a mobile network, a username is one
    person. So the address buckets are allowed a great many more. */
 const RL_WIDE = /^(loginip|reg|acct|kidclaim):/;
@@ -1790,6 +1793,10 @@ async function pinCheckInner(env, code, pin) {
   if (t.until > Date.now()) {
     return json({ error: 'too many wrong tries', locked: true, wait: Math.ceil((t.until - Date.now()) / 60000) }, 429);
   }
+  /* The count above is this copy's. Where METER is bound, twelve tries in ten
+     minutes is all there are, wherever they are sent from, counted before the
+     PIN is looked at. */
+  if (await rateLimited(env, 'pinhit:' + code, 0)) return json({ error: 'too many wrong tries', locked: true, wait: 10 }, 429);
   let ok = false;
   if (goodPin(pin)) {
     if (/^[a-f0-9]{64}$/.test(raw)) {                    /* set before the PIN moved here */
@@ -2813,10 +2820,16 @@ async function handle(request, env, ctx, tally) {
     if (path === '/account/code' && request.method === 'POST') {
       const key = String(body.key || '');
       if (!validKey(key)) return json({ error: 'bad key' }, 400);
-      if (!body.cursor && await rateLimited(env, 'codeof:' + who, 1500)) return json({ error: 'slow down' }, 429);
-      const f = await codeForKey(env, key, String(body.cursor || '').slice(0, 600));
+      /* EIGHT HUNDRED READS EACH, of a hundred thousand a day, so every page counts
+         towards the twelve an address has in ten minutes, and the place to go on
+         from is signed for the key it was given to. */
+      if (await rateLimited(env, 'codeof:' + who, body.cursor ? 0 : 1500)) return json({ error: 'slow down' }, 429);
+      const mark = async (c) => (await hmacHex(pinSecret(env), 'cursor|' + key + '|' + c)).slice(0, 24);
+      const sent = /^([0-9a-f]{24})\.([^]{1,600})$/.exec(String(body.cursor || ''));
+      if (body.cursor && !(sent && sameSecret(sent[1], await mark(sent[2])))) return json({ error: 'start the search again' }, 400);
+      const f = await codeForKey(env, key, sent ? sent[2] : '');
       if (f.old) return wrongKey(env, key);
-      if (f.cursor) return json({ ok: true, cursor: f.cursor });
+      if (f.cursor) return json({ ok: true, cursor: (await mark(f.cursor)) + '.' + f.cursor });
       return f.code ? json({ ok: true, code: spell(f.code) }) : json({ error: 'no such save' }, 404);
     }
 
@@ -2919,7 +2932,7 @@ async function handle(request, env, ctx, tally) {
        credential. */
     if (path === '/account/password' && request.method === 'POST') {
       const user = cleanUser(body.username);
-      if (await rateLimited(env, 'pw:' + user, 3000)) return json({ error: 'slow down' }, 429);
+      if (await rateLimited(env, 'pw:' + user, 3000) || await rateLimited(env, 'loginip:' + who, 800)) return json({ error: 'slow down' }, 429);
       if (!validUser(user) || !validAuth(body.authKey) || !validAuth(body.newAuthKey)) {
         return json({ error: 'bad request' }, 400);
       }
@@ -2993,7 +3006,13 @@ async function handle(request, env, ctx, tally) {
          between any two of these. */
       const list = (await env.DB.get('exposed', 'json')) || {}, mine = cleanUser(body.username || '');
       if (!again) {
-        await env.DB.put('save:' + key, (await env.DB.get('save:' + old)) || JSON.stringify({ data: {}, at: Date.now() }));
+        /* ONLY EVER A COPY OF A SAVE, never an empty one, and never over one that is
+           there. Another data centre may show yesterday's `code:` for a minute;
+           asked again in that minute, this used to find the old save gone and put
+           an empty one on top of the good one. */
+        const from = await env.DB.get('save:' + old), there = await env.DB.get('save:' + key);
+        if (from && !there) await env.DB.put('save:' + key, from);
+        else if (!from && !there) return json({ error: 'try again in a minute' }, 503);
         const held = await env.DB.get('certof:' + old);
         if (held) await env.DB.put('certof:' + key, held);
         /* A name that does open this account. The page may send one that is only
@@ -3023,7 +3042,13 @@ async function handle(request, env, ctx, tally) {
       if (await rateLimited(env, 'names:' + code, 1500)) return json({ error: 'slow down' }, 429);
       const ok = (await env.DB.get('uok:' + code, 'json')) || [];
       if (body.act === 'keep') { if (!ok.includes(user)) await env.DB.put('uok:' + code, JSON.stringify([...ok, user].slice(-20))); }
-      else if (body.act === 'remove') await env.DB.delete('user:' + user);
+      else if (body.act === 'remove') {
+        /* This is the answer to the question a key change asks. Without one, or for
+           a name already confirmed, whoever holds the key could take away the way
+           back in. */
+        if (!(await env.DB.get('uok:' + code)) || ok.includes(user)) return json({ error: 'change the key first, then answer for this username' }, 409);
+        await env.DB.delete('user:' + user);
+      }
       else return json({ error: 'keep or remove?' }, 400);
       return json({ ok: true });
     }
@@ -3235,6 +3260,9 @@ async function handle(request, env, ctx, tally) {
         if (was && JSON.stringify(was.data) === JSON.stringify(data) && was.led && JSON.stringify(was.led.c) === JSON.stringify(led.c)) return json({ ok: true, at: was.at, same: true });
       } catch (e) {}
       await env.DB.put('save:' + key, blob);
+      /* The key was changed while this was on its way: the new save was copied
+         before this one landed. Said, so the page sends it again with the new key. */
+      if (await env.DB.get('rot:' + key)) { await env.DB.delete('save:' + key); return json({ error: 'the key was just changed, send that again' }, 503); }
       return json({ ok: true, at: Date.now() });
     }
 
@@ -4050,7 +4078,7 @@ async function handle(request, env, ctx, tally) {
         return json({ error: 'that code has expired', detail: 'ask for a new one' }, 410);
       }
       if (!/^\d{6}$/.test(given)) return json({ error: 'the code is six digits' }, 400);
-      if (row.tries >= MAIL_MAX_TRIES) {
+      if (row.tries >= MAIL_MAX_TRIES || await rateLimited(env, 'pinhit:mail' + g.code, 0)) {
         await env.DB.delete('pmail:' + g.code);
         return json({ error: 'too many wrong tries', detail: 'that code is dead — ask for a new one' }, 429);
       }
@@ -4489,13 +4517,16 @@ async function handle(request, env, ctx, tally) {
          top of that board. Out of range is refused now, not squeezed in, and a
          row from before is left out. A score somebody could have made is still
          only their word for it: these are games, and nothing is won. */
-      const real = (g, rows) => (rows || []).filter((r) => r.score >= GAMES[g].min && r.score <= GAMES[g].max && screen(r.name).ok);
+      const real = (g, rows) => (rows || []).filter((r) => r.score >= GAMES[g].min && r.score <= GAMES[g].max && (r.ok || screen(r.name).ok)).map((r) => ({ ...r, ok: 1 }));
+      /* `ok` says the name was read when it was stored, so that a look at the board,
+         which an open page asks for every few seconds, does not read 25 of them. */
+      const shown = (rows) => rows.map(({ ok, ...r }) => r);
 
       if (request.method === 'GET') {
         const g = cleanGame(url.searchParams.get('game'));
         if (!g) return json({ error: 'unknown game' }, 400);
         const rows = real(g, await env.DB.get(scoreKey(g), 'json'));
-        return json({ game: g, dir: GAMES[g].dir, label: GAMES[g].label, board: rows });
+        return json({ game: g, dir: GAMES[g].dir, label: GAMES[g].label, board: shown(rows) });
       }
 
       if (request.method === 'POST') {
@@ -4504,7 +4535,10 @@ async function handle(request, env, ctx, tally) {
         const spec = GAMES[g];
         /* An account, so that a row belongs to somebody and a parent's "no
            games" can be asked about. */
-        const mine0 = (await proves(env, body)) || (validKey(body.key) ? await env.DB.get('k2c:' + body.key) : '');
+        /* The key alone will do while it still opens the account. A key that was
+           replaced does not. */
+        const by = validKey(body.key) ? await env.DB.get('k2c:' + body.key) : '';
+        const mine0 = (await proves(env, body)) || (by && (await env.DB.get('code:' + by)) === body.key ? by : '');
         if (!mine0) return json({ error: 'sign in first' }, 401);
 
         if (await rateLimited(env, 'sc:' + g + ':' + who, 5000)) {
@@ -4540,7 +4574,7 @@ async function handle(request, env, ctx, tally) {
         const onIt = own ? better(score, own.score) : (rows.length < TOP_N || better(score, last.score));
         if (!onIt) {
           return json({ ok: true, improved: false, rank: own ? rows.indexOf(own) + 1 : null,
-                        dir: spec.dir, label: spec.label, board: rows });
+                        dir: spec.dir, label: spec.label, board: shown(rows) });
         }
         if (!(await nameOwner(env, wanted, body.key, who, ip)).ok) {
           return json({ error: 'the name "' + wanted + '" belongs to another player', taken: true }, 409);
@@ -4553,7 +4587,7 @@ async function handle(request, env, ctx, tally) {
         }
         const mine = best.get(wanted);
         const improved = !mine || better(score, mine.score);
-        if (improved) best.set(wanted, { name: wanted, score: score, at: Date.now() });
+        if (improved) best.set(wanted, { name: wanted, score: score, at: Date.now(), ok: 1 });
 
         const top = [...best.values()]
           .sort((a, b) => (spec.dir === 'low' ? a.score - b.score : b.score - a.score) || a.at - b.at)
@@ -4562,7 +4596,7 @@ async function handle(request, env, ctx, tally) {
 
         const rank = top.findIndex((r) => r.name === wanted) + 1;
         return json({ ok: true, improved, rank: rank || null,
-                      dir: spec.dir, label: spec.label, board: top });
+                      dir: spec.dir, label: spec.label, board: shown(top) });
       }
     }
 
@@ -4890,7 +4924,7 @@ async function handle(request, env, ctx, tally) {
       const text = said(body.text);
       if (!text) return json({ error: 'nothing to post' }, 400);
       if (text.length > POST_MAX) return tooLong(POST_MAX, 'post');
-      const name = cleanName(body.name), face = String(body.face || '⭐').slice(0, 8), room = roomOf(body.room);
+      const name = cleanName(body.name), face = cleanFace(body.face), room = roomOf(body.room);
       const channel = cleanChannel(body.channel), tags = cleanTags(body.tags), tagLine = tags.join(' ');
       /* Only what is not the ordinary case is stored: most posts are in the
          lounge with no tags, and the room is one value with a size. */
@@ -4901,6 +4935,12 @@ async function handle(request, env, ctx, tally) {
          message, so it is held to the same rules. */
       const noName = await nameStop(body, name);
       if (noName) return noName;
+      /* Before it is judged: what the model holds waits in the queue, and "Post it"
+         would put a stranger's message in a group they are not in. */
+      if (room.startsWith('g-')) {
+        const grp = await env.DB.get('grp:' + room.slice(2), 'json');
+        if (!grp || !grp.members.includes(g.code)) return json({ error: 'not in that group' }, 403);
+      }
       const no = await judge(env, g.code, text, name, room, face, { row: where, read: tags.length ? text + '\n' + tagLine : text });
       if (no) return no;
       /* The name is printed in front of the words, so a reader has the two as
@@ -5059,7 +5099,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/friends' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      return json({ ok: true, handle: showHandle(await handleOf(env, g.code)),
+      return json({ ok: true, handle: showHandle(await handleOf(env, g.code).catch(() => '')),      /* no writes left today: the list is still theirs to see */
         friends: await showFriends(env, 'fr:' + g.code, (await env.DB.get('fr:' + g.code, 'json')) || []),
         requests: await showFriends(env, 'frq:' + g.code, (await env.DB.get('frq:' + g.code, 'json')) || []) });
     }
@@ -5075,6 +5115,9 @@ async function handle(request, env, ctx, tally) {
       const them = await env.DB.get('hnd:' + h);
       if (!them) return json({ error: 'nobody has that friend code' }, 404);
       if (them === g.code) return json({ error: 'that is your own code' }, 400);
+      /* The one line a stranger can put in front of a child they chose. */
+      const noName = await nameStop(body, cleanName(body.name));
+      if (noName) return noName;
 
       /* A request, not an add. Being added to a stranger's friends list without
          agreeing is how a "friends" feature becomes a way to bother someone. */
@@ -5082,7 +5125,7 @@ async function handle(request, env, ctx, tally) {
       const mine = (await env.DB.get('fr:' + g.code, 'json')) || [];
       if (mine.some(f => f.code === them)) return json({ error: 'already friends' }, 400);
       if (theirQ.some(f => f.code === g.code)) return json({ ok: true, already: true });
-      theirQ.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: String(body.face || '⭐').slice(0, 8), at: Date.now() });
+      theirQ.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() });
       await env.DB.put('frq:' + them, JSON.stringify(theirQ.slice(-40)));
       return json({ ok: true, sent: true });
     }
@@ -5094,12 +5137,14 @@ async function handle(request, env, ctx, tally) {
       const q = (await env.DB.get('frq:' + g.code, 'json')) || [];
       const req = them && q.find(f => f.code === them);
       if (!req) return json({ error: 'no request from them' }, 404);
+      const noName = await nameStop(body, cleanName(body.name));
+      if (noName) return noName;
 
       const mine = (await env.DB.get('fr:' + g.code, 'json')) || [];
       const theirs = (await env.DB.get('fr:' + them, 'json')) || [];
       if (!mine.some(f => f.code === them)) mine.push({ code: them, h: req.h, name: req.name, face: req.face, at: Date.now() });
       if (!theirs.some(f => f.code === g.code))
-        theirs.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: String(body.face || '⭐').slice(0, 8), at: Date.now() });
+        theirs.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() });
       await env.DB.put('fr:' + g.code, JSON.stringify(mine.slice(-100)));
       await env.DB.put('fr:' + them, JSON.stringify(theirs.slice(-100)));
       await env.DB.put('frq:' + g.code, JSON.stringify(q.filter(f => f.code !== them)));
@@ -5162,7 +5207,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/groups/join' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const id = String(body.group || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
+      const id = String(body.group || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
       const grp = await env.DB.get('grp:' + id, 'json');
       if (!grp) return json({ error: 'no group with that code' }, 404);
       if (grp.members.length >= 40 && !grp.members.includes(g.code)) return json({ error: 'that group is full' }, 400);
