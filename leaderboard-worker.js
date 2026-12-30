@@ -4539,7 +4539,7 @@ async function handle(request, env, ctx, tally) {
 
         /* A score is a number in range or it is nothing. 0 is a legitimate
            score in three of these games, so this cannot use a falsy check. */
-        const raw = Number(body.score);
+        const raw = typeof body.score === 'number' || (typeof body.score === 'string' && body.score.trim()) ? Number(body.score) : NaN;
         if (!Number.isFinite(raw)) return json({ error: 'score must be a number' }, 400);
         const score = Math.round(raw);
         if (score < spec.min || score > spec.max) return json({ error: 'that score is not possible' }, 400);

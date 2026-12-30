@@ -178,3 +178,8 @@ test('R4SOC-34: a held message is not put in a group its writer has left', async
   const [two, one] = queue(s); assert.equal((await s.call('/mod/act', { ...m, act: 'post', postId: one.postId })).status, 200, 'control: still in it');
   await s.call('/groups/leave', { ...b, group: id }); assert.equal((await s.call('/mod/act', { ...m, act: 'post', postId: two.postId })).status, 400);
 });
+test('R5-29: a score is a number, and nothing else is a nought', async () => {
+  const s = await setup(), a = await s.user('Ana'), go = (score) => s.call('/scores', { ...a, name: 'Ana', game: 'aim', score }).then((r) => r.status);
+  for (const x of [null, '', false, [], undefined, '  ']) assert.equal(await go(x), 400, JSON.stringify(x));
+  assert.equal(await go(0), 200, 'control: 0 is a score'); assert.equal(await go('12'), 200, 'control: written as text');
+});
