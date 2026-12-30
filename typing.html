@@ -336,6 +336,9 @@ fn distance(a: Point, b: Point) -> f64 {
          The page also has to reserve both. nova.js reserves 74px for its own
          strip; this adds the game's bar on top of that, or the last row of
          the leaderboard sits behind it. */
+      /* On a tablet the game's bar is at the very bottom, and the Help button sat on
+         its last tab. */
+      @media (min-width: 761px) and (max-width: 900px) { #nchq-btn { bottom: 82px !important; } }
       @media (max-width: 760px) {
         .mobile-nav {
           bottom: 74px;

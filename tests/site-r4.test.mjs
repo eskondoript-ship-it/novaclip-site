@@ -97,3 +97,12 @@ test('R4SITE-24 every control says what it is', () => {
 test('R4SITE-25 a printed policy has no buttons on it', () => {
   for (const f of ['privacy.html', 'privacy-id.html', 'privacy-pt.html', 'terms.html', 'terms-id.html']) { const s = read(f), p = s.slice(s.indexOf('@media print')).split('display:none')[0]; for (const x of ['#ncbar', '#ncpts', '#nchq-btn', '#nccookie', '#ncgear', '#ncguidebtn', '#ncaskbtn']) assert.ok(p.includes(x), f + ' ' + x); assert.ok(!p.includes('#nc-consent')); }
 });
+test('R4SITE-26 small faults', () => {
+  assert.doesNotMatch(read('tools.html'), /document\.title = [^\n]*NovaTools/); assert.ok(id('Tools') && id('10,000 free online tools'));
+  assert.doesNotMatch(read('index.html'), /<a [^>]*><button/); assert.equal((read('index.html').match(/<a [^>]*class='btn-primary'/g) || []).length, 3); for (const f of pages) assert.doesNotMatch(read(f), /user-scalable=no|maximum-scale=1\b/, f);
+  const LG = 'zh hi es ar fr bn pt ru ur id de ja tr ko fa uk it pl vi'.split(' ');
+  for (const [f, n] of [['404.html', 8], ['offline.html', 5]]) {
+    const run = (stored, languages) => { const s = read(f), els = {}, el = (k) => els[k] = els[k] || { textContent: 'EN', getAttribute: () => k, setAttribute() {} }, keys = [...s.matchAll(/data-w='(\w+)'/g)].map((m) => m[1]), document = { documentElement: { lang: 'en' }, querySelectorAll: (q) => q === 'p' ? [el('p0'), el('p1')] : keys.map(el), querySelector: (q) => el(q) }; const code = [...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].pop()[1]; new Function('document', 'localStorage', 'navigator', code)(document, { getItem: (k) => k === 'nc_lang' ? stored : null }, { languages, language: languages[0] }); return { lang: document.documentElement.lang, said: Object.values(els).filter((x) => x.textContent !== 'EN' && x.textContent) }; };
+    for (const l of LG) { const r = run(l, ['en']); assert.equal(r.lang, l, f); assert.equal(r.said.length, n, f + ' ' + l); } assert.equal(run(null, ['id-ID']).lang, 'id', f + ': the browser\'s language when none is stored'); assert.equal(run(null, ['in']).lang, 'id'); assert.equal(run('en', ['id']).lang, 'en', 'English was chosen'); assert.equal(run(null, ['ca', 'es']).lang, 'es');
+  }
+});

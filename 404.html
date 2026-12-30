@@ -44,15 +44,42 @@ a.on{background:var(--go);border-color:var(--go);color:#04121a}
 </main>
 <script>
 (function () {
-  var W = {
-    id: { h: 'Halaman ini tidak ada', p: 'Mungkin tautannya sudah lama, atau ada huruf yang kurang. Semua ini bisa dibuka:', home: 'Beranda NovaClip', ed: 'Editor video', to: 'Alat', ga: 'Game', pr: 'Harga', re: 'Laporkan masalah' },
-    pt: { h: 'Esta página não existe', p: 'O link pode ser antigo, ou falta uma letra. Estes funcionam:', home: 'Início do NovaClip', ed: 'Editor de vídeo', to: 'Ferramentas', ga: 'Jogos', pr: 'Preços', re: 'Comunicar um problema' }
+  /* h, p, home, ed, to, ga, pr, re */
+  var K = ['h', 'p', 'home', 'ed', 'to', 'ga', 'pr', 're'], W = {
+    id: ["Halaman ini tidak ada", "Mungkin tautannya sudah lama, atau ada huruf yang kurang. Semua ini bisa dibuka:", "Beranda NovaClip", "Editor video", "Alat", "Game", "Harga", "Laporkan masalah"],
+    pt: ["Esta página não existe", "O link pode ser antigo, ou falta uma letra. Estes funcionam:", "Início do NovaClip", "Editor de vídeo", "Ferramentas", "Jogos", "Preços", "Comunicar um problema"],
+    zh: ["此页面不存在", "链接可能已过期，或者少了一个字母。下面这些都能打开：", "NovaClip 首页", "视频编辑器", "工具", "游戏", "价格", "报告问题"],
+    hi: ["यह पेज मौजूद नहीं है", "लिंक पुराना हो सकता है, या कोई अक्षर छूट गया है। ये सब खुलते हैं:", "NovaClip होम", "वीडियो एडिटर", "टूल्स", "गेम", "कीमतें", "समस्या बताएँ"],
+    es: ["Esta página no existe", "Puede que el enlace sea antiguo o que falte una letra. Estos funcionan:", "Inicio de NovaClip", "Editor de vídeo", "Herramientas", "Juegos", "Precios", "Informar de un problema"],
+    ar: ["هذه الصفحة غير موجودة", "قد يكون الرابط قديمًا أو ينقصه حرف. هذه كلها تعمل:", "الصفحة الرئيسية لـ NovaClip", "محرر الفيديو", "الأدوات", "الألعاب", "الأسعار", "الإبلاغ عن مشكلة"],
+    fr: ["Cette page n'existe pas", "Le lien est peut-être ancien, ou il manque une lettre. Ceux-ci fonctionnent :", "Accueil NovaClip", "Éditeur vidéo", "Outils", "Jeux", "Tarifs", "Signaler un problème"],
+    bn: ["এই পেজটি নেই", "লিংকটি পুরোনো হতে পারে, অথবা একটি অক্ষর বাদ পড়েছে। এগুলো সব খোলে:", "NovaClip হোম", "ভিডিও এডিটর", "টুলস", "গেম", "দাম", "সমস্যা জানাও"],
+    ru: ["Такой страницы нет", "Возможно, ссылка старая или в ней не хватает буквы. Эти работают:", "Главная NovaClip", "Видеоредактор", "Инструменты", "Игры", "Цены", "Сообщить о проблеме"],
+    ur: ["یہ صفحہ موجود نہیں", "ہو سکتا ہے لنک پرانا ہو یا کوئی حرف رہ گیا ہو۔ یہ سب کھلتے ہیں:", "NovaClip ہوم", "ویڈیو ایڈیٹر", "ٹولز", "گیمز", "قیمتیں", "مسئلہ بتائیں"],
+    de: ["Diese Seite gibt es nicht", "Der Link ist vielleicht alt, oder ein Buchstabe fehlt. Diese funktionieren:", "NovaClip-Startseite", "Video-Editor", "Werkzeuge", "Spiele", "Preise", "Problem melden"],
+    ja: ["このページはありません", "リンクが古いか、文字が抜けているかもしれません。こちらは開けます：", "NovaClip ホーム", "動画エディター", "ツール", "ゲーム", "料金", "問題を報告"],
+    tr: ["Bu sayfa yok", "Bağlantı eski olabilir ya da bir harf eksiktir. Bunların hepsi açılır:", "NovaClip ana sayfa", "Video düzenleyici", "Araçlar", "Oyunlar", "Fiyatlar", "Sorun bildir"],
+    ko: ["없는 페이지입니다", "링크가 오래되었거나 글자가 빠졌을 수 있습니다. 아래는 모두 열립니다:", "NovaClip 홈", "동영상 편집기", "도구", "게임", "가격", "문제 신고"],
+    fa: ["این صفحه وجود ندارد", "شاید پیوند قدیمی باشد یا حرفی جا افتاده باشد. این‌ها باز می‌شوند:", "صفحهٔ اصلی NovaClip", "ویرایشگر ویدیو", "ابزارها", "بازی‌ها", "قیمت‌ها", "گزارش مشکل"],
+    uk: ["Такої сторінки немає", "Можливо, посилання старе або бракує літери. Ці працюють:", "Головна NovaClip", "Відеоредактор", "Інструменти", "Ігри", "Ціни", "Повідомити про проблему"],
+    it: ["Questa pagina non esiste", "Il link potrebbe essere vecchio, o manca una lettera. Questi funzionano:", "Home di NovaClip", "Editor video", "Strumenti", "Giochi", "Prezzi", "Segnala un problema"],
+    pl: ["Ta strona nie istnieje", "Link może być stary albo brakuje litery. Te działają:", "Strona główna NovaClip", "Edytor wideo", "Narzędzia", "Gry", "Ceny", "Zgłoś problem"],
+    vi: ["Trang này không tồn tại", "Liên kết có thể đã cũ hoặc thiếu một chữ cái. Những trang này đều mở được:", "Trang chủ NovaClip", "Trình chỉnh sửa video", "Công cụ", "Trò chơi", "Giá", "Báo cáo sự cố"]
   };
-  var l = localStorage.getItem('nc_lang') || String(navigator.language || '').slice(0, 2).toLowerCase();
-  if (l === 'in') l = 'id';
+  /* The choice nova.js makes: a language somebody picked, or else the first of
+     the browser's own languages that is here. */
+  var l = null, auto = false;
+  try { l = localStorage.getItem('nc_lang'); auto = localStorage.getItem('nc_lang_auto') === '1'; } catch (e) {}
+  if (!l || auto) {
+    l = 'en';
+    (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).some(function (x) {
+      x = String(x).toLowerCase().split(/[-_]/)[0]; if (x === 'in') x = 'id';
+      return (x === 'en' || W[x]) && (l = x);
+    });
+  }
   if (!W[l]) return;
   document.documentElement.lang = l;
-  document.querySelectorAll('[data-w]').forEach(function (e) { e.textContent = W[l][e.getAttribute('data-w')]; });
+  document.querySelectorAll('[data-w]').forEach(function (e) { e.textContent = W[l][K.indexOf(e.getAttribute('data-w'))]; });
 })();
 </script>
 </body>

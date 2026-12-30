@@ -91,10 +91,8 @@
        in any of the other nineteen languages, at the one moment the site has
        already failed them once.
 
-       So the four strings live here, keyed by the same nc_lang value nova.js
-       writes. Portuguese and Indonesian are filled in; the other seventeen are not, and the
-       lookup leaves anything it has no entry for exactly as the markup has it,
-       so adding a language later is adding a line.
+       So the five strings live here, in every language of the site. A new
+       language is a new line.
        ====================================================================== -->
   <script>
   (function () {
@@ -108,11 +106,37 @@
            'NovaClip tidak bisa terhubung ke jaringan, jadi halaman ini belum dimuat.',
            'Halaman yang sudah kamu buka masih bisa dipakai. Apa pun yang sedang kamu kerjakan tersimpan di perangkat ini dan akan ada saat kamu kembali.',
            'Coba lagi',
-           'Ke halaman utama']
+           'Ke halaman utama'],
+      zh: ["你已离线", "NovaClip 无法连接网络，因此此页面没有加载。", "你打开过的页面仍然可用。你正在做的内容保存在此设备上，等你回来时还在。", "重试", "前往首页"],
+      hi: ["आप ऑफ़लाइन हैं", "NovaClip नेटवर्क तक नहीं पहुँच सका, इसलिए यह पेज लोड नहीं हुआ।", "जो पेज आप पहले खोल चुके हैं वे अब भी चलते हैं। आप जिस पर काम कर रहे थे वह इसी डिवाइस पर सेव है और लौटने पर मिलेगा।", "फिर कोशिश करें", "होम पेज पर जाएँ"],
+      es: ["Estás sin conexión", "NovaClip no pudo conectarse a la red, así que esta página no se ha cargado.", "Las páginas que ya abriste siguen funcionando. Lo que estabas haciendo está guardado en este dispositivo y seguirá ahí cuando vuelvas.", "Intentar de nuevo", "Ir a la página de inicio"],
+      ar: ["أنت غير متصل", "تعذّر على NovaClip الوصول إلى الشبكة، لذلك لم تُحمَّل هذه الصفحة.", "الصفحات التي فتحتها من قبل ما زالت تعمل. ما كنت تعمل عليه محفوظ على هذا الجهاز وسيكون هناك عند عودتك.", "حاول مرة أخرى", "الذهاب إلى الصفحة الرئيسية"],
+      fr: ["Tu es hors ligne", "NovaClip n'a pas pu joindre le réseau, donc cette page n'a pas été chargée.", "Les pages déjà ouvertes fonctionnent encore. Ce que tu faisais est enregistré sur cet appareil et sera là à ton retour.", "Réessayer", "Aller à l'accueil"],
+      bn: ["তুমি অফলাইনে আছ", "NovaClip নেটওয়ার্কে পৌঁছাতে পারেনি, তাই এই পেজটি লোড হয়নি।", "যে পেজগুলো আগে খুলেছ সেগুলো এখনও চলে। তুমি যা করছিলে তা এই ডিভাইসে সেভ আছে, ফিরে এলে পাবে।", "আবার চেষ্টা করো", "হোম পেজে যাও"],
+      ru: ["Нет подключения", "NovaClip не смог подключиться к сети, поэтому эта страница не загрузилась.", "Уже открытые страницы продолжают работать. То, над чем ты работал, сохранено на этом устройстве и будет на месте, когда ты вернёшься.", "Попробовать снова", "На главную"],
+      ur: ["آپ آف لائن ہیں", "NovaClip نیٹ ورک تک نہیں پہنچ سکا، اس لیے یہ صفحہ لوڈ نہیں ہوا۔", "جو صفحات آپ کھول چکے ہیں وہ اب بھی چلتے ہیں۔ آپ جس پر کام کر رہے تھے وہ اسی ڈیوائس پر محفوظ ہے اور واپسی پر ملے گا۔", "دوبارہ کوشش کریں", "ہوم پیج پر جائیں"],
+      de: ["Du bist offline", "NovaClip konnte das Netz nicht erreichen, deshalb wurde diese Seite nicht geladen.", "Seiten, die du schon geöffnet hast, funktionieren weiter. Woran du gearbeitet hast, ist auf diesem Gerät gespeichert und noch da, wenn du zurückkommst.", "Noch einmal versuchen", "Zur Startseite"],
+      ja: ["オフラインです", "NovaClip がネットワークに接続できなかったため、このページは読み込まれていません。", "すでに開いたページは引き続き使えます。作業中のものはこの端末に保存されていて、戻ったときにもそのままあります。", "もう一度試す", "ホームページへ"],
+      tr: ["Çevrimdışısın", "NovaClip ağa ulaşamadı, bu yüzden bu sayfa yüklenmedi.", "Daha önce açtığın sayfalar çalışmaya devam eder. Üzerinde çalıştığın şey bu cihazda kayıtlı ve döndüğünde orada olacak.", "Yeniden dene", "Ana sayfaya git"],
+      ko: ["오프라인 상태입니다", "NovaClip이 네트워크에 연결하지 못해 이 페이지를 불러오지 못했습니다.", "이미 열어 본 페이지는 계속 쓸 수 있습니다. 작업하던 내용은 이 기기에 저장되어 있으며 돌아오면 그대로 있습니다.", "다시 시도", "홈페이지로 가기"],
+      fa: ["آفلاین هستی", "NovaClip به شبکه نرسید، برای همین این صفحه بارگذاری نشده است.", "صفحه‌هایی که قبلاً باز کرده‌ای هنوز کار می‌کنند. کاری که انجام می‌دادی روی همین دستگاه ذخیره شده و وقتی برگردی همان‌جاست.", "دوباره امتحان کن", "رفتن به صفحهٔ اصلی"],
+      uk: ["Немає з'єднання", "NovaClip не зміг підключитися до мережі, тому ця сторінка не завантажилася.", "Уже відкриті сторінки працюють далі. Те, над чим ти працюєш, збережено на цьому пристрої й чекатиме на тебе.", "Спробувати ще раз", "На головну"],
+      it: ["Sei offline", "NovaClip non è riuscito a raggiungere la rete, quindi questa pagina non è stata caricata.", "Le pagine che hai già aperto funzionano ancora. Quello che stavi facendo è salvato su questo dispositivo e ci sarà quando torni.", "Riprova", "Vai alla home"],
+      pl: ["Jesteś offline", "NovaClip nie mógł połączyć się z siecią, więc ta strona się nie wczytała.", "Strony, które już były otwarte, nadal działają. To, nad czym pracujesz, jest zapisane na tym urządzeniu i będzie tu po powrocie.", "Spróbuj ponownie", "Przejdź do strony głównej"],
+      vi: ["Bạn đang ngoại tuyến", "NovaClip không kết nối được mạng nên trang này chưa được tải.", "Những trang bạn đã mở vẫn dùng được. Việc bạn đang làm được lưu trên thiết bị này và vẫn còn khi bạn quay lại.", "Thử lại", "Về trang chủ"]
     };
-    var lang = '';
-    try { lang = localStorage.getItem('nc_lang') || ''; } catch (e) {}
-    var t = S[lang];
+    /* The choice nova.js makes: a language somebody picked, or else the first of
+       the browser's own languages that is here. */
+    var l = null, auto = false;
+    try { l = localStorage.getItem('nc_lang'); auto = localStorage.getItem('nc_lang_auto') === '1'; } catch (e) {}
+    if (!l || auto) {
+      l = 'en';
+      (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).some(function (x) {
+        x = String(x).toLowerCase().split(/[-_]/)[0]; if (x === 'in') x = 'id';
+        return (x === 'en' || S[x]) && (l = x);
+      });
+    }
+    var lang = l, t = S[l];
     if (!t) return;
     var el = [
       document.querySelector('h1'),

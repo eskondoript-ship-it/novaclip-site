@@ -202,7 +202,7 @@ html[data-nc-regular] .hero-new{display:none}
 .console .cursor{color:var(--cyan);animation:cur .8s step-end infinite}
 @keyframes cur{50%{opacity:0}}
 .herobtns{display:flex;gap:16px;flex-wrap:wrap;align-items:center;animation:fadeSlide 1s 1.1s both}
-.btn-primary{background:linear-gradient(90deg,var(--cyan),#7df5ff);color:#00151a;font-weight:800;padding:16px 38px;border-radius:40px;font-size:1rem;border:none;cursor:pointer;transition:.3s;position:relative;overflow:hidden;box-shadow:0 0 24px rgba(0,240,255,.35);animation:btnBreath 3s ease-in-out infinite}
+.btn-primary{display:inline-block;text-decoration:none;text-align:center;background:linear-gradient(90deg,var(--cyan),#7df5ff);color:#00151a;font-weight:800;padding:16px 38px;border-radius:40px;font-size:1rem;border:none;cursor:pointer;transition:.3s;position:relative;overflow:hidden;box-shadow:0 0 24px rgba(0,240,255,.35);animation:btnBreath 3s ease-in-out infinite}
 @keyframes btnBreath{0%,100%{box-shadow:0 0 24px rgba(0,240,255,.35)}50%{box-shadow:0 0 44px rgba(0,240,255,.65)}}
 .btn-primary::before{content:'';position:absolute;inset:-3px;border-radius:44px;background:conic-gradient(from 0deg,var(--cyan),var(--magenta),var(--lime),var(--cyan));z-index:-1;animation:spinBorder 3.5s linear infinite;filter:blur(6px);opacity:.7}
 @keyframes spinBorder{to{transform:rotate(360deg)}}
@@ -249,7 +249,7 @@ html[data-nc-regular] .hero-new{display:none}
   .console{margin:18px 0 24px;min-height:2.6em}
   .herobtns{display:flex;flex-direction:column;align-items:stretch;gap:12px}
   .herobtns a{display:block}
-  .herobtns button,.herobtns .btn-ghost{width:100%;text-align:center}
+  .herobtns .btn-primary,.herobtns .btn-ghost{width:100%;text-align:center}
   /* The hint is hidden below, so the band it needed goes too. */
   .hero-meta{margin-top:34px;margin-bottom:0;display:grid;grid-template-columns:repeat(3,1fr);
     gap:14px 10px;font-size:.7rem;line-height:1.25;text-align:center}
@@ -606,7 +606,7 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
   </div>
   <div class='console' aria-hidden='true'><span id='type'></span><span class='cursor'>▋</span></div>
   <div class='herobtns'>
-    <a href='start.html'><button class='btn-primary' data-t='startchannel'>Start your channel →</button></a>
+    <a href='start.html' class='btn-primary' data-t='startchannel'>Start your channel →</a>
     <a href='#play' class='btn-ghost' data-t='seerewards'>See the rewards</a>
   </div>
   <div class='hero-meta'>
@@ -699,7 +699,7 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
     <h2 class='sec-h' data-t='start_h'>Five steps,<span class='thin'>one video out.</span></h2>
     <p class='lead' data-t='start_lead'>You do not need an idea to start. Start with what is already climbing in your niche, and every step hands you the next one.</p>
     <div style='margin-top:26px'>
-      <a href='start.html'><button class='btn-primary' data-t='startchannel'>Start your channel →</button></a>
+      <a href='start.html' class='btn-primary' data-t='startchannel'>Start your channel →</a>
     </div>
   </div>
   <div class='slideR'>
@@ -771,7 +771,7 @@ html.nc-rtl .ticker, html.nc-rtl .marquee { direction:ltr; }
   <div class='reveal'>
     <h2 data-t='final_h'>Your channel's <span class='g'>next level</span><br>starts in a tab.</h2>
     <p data-t='final_p'>Free to start. No downloads. Just you, the tools, and the grind.</p>
-    <a href='trends.html'><button class='btn-primary' data-t='final_btn'>Open the Studio →</button></a>
+    <a href='trends.html' class='btn-primary' data-t='final_btn'>Open the Studio →</a>
     <!-- The Credits button and its note used to live here, pointing at
          credits.html. That page was deleted in f2c3a8c: everything it listed
          was a .glb weapon or map model, and those were removed from the repo

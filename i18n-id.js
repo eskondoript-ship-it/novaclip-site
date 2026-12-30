@@ -19,6 +19,7 @@
    ========================================================================= */
 (function () {
   var M = {
+ "10,000 free online tools": "10.000 alat online gratis",
  "Zoom": "Zoom",
  "Community: back to the feed": "Komunitas: kembali ke feed",
  "Run your channel like a game": "Kelola channelmu seperti game",
