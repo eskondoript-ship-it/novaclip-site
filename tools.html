@@ -229,6 +229,7 @@ textarea:focus, .field input:focus { border-color: var(--cyan); }
 
 <script src='tools-data.js'></script>
 <script src='tools-extra.js'></script>
+<script src='tools-search.js'></script>
 <!-- BEFORE the block below, not after it. The "Picked for you" strip reads
      window.NC_CATEGORY, and with this tag at the foot of the file that object
      did not exist yet — the strip returned on its first line and the page
@@ -423,14 +424,11 @@ const PAGE = 60;
 const $ = id => document.getElementById(id);
 
 /* Ten thousand buttons at once is a frozen tab. Only a page is ever built and
-   the rest arrive when asked for; the FILTER still runs over all ten thousand,
+   the rest arrive when asked for; the SEARCH (tools-search.js) still runs over all ten thousand,
    which costs a few milliseconds and is what makes the search box worth
    having at this size. */
 function matching() {
-  const term = q.trim().toLowerCase();
-  return ALL.filter(t =>
-    (cat === 'all' || t.cat === cat) &&
-    (!term || (t.name + ' ' + t.desc).toLowerCase().includes(term)));
+  return ncToolSearch(cat === 'all' ? ALL : ALL.filter(t => t.cat === cat), q);
 }
 
 function card(t) {
@@ -473,6 +471,14 @@ document.querySelectorAll('.cat').forEach(b => b.onclick = () => {
 
 });
 $('q').oninput = e => { q = e.target.value; render(); };
+/* The translated names arrive after the page. Somebody who had already typed one
+   gets the answer then, without typing it again. */
+(function late(n) {
+  if (n > 60 || (localStorage.getItem('nc_lang') || 'en') === 'en') return;
+  const ready = window.NC_PHRASES && (localStorage.getItem('nc_lang') !== 'id' || window.NC_ID_LOADED);
+  if (!ready) return setTimeout(late, 500, n + 1);
+  if (q.trim()) render();
+})(0);
 
 /* ---------------------------------------------------------------------------
    THE TOOLS
@@ -1886,7 +1892,7 @@ IMPL['soundboard'] = {
 
     function draw() {
       const list = SFX_LIB.filter(r =>
-        (cat === 'all' || r[1] === cat) && (!term || r[0].toLowerCase().includes(term)));
+        (cat === 'all' || r[1] === cat) && ncNameMatches(r[0], term));
       $('sfxgrid').innerHTML = list.length ? list.map(r =>
         '<div style="display:flex;gap:4px">' +
         '<button class="alt sfxplay" data-n="' + esc(r[0]) + '" style="flex:1;text-align:left;padding:10px 12px">' +
