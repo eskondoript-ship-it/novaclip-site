@@ -604,7 +604,7 @@
           if (qy > 0) stack.push(q - W);
           if (qy < H - 1) stack.push(q + W);
         }
-        if (hits < 2) { toast('Nothing close enough in colour there'); return null; }
+        if (hits < 2 || maxx - minx < 2 || maxy - miny < 2) { toast('Nothing close enough in colour there'); return null; }
         P.setSel({ x: minx, y: miny, w: maxx - minx + 1, h: maxy - miny + 1 });
         toast('Selected the area around that colour — ' + hits.toLocaleString() + ' pixels');
         return null;
@@ -617,7 +617,9 @@
     P.tools.lasso = {
       down: function (p) { return { ext: 'lasso', pts: [[p.x, p.y]] }; },
       move: function (p, e, drag) {
-        drag.pts.push([p.x, p.y]);
+        /* the picture's edge is as far as it goes */
+        var doc = P.doc();
+        drag.pts.push([clamp(p.x, 0, doc.w), clamp(p.y, 0, doc.h)]);
         var xs = drag.pts.map(function (a) { return a[0]; });
         var ys = drag.pts.map(function (a) { return a[1]; });
         P.setSel({ x: Math.min.apply(null, xs), y: Math.min.apply(null, ys),
@@ -625,7 +627,8 @@
                    h: Math.max.apply(null, ys) - Math.min.apply(null, ys) });
       },
       up: function (p, e, drag) {
-        if (drag.pts.length < 3) { P.setSel(null); return; }
+        var s = P.sel();
+        if (drag.pts.length < 3 || !s || s.w < 3 || s.h < 3) { P.setSel(null); return; }
         toast('Selected the area you drew around');
       }
     };
