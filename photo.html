@@ -168,9 +168,9 @@ button.danger:hover{border-color:var(--pink);color:var(--pink)}
   linear-gradient(45deg,rgba(255,255,255,.03) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.03) 75%);
   background-size:22px 22px;background-position:0 0,11px 11px;
   display:grid;place-items:center;min-width:0;min-height:0}
-#wrap{position:relative;line-height:0;box-shadow:0 24px 70px rgba(0,0,0,.55)}
-#view{display:block;image-rendering:auto;touch-action:none;cursor:crosshair}
-#overlay{position:absolute;inset:0;pointer-events:none}
+#wrap{position:absolute;line-height:0;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+#view{position:absolute;image-rendering:auto;touch-action:none;cursor:crosshair}
+#overlay{position:absolute;pointer-events:none}
 .empty{text-align:center;max-width:44ch;padding:28px}
 .empty h2{font-size:1.3rem;margin-bottom:8px;letter-spacing:-.02em}
 .empty p{color:var(--dim);font-size:.92rem;margin-bottom:16px;line-height:1.7}
@@ -541,23 +541,63 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     return flat;
   }
 
+  /* ONLY THE PART ON SCREEN IS DRAWN. Both canvases used to be the whole picture
+     times the zoom: a phone photo at 450% was two of a gigabyte each, a little
+     further the browser gave up and showed nothing, and some phones closed the
+     tab. #wrap still has the full size, as an empty box, and the canvases cover
+     what of it lies inside the stage, at the sharpness of the screen. */
+  var part = { x: 0, y: 0, w: 1, h: 1, dpr: 1 };          // in CSS pixels, from the picture's corner
+  function place() {
+    var st = $('stage'), W = Math.max(1, Math.round(doc.w * zoom)), H = Math.max(1, Math.round(doc.h * zoom));
+    var sw = st.clientWidth || W, sh = st.clientHeight || H;
+    /* a corner of it always stays in reach */
+    var mx = Math.max(0, (W + sw) / 2 - 40), my = Math.max(0, (H + sh) / 2 - 40);
+    panX = Math.max(-mx, Math.min(mx, panX)); panY = Math.max(-my, Math.min(my, panY));
+    var l = Math.round((sw - W) / 2 + panX), t = Math.round((sh - H) / 2 + panY);
+    var x = Math.max(0, -l), y = Math.max(0, -t), dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    part = { x: x, y: y, w: Math.max(1, Math.min(W, sw - l) - x), h: Math.max(1, Math.min(H, sh - t) - y), dpr: dpr };
+    var box = $('wrap').style;
+    box.left = l + 'px'; box.top = t + 'px'; box.width = W + 'px'; box.height = H + 'px';
+    [view, overlay].forEach(function (c) {
+      var cw = Math.max(1, Math.round(part.w * dpr)), ch = Math.max(1, Math.round(part.h * dpr));
+      if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+      c.style.left = x + 'px'; c.style.top = y + 'px'; c.style.width = part.w + 'px'; c.style.height = part.h + 'px';
+    });
+    return { w: W, h: H };
+  }
+
+  /* What is in hand, put on the screen: all that a zoom or a pan needs. */
+  function present(from) {
+    if (!loaded) return;
+    var full = place(), src = from || flat, kx = src.width / full.w, ky = src.height / full.h;
+    vctx.clearRect(0, 0, view.width, view.height);
+    vctx.imageSmoothingEnabled = zoom * part.dpr < 3;      // keep pixels crisp when zoomed way in
+    vctx.drawImage(src, part.x * kx, part.y * ky, part.w * kx, part.h * ky, 0, 0, view.width, view.height);
+    drawOverlay();
+  }
+
   function render() {
     if (!loaded) return;
-    var w = Math.max(1, Math.round(doc.w * zoom)), h = Math.max(1, Math.round(doc.h * zoom));
-    if (view.width !== w || view.height !== h) {
-      view.width = w; view.height = h;
-      overlay.width = w; overlay.height = h;
-    }
-    vctx.clearRect(0, 0, w, h);
-    vctx.imageSmoothingEnabled = zoom < 3;      // keep pixels crisp when zoomed way in
-    vctx.drawImage(composite(), 0, 0, w, h);
-    drawOverlay();
+    composite();
+    present();
     paintHistogram();
     paintLayers();
   }
 
+  /* To a zoom, with the picture under (cx, cy) staying where it is. */
+  function zoomTo(z, cx, cy) {
+    var r = $('stage').getBoundingClientRect(), was = zoom;
+    zoom = Math.min(8, Math.max(Math.min(.05, zoom), z));
+    var dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2), k = zoom / was;
+    panX = dx - (dx - panX) * k; panY = dy - (dy - panY) * k;
+    present(); syncBar();
+  }
+
   function drawOverlay() {
+    octx.setTransform(1, 0, 0, 1, 0, 0);
     octx.clearRect(0, 0, overlay.width, overlay.height);
+    /* everything below measures from the picture's corner, in CSS pixels */
+    octx.setTransform(part.dpr, 0, 0, part.dpr, -part.x * part.dpr, -part.y * part.dpr);
     if (sel) {
       octx.save();
       octx.strokeStyle = '#00F0FF'; octx.lineWidth = 1; octx.setLineDash([5, 4]);
@@ -567,7 +607,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     if (tool === 'crop' && cropBox) {
       octx.save();
       octx.fillStyle = 'rgba(0,0,0,.5)';
-      octx.fillRect(0, 0, overlay.width, overlay.height);
+      octx.fillRect(part.x, part.y, part.w, part.h);
       octx.clearRect(cropBox.x * zoom, cropBox.y * zoom, cropBox.w * zoom, cropBox.h * zoom);
       octx.strokeStyle = '#B6FF3C'; octx.lineWidth = 1.5;
       octx.strokeRect(cropBox.x * zoom + .5, cropBox.y * zoom + .5, cropBox.w * zoom, cropBox.h * zoom);
@@ -840,6 +880,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     var st = $('stage').getBoundingClientRect();
     zoom = Math.min((st.width - 48) / doc.w, (st.height - 48) / doc.h, 1);
     if (!isFinite(zoom) || zoom <= 0) zoom = 1;
+    panX = panY = 0;
     render(); syncBar();
   }
   $('fit').addEventListener('click', fitZoom);
@@ -894,7 +935,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     weight: '800', stroke: '#000000', strokeWidth: 0 };
 
   function atImage(e) {
-    var r = view.getBoundingClientRect();
+    var r = $('wrap').getBoundingClientRect();
     return {
       x: Math.round((e.clientX - r.left) / zoom),
       y: Math.round((e.clientY - r.top) / zoom)
@@ -952,7 +993,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     if (drag.mode === 'pan') {
       panX += e.clientX - drag.sx; panY += e.clientY - drag.sy;
       drag.sx = e.clientX; drag.sy = e.clientY;
-      $('wrap').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
+      present();
       return;
     }
     if (drag.mode === 'select' || drag.mode === 'crop') {
@@ -2053,8 +2094,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   $('stage').addEventListener('wheel', function (e) {
     if (!loaded) return;
     e.preventDefault();
-    zoom = Math.min(8, Math.max(.05, zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
-    render(); syncBar();
+    zoomTo(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY);
   }, { passive: false });
 
   var spaceHeld = false, prevTool = null;
