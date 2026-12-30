@@ -31,3 +31,14 @@ test('R4TOOL-20 a drag past the edge does not close the tool', () => {
   const p = nt(); p.T.open('word-counter', true); const s = p.$('sheet'), down = (t) => { const f = s.onpointerdown || (s.on.pointerdown || [])[0]; if (f) f({ target: t }); };
   p.$('t').value = 'text'; down(p.$('t')); s.onclick({ target: s }); assert.ok(s.classList.contains('show')); down(s); s.onclick({ target: s }); assert.ok(!s.classList.contains('show')); p.T.open('word-counter', true); assert.equal(p.$('t').value, 'text', 'what was typed is still there');
 });
+test('R4TOOL-21 the articles say what the tools do', () => {
+  assert.match(P.use('text-cleaner', { t: '{\u00a0"a":\u202f1}\u2060' }), /^\{ "a": 1\}$/);
+  P.use('json-formatter', { t: '{"a":1,\n"b":2,}' }); assert.match(P.$('out').textContent, /Line 2, column \d+/); assert.match(P.$('out').textContent, /"b":2,/, 'the text around it');
+  const c = text('blog/character-limits.html'); assert.doesNotMatch(c, /tightest field/); const s = read('novatools/blog/social-image-sizes.html'); assert.doesNotMatch(/<tr><td>Landscape 16:9[\s\S]*?<\/tr>/.exec(s)[0].split('LinkedIn')[0], /LinkedIn/); assert.match(s, /1920 &times; 1080[\s\S]{0,80}LinkedIn article cover/);
+});
+test('R4TOOL-21 the picture tools show the size before the download', async () => {
+  for (const file of ['novatools/index.html', 'tools.html']) { const s = read(file), a = s.indexOf("'img-compress': {"), b = s.indexOf("'img-convert': {", a); assert.ok(a > 0 && b > a);
+    const els = { out: {}, qv: {}, q2: { value: '0.7' }, f: { value: 'image/jpeg' }, go: {} }, down = [], said = []; let pick;
+    const o = vm.runInNewContext('({' + s.slice(a, b).trim().replace(/,$/, '') + '})', { imgPick: () => '', outBox: '', $: (i) => els[i], onImg: (f) => { pick = f; }, setOut: (v) => said.push(v), kb: (n) => n + ' B', dl: (u, n) => down.push(n), URL: { revokeObjectURL() {} }, drawTo: (i, w, h, t, q, cb) => cb({ size: q * 1000 }, 'blob:x'), setTimeout: (f) => { f(); return 1; }, clearTimeout() {} });
+    o['img-compress'].wire(); pick({ naturalWidth: 10, naturalHeight: 10 }, { size: 2000 }); els.q2.value = '0.4'; els.q2.oninput(); assert.match(said.at(-1), /400 B/, file); assert.equal(down.length, 0); els.go.onclick(); assert.equal(down[0], 'compressed.jpg'); }
+});

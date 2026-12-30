@@ -1037,18 +1037,23 @@ const IMPL = {
       '<div class="field"><label>Format</label><select id="f"><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select></div>' +
       '<div class="btns"><button class="go" id="go">Compress &amp; download</button></div>' + outBox,
     wire() {
-      let img=null, orig=0;
-      onImg((i,file)=>{ img=i; orig=file.size; setOut('Original: '+kb(orig)+'  ('+i.naturalWidth+' x '+i.naturalHeight+')'); });
-      $('q2').oninput=()=>$('qv').textContent=$('q2').value;
-      $('go').onclick=()=>{
-        if(!img) return setOut('Choose an image first.',true);
+      let img=null, orig=0, wait=0, turn=0;
+      /* The size is worked out as the slider moves; the button saves what is shown. */
+      const run=save=>{
+        const mine=++turn;
         drawTo(img,img.naturalWidth,img.naturalHeight,$('f').value,+$('q2').value,(blob,url)=>{
-          dl(url,'compressed.'+($('f').value==='image/webp'?'webp':'jpg'));
+          if(save) dl(url,'compressed.'+($('f').value==='image/webp'?'webp':'jpg')); else URL.revokeObjectURL(url);
+          if(mine!==turn && !save) return;
           const saved=orig?Math.round((1-blob.size/orig)*100):0;
           setOut('Original    '+kb(orig)+'\nCompressed  '+kb(blob.size)+
             (orig?('\nSaved       '+(saved>0?saved+'%':'nothing — it was already smaller')):''));
         });
       };
+      const soon=()=>{ clearTimeout(wait); if(img) wait=setTimeout(()=>run(false),250); };
+      onImg((i,file)=>{ img=i; orig=file.size; setOut('Original: '+kb(orig)+'  ('+i.naturalWidth+' x '+i.naturalHeight+')'); soon(); });
+      $('q2').oninput=()=>{ $('qv').textContent=$('q2').value; soon(); };
+      $('f').onchange=soon;
+      $('go').onclick=()=>{ if(!img) return setOut('Choose an image first.',true); clearTimeout(wait); run(true); };
     }
   },
   'img-convert': {

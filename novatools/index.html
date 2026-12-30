@@ -1037,6 +1037,7 @@ kbd { font-size: 11px; border-radius: 6px; padding: 1px 5px; font-family: inheri
   </div>
 </div>
 
+<script src='tools-text.js'></script>
 <script src='tools-search.js'></script>
 <script>
 /* ---------------------------------------------------------------------------
@@ -1412,8 +1413,7 @@ const IMPL = {
       '<p class="note">Removes zero-width and other invisible characters too — the ones that survive a copy from a PDF and break search.</p>',
     wire() {
       $('go').onclick = () => {
-        const r = $('t').value
-          .replace(/[​-‍﻿]/g, '')       // zero-width
+        const r = ncText.clean($('t').value)
           .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
           .replace(/[–—]/g, '-').replace(/…/g, '...')
           .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n')
@@ -1428,18 +1428,14 @@ const IMPL = {
       '<div class="btns"><button class="go" id="go">Format</button><button class="alt" id="min">Minify</button>' +
       '<button class="alt" id="copy">Copy</button></div>' + outBox,
     wire() {
-      const parse = () => JSON.parse($('t').value);
       const fail = e => {
-        /* The position is the useful half of a JSON error: "Unexpected token"
-           without a line number sends you reading the whole file. */
-        const m = /position (\d+)/.exec(e.message);
-        if (!m) return setOut(e.message, true);
-        const upto = $('t').value.slice(0, +m[1]);
-        const line = upto.split('\n').length, col = upto.length - upto.lastIndexOf('\n');
-        setOut(e.message + '\n\nLine ' + line + ', column ' + col, true);
+        /* The place is the useful half of a JSON error. Browsers do not always
+           give it, so it is looked for here, with the text around it. */
+        const v = $('t').value, w = ncText.where(v); if (!w) return setOut(e.message, true);
+        setOut(w.why + '.\n\nLine ' + w.line + ', column ' + w.col + '\n\n' + (w.at > 24 ? '…' : '') + v.slice(Math.max(0, w.at - 24), w.at) + ' ▸ ' + v.slice(w.at, w.at + 24) + (w.at + 24 < v.length ? '…' : ''), true);
       };
-      $('go').onclick = () => { try { setOut(JSON.stringify(parse(), null, 2)); } catch (e) { fail(e); } };
-      $('min').onclick = () => { try { setOut(JSON.stringify(parse())); } catch (e) { fail(e); } };
+      $('go').onclick = () => { try { setOut(ncText.json($('t').value, 2)); } catch (e) { fail(e); } };
+      $('min').onclick = () => { try { setOut(ncText.json($('t').value, 0)); } catch (e) { fail(e); } };
       $('copy').onclick = copyOut;
     }
   },
@@ -1887,18 +1883,23 @@ const IMPL = {
       '<div class="field"><label>Format</label><select id="f"><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select></div>' +
       '<div class="btns"><button class="go" id="go">Compress &amp; download</button></div>' + outBox,
     wire() {
-      let img=null, orig=0;
-      onImg((i,file)=>{ img=i; orig=file.size; setOut('Original: '+kb(orig)+'  ('+i.naturalWidth+' x '+i.naturalHeight+')'); });
-      $('q2').oninput=()=>$('qv').textContent=$('q2').value;
-      $('go').onclick=()=>{
-        if(!img) return setOut('Choose an image first.',true);
+      let img=null, orig=0, wait=0, turn=0;
+      /* The size is worked out as the slider moves; the button saves what is shown. */
+      const run=save=>{
+        const mine=++turn;
         drawTo(img,img.naturalWidth,img.naturalHeight,$('f').value,+$('q2').value,(blob,url)=>{
-          dl(url,'compressed.'+($('f').value==='image/webp'?'webp':'jpg'));
+          if(save) dl(url,'compressed.'+($('f').value==='image/webp'?'webp':'jpg')); else URL.revokeObjectURL(url);
+          if(mine!==turn && !save) return;
           const saved=orig?Math.round((1-blob.size/orig)*100):0;
           setOut('Original    '+kb(orig)+'\nCompressed  '+kb(blob.size)+
             (orig?('\nSaved       '+(saved>0?saved+'%':'nothing — it was already smaller')):''));
         });
       };
+      const soon=()=>{ clearTimeout(wait); if(img) wait=setTimeout(()=>run(false),250); };
+      onImg((i,file)=>{ img=i; orig=file.size; setOut('Original: '+kb(orig)+'  ('+i.naturalWidth+' x '+i.naturalHeight+')'); soon(); });
+      $('q2').oninput=()=>{ $('qv').textContent=$('q2').value; soon(); };
+      $('f').onchange=soon;
+      $('go').onclick=()=>{ if(!img) return setOut('Choose an image first.',true); clearTimeout(wait); run(true); };
     }
   },
   'img-convert': {
