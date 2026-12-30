@@ -1373,7 +1373,7 @@ const IMPL = {
       const calc = () => {
         const v = $('t').value;
         const words = (v.match(/\S+/g) || []).length;
-        const sentences = (v.match(/[^.!?]+[.!?]+/g) || []).length;
+        const sentences = ncText.sentences(v);
         const lines = v ? v.split(/\n/).length : 0;
         // 200 wpm is the usual silent-reading figure for adults
         const mins = words / 200;
@@ -1446,10 +1446,13 @@ const IMPL = {
     wire() {
       /* btoa throws on anything above U+00FF, so go through UTF-8 bytes —
          otherwise every emoji and accented character fails. */
-      const enc = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-      const dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.trim()), c => c.charCodeAt(0)));
+      /* In pieces: spreading a long text into one call overflows the stack. */
+      const enc = s => { let bin = ''; const u = new TextEncoder().encode(s);
+        for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode(...u.subarray(i, i + 8192));
+        return btoa(bin); };
+      const dec = s => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(s.trim().replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
       $('go').onclick = () => { try { setOut(enc($('t').value)); } catch (e) { setOut('Could not encode: ' + e.message, true); } };
-      $('dec').onclick = () => { try { setOut(dec($('t').value)); } catch (e) { setOut('That is not valid Base64.', true); } };
+      $('dec').onclick = () => { try { setOut(dec($('t').value)); } catch (e) { setOut('That is not Base64 text.', true); } };
       $('copy').onclick = copyOut;
     }
   },
@@ -1768,37 +1771,17 @@ const IMPL = {
       '<div class="btns"><button class="go" id="go">CSV to JSON</button><button class="alt" id="back">JSON to CSV</button>' +
       '<button class="alt" id="copy">Copy</button></div>' + outBox,
     wire() {
-      /* A hand-rolled splitter because "a,b" inside quotes is the whole problem
-         with CSV — split(',') gets it wrong on the first real file. */
-      const cells = line => {
-        const out=[]; let cur='', q=false;
-        for(let i=0;i<line.length;i++){
-          const c=line[i];
-          if(q){ if(c==='"'){ if(line[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
-          else if(c==='"') q=true;
-          else if(c===','){ out.push(cur); cur=''; }
-          else cur+=c;
-        }
-        out.push(cur); return out;
-      };
+      /* Quotes, commas inside quotes and the semicolons of Excel: tools-text.js. */
       $('go').onclick=()=>{
-        const lines=$('t').value.split(/\r?\n/).filter(l=>l.trim()!=='');
-        if(lines.length<2) return setOut('Needs a header row and at least one row of data.',true);
-        const head=cells(lines[0]).map(h=>h.trim());
-        const rows=lines.slice(1).map(l=>{
-          const c=cells(l), o={};
-          head.forEach((h,i)=>{ const raw=(c[i]??'').trim(); o[h] = raw!=='' && !isNaN(Number(raw)) ? Number(raw) : raw; });
-          return o;
-        });
-        setOut(JSON.stringify(rows,null,2));
+        const r=ncText.objects($('t').value);
+        if(!r.list.length) return setOut('Needs a header row and at least one row of data.',true);
+        setOut(JSON.stringify(r.list,null,2));
       };
       $('back').onclick=()=>{
         try {
           const a=JSON.parse($('t').value);
-          if(!Array.isArray(a)||!a.length) throw new Error('Expected a non-empty array of objects.');
-          const head=[...new Set(a.flatMap(o=>Object.keys(o)))];
-          const q=v=>{ const s=v===undefined||v===null?'':String(v); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
-          setOut([head.join(','),...a.map(o=>head.map(h=>q(o[h])).join(','))].join('\n'));
+          if(!Array.isArray(a)||!a.length) throw new Error('Expected a list with something in it.');
+          setOut(ncText.toCsv(a).text);
         } catch(e){ setOut('Could not read that JSON: '+e.message,true); }
       };
       $('copy').onclick=copyOut;
@@ -2212,7 +2195,6 @@ const IMPL = {
     html: '<div class="field"><label>A number, or Roman numerals</label><input id="t" value="2026"></div>' + outBox,
     wire() {
       const M=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
-      const V={I:1,V:5,X:10,L:50,C:100,D:500,M:1000};
       const run=()=>{
         const v=$('t').value.trim().toUpperCase();
         if(!v) return setOut('');
@@ -2223,7 +2205,8 @@ const IMPL = {
           return setOut(out);
         }
         if(!/^[IVXLCDM]+$/.test(v)) return setOut('Use digits, or the letters I V X L C D M.',true);
-        let n=0; for(let i=0;i<v.length;i++) n += V[v[i]] < V[v[i+1]] ? -V[v[i]] : V[v[i]];
+        /* IIII and IC add up to something, but they are not Roman numbers. */
+        const n=ncText.fromRoman(v); if(!n) return setOut('That is not how a Roman number is written: four is IV, ninety-nine is XCIX, and they stop at 3,999.',true);
         setOut(String(n));
       };
       $('t').oninput=run; run();
@@ -3602,7 +3585,7 @@ const SOCIAL_CALC = [
 
 /* ---- one-input text utilities ---- */
 const SOCIAL_TEXT = [
-  ['Hashtag extractor','Pull every #tag out of a caption.', v=>(v.match(/#[\wÀ-ɏ]+/g)||[]).join('\n')||'No hashtags found.'],
+  ['Hashtag extractor','Pull every #tag out of a caption.', v=>ncText.tags(v).join('\n')||'No hashtags found.'],
   ['Mention extractor','Pull every @handle out of a caption.', v=>(v.match(/@[\w.]+/g)||[]).join('\n')||'No mentions found.'],
   ['Hashtag formatter','Turn a list of words into clean hashtags.', v=>v.split(/[\s,\n]+/).filter(Boolean).map(w=>'#'+w.replace(/[^\w]/g,'').toLowerCase()).join(' ')],
   ['Hashtag counter','Count tags against the platform caps.', v=>{const n=(v.match(/#[\w]+/g)||[]).length;

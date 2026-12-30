@@ -42,3 +42,12 @@ test('R4TOOL-21 the picture tools show the size before the download', async () =
     const o = vm.runInNewContext('({' + s.slice(a, b).trim().replace(/,$/, '') + '})', { imgPick: () => '', outBox: '', $: (i) => els[i], onImg: (f) => { pick = f; }, setOut: (v) => said.push(v), kb: (n) => n + ' B', dl: (u, n) => down.push(n), URL: { revokeObjectURL() {} }, drawTo: (i, w, h, t, q, cb) => cb({ size: q * 1000 }, 'blob:x'), setTimeout: (f) => { f(); return 1; }, clearTimeout() {} });
     o['img-compress'].wire(); pick({ naturalWidth: 10, naturalHeight: 10 }, { size: 2000 }); els.q2.value = '0.4'; els.q2.oninput(); assert.match(said.at(-1), /400 B/, file); assert.equal(down.length, 0); els.go.onclick(); assert.equal(down[0], 'compressed.jpg'); }
 });
+test('R4TOOL-22 the same tools give the same answers as on the main site', () => {
+  for (const f of ['tools-text.js', 'tools-search.js']) assert.equal(read('novatools/' + f), read(f), f + ' is one file in two places');
+  assert.equal(P.use('base64', { t: 'a'.repeat(300000) }).length, 400000); assert.equal(P.use('base64', { t: 'aGFpIPCfmYI=' }, 'dec'), 'hai 🙂');
+  assert.deepEqual(JSON.parse(P.use('csv-json', { t: 'a,b\n"x\ny",00123' })), [{ a: 'x\ny', b: '00123' }]); assert.deepEqual(JSON.parse(P.use('csv-json', { t: 'a;b\n1;2' })), [{ a: 1, b: 2 }]); assert.equal(P.use('csv-json', { t: '[{"a,b":1}]' }, 'back'), '"a,b"\n1');
+  P.use('word-counter', { t: 'Hello world. This has no end' }); assert.match(P.$('st').textContent, /2sentences/);
+  assert.match(P.use('json-formatter', { t: '{"n":12345678901234567890}' }), /12345678901234567890/);
+  for (const r of ['IIII', 'IC', 'MMMM']) assert.doesNotMatch(P.use('roman', { t: r }), /^\d+$/, r); assert.equal(P.use('roman', { t: 'mmxxvi' }), '2026'); assert.equal(P.use('roman', { t: '2026' }), 'MMXXVI');
+  assert.equal(P.use('tx-hashtag-extractor', { t: 'a #हिन्दी #日本 #café' }), '#हिन्दी\n#日本\n#café');
+});

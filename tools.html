@@ -1344,7 +1344,6 @@ const IMPL = {
     html: '<div class="field"><label>A number, or Roman numerals</label><input id="t" value="2026"></div>' + outBox,
     wire() {
       const M=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
-      const V={I:1,V:5,X:10,L:50,C:100,D:500,M:1000};
       const run=()=>{
         const v=$('t').value.trim().toUpperCase();
         if(!v) return setOut('');
@@ -1355,7 +1354,8 @@ const IMPL = {
           return setOut(out);
         }
         if(!/^[IVXLCDM]+$/.test(v)) return setOut('Use digits, or the letters I V X L C D M.',true);
-        let n=0; for(let i=0;i<v.length;i++) n += V[v[i]] < V[v[i+1]] ? -V[v[i]] : V[v[i]];
+        /* IIII and IC add up to something, but they are not Roman numbers. */
+        const n=ncText.fromRoman(v); if(!n) return setOut('That is not how a Roman number is written: four is IV, ninety-nine is XCIX, and they stop at 3,999.',true);
         setOut(String(n));
       };
       $('t').oninput=run; run();
