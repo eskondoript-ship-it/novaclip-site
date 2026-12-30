@@ -8,7 +8,6 @@ Allow: /
 # without the state a person builds up inside it, so there is nothing on them
 # for a search result to show and no reason to spend crawl budget on them.
 Disallow: /editor.html
-Disallow: /app.html
 Disallow: /publish.html
 Disallow: /parent.html
 Disallow: /progress.html

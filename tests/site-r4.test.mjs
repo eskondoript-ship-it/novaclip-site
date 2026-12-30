@@ -12,3 +12,18 @@ test('R4SITE-06 the home page advertises what is there', () => {
   const row = /^ {2}rw2_d: (\{.*\}),$/m.exec(n)[1], w = new Function('return ' + row)(); assert.equal(Object.keys(w).length, 20);
   assert.doesNotMatch(row + h + n, /Reviewed by a coach|a coach checks it|教练审核|Ditinjau pelatih|Revisto por um coach|von einem Coach|huấn luyện viên xem|наставником перед/);
 });
+test('R4SITE-07 every page says which address is its own and what it is', () => {
+  for (const f of pages.filter((f) => !/^(404|offline|pay-return)\./.test(f))) {
+    const s = read(f), c = [...s.matchAll(/<link rel='canonical' href='([^']+)'>/g)]; assert.equal(c.length, 1, f + ' canonical');
+    assert.equal(c[0][1], 'https://novaclip.org/' + (f === 'index.html' ? '' : f === 'app.html' ? 'analytics.html' : f)); if (f !== 'app.html') assert.match(s, /<meta\s+name=['"]description['"]\s+content=(['"]).{25,}\1/, f + ' description');
+  }
+  for (const f of ['404.html', 'offline.html', 'pay-return.html']) assert.match(read(f), /<meta name='robots' content='noindex/, f);
+  for (const f of ['index.html', 'gift.html', 'tools.html']) for (const p of ['title', 'description', 'url', 'image']) assert.match(read(f), new RegExp("property='og:" + p + "' content='[^']+'"), f + ' ' + p);
+});
+test('R4SITE-07 the sitemap has every page a search may show, and the tools', async () => {
+  const x = read('sitemap.xml'), robots = read('robots.txt'), at = [...x.matchAll(/<loc>https:\/\/novaclip\.org\/([^<]*)<\/loc><lastmod>([\d-]+)</g)], got = at.map((m) => m[1]); assert.equal(new Set(got).size, got.length);
+  assert.ok(!/Disallow: \/app\.html/.test(robots), 'app.html points to analytics.html, which can only be read if it may be read');
+  for (const f of pages) { const s = read(f), no = robots.includes('Disallow: /' + f) || /content='noindex/.test(s) || f === 'app.html'; assert.equal(got.includes(f === 'index.html' ? '' : f), !no, f); }
+  assert.ok(at.every((m) => m[2] >= '2026-12')); const { toolsPage } = await import('./helpers/toolspage.mjs').then((m) => ({ toolsPage: m.page })); const p = toolsPage(), want = p.w.ncSitemap('https://novaclip.org/').match(/\?t=[^<]+/g); assert.ok(want.length > 60);
+  assert.deepEqual(got.filter((g) => g.includes('?t=')).sort(), want.map((t) => 'tools.html' + t).sort());
+});
