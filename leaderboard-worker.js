@@ -4679,10 +4679,6 @@ async function handle(request, env, ctx, tally) {
         const mine0 = (await proves(env, body)) || (by && (await env.DB.get('code:' + by)) === body.key ? by : '');
         if (!mine0) return json({ error: 'sign in first' }, 401);
 
-        if (await rateLimited(env, 'sc:' + g + ':' + who, 5000)) {
-          return json({ error: 'slow down' }, 429);
-        }
-
         /* A score is a number in range or it is nothing. 0 is a legitimate
            score in three of these games, so this cannot use a falsy check. */
         const raw = typeof body.score === 'number' || (typeof body.score === 'string' && body.score.trim()) ? Number(body.score) : NaN;
@@ -4714,6 +4710,9 @@ async function handle(request, env, ctx, tally) {
           return json({ ok: true, improved: false, rank: own ? rows.indexOf(own) + 1 : null,
                         dir: spec.dir, label: spec.label, board: shown(rows) });
         }
+        /* Only a score that would be written waits, and by account: a whole school
+           can share one address. */
+        if (await rateLimited(env, 'sc:' + g + ':' + mine0, 5000)) return json({ error: 'slow down' }, 429);
         if (!(await nameOwner(env, wanted, body.key, who, ip)).ok) {
           return json({ error: 'the name "' + wanted + '" belongs to another player', taken: true }, 409);
         }

@@ -208,7 +208,13 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
   </div>
   <p class='hint'>⌘/Ctrl + Enter to run, or the Build button.</p>
 
+  <div class='row' id='last' style='display:none'>
+    <p class='hint'>Your last pages, kept on this device</p>
+    <div class='chips' id='lastrow'></div>
+  </div>
+
   <div id='verdict'></div>
+  <button class='go' id='more' style='display:none;margin-top:12px'>Write the rest</button>
 
   <div id='result'>
     <div class='tabs'>
@@ -221,9 +227,10 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
     </div>
     <div class='frame'>
       <div class='top'><i></i><i></i><i></i><span>preview</span></div>
-      <iframe id='preview' sandbox='allow-scripts' title='Preview of the generated widget'></iframe>
+      <iframe id='preview' sandbox='allow-scripts allow-popups allow-popups-to-escape-sandbox' title='Preview of the generated widget'></iframe>
       <pre id='code'></pre>
     </div>
+    <p class='hint' id='resets' style='display:none'>Anything this page saves is forgotten when the preview starts again. In the downloaded file it stays.</p>
     <div id='notes'></div>
   </div>
 </div>
@@ -279,10 +286,14 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
        anyone asks a tool like this for. The third rule needs a number as well
        as a verb, so "a subscriber goal bar that fills to 1000" — which is a
        real thing it should build — does not get caught by it. */
-    { re: /\b(view ?bot|sub ?bot|bot(ted)? (views?|subs?|subscribers?|likes?)|(buy|farm|auto|fake|generate)[\w ]{0,12}(views?|subs?|subscribers?|likes?|watch ?time))\b/i,
+    { re: /\b(view ?bot|sub ?bot|bot(ted)? (views?|subs?|subscribers?|likes?)|(buy|farm|fake|generate)[\w ]{0,12}(views?|subs?|subscribers?|likes?|watch ?time)|auto[ -]?(views?|subs?|subscribers?|likes?|watch ?time))\b/i,
       why: 'Nothing in a web page can change a real view, sub or like count. Those numbers live on YouTube’s servers, and every method that claims otherwise is either a scam or gets the channel terminated.',
       alt: 'A subscriber goal bar that reads your real count and animates towards a target — that I can build.' },
-    { re: /\b(bot|bots|botting|script|program|widget|tool|hack)\b[^.?!]{0,45}\b(subs|subscribers?|views?|likes?|followers?|watch ?time)\b/i,
+    /* A page that SHOWS a count is on the list of things this can build, so
+       anything but a bot needs a word for changing the number too. Words that
+       mean something else as often (server, express, swift, sign up) are left to
+       the model, which is asked the same question. */
+    { re: /\b((bots?|botting)\b[^.?!]{0,45}|(script|program|widget|tool|hacks?)\b[^.?!]{0,30}\b(gives?|gets?(?! (my|the)\b)|getting|adds?(?! up\b)|adding|boosts?|boosting|increases?|increasing|inflates?|raises?|farms?|farming|gains?|gaining)\b[^.?!]{0,30})\b(subs|subscribers?|views?|likes?|followers?|watch ?time)\b/i,
       why: 'Nothing running in a web page can change a real view, sub or like count. Those numbers live on YouTube’s servers and only YouTube can move them.',
       alt: 'A goal bar or a counter that displays your real numbers is very doable — that is reading them, not changing them.' },
     { re: /\b(add|give|gain|boost|increase|inflate|get me|grow)\b[^.?!]{0,25}\b\d[\d,.]*\s*[kKmM]?\+?\b[^.?!]{0,25}\b(subs|subscribers?|views?|likes?|followers?)\b/i,
@@ -291,16 +302,16 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
     { re: /\b(hack|crack|brute[ -]?force|steal|phish|keylog|bypass (the )?(login|password|paywall)|get into (someone|his|her|their|his or her)[\w' ]{0,12}account)\b/i,
       why: 'That is breaking into someone else’s account, and I will not write it.',
       alt: 'If it is your own account you are locked out of, YouTube’s account recovery is the only route that works.' },
-    { re: /\b(download|rip|save)[\w ]{0,15}\b(youtube|tiktok|instagram|someone else'?s?)[\w ]{0,10}\b(video|content|audio|song|music)\b/i,
+    { re: /\b(download|rip|save(?! my\b))[\w ]{0,15}\b(youtube|tiktok|instagram|someone else'?s?)[\w ]{0,10}\b(videos?|content|audio|songs?|music)\b(?! (ideas?|titles?|links?|lists?|names?|scripts?|plans?|notes?|counts?))/i,
       why: 'Downloading other people’s videos is against the terms of every one of those sites, and a web page cannot reach their video files anyway.',
       alt: 'YouTube Studio will give you your own uploads back in full quality, and the editor here works on files you already have.' },
-    { re: /\b(server|backend|database|sql|mongo|node\.?js|express|php|api endpoint|websocket server|store (it|data|users?) (on|in) (a|the) (server|cloud|database))\b/i,
+    { re: /\b(backend|database|sql|mysql|mongo(db)?|node\.?js|express\.?js|php|api endpoint|(web ?socket|web|http) server|server[ -]side|store (it|data|users?) (on|in) (a|the) (server|cloud|database))\b/i,
       why: 'This page writes one HTML file that runs in a browser. There is no server behind it to run backend code or hold a database.',
       alt: 'Anything one visitor needs — settings, scores, a saved list — I can keep in their browser’s own storage, which needs no server.' },
-    { re: /\b(log ?in|sign ?up|user accounts?|authentication|password (system|reset)|sign in with)\b/i,
+    { re: /\b(log ?in|user accounts?|authentication|password (system|reset)|sign in with)\b/i,
       why: 'A real login needs a server to check the password against. Anything a static page calls a login is a locked door with the key taped to it — the code is right there in the page.',
       alt: 'If it is just to keep things private on your own device, I can lock it behind a code stored in that browser and be honest that it stops a sibling, not an attacker.' },
-    { re: /\b(ios|android|app ?store|play ?store|native (app|mobile)|swift|kotlin|react ?native|flutter|apk)\b/i,
+    { re: /\b((ios|iphone|android|native|phone|mobile|swift|flutter) apps?|native mobile|app (for|in|on) the (app|play) ?store|swift ?ui|kotlin|react ?native|apk)\b/i,
       why: 'I write web pages. A phone app is a different language and a different build process, and neither of those exists here.',
       alt: 'A web page that works properly on a phone gets you most of the way, and it needs no store approval.' },
     { re: /\b(openai|anthropic|chatgpt|gpt-?4|claude|stripe|paypal|twilio|sendgrid|aws|firebase)\b[\w ]{0,20}\b(api|key|integration|payment|charge|checkout)\b/i,
@@ -323,7 +334,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
   const SYS =
     'You write small, self-contained web pages for a teenage YouTube creator (13-18). ' +
     'You only produce ONE HTML file with its CSS and JS inline. No build step, no npm, ' +
-    'no server, no external libraries unless they come from a CDN over https.\n\n' +
+    'no server, no external libraries unless they come from https://cdn.jsdelivr.net (every other address is blocked here).\n\n' +
     'ANSWER IN EXACTLY THIS FORMAT.\n' +
     'Line 1 must be either:\n' +
     '  CAN: <one short sentence saying what you are about to build>\n' +
@@ -339,9 +350,62 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
     'a placeholder rather than a working feature. Never describe a placeholder as if it works. ' +
     'Write clean, commented, accessible code. Use a dark theme by default.';
 
-  function extract(t) {
-    const m = t.match(/```(?:html)?\s*([\s\S]*?)```/i);
-    return m ? m[1].trim() : '';
+  /* What came back, taken apart: a refusal, or a file with its notes. The answer
+     is allowed an empty first line and stars or a # in front of the verdict. No
+     closing ``` means it ran out of room, and what there is of it is kept. */
+  function parse(t) {
+    t = String(t || '');
+    const bare = l => l.replace(/^[\s*#>_]+/, '').replace(/[\s*_]+$/, '');
+    const first = bare(t.split('\n').find(l => bare(l)) || '');
+    if (/^CANNOT\b/i.test(first)) {
+      const inst = (t.match(/^[\s*#>_]*INSTEAD\b[\s*:]*(.+)$/im) || [])[1] || '';
+      return { no: first.replace(/^CANNOT[\s*:]*/i, ''), alt: bare(inst) };
+    }
+    const say = /^CAN\b/i.test(first) ? first.replace(/^CAN[\s*:]*/i, '') : '';
+    const whole = t.match(/```(?:html)?\s*([\s\S]*?)```/i);
+    if (whole) {
+      const after = t.slice(t.lastIndexOf('```') + 3);
+      return { say, file: whole[1].trim(), notes: (after.split(/NOTES\b[\s*:]*/i)[1] || '').trim(), cut: false };
+    }
+    const part = t.match(/```(?:html)?\s*([\s\S]*)$/i);
+    return { say, file: part ? part[1].replace(/\s+$/, '') : '', notes: '', cut: !!(part && part[1].trim()) };
+  }
+  /* The second half put after the first. A model often says the last line again. */
+  function join(a, b) {
+    for (let n = Math.min(400, a.length, b.length); n > 5; n--) if (a.slice(-n) === b.slice(0, n)) return a + b.slice(n);
+    return a + b;
+  }
+
+  /* THE PREVIEW HAS NO STORAGE OF ITS OWN. It is boxed in so that a generated
+     page can touch nothing of this site's, and in that box the word localStorage
+     is an error that stops the script. So the copy that is previewed gets one in
+     memory. The file that is downloaded is left as it was written. Links to other
+     sites open in a tab: one that opened here put an error page over the preview. */
+  function boxed() {
+    ['localStorage', 'sessionStorage'].forEach(function (n) {
+      try { window[n].getItem('x'); return; } catch (e) {}
+      var m = new Map(), api = {
+        getItem: function (k) { k = String(k); return m.has(k) ? m.get(k) : null; }, setItem: function (k, v) { m.set(String(k), String(v)); },
+        removeItem: function (k) { m.delete(String(k)); }, clear: function () { m.clear(); }, key: function (i) { return Array.from(m.keys())[i] || null; } };
+      var box = new Proxy({}, {
+        get: function (t, k) { return k === 'length' ? m.size : api[k] || (m.has(k) ? m.get(k) : undefined); },
+        set: function (t, k, v) { m.set(String(k), String(v)); return true; }, has: function (t, k) { return k in api || m.has(k); },
+        deleteProperty: function (t, k) { m.delete(k); return true; }, ownKeys: function () { return Array.from(m.keys()); },
+        getOwnPropertyDescriptor: function (t, k) { return m.has(k) ? { value: m.get(k), writable: true, enumerable: true, configurable: true } : undefined; } });
+      try { Object.defineProperty(window, n, { configurable: true, value: box }); } catch (e) {}
+    });
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest && e.target.closest('a[href]'), h = a ? a.getAttribute('href') : '';
+      if (!a || e.defaultPrevented) return;
+      if (h.charAt(0) === '#') { e.preventDefault(); var to = h.length > 1 && document.getElementById(h.slice(1)); if (to) to.scrollIntoView(); }
+      else if (/^(https?:)?\/\//i.test(h)) { a.target = '_blank'; a.rel = 'noopener'; }
+    });
+  }
+  function forPreview(html) {
+    const tag = '<scr' + 'ipt>(' + boxed + ')()</scr' + 'ipt>';
+    /* after <head> or the doctype: in front of the doctype it would change how the page is drawn */
+    const at = html.match(/<head(\s[^>]*)?>/i) || html.match(/<html(\s[^>]*)?>/i) || html.match(/^\s*<!doctype[^>]*>/i);
+    return at ? html.slice(0, at.index + at[0].length) + tag + html.slice(at.index + at[0].length) : tag + html;
   }
 
   function show(kind, title, body, alt) {
@@ -353,7 +417,62 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
   }
   function esc(s) { return window.ncEscape(s); }
 
-  let file = '';
+  let file = '', wish = '', said = '', notes = '';
+
+  /* ---- the last few pages ------------------------------------------------
+     A page used to live in one variable, so a reload or the next request lost
+     it. The last five are kept in this browser. */
+  const KEEP = 5;
+  let bench = null;
+  function shelf() {
+    return bench || (bench = new Promise((ok, no) => {
+      const o = indexedDB.open('nc_coder', 1);
+      o.onupgradeneeded = () => o.result.createObjectStore('pages', { keyPath: 'at' });
+      o.onsuccess = () => ok(o.result); o.onerror = () => no(o.error);
+    }));
+  }
+  async function kept() {
+    const db = await shelf();
+    return new Promise((ok, no) => { const q = db.transaction('pages').objectStore('pages').getAll(); q.onsuccess = () => ok(q.result.reverse()); q.onerror = () => no(q.error); });
+  }
+  async function keep() {
+    try {
+      const old = await kept(), st = (await shelf()).transaction('pages', 'readwrite').objectStore('pages');
+      st.put({ at: Date.now(), wish, said, notes, file });
+      old.slice(KEEP - 1).forEach(p => st.delete(p.at));
+      st.transaction.oncomplete = lastOnes;
+    } catch (e) {}
+  }
+  async function lastOnes() {
+    let all = [];
+    try { all = await kept(); } catch (e) {}
+    $('last').style.display = all.length ? 'block' : 'none';
+    $('lastrow').textContent = '';
+    all.forEach(p => {
+      const b = document.createElement('button');
+      b.className = 'ex'; b.setAttribute('translate', 'no');
+      b.textContent = p.wish.length > 48 ? p.wish.slice(0, 47) + '…' : p.wish;
+      b.onclick = () => { ({ file, wish, said, notes } = p); $('more').style.display = 'none'; show('yes', 'Built it', said || 'Here it is.'); open(); };
+      $('lastrow').appendChild(b);
+    });
+  }
+
+  function open() {
+    $('result').style.display = 'block';
+    $('code').textContent = file;
+    $('notes').textContent = notes;
+    $('resets').style.display = /\b(local|session)Storage\b/.test(file) ? 'block' : 'none';
+    tab(true);
+  }
+  /* Preview starts the page again and Code stops it, so a page that ran away,
+     or followed a link, has a way back. */
+  function tab(prev) {
+    $('tPrev').classList.toggle('on', prev); $('tCode').classList.toggle('on', !prev);
+    $('preview').style.display = prev ? 'block' : 'none'; $('code').style.display = prev ? 'none' : 'block';
+    /* srcdoc inside a sandbox with no allow-same-origin: the generated page can
+       run its own scripts and can touch nothing of this site's. */
+    $('preview').srcdoc = prev ? forPreview(file) : '';
+  }
 
   async function build() {
     const q = $('ask').value.trim();
@@ -367,60 +486,70 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
       return;
     }
 
-    $('go').disabled = true;
+    await ask(q, SYS + '\n\nREQUEST: ' + q, '');
+  }
+
+  /* `before` is the first part of a file that did not fit in one answer. */
+  async function ask(q, prompt, before) {
+    $('go').disabled = $('more').disabled = true;
     show('wait', 'Working on it…', 'Writing the file and checking it runs. This takes a few seconds.');
 
-    const r = await ncAsk(SYS + '\n\nREQUEST: ' + q, { maxTokens: 4000, temperature: 0.4 });
+    const r = await ncAsk(prompt, { maxTokens: 4000, temperature: 0.4 });
 
-    $('go').disabled = false;
+    $('go').disabled = $('more').disabled = false;
 
     if (r.err) { show('no', 'Could not ask the AI', r.err); return; }
 
-    const first = r.text.split('\n')[0] || '';
-    if (/^\s*CANNOT/i.test(first)) {
-      const inst = (r.text.match(/^\s*INSTEAD:\s*(.+)$/im) || [])[1] || '';
-      show('no', 'I cannot build that', first.replace(/^\s*CANNOT:\s*/i, ''), inst);
-      return;
-    }
+    const got = parse(r.text);
+    if (got.no != null) { show('no', 'I cannot build that', got.no, got.alt); return; }
 
-    file = extract(r.text);
     /* It claimed it could and then produced nothing runnable. Saying so is the
        whole point of this page — a broken preview with no explanation is the
        failure this was built to avoid. */
-    if (!file) {
+    if (!got.file) {
       show('no', 'It said yes and then did not deliver',
         'The answer came back without a working file in it. That is a miss on the AI’s side, not yours — try the same request once more, or say it in fewer, plainer words.');
       return;
     }
 
-    show('yes', 'Built it', first.replace(/^\s*CAN:\s*/i, '') || 'Here it is.');
-    $('result').style.display = 'block';
-    $('code').textContent = file;
-    /* srcdoc inside a sandbox with no allow-same-origin: the generated page can
-       run its own scripts and can touch nothing of this site's. */
-    $('preview').srcdoc = file;
+    file = before ? join(before, got.file) : got.file;
+    wish = q; notes = got.notes;
+    if (!before) said = got.say;
+    $('more').style.display = got.cut ? '' : 'none';
+    if (got.cut) {
+      show('no', 'The page is too long for one answer',
+        'It stops part of the way through, so it will not work yet. What there is of it is below. Press “Write the rest”, or ask for a smaller version.');
+      open(); tab(false);
+      return;
+    }
 
-    const notes = (r.text.split(/NOTES:/i)[1] || '').replace(/```[\s\S]*?```/g, '').trim();
-    $('notes').textContent = notes;
+    show('yes', 'Built it', said || 'Here it is.');
+    open();
+    keep();
 
     if (window.addPts) addPts(10);
     if (typeof logSkill === 'function') logSkill('ai_ask');
     /* Into the History page. What they typed is worth keeping — it is often a
        sentence they would have to invent again to get the same page back —
        and the first line of the answer says which way it went. */
-    if (window.saveHist) saveHist('Coder', q, first.replace(/^\s*CAN:\s*/i, '').trim());
+    if (window.saveHist) saveHist('Coder', q, said);
   }
+
+  $('more').onclick = () => ask(wish, 'You were writing one self-contained HTML file and ran out of room. ' +
+    'THE REQUEST: ' + wish + '\n\nWHAT YOU HAVE WRITTEN SO FAR:\n' + file +
+    '\n\nWrite ONLY the rest, starting at the exact character where it stops. Repeat nothing. Put it in one ```html code block, ' +
+    'keep it short, close every tag, then add the NOTES: section, under 60 words, saying how to use it.', file);
 
   $('go').onclick = build;
   $('ask').addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) build();
   });
-  document.querySelectorAll('.ex').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.row .chips .ex').forEach(b => b.onclick = () => {
     $('ask').value = b.textContent.replace(/[“”]/g, '"'); $('ask').focus();
   });
 
-  $('tPrev').onclick = () => { $('tPrev').classList.add('on'); $('tCode').classList.remove('on'); $('preview').style.display = 'block'; $('code').style.display = 'none'; };
-  $('tCode').onclick = () => { $('tCode').classList.add('on'); $('tPrev').classList.remove('on'); $('preview').style.display = 'none'; $('code').style.display = 'block'; };
+  $('tPrev').onclick = () => tab(true);
+  $('tCode').onclick = () => tab(false);
   $('dl').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([file], { type: 'text/html' }));
@@ -428,8 +557,10 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
   $('cp').onclick = () => {
-    navigator.clipboard.writeText(file).then(() => { $('cp').textContent = 'Copied'; setTimeout(() => $('cp').textContent = 'Copy', 1600); });
+    const say = t => { $('cp').textContent = t; setTimeout(() => $('cp').textContent = 'Copy', 2400); };
+    Promise.resolve().then(() => navigator.clipboard.writeText(file)).then(() => say('Copied'), () => { tab(false); say('Copy it from here'); });
   };
+  lastOnes();
 })();
 </script>
 </body>

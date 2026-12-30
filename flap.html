@@ -80,7 +80,17 @@ canvas{display:block;width:100vw;height:100vh}
   background:linear-gradient(110deg,#7C5CFF,#00E5FF 48%,#FF3D9A);box-shadow:0 12px 34px -10px rgba(124,92,255,.8);transition:transform .15s}
 #ov button:hover{transform:translateY(-2px)}
 #ov .hint{margin-top:14px;font-size:.78rem;color:#8A97B4}
-@media (max-width:760px){#hud .tag{display:none}}
+/* While a run is on, nothing floats over the field: a tap meant for the game
+   opened Help instead. They come back when it ends. The "what would you
+   like to do" card waits until the score has been read. */
+body.playing #nchq-btn,body.playing #ncguidebtn,body.playing #ncaskbtn,body.playing .ncfloat-btn,body.playing .nca,body.playing #nctrialbar,body.over .nca{display:none!important}
+body:has(#ncbar) #ov{padding-top:52px}
+#ov .card{max-width:min(380px,calc(100vw - 28px));max-height:calc(100% - 24px);overflow-y:auto;overscroll-behavior:contain}
+#ov .ncbd{margin-top:20px;text-align:left}
+#ov .ncbd ol{max-height:200px}
+#ov .ncbd input{-webkit-user-select:text;user-select:text}
+#ov .ncbd button{margin:0;padding:8px 15px;border-radius:9px;font-size:inherit;box-shadow:none}
+@media (max-width:760px){#ov .card{padding:20px 18px}#hud .tag{display:none}}
 </style>
 </head>
 <body>
@@ -122,7 +132,7 @@ canvas{display:block;width:100vw;height:100vh}
   try { best = +localStorage.getItem(BEST_KEY) || 0; } catch (e) {}
   bestVal.textContent = best;
 
-  let W = 0, H = 0, groundH = 0;
+  let W = 0, H = 0, groundH = 0, top = 0;
 
   /* EVERYTHING BELOW IS IN SCREEN PIXELS, AND THE CANVAS DOES THE REST. The game
      used to be measured in the phone's own finer dots and then drawn through a
@@ -131,7 +141,9 @@ canvas{display:block;width:100vw;height:100vh}
      the flap was not. On a computer screen the two are the same, so nobody saw. */
   function resize() {
     const d = Math.min(window.devicePixelRatio || 1, 2);
-    W = innerWidth; H = innerHeight;
+    /* the page's own top bar arrives after this and pushes the canvas down */
+    top = Math.max(0, cv.getBoundingClientRect().top + scrollY);
+    W = innerWidth; H = innerHeight - top;
     cv.width = Math.round(W * d); cv.height = Math.round(H * d);
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     groundH = Math.min(110, Math.max(40, H * 0.09));
@@ -172,6 +184,8 @@ canvas{display:block;width:100vw;height:100vh}
      not resetting at all rather than as a very short life. A fresh load hovers
      and waits for the first tap; a restart now does the same thing. */
   function restart() {
+    /* The tap after a crash is the next flap, already on its way. */
+    if (S.state === 'dead' && performance.now() - S.deadAt < 600) return;
     reset(false);
     ov.style.display = 'none';
     hud.classList.remove('hide');
@@ -179,6 +193,7 @@ canvas{display:block;width:100vw;height:100vh}
 
   function over() {
     S.state = 'dead';
+    S.deadAt = performance.now();
     if (S.score > best) {
       best = S.score; S.newBest = true;
       try { localStorage.setItem(BEST_KEY, best); } catch (e) {}
@@ -198,6 +213,7 @@ canvas{display:block;width:100vw;height:100vh}
   function flap() {
     /* the first tap starts the run and is the first flap of it */
     if (S.state === 'ready') reset(true);
+    if (S.state === 'paused') S.state = 'play';
     if (S.state !== 'play') return;
     S.bird.vy = FLAP;
     S.wob = 1;
@@ -232,7 +248,7 @@ canvas{display:block;width:100vw;height:100vh}
   }
   ['pointerdown'].forEach(ev => cv.addEventListener(ev, tap));
   addEventListener('keydown', e => {
-    if (e.repeat) return;
+    if (e.repeat || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName) && e.target !== again) return;
     if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); flap(); }
     if (e.code === 'Space' && S.state === 'ready') e.preventDefault();
     if ((e.code === 'Enter' || e.code === 'Space') && S.state === 'dead') { restart(); }
@@ -241,10 +257,13 @@ canvas{display:block;width:100vw;height:100vh}
   /* The overlay covers the canvas, so a tap anywhere on it — not only on the
      button — has to count as "play again". */
   ov.addEventListener('pointerdown', function (e) {
-    if (e.target.closest('button') || e.target.closest('a')) return;
+    if (e.target.closest('button') || e.target.closest('a') || e.target.closest('.ncbd')) return;
     e.preventDefault();
     restart();
   });
+
+  /* Coming back to the tab waits for a tap, instead of falling at once. */
+  document.addEventListener('visibilitychange', () => { if (document.hidden && S.state === 'play') S.state = 'paused'; });
 
   function scoreFor() {
     return { w: W, h: H, gap: S.gap, dist: S.dist, speed: S.speed, g: G,
@@ -388,9 +407,12 @@ canvas{display:block;width:100vw;height:100vh}
   /* ---- main loop --------------------------------------------------------- */
   let lastT = 0;
   function frame(now) {
-    const dt = Math.min((now - lastT) / 1000, 0.033);
+    /* A phone that draws 15 pictures a second gets the same game: two or three
+       small steps for each, not one step of half the time. */
+    let left = Math.min((now - lastT) / 1000, 0.12);
     lastT = now;
-    step(dt);
+    for (; left > 0.0005; left -= 0.017) step(Math.min(left, 0.017));
+    if (Math.abs(cv.getBoundingClientRect().top - top) > 0.5) resize();
     draw();
 
     const f = scoreFor();
@@ -398,7 +420,11 @@ canvas{display:block;width:100vw;height:100vh}
     bestEl.style.display = (S.state === 'play' || S.state === 'dead') ? 'block' : 'none';
     bestVal.textContent = best;
     ov.style.display = S.state === 'dead' ? 'flex' : 'none';
-    hud.style.display = S.state === 'ready' ? 'flex' : 'none';
+    const wait = S.state === 'ready' || S.state === 'paused';
+    hud.style.display = wait ? 'flex' : 'none';
+    hud.classList.toggle('hide', !wait);
+    document.body.classList.toggle('playing', S.state === 'play');
+    document.body.classList.toggle('over', S.state === 'dead');
 
     requestAnimationFrame(frame);
   }
@@ -415,12 +441,13 @@ canvas{display:block;width:100vw;height:100vh}
 <script src='leaderboard.js'></script>
 <script>
 /* The live board. Mounted after the game's own markup so it lands at the
-   bottom of the page rather than above the thing you came to play. */
+   end of the game-over card: the page does not scroll, so under the canvas
+   nobody could reach it. */
 (function () {
   if (window.NC_EMBED === undefined && window.top !== window.self) return;
   function go() {
     var host = document.createElement('div');
-    var main = document.querySelector('.wrap') || document.querySelector('main') || document.body;
+    var main = document.querySelector('#ov .card') || document.body;
     main.appendChild(host);
     NC_BOARD.mount('flap', host);
   }

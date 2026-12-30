@@ -89,6 +89,34 @@
   }
   function esc(t) { return window.ncEscape(t); }
 
+  /* A SCORE THAT HAS NOT ARRIVED. The best one per game is kept here from before
+     it is sent until the server says it has it, and is sent again when the page
+     opens, when the connection is back and with the next run. It carries the
+     account it was made on, so it is never posted for somebody else. */
+  var LOW = { reaction: 1, reactionbest: 1 };       /* where a smaller number wins */
+  function whose() { try { return localStorage.getItem('nc_code') || ''; } catch (e) { return ''; } }
+  function beats(game, a, b) { return LOW[game] ? a < b : a > b; }
+  function waiting(game) {
+    try {
+      var w = JSON.parse(localStorage.getItem('nc_unsent_' + game) || 'null');
+      return w && Number.isFinite(w.score) && (!w.by || !whose() || w.by === whose()) ? w : null;
+    } catch (e) { return null; }
+  }
+  function hold(game, score, proof) {
+    try { localStorage.setItem('nc_unsent_' + game, JSON.stringify({ score: score, proof: proof, by: whose() })); } catch (e) {}
+  }
+  function arrived(game, score) {
+    var w = waiting(game);
+    if (w && beats(game, w.score, score)) return;   /* a better one was made meanwhile */
+    try { localStorage.removeItem('nc_unsent_' + game); } catch (e) {}
+  }
+  function retry(game) {
+    var w = waiting(game), b = boards[game];
+    if (!w) return;
+    if (!myName()) { if (b && b.note.hidden) b.askName(w.score); return; }
+    submit(game, w.score, w.proof, true);
+  }
+
   var CSS =
     /* TWO BOARDS SIDE BY SIDE. A game with two boards is asking one question
        twice — fastest single against median, accuracy against points — and the
@@ -207,13 +235,14 @@
     this.note.hidden = false;
     this.note.className = 'note' + (bad ? ' bad' : '');
     this.note.innerHTML =
-      (lead || ('Your <b>' + esc(String(score)) + (this.label ? ' ' + esc(this.label) : '') +
-                '</b> is not on the board yet — this browser has no name to put on it.')) +
+      (lead || ('<b>' + esc(String(score)) + (this.label ? ' ' + esc(this.label) : '') +
+                '</b> <span>is not on the board yet. This browser has no name to put on it.</span>')) +
       '<form><input maxlength="24" placeholder="A name for the board" ' +
       'aria-label="A name for the board"><button type="submit">Post it</button></form>';
     var form = this.note.querySelector('form');
     var input = this.note.querySelector('input');
-    setTimeout(function () { try { input.focus(); } catch (e) {} }, 0);
+    /* Not focused by itself: that opened the keyboard over the game that had just
+       ended, moved the page, and took the next key press. */
     form.onsubmit = function (ev) {
       ev.preventDefault();
       var v = tidyName(input.value);
@@ -223,7 +252,7 @@
       var s = self.held;
       self.clearNote();
       self.held = null;
-      submit(self.game, s);
+      submit(self.game, s);      /* with its proof, which is kept with it */
     };
   };
 
@@ -375,7 +404,8 @@
      out of view in a foreground tab is just as unread as a backgrounded one. */
   Board.prototype.start = function () {
     var self = this;
-    this.fetch();
+    Promise.resolve(this.fetch()).then(function () { retry(self.game); });
+    addEventListener('online', function () { retry(self.game); });
 
     var onScreen = true;
     if (window.IntersectionObserver) {
@@ -401,7 +431,7 @@
   };
 
   /* ---- the public bits --------------------------------------------------- */
-  var boards = {};
+  var boards = {}, later = {};
 
   /* `title` names the board in its own header. It was always possible to have
      two boards on a page and never possible to tell them apart: the header said
@@ -436,17 +466,32 @@
      of them (no name on this browser) looked exactly like nobody having
      played. So every outcome that a person could act on now goes onto the
      board itself, which is the thing they are already looking at. */
-  function submit(game, score, proof) {      /* proof: { chars, ms } for typing */
+  function submit(game, score, proof, quiet) {      /* proof: { chars, ms } for typing */
     var b = boards[game];
     var s = server();
     if (!s) return Promise.resolve({ offline: true });
 
-    if (!Number.isFinite(Number(score))) return Promise.resolve({ bad: true });
+    score = Number(score);
+    if (!Number.isFinite(score)) return Promise.resolve({ bad: true });
+    var before = waiting(game);
+    if (before && !beats(game, score, before.score)) { score = before.score; proof = before.proof; }
+    hold(game, score, proof);
 
     var name = myName();
     if (!name) {
-      if (b) b.askName(Number(score));
+      if (b) b.askName(score);
       return Promise.resolve({ noName: true });
+    }
+
+    /* A go that would change nothing on the board is not sent: the server would
+       say so, and with two quick deaths the second was told to slow down. */
+    if (b && b.rows.length) {
+      var own = b.rows.filter(function (x) { return x.name === tidyName(name); })[0];
+      var last = b.rows[b.rows.length - 1];
+      if (own ? !beats(game, score, own.score) : (b.rows.length >= 25 && !beats(game, score, last.score))) {
+        arrived(game, score);
+        return Promise.resolve({ ok: true, improved: false });
+      }
     }
 
     /* A row belongs to an account, so one is made here if there is none. */
@@ -454,10 +499,13 @@
       return fetch(s.replace(/\/$/, '') + '/scores', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({}, proof, { game: game, score: Number(score), name: name, key: a.key, code: a.code }))
+        body: JSON.stringify(Object.assign({}, proof, { game: game, score: score, name: name, key: a.key, code: a.code }))
       });
-    }).then(function (r) { return r.json(); })
+    }).then(function (r) { return r.json().then(function (out) { out.status = r.status; return out; }); })
       .then(function (out) {
+        /* A score nobody could have made is not worth keeping. Everything else is. */
+        var never = /not possible|a run counts|must be a number|unknown game/.test(out.error || '');
+        if (out.ok || never) arrived(game, score);
         /* The POST comes back with the new board, so your own row appears at
            once instead of on the next poll. */
         if (b && Array.isArray(out.board)) {
@@ -472,20 +520,25 @@
            somebody else's. Offering the box again is the fix, and it is the
            same box. */
         if (b && out.taken) {
-          b.askName(Number(score),
-            '<b>' + esc(name) + '</b> is already another player\'s name on this board, so ' +
-            'your score could not be posted under it. Pick a different one.', true);
-        } else if (b && out.error) {
-          b.sayNote('Your score was not posted: ' + esc(String(out.error)) + '.', true);
+          b.askName(score,
+            '<b>' + esc(name) + '</b> <span>is already another player\'s name on this board, so ' +
+            'your score could not be posted under it. Pick a different one.</span>', true);
+        } else if (out.status === 429) {
+          clearTimeout(later[game]);
+          later[game] = setTimeout(function () { retry(game); }, 6000);
+        } else if (b && out.status === 400 && !never) {
+          b.askName(score, '<span>' + esc(String(out.error)) + '</span>', true);     /* the name was refused */
+        } else if (b && out.error && !quiet) {
+          b.sayNote('<span>Your score was not posted.</span> <span>' + esc(String(out.error)) + '</span>', true);
         }
         return out;
       })
       .catch(function () {
-        if (b) b.sayNote('Your score could not be sent just now. It stays saved on this ' +
+        if (b && !quiet) b.sayNote('Your score could not be sent just now. It stays saved on this ' +
                          'device, and the next run will try again.', true);
         return { failed: true };
       });
   }
 
-  window.NC_BOARD = { mount: mount, submit: submit, POLL_MS: POLL_MS };
+  window.NC_BOARD = { mount: mount, submit: submit, retry: retry, POLL_MS: POLL_MS };
 })();

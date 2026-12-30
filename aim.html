@@ -74,6 +74,9 @@ h1 { font-size:1.5rem; margin-bottom:4px; }
 button.go { min-height:44px; padding:12px 26px; border:0; border-radius:999px;
        background:var(--nc-cyan,#00F0FF); color:#04121a; font-weight:800; font-size:1rem; cursor:pointer; }
 .best { margin-top:12px; color:var(--nc-dim,#7E8AA6); font-size:.86rem; }
+/* While a run is on, nothing floats over the field: a tap meant for the game
+   opened Help instead. They come back when it ends. */
+body.playing #nchq-btn,body.playing #ncguidebtn,body.playing #ncaskbtn,body.playing .ncfloat-btn,body.playing .nca,body.playing #nctrialbar{display:none!important}
 </style>
 </head>
 <body>
@@ -139,17 +142,25 @@ const els = { t: document.getElementById('hTime'), h: document.getElementById('h
               s: document.getElementById('hScore') };
 
 const BEST_KEY = 'nc_aim_best';
-let running = false, hits = 0, misses = 0, score = 0, size = START_SIZE, endAt = 0, raf = 0;
+let running = false, hits = 0, misses = 0, score = 0, size = START_SIZE, endAt = 0, raf = 0, placedAt = 0;
+const STUCK_MS = 3000;
 
 function place() {
   const r = field.getBoundingClientRect();
   const max = Math.min(size, Math.min(r.width, r.height) - 8);
   size = max;
   target.style.width = target.style.height = size + 'px';
-  /* Inset by the diameter so the circle is never clipped by an edge. */
-  target.style.left = Math.random() * Math.max(1, r.width - size) + 'px';
-  target.style.top = Math.random() * Math.max(1, r.height - size) + 'px';
   target.style.display = 'block';
+  /* Inset by the diameter so the circle is never clipped by an edge, and tried
+     again while something else is on top of it: a bar across the top of a phone,
+     or the end of the screen. */
+  for (let i = 0; i < 12; i++) {
+    const left = Math.random() * Math.max(1, r.width - size), top = Math.random() * Math.max(1, r.height - size);
+    target.style.left = left + 'px'; target.style.top = top + 'px';
+    const over = [[.5, .5], [.5, .1], [.5, .9]].every(([a, b]) => target.contains(document.elementFromPoint(r.left + field.clientLeft + left + size * a, r.top + field.clientTop + top + size * b)));
+    if (over) break;
+  }
+  placedAt = performance.now();
 }
 
 function hud() {
@@ -165,6 +176,8 @@ function tick() {
   const left = Math.max(0, endAt - performance.now());
   els.t.textContent = (left / 1000).toFixed(1);
   if (left <= 0) return stop();
+  /* one that cannot be reached must not hold up the whole run */
+  if (performance.now() - placedAt > STUCK_MS) place();
   raf = requestAnimationFrame(tick);
 }
 
@@ -173,6 +186,8 @@ function start() {
   overlay.style.display = 'none';
   field.classList.remove('over');
   hud();
+  document.body.classList.add('playing');
+  field.scrollIntoView({ block: 'center', behavior: 'instant' });
   place();
   endAt = performance.now() + RUN_MS;
   raf = requestAnimationFrame(tick);
@@ -180,6 +195,7 @@ function start() {
 
 function stop() {
   running = false;
+  document.body.classList.remove('playing');
   cancelAnimationFrame(raf);
   target.style.display = 'none';
   field.classList.add('over');
