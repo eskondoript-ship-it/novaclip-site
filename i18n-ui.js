@@ -838,6 +838,7 @@
     "Your reaction": ["", "", "", "", "", "", "A tua reação", "", "", "", "", "", "", "", "", "", "", "", ""],
     "I put the wrong age in": ["", "", "", "", "", "", "Pus a idade errada", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Something is broken": ["", "", "", "", "", "", "Alguma coisa está avariada", "", "", "", "", "", "", "", "", "", "", "", ""],
+    "Add the technical note about my last video export": ["", "", "", "", "", "", "Juntar a nota técnica sobre a minha última exportação de vídeo", "", "", "", "", "", "", "", "", "", "", "", ""],
     "My account or my progress": ["", "", "", "", "", "", "A minha conta ou o meu progresso", "", "", "", "", "", "", "", "", "", "", "", ""],
     "What happened?": ["", "", "", "", "", "", "O que aconteceu?", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Send the report": ["", "", "", "", "", "", "Enviar a denúncia", "", "", "", "", "", "", "", "", "", "", "", ""],

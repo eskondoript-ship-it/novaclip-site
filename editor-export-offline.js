@@ -3256,18 +3256,17 @@
     } catch (e) { try { if (window.toast) window.toast(text); } catch (x) {} }
   };
 
-  /* WHAT HAPPENED, WRITTEN INTO THE FILE ITSELF.
+  /* WHAT HAPPENED, KEPT IN THE BROWSER.
      The export that goes wrong goes wrong on somebody's own laptop, where
-     nothing here can see it, and what comes back is the video. Several
-     uploads of a bad export said "it is still bad" and could say no more.
-     So the file now carries a short note: which path made it, and every
-     reason a faster path stopped on the way. It is a 'free' box on the end
-     of the MP4 — players skip it by definition, and re-uploading to a video
-     site drops it.
+     nothing here can see it. So there is a short note about the last one:
+     which path made it, and every reason a faster path stopped on the way.
+     It used to be put on the end of the MP4 as well, where nobody could see
+     it. The file is only the video now. The note stays on this device, and
+     report.html offers to add it to a report, in plain sight, when somebody
+     says something is broken.
      It says how the export ran. It does not say who made it: no name, no
      account, no address. The browser and core count go in only on a device
-     in owner mode, because that is the one device whose owner is the person
-     reading these. privacy.html says the same. */
+     in owner mode. privacy.html says the same. */
   var BUILD = 'v267';
   /* How much there was to draw — counts only, nothing of what it is. */
   function projectShape() {
@@ -3329,11 +3328,9 @@
       try { if (!flash || !flash.result().over) tellIfSlow(note); } catch (e) {}
       var owner = false; try { owner = !!(window.ncIsOwner && window.ncIsOwner()); } catch (e) {}
       if (owner) { note.cores = navigator.hardwareConcurrency; note.ua = String(navigator.userAgent || '').slice(0, 160); }
-      var text = new TextEncoder().encode('NOVACLIP-EXPORT-NOTE ' + JSON.stringify(note));
-      var box = new Uint8Array(8 + text.length), dv = new DataView(box.buffer);
-      dv.setUint32(0, box.length); box.set([0x66, 0x72, 0x65, 0x65], 4); box.set(text, 8);      /* 'free' */
-      return new Blob([blob, box], { type: blob.type });
-    } catch (e) { return blob; }
+      localStorage.setItem('nc_export_note', JSON.stringify(note).slice(0, 900));
+    } catch (e) {}
+    return blob;
   };
 
   /* THE SAME FRAME IS NOT DRAWN TWICE.

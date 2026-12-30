@@ -19,6 +19,7 @@
    ========================================================================= */
 (function () {
   var M = {
+ "Add the technical note about my last video export": "Tambahkan catatan teknis tentang ekspor video terakhirku",
  "One caption written": "Satu teks ditulis",
  "Two captions written": "Dua teks ditulis",
  "Three captions written": "Tiga teks ditulis",

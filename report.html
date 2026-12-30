@@ -116,6 +116,8 @@ html[data-theme="light"] .note, html[data-theme="light"] a.back { color:#54697f;
     <label for='detail'>What happened?</label>
     <textarea id='detail' placeholder='As much or as little as you like. If something broke, what were you doing just before?'></textarea>
 
+    <button type='button' id='expnote' hidden style='background:none;border:1px solid currentColor;color:inherit'>Add the technical note about my last video export</button>
+
     <label for='from'>An email address, if you want an answer (a parent's is best)</label>
     <input type='email' id='from' placeholder='you@example.com' autocomplete='email'>
 
@@ -187,6 +189,21 @@ var NC_REPORT_TO = 'novacliptools@gmail.com';
     var k = new URLSearchParams(location.search).get('about');
     if (k && KIND[k]) $('kind').value = k;
   } catch (e) {}
+
+  /* THE NOTE ABOUT THE LAST EXPORT. The editor keeps it on this device
+     (editor-export-offline.js) and nothing sends it. Here it can be put in the
+     report, where the person sees every word of it before it goes. */
+  var note = '';
+  try { note = localStorage.getItem('nc_export_note') || ''; } catch (e) {}
+  function offer() { $('expnote').hidden = !note || $('kind').value !== 'bug' || $('detail').value.indexOf(note) >= 0; }
+  $('kind').addEventListener('change', offer);
+  $('detail').addEventListener('input', offer);
+  $('expnote').onclick = function () {
+    $('detail').value = ($('detail').value.trim() + '\n\n' + note).trim();
+    offer();
+    $('detail').focus();
+  };
+  offer();
 })();
 </script>
 <script src='category-scene.js'></script>
