@@ -169,18 +169,46 @@
        AI is asked to copy; this is the check that it did. */
     var hay = fold(title + ' ' + parsed.segments.map(function (x) { return x.text; }).join(' '));
     function quote(v) { return typeof v === 'string' && v.trim() && hay.indexOf(fold(v)) >= 0 ? v : ''; }
-    var qs = (Array.isArray(o.questions) ? o.questions : []).slice(0, 12).map(function (q) {
+    var asked = Array.isArray(o.questions) ? o.questions : [], told = Array.isArray(o.events) ? o.events : [];
+    function passes(questions, events) { return window.NC_UCA.validate({ duration: duration, segments: segs, questions: questions, events: events }).ok; }
+    var all = asked.map(function (q) {
       q = q || {};
-      var k = q.introducedSegment;
-      return { id: q.id, text: q.text, kind: q.kind, introduced: Number.isInteger(k) && k >= 0 && k < segs.length ? segs[k].start : 0,
-               relevance: q.relevance, confusion: q.confusion, threat: q.threat, confidence: q.confidence,
-               sameAs: q.sameAs, dependsOn: Array.isArray(q.dependsOn) ? q.dependsOn.slice(0, 8) : undefined, evidence: quote(q.evidence) };
+      var k = num(q.introducedSegment);
+      return { id: key(q.id), text: q.text, kind: typeof q.kind === 'string' ? q.kind.trim().toLowerCase() : q.kind,
+               introduced: Number.isInteger(k) && k >= 0 && k < segs.length ? segs[k].start : 0,
+               relevance: num(q.relevance), confusion: num(q.confusion), threat: num(q.threat), confidence: num(q.confidence), evidence: quote(q.evidence) };
     });
-    var ev = (Array.isArray(o.events) ? o.events : []).slice(0, 300).map(function (e) {
-      e = e || {};
-      return { segment: e.segment, question: e.question, raises: e.raises, kind: e.kind, closure: e.closure, evidence: quote(e.evidence) };
+    var byId = Object.create(null), qs = [];
+    all.slice(0, 12).forEach(function (q, n) {
+      if (typeof q.id !== 'string' || byId[q.id] || !passes([q], [])) return;
+      byId[q.id] = q; qs.push(q); q._from = asked[n];
     });
-    return { duration: duration, title: title, model: 'ai-extraction-1', segments: segs, questions: qs, events: ev };
+    qs.forEach(function (q) {
+      var from = q._from, seen = {}, same = key(from.sameAs), hops = 0, at;
+      delete q._from;
+      q.dependsOn = (Array.isArray(from.dependsOn) ? from.dependsOn : []).map(function (d) {
+        var w = d && typeof d === 'object' ? num(d.weight) : undefined;
+        return { id: key(d && typeof d === 'object' ? d.id : d), weight: w >= 0 && w <= 1e6 ? w : 1 };
+      }).filter(function (d) { if (!byId[d.id] || d.id === q.id || seen[d.id]) return false; seen[d.id] = 1; return true; }).slice(0, 8);
+      /* "the same as" is kept only if it ends at a question and not at itself */
+      if (typeof same !== 'string' || !byId[same]) return;
+      for (at = same; at && at !== q.id && hops++ < 40;) at = byId[at] && byId[at].sameAs;
+      if (!at) q.sameAs = same;
+    });
+    var ev = told.slice(0, 300).map(function (e) {
+      if (!e || typeof e !== 'object') return null;
+      var r = e.raises && typeof e.raises === 'object' ? { e: num(e.raises.e), a: num(e.raises.a), s: num(e.raises.s), n: num(e.raises.n) } : undefined;
+      var said = typeof e.kind === 'string' ? e.kind.trim().toLowerCase() : e.kind;
+      return { segment: num(e.segment), question: key(e.question), raises: r, kind: said == null || said === '' ? undefined : SAID[said] || said, closure: num(e.closure), evidence: quote(e.evidence) };
+    }).filter(function (e) { return e && typeof e.question === 'string' && byId[e.question] && passes([byId[e.question]].map(function (q) { return { id: q.id, introduced: 0 }; }), [e]); });
+    var none = asked.length > 0 && !qs.length;
+    return { duration: duration, title: title, model: 'ai-extraction-1', segments: segs, questions: none ? all.slice(0, 12) : qs, events: none ? [] : ev,
+             leftOut: asked.length - qs.length + told.length - ev.length };
+  }
+  function tally(res) {
+    var raised = res.questions.filter(function (q) { return q.raised; });
+    return { raised: raised.length, open: raised.filter(function (q) { return q.open; }).length,
+             closed: raised.filter(function (q) { return q.track.some(function (t) { return t.c >= 1; }); }).length };
   }
 
   async function askAI(prompt) {
@@ -326,7 +354,7 @@
             L('The check that failed: ', 'Pemeriksaan yang gagal (dalam bahasa Inggris): ') + (res.errors[0] || ''));
         }
         render(res, g.parsed.estimated);
-        var open = res.questions.filter(function (q) { return q.raised && q.final >= 0.25; }).length, n = res.questions.filter(function (q) { return q.raised; }).length;
+        var c = tally(res), open = c.open, n = c.raised;
         tell('ok', L('Done: ' + n + ' questions found, ' + open + ' still open at the end', 'Selesai: ' + n + ' pertanyaan ditemukan, ' + open + ' masih terbuka di akhir'), '');
       }).catch(function (e) {
         if (mine !== turn) return;
@@ -372,13 +400,12 @@
     out.textContent = '';
     var byId = {}; res.questions.forEach(function (q) { byId[q.id] = q; });
     var raised = res.questions.filter(function (q) { return q.raised; });
-    var open = raised.filter(function (q) { return q.final >= 0.25; });
-    var closed = raised.filter(function (q) { return q.track.some(function (t) { return t.c >= 1; }); });
+    var count = tally(res);
 
     out.appendChild(el('div', 'note', L('Uncalibrated theoretical score. Not audience retention, and not a prediction of views.',
                                          'Skor teoretis yang belum dikalibrasi. Bukan retensi penonton, dan bukan ramalan jumlah tayangan.')));
     var facts = el('div', 'facts');
-    [[raised.length, L('Questions opened', 'Pertanyaan dibuka')], [closed.length, L('Fully answered', 'Dijawab tuntas')], [open.length, L('Still open at the end', 'Masih terbuka di akhir')]]
+    [[raised.length, L('Questions opened', 'Pertanyaan dibuka')], [count.closed, L('Fully answered', 'Dijawab tuntas')], [count.open, L('Still open at the end', 'Masih terbuka di akhir')]]
       .forEach(function (f) { var d = el('div', 'fact'); d.appendChild(el('b', '', String(f[0]))); d.appendChild(el('span', '', f[1])); facts.appendChild(d); });
     out.appendChild(facts);
 
@@ -415,9 +442,9 @@
       var chips = el('div');
       chips.appendChild(el('span', 'uca-chip', q.kind === 'promise' ? L('promise', 'janji') : L('question', 'pertanyaan')));
       var full = -1; q.track.forEach(function (t, k) { if (t.c >= 1 && full < 0) full = k; });
-      chips.appendChild(el('span', 'uca-chip', q.final >= 0.25 ? L('still open at the end', 'masih terbuka di akhir')
-        : full >= 0 ? L('answered at ', 'dijawab di ') + clock(res.steps[full].start) : L('faded out', 'memudar')));
-      chips.appendChild(el('span', 'uca-chip', L('left open: ', 'tersisa: ') + pct(q.final) +
+      chips.appendChild(el('span', 'uca-chip', q.open ? L('still open at the end', 'masih terbuka di akhir')
+        : full >= 0 ? L('answered at ', 'dijawab di ') + clock(res.steps[full].start) : L('mostly answered', 'sebagian besar dijawab')));
+      chips.appendChild(el('span', 'uca-chip', L('how strong at the end: ', 'seberapa kuat di akhir: ') + pct(q.final) +
         (q.range.high - q.range.low > 0.005 ? ' (' + pct(q.range.low) + '–' + pct(q.range.high) + ')' : '')));
       box.appendChild(chips);
       var det = el('details'); det.appendChild(el('summary', '', L('Show the working', 'Tampilkan hitungannya')));
@@ -462,7 +489,7 @@
     if (sameClip && last) render(last, lastEst);   /* a language switch keeps the result, in the new language */
   }
 
-  window.NC_UCA_PANEL = { show: show, render: render, parseLines: parseLines, buildPrompt: buildPrompt, toInput: toInput,
+  window.NC_UCA_PANEL = { show: show, render: render, parseLines: parseLines, buildPrompt: buildPrompt, toInput: toInput, tally: tally, askAI: askAI,
                           last: function () { return last; } };
   addEventListener('nc-lang', function () { if (ROOT && !ROOT.hidden && duration) show({ duration: duration }, true); });
 })();
