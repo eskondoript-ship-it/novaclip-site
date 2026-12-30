@@ -69,6 +69,14 @@
     if (!s) return;
     s.setPlayhead(Math.max(0, Math.round((s.playhead + by) * 1000) / 1000));
   }
+  /* A FRAME STEP LANDS ON A FRAME. Rounded to the millisecond like the jump
+     above, thirty steps of 0.033 came to 0.99 s: by the fiftieth press the
+     preview was one frame behind, and a cut made there was a frame early. */
+  function step(n) {
+    var s = S();
+    if (!s) return;
+    s.setPlayhead(Math.max(0, Math.round(s.playhead * FPS() + n) / FPS()));
+  }
 
   /* ------------------------------------------------- one frame at a time
      The , and . keys have stepped a frame at a time since this file was
@@ -102,7 +110,7 @@
         e.preventDefault(); e.stopPropagation();
         var s = S(); if (!s) return;
         try { if (s.isPlaying) s.setPlaying(false); } catch (x) {}
-        seek(by * FRAME());
+        step(by);
       };
       return b;
     };
@@ -471,7 +479,8 @@
     for (i = 0; i < s.clips.length; i++) {
       var c = s.clips[i];
       if (c.kind !== 'video' || !c.assetId || hidden[c.trackId]) continue;
-      if (s.playhead < c.start - 1e-6 || s.playhead >= c.start + c.duration - 1e-6) continue;
+      /* a millisecond in, the same as the draw in editor.html: the clip that is drawn is the one put right */
+      if (s.playhead + .001 < c.start || s.playhead + .001 >= c.start + c.duration) continue;
       out.push(c);
     }
     return out;
@@ -730,8 +739,8 @@
     if (!s) return;
 
     switch (k) {
-      case ',': e.preventDefault(); seek(e.shiftKey ? -1 : -FRAME()); break;
-      case '.': e.preventDefault(); seek(e.shiftKey ? 1 : FRAME()); break;
+      case ',': e.preventDefault(); if (e.shiftKey) seek(-1); else step(-1); break;
+      case '.': e.preventDefault(); if (e.shiftKey) seek(1); else step(1); break;
       case 'j': case 'J': e.preventDefault(); seek(-1); break;
       case 'l': case 'L': e.preventDefault(); seek(1); break;
       case 'k': case 'K': e.preventDefault(); s.setPlaying(false); say('Paused'); break;
