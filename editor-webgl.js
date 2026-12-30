@@ -154,7 +154,7 @@
     'VHS Glitch': [['rand(vec3(x, y, xTime))', '(autoScan ? rand(vec3(isf_FragNormCoord, ' + SIX + ')) : rand(vec3(x, y, xTime)))']]
   };
   /* A slider of a transition that must not go as far as its author let it. */
-  var CAPS = { FilmStrip: { frames: 3 } };
+  var CAPS = { FilmStrip: { frames: 3 }, Curtains: { folds: 3, shading: .5 }, Accordion: { pleats: 7 } };
   function capped(name, k, v) { var c = CAPS[name]; return c && c[k] < v ? c[k] : v; }
 
   /* Every uniform the shader declares, as a GLSL declaration block. Needed
@@ -255,9 +255,23 @@
   /* ---- the renderer ------------------------------------------------------ */
   function Renderer() {
     this.cv = document.createElement('canvas');
-    this.gl = null; this.progs = {}; this.texA = null; this.texB = null;
+    this.gl = null; this.progs = {}; this.texA = null; this.texB = null; this.lost = false;
+    /* THE GRAPHICS CHIP CAN BE TAKEN AWAY, and phones do it to a page in the
+       background. Everything made on it is gone then: nothing is drawn here
+       until it is given back (the caller has its plain fade), and then it is
+       all built again. preventDefault is what asks for it back. */
+    var me = this;
+    this.cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); me.lost = true; me.drop(); });
+    this.cv.addEventListener('webglcontextrestored', function () {
+      me.lost = false; me.drop();
+      /* and draw the frame that is showing once more */
+      try { var g = window.__ncStore.getState(); g.setPlayhead((g.playhead || 0) + 1e-6); } catch (e) {}
+    });
   }
+  Renderer.prototype.drop = function () { this.gl = null; this.progs = {}; this.texA = null; this.texB = null; };
   Renderer.prototype.init = function () {
+    if (this.gl && this.gl.isContextLost()) { this.lost = true; this.drop(); }     /* the event comes a moment later */
+    if (this.lost) return false;
     if (this.gl) return true;
     try {
       this.gl = this.cv.getContext('webgl2', {
@@ -559,9 +573,13 @@
           var c = window.NC_FX_EDIT && window.NC_FX_EDIT.cfgNow(id);
           if (c && c.params) ps = c.params;
         } catch (e) {}
-        if (!R.draw(name, def.glsl, g.canvas, blank, prog, w, h, ps)) return;
+        var drawn = R.draw(name, def.glsl, g.canvas, blank, prog, w, h, ps);
         g.save();
         g.setTransform(1, 0, 0, 1, 0, 0);
+        if (!drawn) {                        /* no chip just now: a plain fade, not a jump */
+          g.globalCompositeOperation = 'destination-in'; g.globalAlpha = Math.max(0, Math.min(1, 1 - prog)); g.fillRect(0, 0, w, h);
+          g.restore(); return;
+        }
         g.clearRect(0, 0, w, h);
         g.drawImage(R.cv, 0, 0, w, h);
         g.restore();
@@ -587,7 +605,7 @@
          150 of these arrive with real parameters and nobody hand-wrote one. */
       if (def.params && def.params.length && window.NC_FX_EDIT) {
         try { window.NC_FX_EDIT.PARAMS[id] = def.params.map(function (q) {
-          var max = capped(name, q.k, q.max); return max === q.max ? q : Object.assign({}, q, { max: max });
+          var max = capped(name, q.k, q.max); return max === q.max ? q : Object.assign({}, q, { max: max, def: Math.min(q.def, max) });
         }); } catch (e) {}
       }
       n++;
