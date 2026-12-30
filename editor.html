@@ -1103,7 +1103,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       (function boot() {
         var app = document.getElementById('root');
         if (!store() || !app || !app.children.length) {
-          if (++tries < 60) setTimeout(boot, 150);
+          setTimeout(boot, ++tries < 60 ? 150 : 400);     /* however late nova.js is */
           return;
         }
 
@@ -1249,9 +1249,14 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       var lost = null, relinking = false;
       function tellLost(tries) {
         if (!lost || !lost.clips.length) return;
-        var names = {};
-        lost.assets.forEach(function (a) { if (a && a.name) names[a.name] = 1; });
-        var list = Object.keys(names), n = lost.clips.length;
+        var names = {}, n = 0;
+        lost.assets.forEach(function (a) {
+          var by = lost.clips.filter(function (c) { return a && String(c.assetId) === String(a.id); }).length;
+          if (by && a.name) names[a.name] = 1;
+          n += by;
+        });
+        if (!n) return;                                 /* their file is here; it is only their place that was taken */
+        var list = Object.keys(names);
         var msg = n + (n > 1 ? ' clips are' : ' clip is') + ' missing, because this browser no longer has ' +
           (list.length ? (list.length > 1 ? 'the files ' : 'the file ') +
             list.slice(0, 3).map(function (x) { return '"' + String(x).slice(0, 40) + '"'; }).join(', ') +
@@ -1291,9 +1296,10 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             var room = s.tracks.some(function (t) { return t.id === c.trackId; }) &&
               !clipsNow.some(function (x) { return x.id === c.id; }) &&
               !clipsNow.some(function (x) { return x.trackId === c.trackId && x.start < c.start + c.duration - .001 && c.start < x.start + x.duration - .001; });
-            if (room) { clipsNow.push(c); brought++; } else blocked++;
+            if (room) { clipsNow.push(c); brought++; } else if (s.tracks.some(function (t) { return t.id === c.trackId; })) blocked++;
           });
-          lost.clips = lost.clips.filter(function (c) { return String(c.assetId) !== String(match.id); });
+          /* one whose place is taken, or that belongs to another timeline, waits */
+          lost.clips = lost.clips.filter(function (c) { return !clipsNow.some(function (x) { return x.id === c.id; }); });
           lost.assets = lost.assets.filter(function (a) { return a !== match; });
           files.push(n.name);
         });
@@ -1301,12 +1307,12 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         if (!files.length) return;
         relinking = true;
         try { st.setState({ assets: assetsNow, clips: clipsNow }); } finally { relinking = false; }
-        if (!lost.clips.length) lost = null;
+        if (!lost.clips.length && !lost.assets.length) lost = null;
         try {
           var said = brought
             ? 'Brought back ' + brought + ' clip' + (brought > 1 ? 's' : '') + ' that use' + (brought > 1 ? '' : 's') + ' "' + String(files[0]).slice(0, 40) + '"' + (files.length > 1 ? ' and ' + (files.length - 1) + ' more' : '') + '.'
             : '"' + String(files[0]).slice(0, 40) + '" is back in the library.';
-          if (blocked) said += ' ' + blocked + ' could not go back: something else is where ' + (blocked > 1 ? 'they were' : 'it was') + '.';
+          if (blocked) said += ' ' + blocked + ' could not go back: something else is where ' + (blocked > 1 ? 'they were. They are kept' : 'it was. It is kept') + ': make room, then open the project again.';
           if (window.NC_CORE && window.NC_CORE.say) window.NC_CORE.say(said, 7000);
         } catch (e) {}
       }
@@ -1333,6 +1339,39 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         });
         watching = true;
       })();
+      /* A timeline that comes back on the screen (editor-timelines.js) may hold
+         clips whose file is missing: those wait in `lost`, and any that were
+         waiting for this one's lanes and have their file again go back. */
+      window.__ncLiveClips = function (clips, tracks) {
+        var have = {}, out;
+        (window.__ncStore.getState().assets || []).forEach(function (a) { have[a.id] = 1; });
+        var mine = lost && lost.project === currentId() ? lost : null;
+        out = (clips || []).filter(function (c) {
+          if (c.assetId == null || have[c.assetId]) return true;
+          if (mine && mine.assets.some(function (a) { return a && a.id === c.assetId; }) && !mine.clips.some(function (x) { return x.id === c.id; })) mine.clips.push(c);
+          return false;
+        });
+        if (mine) mine.clips = mine.clips.filter(function (c) {
+          if (!have[c.assetId] || !(tracks || []).some(function (t) { return t.id === c.trackId; })) return true;
+          if (out.some(function (x) { return x.id === c.id; })) return false;
+          if (out.some(function (x) { return x.trackId === c.trackId && x.start < c.start + c.duration - .001 && c.start < x.start + x.duration - .001; })) return true;
+          out.push(c); return false;
+        });
+        return out;
+      };
+
+      /* ---- A PROJECT THAT IS STILL BEING READ -------------------------------
+         Its files come out of the browser's store one by one, which takes
+         seconds with big videos on a slow phone. Until they are in, what is on
+         the screen is not that project and must not be saved as it; and if
+         another project is opened meanwhile, or something is made here, the one
+         being read is left alone, as it was stored. */
+      var booted = false, loading = null, loadNo = 0;
+      window.__ncLoading = function () { return !booted || !!loading; };
+      function stopLoading() { loading = null; loadNo++; }
+      function leaveUnopened() { stopLoading(); tabId = ''; seenAt = 0; baseBody = null; viewDirty = false; lost = null; }
+      function settled() { loading = null; try { if (window.NC_TIMELINES && window.NC_TIMELINES.opened) window.NC_TIMELINES.opened(); } catch (e) {} }
+
       /* For the add-ons that keep things per project (editor-timelines.js):
          the project THIS tab is on. */
       window.__ncProjectId = function () { return currentId(); };
@@ -1388,10 +1427,16 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       var MSG_FULL = 'Not saved: this browser has no room left for NovaClip projects. Export your video now, or delete an old project from the project list to make room.';
       var MSG_MEDIA = 'The edit is saved, but this browser could not keep your video files. Keep the originals: the project will need them again when it is reopened.';
       var MSG_OFF = 'This browser is blocking storage for this site, so this project will be gone when the page closes. Export before you leave.';
-      function idbGet(id) {
+      /* The file; null when there is none; false when it is there and could not
+         be read. "Not there" and "did not answer" used to be the same answer,
+         and the second one lost the clip and then the file. Rejects when the
+         store itself will not open. Asked three times before it gives up. */
+      function idbGet(id, n) {
+        n = n || 0;
         return tx('readonly').then(function (st) {
-          return new Promise(function (res) { var q = st.get(id); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; });
-        });
+          return new Promise(function (res) { var q = st.get(id); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(false); }; });
+        }).then(function (v) { if (v === false && n < 2) return more(); return v; }, function (e) { if (n < 2) return more(); throw e; });
+        function more() { return new Promise(function (res) { setTimeout(res, 300 * (n + 1)); }).then(function () { return idbGet(id, n + 1); }); }
       }
       function idbKeys() {
         return tx('readonly').then(function (st) {
@@ -1408,13 +1453,14 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       function assetId(a) { return String(a.id != null ? a.id : (a.name || '') + ':' + (a.size || 0)); }
 
       /* ---- saving ------------------------------------------------------- */
-      var savingMedia = false;
+      var savingMedia = false, saveAgain = false;
 
       /* Blob: URLs can be read back with fetch, which is how the actual bytes
          are recovered from an asset that only carries a URL. Done once per
          asset — the id is stable, so re-saving skips what is already stored. */
       function saveMedia(assets) {
-        if (savingMedia) return Promise.resolve();
+        /* something imported while the last lot is being written goes straight after it */
+        if (savingMedia) { saveAgain = true; return Promise.resolve(); }
         savingMedia = true;
         return idbKeys().then(function (have) {
           var known = {};
@@ -1445,14 +1491,19 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           assets.forEach(function (a) { live[assetId(a)] = true; });
           readList().forEach(function (p) {
             var sn = readSnap(p.id);
-            (sn && sn.assets || []).forEach(function (a) {
-              if (a && a.__ncid) live[String(a.__ncid)] = true;
+            /* and the ones a project is waiting for: not found once is not gone */
+            (sn && sn.assets || []).concat(sn && sn.lost && sn.lost.assets || []).forEach(function (a) {
+              if (a) live[String(a.__ncid || assetId(a))] = true;
             });
           });
+          if (lost) lost.assets.forEach(function (a) { if (a) live[String(a.__ncid || assetId(a))] = true; });
           have.forEach(function (k) { if (!live[String(k)]) jobs.push(idbDel(k)); });
           return Promise.all(jobs);
-        }).then(function () { savingMedia = false; }, function () {
+        }).then(function () {
           savingMedia = false;
+          if (saveAgain) { saveAgain = false; if (store()) return saveMedia(store().getState().assets || []); }
+        }, function () {
+          savingMedia = saveAgain = false;
           /* The media store would not open at all. */
           if (assets.some(function (a) { return a && a.url && /^blob:/.test(a.url); })) tell('media', MSG_MEDIA);
         });
@@ -1496,7 +1547,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             exportSettings: s.exportSettings
           },
           /* clips waiting for their file to be added again: see `lost` */
-          lost: lost && lost.project === currentId() && lost.clips.length ? { clips: lost.clips, assets: lost.assets } : undefined,
+          lost: lost && lost.project === currentId() && (lost.clips.length || lost.assets.length) ? { clips: lost.clips, assets: lost.assets } : undefined,
           at: Date.now()
         };
       }
@@ -1539,8 +1590,15 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       function save() {
         var snap = snapshot(), kept = true;
         if (!snap) return true;
-        var hasWork = (snap.clips && snap.clips.length) || (snap.assets && snap.assets.length);
+        var hasWork = !!((snap.clips && snap.clips.length) || (snap.assets && snap.assets.length));
+        if (window.__ncLoading()) {
+          if (!hasWork) return true;     /* the project is still being read: nothing to keep yet */
+          leaveUnopened(); snap.lost = undefined;
+        }
         var id = currentId();
+        /* EMPTIED IS AN EDIT TOO. A project somebody took the last clip out of
+           was never written, so the clip was back the next time it was opened. */
+        if (!hasWork && id && baseBody !== null) { var kept0 = readSnap(id); if (kept0 && kept0.at === seenAt) hasWork = true; }
         if (!id) {
           if (!hasWork) return true;     // an empty editor is not a project
           id = uid(); setCurrent(id);
@@ -1607,13 +1665,17 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         } catch (e) {
           /* Quota. The snapshot matters more than the picture, so drop every
              thumbnail and try once more before giving up. */
+          var l = readList(), pics = l.map(function (p) { return p.thumb; });
           try {
-            var l = readList();
             l.forEach(function (p) { p.thumb = ''; });
             writeList(l);
             localStorage.setItem(snapKey(id), JSON.stringify(snap));
             seenAt = snap.at; baseBody = bodyOf(snap); viewDirty = false;
-          } catch (e2) { kept = false; tell('full', MSG_FULL); }
+          } catch (e2) {
+            /* it did not help, so the pictures go back */
+            l.forEach(function (p, i) { p.thumb = pics[i]; }); writeList(l);
+            kept = false; tell('full', MSG_FULL);
+          }
         }
         if (hasWork && window.__ncNoStorage) tell('off', MSG_OFF);
         var s = store().getState();
@@ -1755,18 +1817,19 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         if (!snap && !explicitId && away(readList().filter(function (p) { return p.id === id; })[0])) { setCurrent(''); return; }
         /* Clips that were waiting for their file ask again: this may be the device
            that has it. */
-        if (snap && snap.lost && (snap.lost.clips || []).length) {
+        if (snap && snap.lost && ((snap.lost.clips || []).length || (snap.lost.assets || []).length)) {
           var sits = snap.clips || (snap.clips = []), wait = [];
-          snap.lost.clips.forEach(function (c) {
-            (sits.some(function (x) { return x.id === c.id || (x.trackId === c.trackId && x.start < c.start + c.duration - .001 && c.start < x.start + x.duration - .001); }) ? wait : sits).push(c);
+          (snap.lost.clips || []).forEach(function (c) {
+            if (sits.some(function (x) { return x.id === c.id; })) return;
+            (!(snap.tracks || []).some(function (t) { return t.id === c.trackId; }) || sits.some(function (x) { return (x.trackId === c.trackId && x.start < c.start + c.duration - .001 && c.start < x.start + x.duration - .001); }) ? wait : sits).push(c);
           });
           snap.assets = (snap.assets || []).concat((snap.lost.assets || []).filter(function (a) { return a && !(snap.assets || []).some(function (x) { return x.id === a.id; }); })
             .map(function (a) { return Object.assign({}, a, { __ncid: a.__ncid || assetId(a) }); }));
-          snap.lost = wait.length ? { clips: wait, assets: snap.lost.assets } : undefined;
+          snap.lost = wait.length ? { clips: wait } : undefined;
         }
         /* What this tab has seen of the project, for the two-tab check. */
         if (id === currentId()) seenAt = (snap && snap.at) || 0;
-        if (!snap || !((snap.clips && snap.clips.length) || (snap.assets && snap.assets.length))) return;
+        if (!snap) return;
 
         var st = store();
         if (!st) return;
@@ -1775,19 +1838,32 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
            a file was dropped before this ran — the session on disk is the
            older one and loses. Opening a project on purpose is different: the
            caller has already saved and cleared, and says so. */
-        if (!explicitId && cur.clips && cur.clips.length) return;
+        function busy(s) { return !!((s.clips && s.clips.length) || (s.assets && s.assets.length)); }
+        if (busy(cur)) { leaveUnopened(); return; }
         setCurrent(id);
         seenAt = snap.at || 0;
+        loading = id;
+        var no = ++loadNo, urls = [];
+        function drop() { urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); }
 
         var assets = snap.assets || [];
         Promise.all(assets.map(function (a) {
           return idbGet(a.__ncid).then(function (blob) {
             if (!blob) return null;
             var c = {}; for (var k in a) if (k !== '__ncid') c[k] = a[k];
-            c.url = URL.createObjectURL(blob);
+            c.url = URL.createObjectURL(blob); urls.push(c.url);
             return c;
           });
         })).then(function (list) {
+          /* Another project has been opened since, or a new one started. */
+          if (no !== loadNo || currentId() !== id) { drop(); return; }
+          if (busy(st.getState())) {
+            drop(); leaveUnopened(); paintBtn();
+            toldAt.early = 0;
+            tell('early', 'You had already started something new, so it is a project of its own. Your other project is still in the project list.');
+            settled();
+            return;
+          }
           var live = list.filter(Boolean);
           var ok = {};
           live.forEach(function (a) { ok[String(a.id)] = true; });
@@ -1800,10 +1876,9 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           lost = {
             project: id,
             clips: (prior.clips || []).concat((snap.clips || []).filter(function (c) { return c.assetId != null && !ok[String(c.assetId)]; })),
-            assets: (prior.assets || []).concat(assets.filter(function (a) { return a && !ok[String(a.id)]; }))
+            assets: assets.filter(function (a) { return a && !ok[String(a.id)]; })
           };
-          if (!lost.clips.length) lost = null;
-          if (!live.length && !clips.length) { tellLost(0); return; }
+          if (!lost.clips.length && !lost.assets.length) lost = null;
 
           var view = snap.view || {};
           /* A selection pointing at a clip that did not come back would open
@@ -1838,9 +1913,18 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           baseBody = bodyOf(st.getState()); viewDirty = false;
           setTimeout(function () { if (currentId() === id) { baseBody = bodyOf(st.getState()); viewDirty = false; } }, 600);
 
-          if (lost) tellLost(0);
-          else if (window.toast) toast('Project restored from last time');
-        }).catch(function () {});
+          settled();
+          if (lost && lost.clips.length) tellLost(0);
+          else if (window.toast && (live.length || clips.length)) toast('Project restored from last time');
+        }, function () {
+          if (no !== loadNo) return;
+          leaveUnopened(); paintBtn(); settled();
+          /* on this tab only: the next visit starts from that project again */
+          (function soon(n) {
+            if (!(window.NC_CORE && window.NC_CORE.say)) { if (n < 20) setTimeout(function () { soon(n + 1); }, 500); return; }
+            toldAt.open = 0; tell('open', 'Your project could not be opened, because this browser\u2019s storage did not answer. Nothing was lost: reload the page to try again. What you make now is kept as a new project.');
+          })(0);
+        }).catch(function () { loading = null; });
       }
 
       /* ====================================================================
@@ -1977,18 +2061,29 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         if (away(readList().filter(function (p) { return p.id === id; })[0])) { sayAway(); return false; }
         if (!mayLeave()) return false;
         var st = store(); if (!st) return;
+        stopLoading();
+        var no = loadNo;
+        loading = id;                       /* nothing on the screen is this project until it has been read */
         st.setState(ncFresh());
         setCurrent(id);
-        setTimeout(function () { restore(id); draw(); syncTitle(); }, 30);
+        setTimeout(function () {
+          if (no !== loadNo) return;
+          loading = null;
+          restore(id);
+          if (!loading) settled();
+          draw(); syncTitle();
+        }, 30);
       }
 
       function newProject() {
         if (!mayLeave()) return false;
         var st = store(); if (!st) return;
+        stopLoading();
         var id = uid();
         touchIndex(id, { name: freshName(), at: Date.now(), clips: 0, thumb: '' });
         setCurrent(id);
         st.setState(ncFresh());
+        settled();
         draw();
         syncTitle();
         if (window.toast) toast('New project started');
@@ -2020,10 +2115,12 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
                      '"? The clips and the media it used are removed. This cannot be undone.')) return;
         writeList(readList().filter(function (p) { return p.id !== id; }));
         try { localStorage.removeItem(snapKey(id)); } catch (e) {}
+        /* its timelines hold the same clips and titles */
+        try { var tl = JSON.parse(localStorage.getItem('nc_timelines') || '{}'); if (tl && tl[id]) { delete tl[id]; localStorage.setItem('nc_timelines', JSON.stringify(tl)); } } catch (e) {}
         /* or the next device that still has it brings it back */
         try { if (window.ncProjectGone) window.ncProjectGone(id); } catch (e) {}
         if (currentId() === id) {
-          setCurrent('');
+          stopLoading(); setCurrent('');
           var st = store();
           if (st) st.setState(ncFresh());
         }
@@ -2228,8 +2325,11 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
 
       /* The store only exists once React has mounted and run its effects. */
       (function wait(n) {
-        if (store()) { migrate(); restore(); buildUI(); setTimeout(syncTitle, 200); return; }
-        if ((n || 0) < 60) setTimeout(function () { wait((n || 0) + 1); }, 150);
+        if (store()) { migrate(); restore(); booted = true; buildUI(); setTimeout(syncTitle, 200); return; }
+        /* As long as it takes. nova.js is 590 KB and the editor starts after it:
+           on a weak signal that is more than the nine seconds this used to wait,
+           and then the project and its button were simply not there. */
+        setTimeout(function () { wait((n || 0) + 1); }, (n || 0) < 60 ? 150 : 400);
       })(0);
     })();
     </script>

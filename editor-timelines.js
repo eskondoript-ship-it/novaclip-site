@@ -176,9 +176,18 @@
     }
   }
 
+  /* The project is still being read: the screen is empty and is not its timeline. */
+  function reading() { try { return typeof window.__ncLoading === 'function' && window.__ncLoading(); } catch (e) { return false; } }
+  /* Without the clips whose file this browser no longer has: the project keeps
+     those until the file is added again (editor.html). */
+  function living(t) {
+    var clips = t.clips || [];
+    return typeof window.__ncLiveClips === 'function' ? window.__ncLiveClips(clips, t.tracks || []) : clips;
+  }
+
   /* The standalone form, for the interval and for pagehide. */
   function saveActive() {
-    if (!store()) return;
+    if (!store() || reading()) return;
     var all = readAll(), p = proj();
     migrate(all, p);
     var b = all[p];
@@ -211,6 +220,7 @@
   }
 
   function switchTo(id) {
+    if (reading()) return;
     var all = readAll(), p = proj();
     migrate(all, p);
     var b = all[p];
@@ -231,7 +241,7 @@
     var back = hist[id] || { past: [], future: [] };
     store().setState({
       tracks: target.tracks || freshTracks(),
-      clips: target.clips || [],
+      clips: living(target),
       markers: target.markers || [],
       selectedClipId: null,
       selectedTrackId: null,
@@ -244,6 +254,7 @@
   }
 
   function create() {
+    if (reading()) return;
     book();                                   /* make sure there is a list */
     var all = readAll(), p = proj();
     migrate(all, p);
@@ -299,7 +310,7 @@
       var next = b.list[Math.max(0, at - 1)];
       var back = hist[next.id] || { past: [], future: [] };
       store().setState({
-        tracks: next.tracks || freshTracks(), clips: next.clips || [], markers: next.markers || [],
+        tracks: next.tracks || freshTracks(), clips: living(next), markers: next.markers || [],
         selectedClipId: null, selectedTrackId: null, playhead: 0, isPlaying: false,
         past: back.past, future: back.future
       });
@@ -431,23 +442,31 @@
      before timelines did: if this file has nothing and the restore brought
      something back, the restore is obviously right, and it is adopted as
      Timeline 1 instead of being wiped. */
-  var ready = false;
+  var ready = false, lastProj = proj();
 
+  function same(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; } }
   function settle() {
-    var b = book(), act = null;
+    var b = book(), act = null, others = {};
     for (var i = 0; i < b.list.length; i++) if (b.list[i].id === b.active) act = b.list[i];
     if (!act) { ready = true; paint(); return; }
 
     var st = store().getState();
     var mine = (act.clips || []).length, live = (st.clips || []).length;
 
-    if (mine === 0 && live > 0) {
+    /* AN EMPTY TIMELINE IS EMPTY. The clips the project brought back are
+       adopted when nothing here says otherwise. With a second, empty timeline
+       open they can be the FIRST one's, from a save made just before it was
+       added: those belong to that tab, and this one stays as it is. */
+    b.list.forEach(function (t) { if (t !== act) (t.clips || []).forEach(function (c) { others[c.id] = 1; }); });
+    var theirs = b.list.length > 1 && live > 0 && st.clips.every(function (c) { return others[c.id]; });
+    if (mine === 0 && live > 0 && !theirs) {
       saveActive();                      /* adopt what the project restored */
-    } else if (mine > 0) {
-      store().setState({
-        tracks: act.tracks && act.tracks.length ? act.tracks : st.tracks,
-        clips: act.clips,
-        markers: act.markers || [],
+    } else if (mine > 0 || theirs) {
+      var tracks = act.tracks && act.tracks.length ? act.tracks : st.tracks, clips = living({ clips: act.clips, tracks: tracks }), marks = act.markers || [];
+      if (!same([tracks, clips, marks], [st.tracks, st.clips, st.markers])) store().setState({
+        tracks: tracks,
+        clips: clips,
+        markers: marks,
         selectedClipId: null,
         selectedTrackId: null
       });
@@ -461,11 +480,74 @@
     setTimeout(function () {
       if (!store()) { if (++tries < 60) wait(); return; }
       paint();                           /* the strip can show immediately */
-      /* Long enough for the project restore to have landed, so this is
-         deciding against a finished state rather than a half-loaded one. */
-      setTimeout(settle, 2200);
+      listen();
+      /* Once the project has been read, however long that takes, so this is
+         deciding against a finished state rather than a half-loaded one. The
+         projects layer says so itself (opened, below); this is for a project
+         that was in before this file was. */
+      (function when() { if (ready) return; if (reading()) { setTimeout(when, 200); return; } settle(); })();
     }, 150);
   })();
+
+  /* A project has just been opened, or a new one started. */
+  function opened() { if (!store()) return; lastProj = proj(); settle(); }
+
+  /* A FILE BELONGS TO EVERY TIMELINE. Removing one from the library took its
+     clips off the timeline on the screen and left the ones on the others, black
+     and silent, with the file deleted. Now it says what uses it, asks, and takes
+     them all; Undo brings the file back, and the clips on the others with it. */
+  var taken = {};           /* asset id -> [{ tl, clips }], memory only */
+  function wrapRemove() {
+    var st = store().getState(), orig = st.removeAsset;
+    if (typeof orig !== 'function' || orig.__ncTl) return;
+    var fn = function (id) {
+      var all = readAll(), p = proj(); migrate(all, p);
+      var b = all[p], s = store().getState(), here = (s.clips || []).filter(function (c) { return c.assetId === id; }).length, more = 0, on = [], out = [];
+      if (b) b.list.forEach(function (t) {
+        if (t.id === b.active) return;
+        var mine = (t.clips || []).filter(function (c) { return c.assetId === id; });
+        if (!mine.length) return;
+        more += mine.length; on.push(t.name); out.push({ tl: t.id, clips: mine });
+        t.clips = t.clips.filter(function (c) { return c.assetId !== id; });
+      });
+      if (here || more) {
+        var a = (s.assets || []).filter(function (x) { return x.id === id; })[0], n = here + more, name = '"' + String((a && a.name) || '').slice(0, 60) + '"', where = on.join(', '), indo = false;
+        try { indo = localStorage.getItem('nc_lang') === 'id'; } catch (e) {}
+        if (!window.confirm(indo
+          ? name + ' dipakai oleh ' + n + ' klip' + (where ? ', juga di ' + where : '') + '. Hapus file ini beserta klipnya?'
+          : name + ' is used by ' + n + ' clip' + (n > 1 ? 's' : '') + (where ? ', also on ' + where : '') + '. Remove the file and ' + (n > 1 ? 'those clips?' : 'that clip?'))) return;
+      }
+      if (out.length) { taken[id] = out; writeAll(all); }
+      return orig.apply(this, arguments);
+    };
+    fn.__ncTl = true; if (orig.__ncCore) fn.__ncCore = true;
+    store().setState({ removeAsset: fn });
+  }
+  function giveBack(id) {
+    var out = taken[id]; if (!out) return;
+    delete taken[id];
+    var all = readAll(), b = all[proj()], live = null;
+    if (!b) return;
+    out.forEach(function (o) {
+      b.list.forEach(function (t) {
+        if (t.id !== o.tl) return;
+        if (t.id === b.active) live = o.clips; else t.clips = (t.clips || []).concat(o.clips);
+      });
+    });
+    writeAll(all);
+    if (live) store().setState({ clips: store().getState().clips.concat(live) });
+  }
+  function listen() {
+    wrapRemove();
+    store().subscribe(function (s, p) {
+      if (!p) return;
+      if (s.assets !== p.assets) for (var id in taken) if (s.assets.some(function (a) { return a.id === id; })) giveBack(id);
+      if (s.clips !== p.clips && s.clips.length !== p.clips.length) {
+        var n = document.querySelector('.nc-tl-tab.on .nc-tl-count');
+        if (n) n.textContent = s.clips.length;
+      }
+    });
+  }
 
   /* React re-renders the panel and takes the strip with it. */
   try {
@@ -477,22 +559,22 @@
   /* A safety net for the active timeline's contents, and it keeps the clip
      counts on the other tabs honest. Five seconds, which is under the
      editor's own eight-second autosave so the two never disagree for long. */
-  var lastProj = proj();
   setInterval(function () {
     if (!store()) return;
     var now = proj();
     if (now !== lastProj) {
+      if (reading()) return;
       /* A different project is open — its timelines, not the last one's. */
       lastProj = now;
       paint();
       return;
     }
-    if (ready) saveActive();          /* never before settle() has decided */
+    if (ready && !reading()) saveActive();          /* never before settle() has decided */
   }, 2000);
   window.addEventListener('pagehide', function () {
     try { if (ready) saveActive(); } catch (e) {}
   });
 
-  window.NC_TIMELINES = { switchTo: switchTo, create: create, rename: rename,
+  window.NC_TIMELINES = { opened: opened, switchTo: switchTo, create: create, rename: rename,
                           remove: remove, list: function () { return book().list; } };
 })();

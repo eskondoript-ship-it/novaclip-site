@@ -1393,6 +1393,8 @@
  "Your name, avatar and sign-in.": "Nama, avatar dan cara masukmu.",
  "Your points, the rewards they unlock, and the milestones you have passed.": "Poinmu, hadiah yang dibukanya, dan pencapaian yang sudah kamu lewati.",
  "Your posted videos, the numbers they earned, and what to change": "Video yang sudah kamu posting, angka yang didapat, dan apa yang perlu diubah",
+ "You had already started something new, so it is a project of its own. Your other project is still in the project list.": "Kamu sudah mulai membuat sesuatu yang baru, jadi itu disimpan sebagai proyek sendiri. Proyekmu yang lain masih ada di daftar proyek.",
+ "Your project could not be opened, because this browser’s storage did not answer. Nothing was lost: reload the page to try again. What you make now is kept as a new project.": "Proyekmu tidak bisa dibuka karena penyimpanan browser ini tidak merespons. Tidak ada yang hilang: muat ulang halaman untuk mencoba lagi. Yang kamu buat sekarang disimpan sebagai proyek baru.",
  "Your profile": "Profilmu",
  "Your progress, points and certificates come with you.": "Progres, poin dan sertifikatmu ikut bersamamu.",
  "Your question": "Pertanyaanmu",

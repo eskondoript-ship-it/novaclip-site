@@ -5841,6 +5841,8 @@ function ncMergeProjects(remote) {
   for (const id in gone) {
     const mine = parse(snapOf(id) || 'null');
     if ((rows[id] || mine) && dead(id, mine ? mine.at : rows[id].at)) { delete rows[id]; if (mine) localStorage.removeItem(NC_SNAP + id); n++; }
+    const tl = ncJson('nc_timelines', {});                    /* its other timelines go with it */
+    if (tl[id] && !snapOf(id)) { delete tl[id]; put('nc_timelines', JSON.stringify(tl)); }
   }
   for (const id in theirs) {
     const row = theirs[id], raw = remote[NC_SNAP + id], snap = raw ? parse(raw) : null, mine = parse(snapOf(id) || 'null');
