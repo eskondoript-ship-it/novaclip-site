@@ -14,3 +14,7 @@ test('R4TOOL-16 the blog filter hides the other posts, and an unknown one hides 
     vm.runInNewContext(code, { location: { hash }, history: { replaceState() {} }, document: { querySelectorAll: (q) => q.includes('.tag') ? chips : posts, getElementById: () => none } }); return posts.filter((x) => !x.hidden).length; };
   assert.equal(run('#video'), 1); assert.equal(run(''), 3); assert.equal(run('#post'), 3);
 });
+test('R4TOOL-17 the search finds tools by the normal words', () => {
+  for (const [q, want] of [['cm to inches', 'cm to inch'], ['kg to lbs', 'kg to lb'], ['feet to meters', 'foot to m'], ['grams to ounces', 'g to oz'], ['kg to lb', 'kg to lb'], ['MB to GB', 'MB to GB'], ['megabytes to gigabytes', 'MB to GB'], ['square feet to square meters', 'sq foot to sq metre']]) assert.equal(P.T.typed(q)[0], want, q);
+  assert.ok(P.T.typed('ounces').length); assert.ok(P.T.typed('color').some((n) => /colour/i.test(n))); assert.ok(P.T.typed('resize image').some((n) => /resize/i.test(n))); assert.equal(P.T.typed('qqzzx').length, 0); assert.match(P.$('sugg').innerHTML, /^$/); P.T.typed('cm to inches'); assert.match(P.$('sugg').innerHTML, /cm to inch</); P.T.typed('');
+});

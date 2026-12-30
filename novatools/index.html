@@ -1037,6 +1037,7 @@ kbd { font-size: 11px; border-radius: 6px; padding: 1px 5px; font-family: inheri
   </div>
 </div>
 
+<script src='tools-search.js'></script>
 <script>
 /* ---------------------------------------------------------------------------
    THE CATALOGUE
@@ -1172,11 +1173,12 @@ const CAT_NAME = { text:'Text', developer:'Developer', images:'Images', video:'V
   generators:'Generators', converters:'Converters', math:'Maths', marketing:'Marketing', audio:'Audio',
   social:'Social', ai:'AI' };
 
+/* Word by word, in any order, units by all their names: tools-search.js. */
+function matching() {
+  return ncToolSearch(TOOLS.filter(t => cat === 'all' || (cat === 'fav' ? FAV.has(t.id) : t.cat === cat)), q);
+}
 function render() {
-  const term = q.trim().toLowerCase();
-  const list = TOOLS.filter(t =>
-    (cat === 'all' || (cat === 'fav' ? FAV.has(t.id) : t.cat === cat)) &&
-    (!term || (t.name + ' ' + t.desc).toLowerCase().includes(term)));
+  const list = matching();
   /* Capped at 120 rendered cards: 498 at once is 498 hover-shadow layers and a
      visibly janky scroll on a phone. Search and the category chips reach the
      rest, which is how anyone actually finds a tool in a list this long. */
@@ -1302,7 +1304,7 @@ addEventListener('keydown', e => {
         : '';
       list.classList.toggle('show', !!r.length);
     } else {
-      items = TOOLS.filter(t => t.name.toLowerCase().includes(term)).slice(0, 7);
+      items = ncToolSearch(TOOLS, term).slice(0, 7);
       list.innerHTML = items.length
         ? '<div class="sh">Tools</div>' + items.map((t, i) =>
             '<button type="button" role="option" data-id="' + t.id + '" aria-selected="false">' +

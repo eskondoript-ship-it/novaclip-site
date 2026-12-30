@@ -32,6 +32,13 @@
   var BASE = { 2: 'bin biner', 8: 'oct oktal', 10: 'dec desimal', 16: 'hex heksadesimal' };
   var CITY = { 'Asia/Jakarta': 'WIB indonesia', 'Asia/Makassar': 'WITA indonesia bali', 'Asia/Jayapura': 'WIT indonesia papua',
     'UTC': 'gmt', 'America/New_York': 'et edt', 'America/Los_Angeles': 'pt pdt', 'America/Chicago': 'ct cdt' };
+  /* novatools/ names its units by the short form: 'cm to inch', 'sq foot to acre'. */
+  var LONG = { m: 'metre', km: 'kilometre', cm: 'centimetre', mm: 'millimetre', kg: 'kilogram', g: 'gram', mg: 'milligram', lb: 'pound', oz: 'ounce', ml: 'millilitre', 'fl oz': 'fluid ounce',
+    MB: 'megabyte', KB: 'kilobyte', GB: 'gigabyte', TB: 'terabyte', PB: 'petabyte', 'km/h': 'kilometre per hour', 'm/s': 'metre per second', mph: 'mile per hour', kJ: 'kilojoule', kcal: 'kilocalorie', kWh: 'kilowatt hour', px: 'pixel', pt: 'point' };
+  function short(u) {
+    var l = LONG[u] || u.replace(/^sq /, 'square ').replace(/metre$/, 'metre');
+    return bag([u, l, l.replace(/foot/, 'feet'), /(?:ch|x|s)$/.test(l) ? l + 'es' : l.replace(/y$/, 'ie').replace(/( per .*)?$/, 's$1'), ALSO[l] || ''].join(' '));
+  }
   /* Words that say nothing about which tool is meant. */
   var SMALL = /^(to|into|ke|dan|and|or|atau|the|a|an|of|for|untuk|dari|from|with|dengan|in|di|yang|free|gratis|online|tool|tools|alat|berapa|how|many|much|is)$/;
 
@@ -56,6 +63,7 @@
     return '';
   }
   function side(t, u) {
+    if (typeof u === 'string') return short(u);
     if (t.gen === 'unit') return bag([u[0].replace(/_.*/, ''), u[1], u[2], ALSO[u[1]] || ''].join(' '));
     if (t.gen === 'base') return bag([u[1], 'base', u[0], BASE[u[0]] || ''].join(' '));
     if (t.gen === 'tz') return bag([u[0].replace(/_.*/, ''), u[1], CITY[u[2]] || ''].join(' '));
@@ -67,7 +75,7 @@
     var e = kept.get(t);
     if (e && e.key === key) return e;
     e = { key: key };
-    if (t.gen && t.from && t.to) { e.from = side(t, t.from); e.to = side(t, t.to); e.all = e.from + e.to + bag(t.name + ' ' + t.desc + (t.gen === 'tz' ? ' waktu jam zona' : '')); e.flat = ''; }
+    if (t.from && t.to) { e.from = side(t, t.from); e.to = side(t, t.to); e.all = e.from + e.to + bag(t.name + ' ' + t.desc + (t.gen === 'tz' ? ' waktu jam zona' : '')); e.flat = ''; }
     else {
       var n = shown(t.name), d = shown(t.desc);
       e.name = bag(t.name + ' ' + n); e.all = e.name + bag(t.desc + ' ' + d);
@@ -102,7 +110,7 @@
       var t = list[i], e = entry(t, key), s = -1, h;
       if (e.from) {
         if (a) { h = Math.min(has(e.from, a), has(e.to, b)); if (h) s = h === 2 ? 1 : 3; }
-        if (s < 0 && ws.length && (!a || t.gen !== 'unit')) { h = has(e.all, ws); if (h) s = h === 2 ? 1 : 3; }
+        if (s < 0 && ws.length && (!a || (t.gen && t.gen !== 'unit'))) { h = has(e.all, ws); if (h) s = h === 2 ? 1 : 3; }
       } else {
         if (ws.length && has(e.name, ws)) s = 0;
         else if (ws.length && has(e.all, ws)) s = 2;
