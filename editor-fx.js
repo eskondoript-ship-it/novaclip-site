@@ -1090,7 +1090,36 @@
     return (invStep[k] = r);
   }
   /* The transition's painter and its movement, with p the right way round. */
-  function tpaint(g, W, H, id, p, dir) { return TPAINT[id](g, W, H, paintInverted(id, dir) ? 1 - p : p, dir); }
+  function tpaint(g, W, H, id, p, dir) {
+    var e = ragged(id, dir), k = p > .88 && e[1] ? (p - .88) / .12 : 0, whole = null;
+    if (k > 0) { whole = _endCv || (_endCv = document.createElement('canvas')); whole.width = W; whole.height = H; whole.getContext('2d').drawImage(g.canvas, 0, 0, W, H); }
+    TPAINT[id](g, W, H, paintInverted(id, dir) ? 1 - p : p, dir);
+    var left = p < .12 && e[0] ? Math.max(0, p) / .12 : 1 - Math.min(1, k);
+    if (left >= 1) return;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none'; g.fillStyle = '#000';
+    g.globalCompositeOperation = 'destination-in'; g.globalAlpha = left; g.fillRect(0, 0, W, H);
+    if (whole) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = Math.min(1, k); g.drawImage(whole, 0, 0, W, H); }
+    g.restore();
+  }
+  /* THE TWO ENDS MEET THE PLAIN PICTURE. Some transitions stop short of it: at
+     99.9% a piece was still missing or still bent, and it jumped into place on
+     the next frame; two or three began with much of the picture already there.
+     Each is asked once, and only the ones that do it are eased into the last
+     (or out of the first) eighth. -> [starts early, stops short] */
+  var _endCv = null, ends = Object.create(null);
+  function ragged(id, dir) {
+    var k = id + '|' + dir; if (ends[k]) return ends[k];
+    var out = ends[k] = [false, false];
+    try {
+      var inv = paintInverted(id, dir), c = document.createElement('canvas'); c.width = 64; c.height = 36;
+      var g = c.getContext('2d'); g.drawImage(probeCard(), 0, 0); TPAINT[id](g, 64, 36, inv ? 1 : 0, dir);
+      var d = g.getImageData(0, 0, 64, 36).data, a = 0; for (var i = 3; i < d.length; i += 4) a += d[i];
+      var s = tstep(id, 0, dir), still = s.a > .5 && !s.clip && Math.abs(s.tx) < .5 && Math.abs(s.ty) < .5 && Math.abs(s.sx) > .3 && Math.abs(s.sy) > .3;
+      out[0] = still && a / (64 * 36 * 255) > .08;
+      out[1] = probeDist(id, inv ? .001 : .999, dir) > 3;
+    } catch (e) {}
+    return out;
+  }
   function tstep(id, p, dir) { return stepFor(id, stepInverted(id, dir) ? 1 - p : p, dir); }
 
   var _flipCv = null;
@@ -1114,12 +1143,16 @@
   /* The effect clock for one painter: see THE CLOCK above. */
   function mirrored(clip, t) { return 2 * (clip.start || 0) + (clip.duration || 0) - (t || 0); }
 
-  function runPaint(g, w, h, fx, t, clip) {
+  function runPaint(g, w, h, fx, t, clip, words) {
     var list = activePainters(fx);
     for (var i = 0; i < list.length; i++) {
       var tt = t || 0;
       if (clip) { if (flipped('e', list[i], clip)) tt = mirrored(clip, tt); window.__ncFxT = tt; }
-      try { PAINT[list[i]](g, w, h, fx[list[i]], tt); } catch (e) {}
+      try {
+        var kept = words && ownColour(list[i]) ? copyOf(g, w, h) : null;
+        PAINT[list[i]](g, w, h, fx[list[i]], tt);
+        if (kept) cutTo(g, kept, w, h);
+      } catch (e) {}
     }
     if (clip) window.__ncFxT = undefined;
     return list.length;
@@ -1608,7 +1641,7 @@
        transition in this file was a transform and nothing else. */
     var tp = act && act.id && TPAINT[act.id] ? act : null;
     if (!activePainters(fx).length && !tp) return;
-    var orig = ctx.drawImage;
+    var orig = ctx.drawImage, words = clip.kind === 'text';
     ctx.__ncPaint = true;
     ctx.drawImage = function (img, a, b, c, d) {
       delete ctx.drawImage;
@@ -1626,7 +1659,7 @@
       /* Whose frame this is, for the settings made for one clip (editor-fx-edit.js).
          The painting happens here, after the hook that was handed the clip is over. */
       var wasClip = window.__ncPaintClip;
-      window.__ncPaintClip = clip;
+      window.__ncPaintClip = fx && fx.ncBar ? Object.assign({}, clip, { ncFx: Object.assign({}, clip.ncFx, fx.ncBar) }) : clip;
       try {
         var off = scratch(0, W2, H2), og = off.getContext('2d');
         og.setTransform(1, 0, 0, 1, 0, 0);
@@ -1634,11 +1667,17 @@
         og.filter = ctx.filter || 'none';
         og.drawImage(img, 0, 0, W2, H2);
         og.filter = 'none';
-        runPaint(og, W2, H2, fx, t, clip);
+        runPaint(og, W2, H2, fx, t, clip, words);
         /* After the effects, never before: a transition hands over the frame
            as it will actually look, grade and all. Wrapped on its own so a
            transition that throws cannot take the effects down with it. */
-        if (tp) { try { paintTransition(og, W2, H2, tp.id, tp.p, tp.dir, tp.rev); } catch (e) {} }
+        if (tp) {
+          try {
+            var kept = words && ownColour(tp.id, true) ? copyOf(og, W2, H2) : null;
+            paintTransition(og, W2, H2, tp.id, tp.p, tp.dir, tp.rev);
+            if (kept) cutTo(og, kept, W2, H2);
+          } catch (e) {}
+        }
         var keep = ctx.filter;
         ctx.filter = 'none';
         orig.call(ctx, off, a, b, c, d);
@@ -1667,17 +1706,33 @@
   var prevGrade = typeof window.__ncGrade === 'function' ? window.__ncGrade : null;
   var NEW_FX = ['filmGrain', 'emboss', 'chromaticAberration'];
 
+  /* HOW LONG EACH END MAY TAKE: [in, out] in seconds. A transition is part of
+     its clip, so two of them never take longer than the clip lasts; if they
+     would, both are shortened by the same share. A 1 second slide on a 0.4
+     second clip never arrived, and with one at each end a short clip was never
+     whole. */
+  window.__ncTrSecs = function (clip) {
+    var dur = Math.max(0, clip.duration || 0), i = clip.transitionIn, o = clip.transitionOut;
+    i = i && i.duration > 0 ? i.duration : 0; o = o && o.duration > 0 ? o.duration : 0;
+    var k = i + o > dur ? dur / (i + o) : 1;
+    return [i * k, o * k];
+  };
+  /* p is how much of the clip is here, after its Timing curve and Delay; raw is
+     the same before them, which is the plain fade the editor put on the clip. */
   function activeTransition(clip, playhead) {
-    var u = playhead - (clip.start || 0);
-    var ti = clip.transitionIn, to = clip.transitionOut, dur = clip.duration || 0;
-    if (ti && ti.duration > 0 && u >= 0 && u < ti.duration) {
-      return { id: ti.type, p: u / ti.duration, dir: 'in', rev: flipped('t', ti.type, clip) };
-    }
-    if (to && to.duration > 0 && u > dur - to.duration && u <= dur) {
-      return { id: to.type, p: (dur - u) / to.duration, dir: 'out', rev: flipped('t', to.type, clip) };
-    }
-    return null;
+    var u = playhead - (clip.start || 0), dur = clip.duration || 0;
+    var ti = clip.transitionIn, to = clip.transitionOut;
+    if (!(ti && ti.duration > 0) && !(to && to.duration > 0)) return null;
+    var L = window.__ncTrSecs(clip), t = null, dir = '', raw = 1;
+    if (L[0] > 0 && u >= 0 && u < L[0]) { t = ti; dir = 'in'; raw = u / L[0]; }
+    else if (L[1] > 0 && u > dur - L[1] && u <= dur) { t = to; dir = 'out'; raw = (dur - u) / L[1]; }
+    if (!t) return null;
+    var p = raw;
+    try { if (window.NC_FX_EDIT && window.NC_FX_EDIT.shape) p = window.NC_FX_EDIT.shape(t.type, clip, raw, dir); } catch (e) {}
+    return { id: t.type, p: p, raw: raw, dir: dir, rev: flipped('t', t.type, clip) };
   }
+  /* The fade editor.html puts on a clip before it calls anything here. */
+  window.__ncFade = function (clip, t) { var a = activeTransition(clip, t); return a ? a.raw : 1; };
 
   /* ==========================================================================
      THE CLIP ON THE OTHER SIDE OF THE CUT
@@ -1772,6 +1827,7 @@
   };
 
   window.__ncGrade = function (ctx, clip, parts) {
+    window.__ncClipNow = clip;          /* editor-3d.js: whose settings the model is drawn with */
     /* A painter armed on the last clip that never got drawn would fire on
        this one. Disarm before anything else. */
     if (ctx && ctx.__ncPaint) { try { delete ctx.drawImage; delete ctx.__ncPaint; } catch (e) {} }
@@ -1858,7 +1914,7 @@
       if (act.rev && step.clip && step.clip.kind !== 'wipe') {
         step.clip = { kind: step.clip.kind, dir: step.clip.dir, p: 1 - Math.max(0, Math.min(1, step.clip.p)), inv: true };
       }
-      var pp = Math.max(act.p, 0.0005);
+      var pp = Math.max(act.raw == null ? act.p : act.raw, 0.0005);
       /* a held clip has had no fade put on it, so there is none to take off */
       var base = act.held ? ctx.globalAlpha : ctx.globalAlpha / pp;
       ctx.globalAlpha = Math.max(0, Math.min(1, base * step.a));
@@ -1867,16 +1923,19 @@
   }
 
   /* ==========================================================================
-     TRANSITIONS ON WORDS
+     TRANSITIONS AND EFFECTS ON WORDS
      ==========================================================================
      Text is drawn with fillText, straight onto the frame, and never passed any
      of the hooks above: whichever of the hundreds of transitions was chosen,
-     the words simply faded. During a transition they are now drawn onto a sheet
-     of their own, the size of the frame, and that sheet is treated as a picture.
+     the words simply faded, and an effect was stored on the clip and did
+     nothing at all. Words with a transition or an effect are now drawn onto a
+     sheet of their own, the size of the frame, and that sheet goes the way of a
+     picture: `look` is the editor's own step that sets the filter and calls
+     __ncGrade.
 
-     A picture fills its box and words do not. A transition that paints colour
-     of its own (a glow, a burning edge) would paint it over the video all round
-     the letters, so for those the result is cut back to the letters. Which ones
+     A picture fills its box and words do not. One that paints colour of its own
+     (a glow, a burning edge, grain) would paint it over the video all round the
+     letters, so for those the result is cut back to the letters. Which ones
      they are is found by painting on an empty sheet and seeing if it stays empty.
      ========================================================================== */
   var sheets = {}, colours = {};
@@ -1889,54 +1948,50 @@
     g.clearRect(0, 0, w, h);
     return g;
   }
-  function ownColour(id) {
-    if (id in colours) return colours[id];
+  function copyOf(g, w, h) { var k = sheet('kept', w, h); k.drawImage(g.canvas, 0, 0); return k.canvas; }
+  function cutTo(g, kept, w, h) {
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none';
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(kept, 0, 0, w, h); g.restore();
+  }
+  function ownColour(id, isTr) {
+    var key = (isTr ? 't:' : 'e:') + id;
+    if (key in colours) return colours[key];
     var out = false;
+    function stains(paint) {
+      if (out) return;
+      var g = sheet('try', 96, 54);
+      g.save(); paint(g); g.restore();
+      var d = g.getImageData(0, 0, 96, 54).data;
+      for (var i = 3; i < d.length; i += 4) if (d[i] > 6) { out = true; break; }
+    }
     try {
-      ['in', 'out'].forEach(function (dir) {
-        [.2, .5, .8].forEach(function (p) {
-          if (out) return;
-          var g = sheet('try', 96, 54);
-          paintTransition(g, 96, 54, id, p, dir, false);
-          var d = g.getImageData(0, 0, 96, 54).data;
-          for (var i = 3; i < d.length; i += 4) if (d[i] > 6) { out = true; break; }
-        });
+      [.2, .5, .8].forEach(function (p) {
+        if (isTr) ['in', 'out'].forEach(function (dir) { stains(function (g) { paintTransition(g, 96, 54, id, p, dir, false); }); });
+        else stains(function (g) { PAINT[id](g, 96, 54, p, p); });
       });
     } catch (e) { out = true; }
-    return (colours[id] = out);
+    return (colours[key] = out);
   }
-  window.__ncText = function (ctx, clip, W, H, u, draw) {
-    var act = null, lg = null, m = null;
+  function hasEffect(clip) { var fx = clip.effects; if (fx) for (var k in fx) if (fx[k] > 0) return true; return false; }
+  window.__ncText = function (ctx, clip, W, H, u, draw, look) {
+    var lg = null, m = null, w, h;
     try {
-      act = activeTransition(clip, (clip.start || 0) + u);
-      if (act && act.id && ctx.canvas) {
-        var w = ctx.canvas.width, h = ctx.canvas.height, own = !!TPAINT[act.id] && ownColour(act.id);
+      if (look && ctx.canvas && (hasEffect(clip) || activeTransition(clip, (clip.start || 0) + u))) {
+        w = ctx.canvas.width; h = ctx.canvas.height;
         m = ctx.getTransform();
         lg = sheet('words', w, h);
         lg.save();
         lg.setTransform(m);
         draw(lg, clip, W, H, u);
         lg.restore();
-        if (TPAINT[act.id]) {
-          var kept = null, was = window.__ncPaintClip;
-          if (own) { kept = sheet('kept', w, h); kept.drawImage(lg.canvas, 0, 0); }
-          window.__ncPaintClip = clip;
-          try { lg.save(); paintTransition(lg, w, h, act.id, act.p, act.dir, act.rev); } catch (e) {} finally { lg.restore(); window.__ncPaintClip = was; }
-          if (kept) {
-            lg.save(); lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalAlpha = 1; lg.filter = 'none';
-            lg.globalCompositeOperation = 'destination-in'; lg.drawImage(kept.canvas, 0, 0); lg.restore();
-          }
-        }
       }
     } catch (e) { lg = null; }
     if (!lg) return draw(ctx, clip, W, H, u);
     ctx.save();
     try {
-      var parts = [];
       ctx.setTransform(1, 0, 0, 1, m.e, m.f);       /* about the middle of the words */
-      transit(ctx, act, parts, w, h);
-      ctx.filter = parts.length ? parts.join(' ') : 'none';
-      ctx.drawImage(lg.canvas, -m.e, -m.f);
+      look(ctx, clip);
+      ctx.drawImage(lg.canvas, -m.e, -m.f, w, h);
     } catch (e) {} finally { ctx.restore(); }
   };
 
@@ -2333,7 +2388,7 @@
      the first render even if the observer above missed it. */
   setTimeout(boot, 1500);
 
-  window.NC_FX = { FX: FX, TRANS: TRANS, MOTION: MOTION, PAINT: PAINT, TPAINT: TPAINT, stepFor: stepFor,
+  window.NC_FX = { FX: FX, TRANS: TRANS, MOTION: MOTION, PAINT: PAINT, TPAINT: TPAINT, stepFor: stepFor, tstep: tstep,
                    filterFor: filterFor, applyStep: applyStep, runPaint: runPaint, scan: scan,
                    flipped: flipped, setFlip: setFlip, paintTransition: paintTransition, isMask: isMask,
                    _inverted: function (id, dir) { return [paintInverted(id, dir), stepInverted(id, dir)]; } };

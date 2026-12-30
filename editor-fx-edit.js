@@ -39,14 +39,13 @@
  * ---------------------------------------------------------------------------
  * By wrapping the pack's own painters. NC_FX.PAINT[id] and .TPAINT[id] are
  * plain functions in a plain object, so each one is replaced with a wrapper
- * that reads the current settings, remaps progress through the easing curve,
+ * that reads the current settings,
  * exposes the parameters, and then calls the original. Nothing in the
  * renderer changes and nothing in the bundle is patched.
  *
- * It wraps ONLY ids this pack owns. editor-fx.js's own painters are left
- * exactly as they are — they were written against a bare strength and have no
- * parameters to read, and wrapping them would mean this file silently owning
- * behaviour it did not write.
+ * It wraps ONLY ids this pack owns, for their parameters. The timing of a
+ * transition is asked for once a frame by editor-fx.js, for all of them: see
+ * shape() below.
  *
  * THE EASING CURVE IS A REAL CUBIC BEZIER
  * ---------------------------------------------------------------------------
@@ -292,21 +291,36 @@
       var real = fx.TPAINT[id];
       if (typeof real !== 'function') return;
       fx.TPAINT[id] = function (g, w, h, p, dir) {
-        var c = cfgNow(id);
-        window.NC_FX_EDIT.current = c.params;
-        /* Delay first, then easing. The delay eats the front of the run, so
-           a 0.2 delay means nothing happens for the first fifth and the
-           whole transition is squeezed into the remaining four fifths —
-           which is what a delay means on a timeline, rather than making the
-           transition late and letting it run off the end of the clip. */
-        var d = c.delay || 0;
-        var q = d > 0 ? Math.max(0, (p - d) / Math.max(1e-6, 1 - d)) : p;
-        return real(g, w, h, solve(c.curve, Math.min(1, q)), dir);
+        window.NC_FX_EDIT.current = cfgNow(id).params;
+        return real(g, w, h, p, dir);
       };
     });
 
     wrapped = true;
     return true;
+  }
+
+  /* ---- the timing of a transition, for all of them ------------------------
+     p is how much of the clip is here, 0 to 1: it grows while a clip arrives and
+     falls while one leaves. editor-fx.js asks this once for each frame, so the
+     curve and the delay hold for the picture and for its movement, and for every
+     transition and not only for this pack's (the sliders were shown for all, and
+     did nothing to the others).
+
+     The delay eats the front of the run: a 0.2 delay means nothing happens for
+     the first fifth and the whole transition is squeezed into the rest, which is
+     what a delay means on a timeline. The front of a leaving transition is where
+     p is still 1. */
+  function shape(id, clip, p, dir) {
+    var c = own(clip, id) || settings[id];
+    if (!c || !c.curve) return p;
+    var d = Math.min(.95, c.delay || 0), q = p, v = c.curve;
+    if (d > 0) q = dir === 'out' ? 1 - Math.max(0, (1 - p - d) / (1 - d)) : Math.max(0, (p - d) / (1 - d));
+    if (v[0] === v[1] && v[2] === v[3]) return q;
+    q = solve(v, Math.min(1, Math.max(0, q)));
+    /* Only this pack's painters were written for an overshoot. */
+    var pack = window.NC_FX_PACK;
+    return pack && pack.TPAINT[id] ? q : Math.min(1, Math.max(0, q));
   }
 
   /* ---- reading a parameter from inside a painter --------------------------
@@ -325,7 +339,7 @@
   window.NC_FX_EDIT = {
     PARAMS: PARAMS, CURVES: CURVES,
     cfg: cfg, cfgFor: cfgFor, cfgNow: cfgNow, cfgForEdit: cfgForEdit, keyFor: keyFor,
-    save: save, param: param, solve: solve, wrap: wrap,
+    save: save, param: param, solve: solve, wrap: wrap, shape: shape,
     current: {}
   };
 
@@ -461,7 +475,9 @@
     open = null;
   }
 
-  function editor(id, kind) {
+  /* `on`: a timed bar on the timeline (editor-fx-bars.js), when it is that one
+     being edited and not the clip. */
+  function editor(id, kind, on) {
     css(); close();
     var host = document.querySelector('.nctr');
     if (!host) return;
@@ -470,8 +486,18 @@
     var label = meta[0], blurb = kind === 'tr' ? meta[3] : meta[1];
     /* The clip that was selected when this opened, for as long as it is open.
        Every handler below changes this copy and commits it to that clip. */
-    var clipId = selectedClipId(), c = cfgForEdit(id, clipId);
-    function put(what) { commit(id, clipId, c, what); }
+    var mine = on && on.get(), clipId = on ? null : selectedClipId(), c = cfgForEdit(id, clipId);
+    var step = true;                     /* one step of Undo for each slider that is taken hold of */
+    if (on) {
+      if (!mine) return;
+      var from = mine.cfg || c;
+      c = { duration: from.duration, delay: from.delay, curve: from.curve.slice(), params: Object.assign({}, from.params), strength: mine.v };
+    }
+    function put(what) {
+      if (!on) return commit(id, clipId, c, what);
+      on.set(c.strength, what === 'strength' ? null : { duration: c.duration, delay: c.delay, curve: c.curve.slice(), params: Object.assign({}, c.params) }, step);
+      step = false;
+    }
 
     var box = document.createElement('div');
     box.className = 'ncfe';
@@ -521,7 +547,7 @@
           '<div class="ncfe-revnote" style="margin-top:5px;font-size:11px;opacity:.75"></div></div>' +
       '</div>' +
       '<div class="ncfe-ft"><button class="back">Back</button>' +
-        '<button class="go">Apply to selected clip</button></div>';
+        '<button class="go">' + (on ? 'Done' : 'Apply to selected clip') + '</button></div>';
 
     host.appendChild(box);
     open = box;
@@ -566,8 +592,12 @@
 
     var raf = 0, t0 = performance.now();
     function frame(now) {
-      if (!open) { raf = 0; return; }
-      var fx = window.NC_FX;
+      if (open !== box) { raf = 0; return; }
+      var fx = window.NC_FX, was = window.__ncPaintClip, asIs = { ncFx: {} };
+      /* What is being set here, not what is saved: the painters ask whose
+         settings to use, and without an answer they took the defaults, so no
+         slider but Amount changed this picture. */
+      asIs.ncFx[id] = c; window.__ncPaintClip = asIs;
       pg.setTransform(1, 0, 0, 1, 0, 0);
       pg.clearRect(0, 0, 300, 169);
       if (kind === 'tr') {
@@ -576,7 +606,7 @@
         var tmp = document.createElement('canvas'); tmp.width = 300; tmp.height = 169;
         var tg = tmp.getContext('2d');
         tg.drawImage(A, 0, 0);
-        try { if (fx && fx.TPAINT[id]) { if (fx.paintTransition) fx.paintTransition(tg, 300, 169, id, p, 'out', revOn()); else fx.TPAINT[id](tg, 300, 169, p, 'out'); } } catch (e) {}
+        try { if (fx && fx.TPAINT[id]) { if (fx.paintTransition) fx.paintTransition(tg, 300, 169, id, shape(id, asIs, 1 - p, 'out'), 'out', revOn()); else fx.TPAINT[id](tg, 300, 169, p, 'out'); } } catch (e) {}
         pg.drawImage(tmp, 0, 0);
       } else {
         pg.drawImage(A, 0, 0);
@@ -588,6 +618,7 @@
         try { if (fx && fx.PAINT[id]) fx.PAINT[id](pg, 300, 169, sv, et); } catch (e) {}
         window.__ncFxT = undefined;
       }
+      window.__ncPaintClip = was;
       raf = requestAnimationFrame(frame);
     }
     raf = requestAnimationFrame(frame);
@@ -630,12 +661,14 @@
         else if (tk === 'strength')   { c.strength = v; out.textContent = Math.round(v * 100) + '%'; }
         put(tk || 'param');
       };
+      r.onchange = function () { step = true; };
     });
 
     function shut() { if (raf) cancelAnimationFrame(raf); close(); }
     box.querySelector('.ncfe-x').onclick = shut;
     box.querySelector('.back').onclick = shut;
     box.querySelector('.go').onclick = function () {
+      if (on) return shut();
       var ok = window.NC_FX_EDIT.applyNow(id, kind, c);
       if (ok) shut();
     };
@@ -682,16 +715,18 @@
          it. The attribute was there the whole time. */
       var id = tile.getAttribute('data-fx') || tile.getAttribute('data-trans');
       if (!id) return;
-      /* Only ours: editor-fx.js's painters have no parameters and no easing
-         wrapper, so offering an editor for them would promise nothing. */
+      /* Every transition has its timing, and an effect is offered an editor when
+         it is one of the pack's or came with sliders of its own (the GPU ones).
+         editor-fx.js's own effects have nothing but a strength. */
       var isFx = !!tile.getAttribute('data-fx');
-      var mine = isFx ? pack.PAINT[id] : pack.TPAINT[id];
-      if (!mine) return;
+      if (isFx && !pack.PAINT[id] && !(PARAMS[id] || []).length) return;
+      var cat = isFx ? ui.effects : ui.list, name = (cat && cat[id] && cat[id][0]) || id;
       var gear = document.createElement('button');
       gear.type = 'button';
       gear.className = 'ncfe-gear';
       gear.textContent = '⚙';
       gear.title = 'Edit ' + name;
+      gear.setAttribute('aria-label', gear.title);
       gear.onclick = function (e) {
         e.stopPropagation(); e.preventDefault();
         editor(id, isFx ? 'fx' : 'tr');
@@ -777,7 +812,7 @@
       var label = k;
       try { if (ui && ui.effects[k]) label = ui.effects[k][0]; } catch (e) {}
       if (label === k) label = k.replace(/([A-Z])/g, ' $1').replace(/^./, function (c) { return c.toUpperCase(); });
-      out.push({ id: k, label: label, v: v, mine: !!(window.NC_FX_PACK && window.NC_FX_PACK.PAINT[k]) });
+      out.push({ id: k, label: label, v: v, mine: !!((window.NC_FX_PACK && window.NC_FX_PACK.PAINT[k]) || (PARAMS[k] || []).length) });
     }
     return out;
   }

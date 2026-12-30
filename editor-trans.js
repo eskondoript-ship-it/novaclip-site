@@ -241,11 +241,13 @@
     var og = offscreen(w, h), off = og.canvas;
     og.drawImage(A, 0, 0, w, h);
     if (F.TPAINT && F.TPAINT[id]) {
-      try { F.TPAINT[id](og, w, h, p, 'out'); } catch (e) {}
+      /* The way the film does it, which turns round the ones that were written
+         to run backwards. p is how much of the old picture is left. */
+      try { F.paintTransition(og, w, h, id, p, 'out', false); } catch (e) {}
     }
 
     var step;
-    try { step = F.stepFor(id, p, 'out'); } catch (e) { step = null; }
+    try { step = F.tstep(id, p, 'out'); } catch (e) { step = null; }
     g.save();
     g.translate(w / 2, h / 2);
     var parts = [];
@@ -580,7 +582,10 @@
         t.g.clearRect(0, 0, t.w, t.h);
         t.g.drawImage(t.A, 0, 0, t.w, t.h);
         var F = fx();
-        if (F && F.PAINT[t.id]) F.PAINT[t.id](t.g, t.w, t.h, v, 0);
+        /* with a clock, or the ones that move stand still */
+        var T = (now - fxT0) / 1000;
+        window.__ncFxT = T;
+        try { if (F && F.PAINT[t.id]) F.PAINT[t.id](t.g, t.w, t.h, v, T); } finally { window.__ncFxT = undefined; }
       } catch (e) {}
       fxRaf = requestAnimationFrame(frame);
     }
@@ -1017,7 +1022,7 @@
     document.body.appendChild(b);
   }
 
-  window.NC_TRANS_UI = { version: VERSION, open: open, close: close, cats: CATS, list: CAT, effects: FXCAT,
+  window.NC_TRANS_UI = { version: VERSION, open: open, close: close, cats: CATS, list: CAT, effects: FXCAT, _draw: drawFrame,
                        fxcats: FX_CATS, fxgroup: FXGROUP };
 
   function boot() {
