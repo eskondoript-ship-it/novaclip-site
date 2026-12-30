@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import vm from 'node:vm';
 const dir = new URL('../', import.meta.url), read = (f) => readFileSync(new URL(f, dir), 'utf8'), pages = readdirSync(dir).filter((f) => f.endsWith('.html'));
 test('R4SITE-06 the home page advertises what is there', () => {
   const h = read('index.html'), n = read('nova.js');
@@ -26,4 +27,14 @@ test('R4SITE-07 the sitemap has every page a search may show, and the tools', as
   for (const f of pages) { const s = read(f), no = robots.includes('Disallow: /' + f) || /content='noindex/.test(s) || f === 'app.html'; assert.equal(got.includes(f === 'index.html' ? '' : f), !no, f); }
   assert.ok(at.every((m) => m[2] >= '2026-12')); const { toolsPage } = await import('./helpers/toolspage.mjs').then((m) => ({ toolsPage: m.page })); const p = toolsPage(), want = p.w.ncSitemap('https://novaclip.org/').match(/\?t=[^<]+/g); assert.ok(want.length > 60);
   assert.deepEqual(got.filter((g) => g.includes('?t=')).sort(), want.map((t) => 'tools.html' + t).sort());
+});
+test('R4SITE-10 a first visit to a policy goes to the copy in the browser\'s language', () => {
+  const visit = (f, languages, stored = {}, search = '') => {
+    let to = ''; const m = new Map(Object.entries(stored)), ls = { getItem: (k) => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, v) }, el = { setAttribute() {}, style: {}, classList: { add() {} } };
+    const win = { document: { documentElement: el, createElement: () => ({}), head: { appendChild() {} }, addEventListener() {}, querySelector: () => null }, localStorage: ls, sessionStorage: ls, navigator: { languages, language: languages[0] }, location: { search, hash: '#x', replace: (u) => { to = to || u; } }, matchMedia: () => ({ matches: false }) }; win.self = win.top = win.window = win;
+    const s = read(f); vm.createContext(win); for (const x of s.slice(0, s.indexOf('</head>')).matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(x[1], win); return to;
+  };
+  assert.equal(visit('privacy.html', ['id-ID', 'en']), '/privacy-id.html#x'); assert.equal(visit('terms.html', ['id-ID', 'en']), '/terms-id.html#x'); assert.equal(visit('privacy.html', ['pt-PT']), '/privacy-pt.html#x'); assert.equal(visit('privacy.html', ['in']), '/privacy-id.html#x');
+  assert.equal(visit('privacy.html', ['en-GB', 'id']), ''); assert.equal(visit('terms.html', ['pt-PT']), ''); assert.equal(visit('privacy.html', ['id'], { nc_lang: 'en' }), '', 'English was chosen'); assert.equal(visit('privacy.html', ['id'], {}, '?en=1'), ''); assert.equal(visit('privacy.html', ['en'], { nc_lang: 'id' }), '/privacy-id.html#x');
+  assert.equal(visit('privacy.html', ['de'], { nc_lang: 'id', nc_lang_auto: '1' }), '', 'a guess is made again'); assert.equal(visit('privacy-id.html', ['id']), '');
 });

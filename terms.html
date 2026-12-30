@@ -10,7 +10,7 @@
 <script>/* A browser that blocks site storage throws on the word localStorage, and a page that trips on it stops there. Then a copy in memory stands in: nothing is kept, everything works. */
 ['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){var m=new Map();try{Object.defineProperty(window,n,{configurable:true,value:{getItem:function(k){return m.has(String(k))?m.get(String(k)):null},setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},clear:function(){m.clear()},key:function(i){return Array.from(m.keys())[i]||null},get length(){return m.size}}})}catch(x){}}});</script>
 <script>/* Indonesian first: see i18n-id-early.js. The same choice nova.js makes. */
-(function(){try{var s=localStorage,l=s.getItem('nc_lang');if(!l||s.getItem('nc_lang_auto')==='1'){l='en';(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en']).some(function(x){x=String(x).toLowerCase().split(/[-_]/)[0];x={'in':'id',iw:'he'}[x]||x;return/^(en|zh|hi|es|ar|fr|bn|pt|ru|ur|id|de|ja|tr|ko|fa|uk|it|pl|vi)$/.test(x)&&(l=x)})}if(l!=='id')return;var e=document.createElement('script');e.src='i18n-id-early.js';e.async=true;e.fetchPriority='high';document.head.appendChild(e)}catch(e){}})()</script>
+(function(){try{var s=localStorage,l=s.getItem('nc_lang');if(!l||s.getItem('nc_lang_auto')==='1'){l='en';(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en']).some(function(x){x=String(x).toLowerCase().split(/[-_]/)[0];x={'in':'id',iw:'he'}[x]||x;return/^(en|zh|hi|es|ar|fr|bn|pt|ru|ur|id|de|ja|tr|ko|fa|uk|it|pl|vi)$/.test(x)&&(l=x)})}self.ncLang1=l;if(l!=='id')return;var e=document.createElement('script');e.src='i18n-id-early.js';e.async=true;e.fetchPriority='high';document.head.appendChild(e)}catch(e){}})()</script>
 <script>/* Theme before first paint, same as every other page. */
 (function(){try{var p=localStorage.getItem('nc_theme')||'system';
 var s=localStorage.getItem('nc_skin')||'';
@@ -44,7 +44,8 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
      address carries ?en=1, which is what the copy's "read the English" link uses —
      and then the document is marked translate="no", so nova.js's phrase layer
      does not turn half of the English back into Indonesian. -->
-<script>try{if(localStorage.getItem('nc_lang')==='id'){if(!/[?&]en=1/.test(location.search))location.replace('/terms-id.html'+location.hash);else document.addEventListener('DOMContentLoaded',function(){var w=document.querySelector('.wrap');if(w)w.setAttribute('translate','no');});}}catch(e){}</script>
+<script>/* ncLang1: the choice made at the top, which also knows the browser's language on a first visit. */
+try{if((self.ncLang1||localStorage.getItem('nc_lang'))==='id'){if(!/[?&]en=1/.test(location.search))location.replace('/terms-id.html'+location.hash);else document.addEventListener('DOMContentLoaded',function(){var w=document.querySelector('.wrap');if(w)w.setAttribute('translate','no');});}}catch(e){}</script>
 <link rel='icon' href='logo.svg' type='image/svg+xml'>
 
 <!-- WHY THIS PAGE READS THE WAY IT DOES
