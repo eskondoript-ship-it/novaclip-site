@@ -4,7 +4,7 @@
    Controls: "Not yet" leaves a place unmarked while "Yes" marks it; eight hashtags are typed so a cap of five is
    seen to cut; the same post is sent with and without YouTube connected; the pretend YouTube counts the videos it
    made, so a second copy would be seen.
-   node tests/browser/post-everywhere.cjs [part]   parts: phone-en phone-id laptop youtube trouble rules */
+   node tests/browser/post-everywhere.cjs [part]   parts: phone-en phone-id laptop youtube trouble onlyme late cancel tabs small rules */
 const { rig } = require('./rig.cjs'), { seed } = require('./seed.cjs'); let fails = 0;
 const { execFileSync } = require('child_process'), os = require('os'), path = require('path'), fs = require('fs');
 const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : more == null ? '' : typeof more === 'string' ? more : JSON.stringify(more)); };
@@ -44,6 +44,7 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
       if (step === 'half') { yt.got = 1000; return q.abort(); }
       if (step === 'lostanswer') { done(); return q.abort(); }
       if (step && step.status) return send(step.status, step.body);
+      if (step && step.slow) await new Promise((k) => setTimeout(k, step.slow));
       if (step === 'slow') await new Promise((k) => setTimeout(k, 1500));
       return send(201, done());
     });
@@ -167,6 +168,58 @@ const FIREBASE = "export class GoogleAuthProvider{constructor(){this.s=[]}addSco
     /* the pass runs out */
     await p.click('#peNew').catch(() => {}); await fillIn(p); await pick(p, 'tt', false); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await p.evaluate(() => { const k = JSON.parse(sessionStorage.nc_yt_up); k.t = 'old'; sessionStorage.nc_yt_up = JSON.stringify(k); }); await p.click('#peGo');
     say(await until(p, 'yt', 'fail') && /ran out/.test(await text(p, '.pe-post .say')), tag + 'a pass Google no longer takes asks to connect again', await text(p, '.pe-post .say')); return o;
+  });
+
+  await part('onlyme', async () => {
+    const o = await open({ viewport: { width: 360, height: 740 } }, 'id', false), { p, yt } = o, tag = 'only me: ';
+    await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on');
+    await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'now'); await p.selectOption('#peVis', 'private');
+    for (const [m, i] of [['pick', 0], ['queue', 1]]) {
+      if (i) { await p.click('#peNew'); await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'now'); await p.selectOption('#peVis', 'unlisted'); }
+      await mode(p, m); if (m === 'pick') await at(p, 4 * 3600e3);
+      say(await p.evaluate(() => (document.querySelector('#peVis') || {}).value) === (i ? 'unlisted' : 'private'), tag + m + ': the choice is still on the screen');
+      say(/Hanya/.test(await text(p, '#peVisP')), tag + m + ': and it says what that means', await text(p, '#peVisP'));
+      if (!i) { await fits(p, tag); await p.screenshot({ path: SHOTS + '/post-onlyme.png', fullPage: true }); }
+      await p.click('#peGo'); await p.waitForFunction((n) => window.NC_POST._posts().filter((x) => /live|sched|priv|noat/.test(x.st.yt.s)).length > n, i, { timeout: 9000 }).catch(() => {});
+      const st = (yt.opens[i] || {}).status || {}; say(st.privacyStatus === (i ? 'unlisted' : 'private') && !('publishAt' in st), tag + m + ': no publish time is sent, so it never turns public', st);
+      say((await states(p)).some((x) => x === 'yt:live tt:wait'), tag + m + ': YouTube is done and TikTok still waits', await states(p));
+    }
+    /* control: "Everyone" is still scheduled */
+    await p.click('#peNew'); await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'pick'); const when = await at(p, 6 * 3600e3); await p.click('#peGo'); await until(p, 'yt', 'sched');
+    say(new Date(yt.opens[2].status.publishAt).getTime() === when, tag + 'control: "Everyone" with a time still gets the time', yt.opens[2]); return o;
+  });
+
+  await part('cancel', async () => {
+    const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { p } = o, tag = 'cancel: ';
+    const posts = () => p.evaluate(() => window.NC_POST._posts().map((x) => ({ title: x.title, caps: Object.values(x.caps).map((c) => c.length).join() })));
+    await fillIn(p); await pick(p, 'yt', false); await mode(p, 'pick'); await at(p, 5 * 3600e3); await p.click('#peGo'); await p.waitForSelector('.pe-post'); const was = JSON.stringify(await posts());
+    /* save and cancel in the same breath, with the picture of the video still being made */
+    const both = () => p.evaluate(() => { document.querySelector('#peGo').click(); document.querySelector('#peCancel').click(); });
+    await p.click('button:text-is("Change")'); await p.setInputFiles('#peFile', VIDEO); await p.fill('#peTitle', 'Another title'); await both(); await p.waitForTimeout(2500);
+    say(JSON.stringify(await posts()) === was, tag + 'Save and then Cancel at once: the post is as it was, captions and all', [was, await posts()]);
+    say(await p.locator('#peTitle').count() === 0 && !/Added/.test(await text(p, '#peSay')), tag + 'and the page does not say "Added"', await text(p, '#peSay'));
+    await p.reload(); await p.waitForSelector('.pe-post'); say(JSON.stringify(await posts()) === was, tag + 'also after a reload', await posts());
+    await p.click('#peNew'); await fillIn(p); await pick(p, 'yt', false); await both(); await p.waitForTimeout(2500); say((await posts()).length === 1, tag + 'a new post that is cancelled is not added', await posts());
+    await p.click('#peNew'); say(await p.inputValue('#peTitle') === TITLE && !(await p.locator('#peGo').isDisabled()), tag + 'and what was typed is still there to use'); await p.click('#peCancel');
+    /* control: Save alone still saves, new words and all */
+    await p.click('button:text-is("Change")'); await p.setInputFiles('#peFile', VIDEO); await p.fill('#peTitle', 'Another title'); await p.click('#peGo'); await p.waitForFunction(() => window.NC_POST._posts()[0].title === 'Another title', null, { timeout: 9000 }).catch(() => {});
+    const now = await posts(); say(now.length === 1 && now[0].title === 'Another title' && now[0].caps.split(',').every((n) => +n > 100), tag + 'control: Save alone saves', now); return o;
+  });
+
+  await part('tabs', async () => {
+    const o = await open({ viewport: { width: 1280, height: 850 } }, 'en', false), { c, p, yt } = o, tag = 'two tabs: ';
+    await p.click('#peConnect'); await p.waitForSelector('.pe-chan.is-on'); await fillIn(p); await pick(p, 'ig', false); await p.click('input[name=peKids][value=n]'); await mode(p, 'now');
+    yt.plan = [null, { slow: 9000 }]; await p.click('#peGo'); await until(p, 'yt', 'up'); await p.waitForTimeout(400);
+    const q = await c.newPage(); await q.goto('https://novaclip.org/trends.html#/post'); await q.waitForSelector('.pe-post', { timeout: 30000 }); await q.waitForTimeout(300);
+    say((await states(q)).join() === 'yt:up tt:wait', tag + 'the second tab sees that it is being sent', await states(q));
+    await q.click('.pe-send'); await q.waitForSelector('.pe-yes'); await q.click('.pe-yes'); await q.waitForTimeout(500);
+    say((await states(p)).join() === 'yt:up tt:done', tag + 'the first tab hears that TikTok is done', await states(p));
+    await p.waitForFunction(() => window.NC_POST._posts()[0].st.yt.s === 'live', null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(500);
+    const both = (x) => x.evaluate(() => { const s = window.NC_POST._posts()[0].st; return s.yt.s + ' ' + s.tt.s; });
+    say(await both(p) === 'live done' && await both(q) === 'live done', tag + 'both tabs end with YouTube live and TikTok done', [await both(p), await both(q)]);
+    await p.close(); await q.reload(); await q.waitForSelector('#ncPost'); await q.waitForTimeout(700);
+    say(await both(q) === 'live done' && yt.made.length === 1, tag + 'and so does a reload', await both(q));
+    say(await q.evaluate(() => window.NC_POST._posts()[0].file === null), tag + 'the video is let go of'); return o;
   });
 
   await part('rules', async () => {

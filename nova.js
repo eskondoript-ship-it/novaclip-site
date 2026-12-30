@@ -634,6 +634,10 @@ const T = {
      "publish" above, which already says it in every language. */
   st_postall_h: { en:"Post everywhere", id:"Posting ke semua" },
   st_postall_why: { en:"Post one video to YouTube, TikTok and Instagram, now or later", id:"Posting satu video ke YouTube, TikTok, dan Instagram, sekarang atau nanti" },
+  st_clear: { en:"Clear", id:"Kosongkan" },
+  st_clear_sure: { en:"Clear what is written here? This cannot be undone.", id:"Kosongkan tulisan di sini? Ini tidak bisa dibatalkan." },
+  st_ed_saving: { en:"Saving your project…", id:"Menyimpan proyekmu…" },
+  st_ed_unsaved: { en:"Your newest edits could not be saved. Leave the editor and lose them?", id:"Editan terbarumu tidak bisa disimpan. Tetap keluar dari editor dan kehilangan editan itu?" },
   st_postall_missing: { en:"This tool did not load. Reload the page.", id:"Alat ini tidak termuat. Muat ulang halaman." },
   st_aied_why: { en:"Say what you want and the AI plans the edit", id:"Tulis yang kamu mau dan AI merencanakan editannya" },
   st_aied_p: { en:"Say what you want changed. The AI reads your timeline and plans the edit with NovaClip's own tools. Nothing changes until you press Apply.", id:"Tulis apa yang mau diubah. AI membaca linimasamu dan merencanakan editan dengan alat NovaClip sendiri. Tidak ada yang berubah sampai kamu menekan Terapkan." },
@@ -5579,7 +5583,7 @@ window.ncParentSet = function () {
    when they return: put aside and not deleted, because the footage of a
    project exists nowhere but here. */
 function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
-const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url|proj_)/;
+const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|studio_drafts|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|earn_log|points|name|avatar_url|proj_)/;
 function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
 function ncSwitchTo(code) {
   try {
