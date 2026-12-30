@@ -45,7 +45,7 @@
 
   var RATE_KEY = 'nc_video_marks';     /* { "<videoId>": 0-10 } */
   var BOX = null;
-  var S = { channel: null, videos: null, busy: '', err: '', notes: {}, sort: 'views' };
+  var S = { channel: null, videos: null, busy: '', err: '', notes: {}, asking: {}, on: {}, sort: 'views' };
 
   function t(key, fallback) {
     try {
@@ -62,8 +62,8 @@
   function esc(s) { return window.ncEscape(s); }
   function big(n) {
     n = n || 0;
-    if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
-    if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (n >= 999.95e6) return (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
+    if (n >= 999950) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
     if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
     return String(Math.round(n));
   }
@@ -172,7 +172,7 @@
     window.ncOnceADay('yt12:' + name.trim().toLowerCase(), function () {        /* once a day: a search costs a hundredth of the site's day */
       return fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=12')
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
-    }, function (res) { return res.ok && !!res.j.channel; })
+    }, function (res) { return res.ok && !!res.j.channel && (res.j.videos || []).length > 0; })      /* an empty list may be a bad minute: not kept */
       .then(function (res) {
         S.busy = '';
         if (!res.ok || res.j.state === 'NONE' || !res.j.channel) {
@@ -195,17 +195,25 @@
   /* -------------------------------------------------------------------------
      WHAT COULD BE BETTER
      ----------------------------------------------------------------------- */
-  function advise(v, btn, out) {
+  /* The list is drawn again when it is sorted, so an answer goes to the card that
+     is on the page now (S.on) and not to the one that was pressed. */
+  function show(id) {
+    var c = S.on[id];
+    if (!c) return;
+    c.btn.disabled = !!S.asking[id];
+    c.btn.textContent = S.asking[id] ? t('st_post_thinking', 'Thinking…') : t('st_post_better', 'What could be better');
+    c.out.textContent = S.asking[id] ? t('st_post_reading', 'Reading the numbers…') : S.notes[id] || '';
+    c.out.hidden = !c.out.textContent;
+  }
+  function advise(v) {
     if (typeof window.ncAsk !== 'function') {
-      out.textContent = t('st_post_noai', 'The AI is not loaded on this page.');
-      out.hidden = false; return;
+      S.notes[v.id] = t('st_post_noai', 'The AI is not loaded on this page.');
+      show(v.id); return;
     }
+    if (S.asking[v.id]) return;
     var mine = marks()[v.id];
-    btn.disabled = true;
-    var was = btn.textContent;
-    btn.textContent = t('st_post_thinking', 'Thinking…');
-    out.hidden = false;
-    out.textContent = t('st_post_reading', 'Reading the numbers…');
+    S.asking[v.id] = true;
+    show(v.id);
 
     var prompt =
       'A teenage creator wants to know what to change on their NEXT video, based on one they ' +
@@ -229,15 +237,10 @@
         : '');
 
     window.ncAsk(prompt, { maxTokens: 700, temperature: 0.5 }).then(function (r) {
-      btn.disabled = false; btn.textContent = was;
-      var text = (r && (r.text || r.err)) || '';
-      out.textContent = text || t('st_post_noanswer', 'The AI did not answer. Try again.');
-      S.notes[v.id] = out.textContent;
+      S.notes[v.id] = (r && (r.text || r.err)) || t('st_post_noanswer', 'The AI did not answer. Try again.');
     }).catch(function (e) {
-      btn.disabled = false; btn.textContent = was;
-      out.textContent = t('st_post_noanswer', 'The AI did not answer. Try again.') +
-        ' ' + (e && e.message ? e.message : '');
-    });
+      S.notes[v.id] = t('st_post_noanswer', 'The AI did not answer. Try again.') + ' ' + (e && e.message ? e.message : '');
+    }).then(function () { delete S.asking[v.id]; show(v.id); });
   }
 
   /* -------------------------------------------------------------------------
@@ -282,13 +285,13 @@
     main.appendChild(mk);
 
     var out = el('div', 'ncpost-note');
-    out.hidden = !S.notes[v.id];
-    if (S.notes[v.id]) out.textContent = S.notes[v.id];
 
     var acts = el('div', 'ncpost-acts');
     var ask = el('button', '', esc(t('st_post_better', 'What could be better')));
     ask.type = 'button';
-    ask.onclick = function () { advise(v, ask, out); };
+    ask.onclick = function () { advise(v); };
+    S.on[v.id] = { btn: ask, out: out };
+    show(v.id);
     acts.appendChild(ask);
     main.appendChild(acts);
     main.appendChild(out);

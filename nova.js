@@ -6126,6 +6126,13 @@ function ncOnceADay(name, make, good) {
   return p;
 }
 window.ncOnceADay = ncOnceADay;
+/* "Kept until the next day" also when nothing is looked up the next day. */
+(function () {
+  try {
+    const v = localStorage.getItem('nc_day');
+    if (v !== null && (JSON.parse(v) || {}).day !== new Date().toISOString().slice(0, 10)) localStorage.removeItem('nc_day');
+  } catch (e) { try { localStorage.removeItem('nc_day'); } catch (e2) {} }
+})();
 
 async function ncPush() {
   if (!ncSyncOn() || !ncKey()) return false;
@@ -8927,9 +8934,10 @@ window.NC_AI_WORKER_URL = NC_AI_WORKER;
    ============================================================================ */
 function ncYouTube() {
   try {
-    const s = JSON.parse(localStorage.getItem('nc_yt') || 'null');
-    if (s && s.exp > Date.now()) return { on: true, channel: s.channel || '' };
-    if (s) return { on: false, expired: true, channel: s.channel || '' };
+    /* the pass is in the tab, the channel's name in the browser */
+    const s = JSON.parse(localStorage.getItem('nc_yt') || 'null'), pass = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null');
+    if (s && pass && pass.exp > Date.now()) return { on: true, channel: s.channel || '' };
+    if (s) return { on: false, expired: !!pass, channel: s.channel || '' };
   } catch (e) {}
   return { on: false };
 }
