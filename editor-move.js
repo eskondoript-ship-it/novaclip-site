@@ -330,7 +330,9 @@
     var want = on ? 'none' : 'pan-y'; if (cv.style.touchAction !== want) cv.style.touchAction = want;
   }
 
+  var tap = null;
   function onDown(e) {
+    tap = null;
     var s = S(); if (!s || e.button > 0) return;
     var cv = previewCanvas();
     if (!cv) return;
@@ -361,6 +363,10 @@
        and a plain click, which only selects, is not a step at all. Found on
        a bug hunt: every click on the preview added an Undo that undid
        nothing. */
+    /* A finger that lands on a clip nobody has chosen is usually on its way to
+       scroll the page: it chooses the clip if it lifts again where it was, and
+       moves nothing. Once the clip is chosen, a finger drags it. */
+    if (e.pointerType === 'touch' && clip.id !== st.selectedClipId) { tap = { id: clip.id, x: e.clientX, y: e.clientY }; return; }
     if (clip.id !== st.selectedClipId && typeof st.selectClip === 'function') st.selectClip(clip.id);
 
     drag = {
@@ -394,6 +400,7 @@
     var r = cv.getBoundingClientRect();
     if (!r.width || !r.height) return;
 
+    if (!drag.pushed) { drag.past = s.getState().past; drag.was = (s.getState().clips || []).filter(function (c) { return c.id === drag.id; })[0]; }
     if (!drag.pushed && (drag.resize || Math.abs(e.clientX - (drag.startX || 0)) + Math.abs(e.clientY - (drag.startY || 0)) > 2)) {
       drag.pushed = true;
       try { var hs = s.getState(); if (typeof hs.pushHistory === 'function') hs.pushHistory(); } catch (err) {}
@@ -444,7 +451,22 @@
     if (e.cancelable) e.preventDefault();
   }
 
-  function onUp() {
+  /* The browser took the finger for itself (a scroll, a second finger, a call
+     coming in): that was not a drag, so the clip goes back and there is nothing
+     to undo. */
+  function onCancel() {
+    tap = null;
+    if (drag && drag.pushed && drag.was) {
+      var s = S(), was = drag.was, past = drag.past;
+      try { s.setState({ clips: s.getState().clips.map(function (c) { return c.id === was.id ? was : c; }), past: past }); } catch (e) {}
+    }
+    onUp();
+  }
+  function onUp(e) {
+    if (tap && e && e.type === 'pointerup') {
+      var t0 = tap; tap = null;
+      if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) < 12) { try { S().getState().selectClip(t0.id); } catch (err) {} }
+    }
     if (!drag) return;
     drag = null;
     hideGuide();
@@ -481,7 +503,7 @@
   addEventListener('pointerdown', onDown, true);
   addEventListener('pointermove', onMove, true);
   addEventListener('pointerup', onUp, true);
-  addEventListener('pointercancel', onUp, true);
+  addEventListener('pointercancel', onCancel, true);
   /* Released over another window, or over devtools: without this the clip
      stays stuck to the cursor. */
   addEventListener('blur', onUp);
