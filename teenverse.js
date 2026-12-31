@@ -959,6 +959,36 @@
     S_.channel = ch;
     if (S_.tab !== 'feed') go('feed');
   }
+  /* THE ANSWER CAN GET LOST AFTER THE WORDS ARRIVED, in a train or a lift. "Could not reach
+     the server" and a second press put it up twice. So the feed is looked at: one of mine with
+     these words that was not there before is this one. S_.unsure holds what could not be
+     looked up yet, and the next press looks before it sends. */
+  function same(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
+  function mineIn(posts, re) {
+    var list = re ? ((posts.filter(function (p) { return String(p.id) === re; })[0] || {}).replies || []) : posts;
+    return list.filter(function (x) { return x.mine; });
+  }
+  function landed(u) {
+    return api('/feed', { key: myKey(), code: myCode(), room: 'main' }).then(function (f) {
+      if (!f || !Array.isArray(f.posts)) throw new Error('no feed');
+      return mineIn(f.posts, u.re).some(function (x) { return same(x.text) === same(u.text) && u.before.indexOf(x.id) < 0; });
+    });
+  }
+  /* `ask` sends it, `done` is for when it is known to be there, `end` always. */
+  function sendOnce(re, text, ask, done, end) {
+    var u = S_.unsure && S_.unsure.re === re && same(S_.unsure.text) === same(text) ? S_.unsure : null, again = !!u;
+    u = u || { re: re, text: text, before: mineIn(S_.posts, re).map(function (x) { return x.id; }) };
+    (again ? landed(u) : Promise.resolve(false)).then(function (there) {
+      S_.unsure = null;
+      return there ? done() : ask();
+    }).catch(function () {
+      S_.unsure = u;
+      return landed(u).then(function (there) { if (there) { S_.unsure = null; done(); } else throw 0; }).catch(function () {
+        toast(L('Not sure if it was sent: the connection was lost. Your words are still here. Press again in a moment: if it did arrive, it is not sent twice.',
+                'Belum pasti terkirim: koneksinya terputus. Tulisanmu masih ada. Tekan lagi sebentar lagi: kalau ternyata sudah sampai, tidak akan terkirim dua kali.'), 'error');
+      });
+    }).then(end);
+  }
   function submitPost() {
     var btn = $('tvPostGo');
     if (btn.disabled) return;
@@ -976,22 +1006,25 @@
 
     if (server()) {
       btn.disabled = true;
+      var words = (title ? title + '\n\n' : '') + text;
+      var posted = function () {
+        toast('Posted.', 'success');
+        emptyPost();
+        if (typeof logSkill === 'function') logSkill('community');
+        $('tvCreateModal').hidden = true;
+        showPost(ch);
+        load();
+      };
       account(function () {
-      api('/post', { key: myKey(), code: myCode(), name: myName(),
-                     text: (title ? title + '\n\n' : '') + text, channel: ch, tags: tags })
+      sendOnce('', words, function () { return api('/post', { key: myKey(), code: myCode(), name: myName(),
+                     text: words, channel: ch, tags: tags })
         .then(function (r) {
           /* Not left in the box: the next person to open this phone may be the one it is about. */
           if (r.about === 'hurt') emptyPost();
           if (window.ncNotPosted && ncNotPosted(r)) return;
           if (r.error) return toast(whyOf(r), 'error');
-          toast('Posted.', 'success');
-          emptyPost();
-          if (typeof logSkill === 'function') logSkill('community');
-          $('tvCreateModal').hidden = true;
-          showPost(ch);
-          load();
-        }).catch(function () { toast('Could not reach the server.', 'error'); })
-        .then(function () { btn.disabled = false; });
+          posted();
+        }); }, posted, function () { btn.disabled = false; });
       }, function () { btn.disabled = false; });
       return;
     }
@@ -1265,8 +1298,13 @@
     if (!myName()) return toast(L('Set a name on your profile first.', 'Isi nama di profilmu dulu.'), 'error');
     if (!server()) return toast(L('Replies need the community server.', 'Balasan butuh server komunitas.'), 'error');
     if (btn) btn.disabled = true;
+    var sent = function () {
+      /* Only what was sent: something may have been typed while it was on its way. */
+      if ((S_.drafts[id] || '').trim() === text) S_.drafts[id] = '';
+      toast(L('Reply sent.', 'Balasan terkirim.'), 'success');
+    };
     account(function () {
-    api('/post/reply', { key: myKey(), code: myCode(), name: myName(), room: 'main', id: id, text: text })
+    sendOnce(id, text, function () { return api('/post/reply', { key: myKey(), code: myCode(), name: myName(), room: 'main', id: id, text: text })
       .then(function (r) {
         if (btn) btn.disabled = false;
         if (r.about === 'hurt') { S_.drafts[id] = ''; render(); }
@@ -1283,13 +1321,11 @@
           return load();
         }
         if (r.error) return toast(whyOf(r), 'error');
-        /* Only what was sent: something may have been typed while it was on its way. */
-        if ((S_.drafts[id] || '').trim() === text) S_.drafts[id] = '';
+        sent();
         takeReplies(r);
-        toast(L('Reply sent.', 'Balasan terkirim.'), 'success');
         render();
         refocus('#tvR' + id);
-      }).catch(function () { if (btn) btn.disabled = false; toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+      }); }, function () { sent(); load(); }, function () { if (btn) btn.disabled = false; });
     }, function () { if (btn) btn.disabled = false; });
   }
   function deleteReply(id, rid) {
