@@ -147,16 +147,28 @@
   }
 
   /* ---- toasts ------------------------------------------------------------ */
-  function toast(msg, kind) {
+  function toast(msg, kind, link) {
     var wrap = $('tvToasts');
     if (!wrap) return;
     kind = kind || 'info';
     var el = document.createElement('div');
     el.className = 'tv-toast ' + kind;
     el.innerHTML = (kind === 'success' ? I.check : kind === 'error' ? I.warn : I.spark) +
-                   '<span>' + esc(msg) + '</span>';
+                   '<span>' + esc(msg) + '</span>' + (link || '');
     wrap.appendChild(el);
-    setTimeout(function () { el.remove(); }, 4200);
+    setTimeout(function () { el.remove(); }, link ? 12000 : 4200);
+  }
+  /* Somebody new gets an account at the first thing that needs one, as on the Community
+     page. They wrote a whole post here and were told "sign in first". `go` runs with the
+     account there; `no` when there is none, with what was typed still in its box. */
+  function account(go, no) {
+    if (!window.ncNeedAccount) return go();
+    Promise.resolve().then(ncNeedAccount).then(function () { ACC = myCode(); return true; }, function (e) {
+      if (no) no();
+      toast(String((e && e.message) || '') || L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error',
+        " <a href='profile.html' style='color:inherit;text-decoration:underline;white-space:nowrap'>" + L('Open Profile', 'Buka Profil') + '</a>');
+      return false;
+    }).then(function (ok) { if (ok) go(); });
   }
 
   /* ======================================================================
@@ -922,14 +934,15 @@
     var tags = ($('tvPostTags').value || '').split(/[,\s]+/)
       .map(function (t) { return t.replace(/^#/, '').trim(); })
       .filter(Boolean).slice(0, 5);
-    if (!text) return toast('Write something first.', 'error');
-    if (!myName()) return toast('Set a name on your profile first.', 'error');
+    if (!text) return toast(L('Write something first.', 'Tulis sesuatu dulu.'), 'error');
+    if (!myName()) return toast(L('Set a name on your profile first.', 'Isi nama di profilmu dulu.'), 'error');
 
     var post = { id: 'p' + Date.now().toString(36), name: myName(), title: title, text: text,
                  channel: ch, tags: tags, at: Date.now(), up: 0, avatar: DEFAULT_AVATAR };
 
     if (server()) {
       btn.disabled = true;
+      account(function () {
       api('/post', { key: myKey(), code: myCode(), name: myName(),
                      text: (title ? title + '\n\n' : '') + text, channel: ch, tags: tags })
         .then(function (r) {
@@ -944,6 +957,7 @@
           load();
         }).catch(function () { toast('Could not reach the server.', 'error'); })
         .then(function () { btn.disabled = false; });
+      }, function () { btn.disabled = false; });
       return;
     }
     /* No server: keep it on the device rather than losing what somebody typed. */
@@ -1171,6 +1185,7 @@
     var name = prompt('What is the club called?');
     if (!name) return;
     if (!server()) return toast('Clubs need the community server.', 'error');
+    account(function () {
     api('/groups/create', { key: myKey(), code: myCode(), name: myName() || undefined, groupName: name })
       .then(function (r) {
         if (window.ncNotPosted && ncNotPosted(r)) return;
@@ -1178,11 +1193,13 @@
         toast(L('Club started. The code to join is ', 'Klub dibuat. Kode untuk bergabung: ') + r.id, 'success');
         load();
       }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+    });
   }
   function joinClub() {
     var code = prompt(L('Type the code of the club. Somebody who is in it can give it to you.', 'Ketik kode klubnya. Orang yang sudah ada di klub bisa memberimu kodenya.'));
     if (!code || !code.trim()) return;
     if (!server()) return toast('Clubs need the community server.', 'error');
+    account(function () {
     api('/groups/join', { key: myKey(), code: myCode(), name: myName() || undefined, group: code.trim() })
       .then(function (r) {
         if (window.ncNotPosted && ncNotPosted(r)) return;
@@ -1190,6 +1207,7 @@
         toast(L('Joined.', 'Kamu sudah bergabung.'), 'success');
         load();
       }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+    });
   }
 
   /* What the server sent back for one post replaces the replies the page
@@ -1205,6 +1223,7 @@
     if (!myName()) return toast(L('Set a name on your profile first.', 'Isi nama di profilmu dulu.'), 'error');
     if (!server()) return toast(L('Replies need the community server.', 'Balasan butuh server komunitas.'), 'error');
     if (btn) btn.disabled = true;
+    account(function () {
     api('/post/reply', { key: myKey(), code: myCode(), name: myName(), room: 'main', id: id, text: text })
       .then(function (r) {
         if (btn) btn.disabled = false;
@@ -1218,6 +1237,7 @@
         render();
         refocus('#tvR' + id);
       }).catch(function () { if (btn) btn.disabled = false; toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+    }, function () { if (btn) btn.disabled = false; });
   }
   function deleteReply(id, rid) {
     if (!confirm(L('Delete your reply?', 'Hapus balasanmu?'))) return;
