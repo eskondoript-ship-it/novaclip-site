@@ -70,3 +70,11 @@ test('R4STU-08: a refusal by YouTube is an error, never an empty list the page k
   assert.equal((await ask({ playlistItems: no(404) })).j.state, 'NONE', 'control: a channel that never posted has no list at all');
   const h = await ask({ channels: no(500) }, '@somebody'); assert.equal(h.status, 502); assert.equal(h.sent.length, 1, 'and a failed handle does not go on to the search, which costs 100 times as much');
 });
+test('LEARN-19: your own channel is the newest videos, Shorts too; without all=1 it is still the best to study', async () => {
+  const id = 'UC' + 'a'.repeat(22), ids = Array.from({ length: 20 }, (_, i) => 'v' + i);      /* v0 is the newest, with the fewest views, and a Short */
+  const fake = (b, u) => ({ channels: [200, { items: [{ id, snippet: { title: 'T' }, contentDetails: { relatedPlaylists: { uploads: 'UU1' } } }] }], playlistItems: [200, { items: ids.map((v) => ({ contentDetails: { videoId: v } })) }],
+    videos: [200, { items: ids.map((v, i) => ({ id: v, snippet: { title: v, publishedAt: new Date(Date.now() - i * 864e5).toISOString() }, statistics: { viewCount: String(i) }, contentDetails: { duration: i ? 'PT5M' : 'PT20S' } })) }] })[/v3\/(\w+)/.exec(u)[1]];
+  const get = async (q) => (await (await setup(fake, { YOUTUBE_API_KEY: 'y' })).call(null, {}, '/yt?channel=' + id + q, 'GET')).j;
+  const mine = await get('&n=12&all=1'); assert.equal(mine.all, true); assert.deepEqual(mine.videos.map((v) => v.id), ids);
+  const best = await get('&n=12'); assert.equal(best.all, undefined); assert.equal(best.videos.length, 12); assert.equal(best.videos[0].id, 'v19'); assert.ok(!best.videos.some((v) => v.id === 'v0'));
+});

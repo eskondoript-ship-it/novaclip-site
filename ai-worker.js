@@ -2503,7 +2503,10 @@ async function handle(request, env) {
 
       const K = encodeURIComponent(env.YOUTUBE_API_KEY);
       const YT = 'https://www.googleapis.com/youtube/v3/';
-      const want = Math.min(12, Math.max(3, parseInt(url.searchParams.get('n') || '8', 10) || 8));
+      /* all=1 is somebody looking at their own channel: the newest fifty as they
+         were posted, short ones too. Without it, the best to study. */
+      const all = url.searchParams.get('all') === '1';
+      const want = all ? 50 : Math.min(12, Math.max(3, parseInt(url.searchParams.get('n') || '8', 10) || 8));
 
       /* A name maps to one channel for ever, so this is cached hard. */
       const idKey = 'ytid:' + name.toLowerCase();
@@ -2583,8 +2586,8 @@ async function handle(request, env) {
           };
         /* Anything under a minute is usually a Short, and a Short is a bad
            thing to study for structure — there is no structure to find. */
-        }).filter(function (v) { return v.seconds >= 45; })
-          .sort(function (a, b) { return b.views - a.views; })
+        }).filter(function (v) { return all || v.seconds >= 45; })
+          .sort(function (a, b) { return all ? Date.parse(b.published || 0) - Date.parse(a.published || 0) : b.views - a.views; })
           .slice(0, want);
 
         return json({
@@ -2599,6 +2602,7 @@ async function handle(request, env) {
             hidden: !!(chan.statistics && chan.statistics.hiddenSubscriberCount)
           },
           videos: vids,
+          all: all || undefined,
           /* Said in the payload as well as in the UI, so that anything built on
              this endpoint later cannot quietly forget it. */
           note: 'Titles and statistics only. The video itself cannot be served or downloaded ' +

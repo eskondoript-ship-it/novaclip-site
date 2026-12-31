@@ -30,14 +30,12 @@
    a different grant from the one this site asks for. The panel says so rather
    than implying the list is everything.
 
-   SHORTS ARE MISSING, ON PURPOSE AND NOT ON OURS. The worker's /yt endpoint
-   drops anything under 45 seconds, because it was written to find videos worth
-   studying for structure. That filter is right there and wrong here, so the
-   panel tells the reader what is not in the list instead of letting them count
-   wrong.
+   WHICH VIDEOS. The worker's /yt endpoint was written to find videos worth
+   studying: the best ones, nothing under 45 seconds. all=1 asks for the newest
+   fifty instead, Shorts too. The panel says in words which of the two it got.
 
    GOES WITH: trends-nav.js (the rail row and the #/posted route), trends.html
-   (loads this), sw.js (cache bump). ai-worker.js is UNCHANGED.
+   (loads this), ai-worker.js (/yt).
    ========================================================================== */
 (function () {
   'use strict';
@@ -169,8 +167,8 @@
     S.busy = t('st_post_looking', 'Looking up the channel…');
     S.err = ''; S.videos = null;
     paint();
-    window.ncOnceADay('yt12:' + name.trim().toLowerCase(), function () {        /* once a day: a search costs a hundredth of the site's day */
-      return fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=12')
+    window.ncOnceADay('ytall:' + name.trim().toLowerCase(), function () {        /* once a day: a search costs a hundredth of the site's day */
+      return fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=12&all=1')
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
     }, function (res) { return res.ok && !!res.j.channel && (res.j.videos || []).length > 0; })      /* an empty list may be a bad minute: not kept */
       .then(function (res) {
@@ -182,6 +180,7 @@
         }
         S.chan = res.j.channel;
         S.videos = res.j.videos || [];
+        S.all = !!res.j.all;      /* a worker from before this knows only the most-watched twelve */
         paint();
       })
       .catch(function (e) {
@@ -364,8 +363,13 @@
       host.appendChild(c);
     }
 
+    /* What is in the list, in words: it is not always the whole channel. */
+    if (S.videos.length) host.appendChild(el('p', 'ncpost-msg', esc(S.all
+      ? 'These are your ' + S.videos.length + ' newest videos, Shorts too.'
+      : 'These are the ' + S.videos.length + ' most-watched of your last 50 videos, without Shorts.')));
+
     if (!S.videos.length) {
-      host.appendChild(el('p', 'ncpost-msg', esc(t('st_post_none',
+      host.appendChild(el('p', 'ncpost-msg', S.all ? 'This channel has no public videos yet.' : esc(t('st_post_none',
         'Nothing came back for that channel that is longer than 45 seconds.'))));
       return;
     }
@@ -399,7 +403,7 @@
     box.innerHTML =
       '<h1 data-t="st_post_h">' + esc(t('st_post_h', 'What you have posted')) + '</h1>' +
       '<p class="lede" data-t="st_post_p">' + esc(t('st_post_p',
-        'Every video on your channel with the numbers it earned, a mark out of ten you give it ' +
+        'Your videos, each with the numbers it earned, a mark out of ten you give it ' +
         'yourself, and what the AI thinks would make the next one better. The mark is yours — ' +
         'a model reading a title and a view count is guessing, and you know which one you ' +
         'rushed.')) + '</p>' +

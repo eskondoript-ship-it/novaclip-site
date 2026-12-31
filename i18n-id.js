@@ -1719,6 +1719,7 @@
  "🚗 Vehicles": "🚗 Kendaraan",
  "Lessons you have": "Pelajaran yang kamu punya",
  "Put it back": "Pasang lagi",
+ "This channel has no public videos yet.": "Channel ini belum punya video publik.",
  "Since the channel began": "Sejak channel ini dibuat",
  "Above 100% means that people watched that part again.": "Di atas 100% berarti orang menonton ulang bagian itu.",
  "Loading the older videos…": "Memuat video yang lebih lama…",
@@ -2610,6 +2611,8 @@
     /* Studio's numbers */
     { re: new RegExp("^The older videos did not load\\. These are the newest (\\d+) of (\\d+)\\.$"), id: "Video yang lebih lama tidak bisa dimuat. Ini $1 yang terbaru dari $2." },
     { re: new RegExp("^These are the newest (\\d+) of (\\d+) videos\\.$"), id: "Ini $1 video terbaru dari $2." },
+    { re: new RegExp("^These are your (\\d+) newest videos, Shorts too\\.$"), id: "Ini $1 video terbarumu, termasuk Shorts." },
+    { re: new RegExp("^These are the (\\d+) most-watched of your last 50 videos, without Shorts\\.$"), id: "Ini $1 video yang paling banyak ditonton dari 50 video terakhirmu, tanpa Shorts." },
     { re: new RegExp("^last (\\d+) days$"), id: "$1 hari terakhir" },
     { re: new RegExp("^Straight from your channel, for the (\\d+) days ending yesterday\\. Today is left out because it is still counting\\.$"), id: "Langsung dari channel-mu, untuk $1 hari sampai kemarin. Hari ini tidak dihitung karena masih berjalan." },
     { re: new RegExp("^No views in the last (\\d+) days, so there is nothing to chart yet\\. Upload something and come back\\.$"), id: "Tidak ada tayangan dalam $1 hari terakhir, jadi belum ada grafiknya. Unggah sesuatu lalu kembali." },
