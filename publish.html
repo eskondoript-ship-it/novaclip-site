@@ -563,11 +563,8 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
          timeline and the whole feature reads as doing nothing — which is
          exactly how it read. The title, description and tags go too, so the
          finished edit arrives ready to post. */
-      window.NC_AI_EDIT.stash(steps, about, file, {
-        title: $('title').value.trim(),
-        description: $('desc').value,
-        tags: tags.slice()
-      });
+      window.NC_AI_EDIT.stash(steps, about, file, words(), dur);
+      planned = true;
       $('planOut').insertAdjacentHTML('beforeend',
         '<div class="pstep" style="border-color:rgba(124,92,255,.45)"><div class="t">→</div><div class="d">' +
         '<a class="go" style="display:inline-block;text-decoration:none" href="editor.html">' +
@@ -588,7 +585,12 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   };
 
   /* ---- 4. the words ------------------------------------------------------ */
+  /* What the plan takes along, and whether one was made here: step 4 comes after
+     step 3, so the waiting plan is given the words again whenever they change. */
+  let planned = false;
+  const words = () => ({ title: $('title').value.trim(), description: $('desc').value, tags: tags.slice() });
   function counts() {
+    if (planned) window.NC_AI_EDIT.words(words());
     const t = $('title').value.length, d = $('desc').value.length;
     const tg = tags.join(',').length;
     $('cTitle').textContent = t + ' / 100';

@@ -60,7 +60,35 @@
     return el;
   }
 
+  /* A PLAN CAME WITH ITS OWN VIDEO, and something else is open. "There is a clip
+     on the timeline" was taken to mean "that is the clip the plan is about", so
+     everybody who had a project already saw their old video cut and titled, and
+     the new one never arrived. */
+  function stage() {
+    var st = window.__ncStore.getState(), name = plan.clip && plan.clip.name ? String(plan.clip.name) : '', ids = {};
+    if (!name || !(st.clips.length || st.assets.length)) return { which: '', here: false };
+    st.assets.forEach(function (a) { if (a.name === name) ids[a.id] = 1; });
+    return { which: name, here: st.clips.some(function (c) { return c.assetId && ids[c.assetId]; }) };
+  }
+  /* The video first: with none there, the open project stays as it is. */
+  function ownProject() {
+    window.NC_AI_EDIT.getClip().then(function (file) {
+      if (!file) return noClip('Your open project was not changed. Add the video to a new project here, then press this again. The plan is kept for an hour.', offer);
+      if (!window.__ncNewProject || window.__ncNewProject() === false) return;      /* it has said why */
+      run();
+    });
+  }
+  function noClip(text, again) {
+    card('<h4>No clip came across <button class="x">&times;</button></h4>' +
+      '<p>' + text + '</p>' +
+      '<div class="row"><button id="ncaeGo">Try again</button>' +
+      '<button class="alt" id="ncaeNo">Close</button></div>');
+    document.getElementById('ncaeGo').onclick = again;
+    document.getElementById('ncaeNo').onclick = close;
+  }
+
   function offer() {
+    var on = stage(), which = on.which, here = on.here;
     var n = plan.steps.length;
     var auto = plan.steps.filter(function (s) {
       return window.NC_AI_EDIT.tools.indexOf(String(s.tool || '').toLowerCase().trim()) >= 0;
@@ -72,11 +100,15 @@
       (auto ? '<b style="color:#EAF2FF">' + auto + '</b> can be applied to your timeline now; the rest need a ' +
               'choice only you can make, and it will say which.'
             : 'All of them need a choice only you can make — it will say which, and open the right tab.') +
-      '</p>' +
-      '<div class="row"><button id="ncaeGo">Apply to my timeline</button>' +
+      '</p>' + (which ? '<p>The plan is for the video <b style="color:#EAF2FF" translate="no">' + esc(which) + '</b>. ' +
+        (here ? 'It is on your timeline already.' : 'Your open project is something else, so the video gets a project of its own. The open one is kept in your project list.') + '</p>' : '') +
+      '<div class="row">' + (which && !here ? '<button id="ncaeGo">New project with this video</button><button class="alt" id="ncaeOpen">Use the open project</button>'
+        : '<button id="ncaeGo">Apply to my timeline</button>') +
       '<button class="alt" id="ncaeNo">Not now</button></div>'
     );
-    document.getElementById('ncaeGo').onclick = run;
+    var go = document.getElementById('ncaeGo'), op = document.getElementById('ncaeOpen');
+    go.onclick = which && !here ? ownProject : run;
+    if (op) op.onclick = run;
     document.getElementById('ncaeNo').onclick = function () { close(); };
   }
 
@@ -91,16 +123,10 @@
            '<p>Putting the video on the timeline, then applying the plan.</p>');
       window.NC_AI_EDIT.getClip().then(function (file) {
         if (!file) {
-          card('<h4>No clip came across <button class="x">&times;</button></h4>' +
-            '<p>The timeline is empty and no video was handed over with the plan. Import your ' +
-            'video here, then press this again — the plan is kept for an hour.</p>' +
-            '<div class="row"><button id="ncaeGo">Try again</button>' +
-            '<button class="alt" id="ncaeNo">Close</button></div>');
-          document.getElementById('ncaeGo').onclick = run;
-          document.getElementById('ncaeNo').onclick = close;
-          return;
+          return noClip('The timeline is empty and no video was handed over with the plan. Import your ' +
+            'video here, then press this again — the plan is kept for an hour.', run);
         }
-        window.NC_AI_EDIT.importClip(file).then(function (ok) {
+        window.NC_AI_EDIT.importClip(file, plan.clip && plan.clip.duration).then(function (ok) {
           if (!ok) {
             card('<h4>The clip would not load <button class="x">&times;</button></h4>' +
               '<p>The video came across but the editor could not open it. Import it by hand and ' +
@@ -108,7 +134,8 @@
             document.getElementById('ncaeGo').onclick = run;
             return;
           }
-          window.NC_AI_EDIT.dropClip();
+          /* only when the project has the file: it was gone if the page was left at once */
+          (window.__ncSaveNow ? window.__ncSaveNow() : Promise.resolve()).then(function () { window.NC_AI_EDIT.dropClip(); });
           setTimeout(run, 250);
         });
       });
@@ -271,8 +298,9 @@
     if (!plan) return;
     var tries = 0;
     var t = setInterval(function () {
-      if (window.__ncStore) { clearInterval(t); offer(); return; }
-      if (++tries > 40) clearInterval(t);
+      /* and for the last project to be back on the screen: the card depends on it */
+      if (window.__ncStore && !(window.__ncLoading && window.__ncLoading())) { clearInterval(t); offer(); return; }
+      if (++tries > (window.__ncStore ? 240 : 40)) clearInterval(t);
     }, 250);
   }
 

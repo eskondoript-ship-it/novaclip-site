@@ -1477,6 +1477,8 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       };
       /* For editor-timelines.js: keep what is on the screen; false when it was not. */
       window.__ncKeep = function () { return save(); };
+      /* For a plan that brings its own video (ai-edit-panel.js); false when the open project could not be kept. */
+      window.__ncNewProject = function () { return newProject(); };
       function snapKey(id) { return PRE + id; }
       function readSnap(id) {
         try { return JSON.parse(localStorage.getItem(snapKey(id)) || 'null'); } catch (e) { return null; }

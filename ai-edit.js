@@ -93,7 +93,7 @@
 
   /* Put the clip on the timeline exactly as an import would: an asset, then a
      clip made from it, through the store's own two actions. */
-  function importClip(file) {
+  function importClip(file, known) {
     return new Promise(function (done) {
       var url = URL.createObjectURL(file);
       var v = document.createElement('video');
@@ -101,6 +101,8 @@
       var settled = false;
       function go(dur, w, h) {
         if (settled) return; settled = true;
+        dur = dur > 0 && isFinite(dur) ? dur : known > 0 ? +known : 0;
+        if (!dur) { dur = 15; try { window.NC_CORE.say('The length of this video could not be read, so it was put on as 15 seconds. If it is longer, add it again from Media.', 9000); } catch (e) {} }
         var s = store();
         if (!s) return done(false);
         var st = s.getState();
@@ -113,13 +115,18 @@
         done(true);
       }
       v.onloadedmetadata = function () {
-        /* A WebM with no duration header reports Infinity; the editor's own
-           probe handles that and so does this. */
-        var d = v.duration;
-        go(isFinite(d) && d > 0 ? d : 15, v.videoWidth || 1920, v.videoHeight || 1080);
+        /* A recording made in a browser has no length in its header and reports
+           Infinity until its end has been seen. Going past the end shows it
+           (the AI Editor page does the same); it was written down as 15 seconds
+           and the rest could not be reached. */
+        function end() { go(v.duration, v.videoWidth || 1920, v.videoHeight || 1080); }
+        if (isFinite(v.duration) && v.duration > 0) return end();
+        v.ondurationchange = function () { if (isFinite(v.duration) && v.duration > 0) end(); };
+        try { v.currentTime = 1e101; } catch (e) { end(); }
+        setTimeout(end, 8000);
       };
-      v.onerror = function () { go(15, 1920, 1080); };
-      setTimeout(function () { go(15, 1920, 1080); }, 6000);
+      v.onerror = function () { if (!settled) { settled = true; done(false); } };
+      setTimeout(function () { if (!v.videoWidth) go(0, 1920, 1080); }, 20000);
       v.src = url;
     });
   }
@@ -128,15 +135,23 @@
   /* meta is the title, description and tags the AI Editor page wrote — carried
      so the finished edit can be handed over ready to post rather than sending
      somebody back to another tab to copy three fields. */
-  function stash(plan, about, file, meta) {
+  function stash(plan, about, file, meta, length) {
     try {
       localStorage.setItem(KEY, JSON.stringify({
         steps: plan, about: about || '', meta: meta || null,
-        clip: file ? { name: file.name, size: file.size } : null, at: Date.now()
+        clip: file ? { name: file.name, size: file.size, duration: length > 0 ? length : 0 } : null, at: Date.now()
       }));
     } catch (e) { return false; }
     if (file) { try { putClip(file); } catch (e) {} }
     return true;
+  }
+  /* The words can be written after the plan, which is the order of the page: the
+     waiting plan gets them, with everything else about it left as it was. */
+  function words(meta) {
+    var p = pending();
+    if (!p) return false;
+    p.meta = meta;
+    try { localStorage.setItem(KEY, JSON.stringify(p)); return true; } catch (e) { return false; }
   }
   function pending() {
     try {
@@ -469,7 +484,7 @@
   }
 
   window.NC_AI_EDIT = {
-    stash: stash, pending: pending, clear: clearPending,
+    stash: stash, words: words, pending: pending, clear: clearPending,
     apply: apply, restore: restore,
     getClip: getClip, dropClip: dropClip, importClip: importClip,
     tools: Object.keys(DO), needsYou: Object.keys(HANDS),
