@@ -428,11 +428,17 @@ ul.goals .del:hover{color:#FF8A9B}
   var KEY = 'nc_study_goals';
   var list = $('goals');
 
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function read() {
     /* only what is really a goal: one empty entry used to stop the whole page */
     try {
       var a = JSON.parse(localStorage.getItem(KEY) || '[]');
-      return Array.isArray(a) ? a.filter(function (g) { return g && typeof g.text === 'string'; }) : [];
+      a = Array.isArray(a) ? a.filter(function (g) { return g && typeof g.text === 'string'; }) : [];
+      /* a name of its own for each: a row number means another task once a second tab changed the list */
+      var bare = a.filter(function (g) { return !g.id; });
+      bare.forEach(function (g) { g.id = newId(); });
+      if (bare.length) write(a);
+      return a;
     } catch (e) { return []; }
   }
   function write(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
@@ -448,7 +454,7 @@ ul.goals .del:hover{color:#FF8A9B}
       list.appendChild(d);
       return;
     }
-    items.forEach(function (it, i) {
+    items.forEach(function (it) {
       var li = document.createElement('li');
       if (it.done) li.className = 'tick';
 
@@ -457,7 +463,7 @@ ul.goals .del:hover{color:#FF8A9B}
       box.className = 'box';
       box.innerHTML = it.done ? '&#10003;' : '';
       box.setAttribute('aria-label', (it.done ? 'Mark unfinished: ' : 'Mark finished: ') + it.text);
-      box.onclick = function () { var a = read(); a[i].done = !a[i].done; write(a); draw(); };
+      box.onclick = function () { var a = read(); a.forEach(function (g) { if (g.id === it.id) g.done = !it.done; }); write(a); draw(); };
 
       /* textContent, not innerHTML — this is typed by a person and goes
          straight back onto the page. */
@@ -470,7 +476,7 @@ ul.goals .del:hover{color:#FF8A9B}
       del.className = 'del';
       del.innerHTML = '&times;';
       del.setAttribute('aria-label', 'Remove: ' + it.text);
-      del.onclick = function () { var a = read(); a.splice(i, 1); write(a); draw(); };
+      del.onclick = function () { write(read().filter(function (g) { return g.id !== it.id; })); draw(); };
 
       li.append(box, t, del);
       list.appendChild(li);
@@ -482,13 +488,14 @@ ul.goals .del:hover{color:#FF8A9B}
     var v = box.value.trim();
     if (!v) return;
     var a = read();
-    a.push({ text: v.slice(0, 90), done: false });
+    a.push({ id: newId(), text: v.slice(0, 90), done: false });
     write(a);
     box.value = '';
     draw();
   }
   $('goalAdd').onclick = add;
   $('goalIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') add(); });
+  window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) draw(); });
   draw();
 
   /* ==========================================================================
