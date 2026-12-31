@@ -3345,6 +3345,18 @@
      Not '#/studio' either, despite the label: in this rail Studio is the
      analytics panel. '#/' is the page the site rail means when it says
      Studio. */
+  /* A tool that is hidden and kept goes on playing, with its Stop button hidden
+     too. So whatever plays in it is paused, frames within the frame included. */
+  function hush(root) {
+    [].forEach.call(root.querySelectorAll('iframe'), function (f) {
+      try {
+        var w = f.contentWindow, st = w.__ncStore && w.__ncStore.getState();
+        if (st && st.isPlaying) { if (st.setPlaying) st.setPlaying(false); else w.__ncStore.setState({ isPlaying: false }); }
+        [].forEach.call(w.document.querySelectorAll('video,audio'), function (m) { if (!m.paused) m.pause(); });
+        hush(w.document);
+      } catch (e) {}
+    });
+  }
   function leaveFull() {
     if (!document.documentElement.classList.contains('nc-x-full')) return;
     location.hash = '#/';
@@ -3550,6 +3562,7 @@
       document.documentElement.classList.remove('nc-x-open');
       document.documentElement.classList.remove('nc-x-full');
       box.style.display = 'none';
+      hush(box);
       /* Hidden, not removed, so nothing waits. But the next press may leave
          the page altogether, so the save starts now. */
       try { if (!leaving && editorFrame(box)) editorFrame(box).contentWindow.__ncSaveNow(); } catch (e) {}
