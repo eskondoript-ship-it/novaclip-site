@@ -335,14 +335,25 @@ const showHandle = (h) => h.slice(0, 2) + '-' + h.slice(2, 6) + '-' + h.slice(6)
 /* Sixteen characters from an alphabet of thirty-two is eighty bits: long
    enough that the stored hash cannot be walked back by trying them all, which
    is not true of the eight-character code. */
-async function newRecovery(env, code) {
+/* `hold`: the one before goes on working until the page says that the new one is on the
+   screen (recoverySeen). On mobile data the answer is sometimes lost, and then the only
+   code somebody had written down was already dead. recof: is the newest first. */
+async function newRecovery(env, code, hold) {
   const raw = randomFrom(CODE_ALPHABET, 16);
   const h = await sha256Hex('nc-recovery|' + raw);
-  const old = await env.DB.get('recof:' + code);
+  const old = String((await env.DB.get('recof:' + code)) || '').split(',').filter(Boolean);
+  const all = hold ? [h].concat(old) : [h], gone = hold ? all.splice(3, all.length - 4) : old;
   await env.DB.put('rec:' + h, code);
-  await env.DB.put('recof:' + code, h);
-  if (old) await env.DB.delete('rec:' + old);
+  await env.DB.put('recof:' + code, all.join(','));
+  for (const x of gone) await env.DB.delete('rec:' + x);
   return 'NOVA-' + raw.match(/.{4}/g).join('-');
+}
+
+async function recoverySeen(env, code) {
+  const all = String((await env.DB.get('recof:' + code)) || '').split(',').filter(Boolean);
+  if (all.length < 2) return;
+  await env.DB.put('recof:' + code, all[0]);
+  for (const x of all.slice(1)) await env.DB.delete('rec:' + x);
 }
 
 /* Made the first time it is needed, so an account that never uses the
@@ -3025,8 +3036,9 @@ async function handle(request, env, ctx, tally) {
     if (path === '/account/recovery' && request.method === 'POST') {
       const code = await proves(env, body);
       if (!code) return wrongKey(env, String(body.key || ''));
+      if (body.seen === true) { await recoverySeen(env, code); return json({ ok: true }); }
       if (await rateLimited(env, 'recov:' + code, 5000)) return json({ error: 'slow down' }, 429);
-      return json({ ok: true, recovery: await newRecovery(env, code) });
+      return json({ ok: true, recovery: await newRecovery(env, code, body.hold === true), held: body.hold === true || undefined });
     }
 
     if (path === '/account/handle' && request.method === 'POST') {
@@ -3225,7 +3237,7 @@ async function handle(request, env, ctx, tally) {
       } catch (e) {}
       for (const c of numbers) await drop('cert:' + c);
       const rec = await env.DB.get('recof:' + code), h = await env.DB.get('hof:' + code), kid = await env.DB.get('kid:a:' + code);
-      if (rec) await drop('rec:' + rec);
+      for (const x of String(rec || '').split(',')) if (x) await drop('rec:' + x);
       if (h) await drop('hnd:' + h);
       if (kid) await drop('kid:s:' + kid);
       for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
@@ -4131,6 +4143,8 @@ async function handle(request, env, ctx, tally) {
         kidAge: kidNow(minor),
         rules: rules || null,
         hasPin: !!(await env.DB.get('rpin:' + code)),
+        /* asked only by a page that does not know it yet */
+        hasCode: body.rec ? !!(await env.DB.get('recof:' + code)) : undefined,
         /* WHAT THEY PAID FOR, ON WHATEVER DEVICE THEY SIGN IN FROM. This is
            the half of the webhook that the buyer actually feels: the grant is
            written against the account, and this is where any device picks it

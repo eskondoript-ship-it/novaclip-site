@@ -31,6 +31,19 @@
       window.__ncNoStorage = true;
     } catch (e) {}
   });
+  /* Every page has a stand-in of its own, further up, which came first and did not say so. */
+  try { if (!(window.localStorage instanceof Storage)) window.__ncNoStorage = true; } catch (e) {}
+  if (!window.__ncNoStorage || window !== window.top) return;
+  var say = function () {
+    if (!document.body || document.getElementById('ncnostore')) return;
+    var id = typeof lang === 'function' && lang() === 'id', el = document.createElement('p');
+    el.id = 'ncnostore'; el.setAttribute('role', 'status');
+    el.style.cssText = 'position:relative;z-index:2147483647;margin:0;padding:10px 16px;background:#FFE9A8;color:#2A1D00;font:600 14px/1.5 system-ui,sans-serif;text-align:center';
+    el.textContent = id ? 'Browsermu memblokir penyimpanan untuk situs ini, jadi NovaClip lupa kamu di setiap halaman. Izinkan cookie untuk novaclip.org.'
+      : 'Your browser blocks storage for this site, so NovaClip forgets you on every page. Allow cookies for novaclip.org.';
+    document.body.insertBefore(el, document.body.firstChild);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', say); else setTimeout(say, 0);
 })();
 
 /* ============================================================================
@@ -1272,8 +1285,8 @@ const UI_T = {
   ui_su_in: { en:"Sign in", zh:"登录", hi:"साइन इन", es:"Iniciar sesión", ar:"تسجيل الدخول", fr:"Se connecter", bn:"সাইন ইন", pt:"Entrar", ru:"Вход", ur:"سائن اِن", id:"Masuk", de:"Anmelden", ja:"サインイン", tr:"Giriş yap", ko:"로그인", fa:"ورود", uk:"Увійти", it:"Accedi", pl:"Zaloguj się", vi:"Đăng nhập" },
   ui_su_have: { en:"I already have one", zh:"我已经有了", hi:"मेरे पास पहले से है", es:"Ya tengo uno", ar:"لديّ واحد بالفعل", fr:"J'en ai déjà un", bn:"আমার আগে থেকেই আছে", pt:"Já tenho um", ru:"У меня уже есть", ur:"میرے پاس پہلے سے ہے", id:"Saya sudah punya", de:"Ich habe schon eins", ja:"すでに持っています", tr:"Zaten var", ko:"이미 있습니다", fa:"از قبل دارم", uk:"У мене вже є", it:"Ne ho già uno", pl:"Już mam", vi:"Tôi đã có rồi" },
   ui_su_new: { en:"I need to make one", zh:"我需要创建一个", hi:"मुझे बनाना है", es:"Necesito crear uno", ar:"أحتاج إنشاء واحد", fr:"Je dois en créer un", bn:"আমাকে একটা বানাতে হবে", pt:"Preciso de criar um", ru:"Мне нужно создать", ur:"مجھے بنانا ہے", id:"Saya perlu membuatnya", de:"Ich brauche eins", ja:"新しく作ります", tr:"Yeni oluşturmam gerek", ko:"새로 만들어야 합니다", fa:"باید یکی بسازم", uk:"Мені треба створити", it:"Devo crearne uno", pl:"Muszę założyć", vi:"Tôi cần tạo một cái" },
-  ui_su_later: { en:"Not right now", pt:"Agora não" },
-  ui_su_must: { en:"An account keeps your projects — on this device and any other.", pt:"Uma conta guarda os teus projetos — neste aparelho e noutros." },
+  ui_su_later: { en:"Not right now", id:"Nanti saja", pt:"Agora não" },
+  ui_su_must: { en:"An account keeps your projects — on this device and any other.", id:"Akun menyimpan proyekmu, di perangkat ini dan di perangkat lain.", pt:"Uma conta guarda os teus projetos — neste aparelho e noutros." },
   ui_su_skip: { en:"Have a look round first", zh:"先四处看看", hi:"पहले थोड़ा देख लूँ", es:"Primero echar un vistazo", ar:"أتجوّل أولًا", fr:"Je regarde d'abord", bn:"আগে একটু ঘুরে দেখি", pt:"Ver primeiro", ru:"Сначала осмотрюсь", ur:"پہلے دیکھ لوں", id:"Lihat-lihat dulu", de:"Erst mal umsehen", ja:"まず見てみる", tr:"Önce bir bakayım", ko:"먼저 둘러보기", fa:"اول یک نگاهی می‌اندازم", uk:"Спершу роззирнуся", it:"Prima do un'occhiata", pl:"Najpierw się rozejrzę", vi:"Xem quanh trước đã" },
   ui_su_both: { en:"Both boxes, please.", zh:"两个都要填。", hi:"दोनों भरें।", es:"Rellena las dos casillas.", ar:"املأ الحقلين من فضلك.", fr:"Les deux champs, s'il te plaît.", bn:"দুটো ঘরই পূরণ করো।", pt:"Preenche os dois campos.", ru:"Заполни оба поля.", ur:"دونوں خانے بھریں۔", id:"Isi kedua kolomnya.", de:"Bitte beide Felder.", ja:"両方の欄を入力してください。", tr:"Lütfen iki alanı da doldur.", ko:"두 칸 모두 입력해 주세요.", fa:"لطفاً هر دو کادر را پر کن.", uk:"Заповни обидва поля.", it:"Compila entrambi i campi.", pl:"Wypełnij oba pola.", vi:"Vui lòng điền cả hai ô." },
   ui_su_wait: { en:"One moment…", zh:"请稍候…", hi:"एक पल…", es:"Un momento…", ar:"لحظة…", fr:"Un instant…", bn:"এক মুহূর্ত…", pt:"Um momento…", ru:"Минутку…", ur:"ایک لمحہ…", id:"Sebentar…", de:"Einen Moment…", ja:"少々お待ちください…", tr:"Bir saniye…", ko:"잠시만요…", fa:"یک لحظه…", uk:"Хвилинку…", it:"Un attimo…", pl:"Chwileczkę…", vi:"Chờ một chút…" },
@@ -3207,7 +3220,7 @@ function ncPhoneItems() {
   /* Mapped in the order written above, not the order of the rail — this is a
      shortlist with its own priorities, and Profile belongs at the end of it
      rather than buried in the middle where NC_NAV keeps it. */
-  return NC_PHONE_NAV
+  return (ncIsParent() ? ['parent.html'].concat(NC_PHONE_NAV.filter((h) => h !== 'parent.html')) : NC_PHONE_NAV)
     .map(href => flat.find(i => i[0] === href))
     .filter(Boolean);
 }
@@ -6134,11 +6147,14 @@ async function ncSignIn(recovery) {
 
 /* A new recovery code. The server keeps only its hash, so it can be shown
    once and never looked up again; asking for another ends this one. */
+/* Whether the server kept the code before. One from before this did not, and to it a second
+   call is a wish for yet another code. */
+let ncCodeHeld = false;
 function ncNewRecovery() {
   return ncNeedAccount().then(function (a) {
     return ncApi('/account/recovery', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: a.code, key: a.key }) });
-  }).then(function (r) { ncNamed(ncGet('nc_data_of')); return r.recovery; });
+      body: JSON.stringify({ code: a.code, key: a.key, hold: true }) });
+  }).then(function (r) { ncNamed(ncGet('nc_data_of')); ncCodeHeld = r.held === true; return r.recovery; });
 }
 window.ncNewRecovery = ncNewRecovery;
 
@@ -6182,18 +6198,24 @@ function ncRotateKey(told) {
     ncRecoveryCard(out.recovery, out.names);
   }).catch(function () {});
 }
-function ncRecoveryCard(code, names) {
-  if (!code || !document.body || document.getElementById('ncreccard')) return;
-  ncNamed(ncGet('nc_data_of'));
+/* THE RECOVERY CODE, in one card for every place that makes one. `made`: an ordinary new
+   code, and not the new lock. It stays until "I wrote it down"; answers then. */
+function ncRecoveryCard(code, names, made) {
+  return new Promise(function (closed) {
+  if (!code || !document.body || document.getElementById('ncreccard')) return closed(false);
+  ncNamed(ncGet('nc_data_of')); ncPut('nc_has_code', '1');
   const el = document.createElement('div');
   el.id = 'ncreccard';
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ncrect');
-  el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(4,8,16,.72)';
-  el.innerHTML = '<div style="max-width:420px;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:22px;font:15px/1.55 system-ui,sans-serif">' +
-    '<h2 id="ncrect" style="margin:0 0 8px;font-size:1.15rem">We gave your account a new lock</h2>' +
-    '<p style="margin:0 0 12px">Your old NovaClip code could be seen by other people, so it does not open your account any more. Nothing you made is lost. ' +
-    'This is your new recovery code. Write it down and do not share it: it is how you get back in on another device.</p>' +
-    '<code id="ncreccode" style="display:block;font-size:1.05rem;letter-spacing:.04em;padding:12px;border-radius:10px;background:#05070E;text-align:center;user-select:all"></code>' +
+  el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;overflow:auto;padding:20px;background:rgba(4,8,16,.72)';
+  const side = 'flex:1 1 130px;min-height:44px;border:1px solid rgba(255,255,255,.3);border-radius:12px;background:transparent;color:#EAF2FF;font:600 14px system-ui;cursor:pointer';
+  el.innerHTML = '<div style="margin:auto;box-sizing:border-box;width:100%;max-width:420px;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:22px;font:15px/1.55 system-ui,sans-serif">' +
+    '<h2 id="ncrect" style="margin:0 0 8px;font-size:1.15rem;color:#EAF2FF">' + (made ? 'This is your recovery code' : 'We gave your account a new lock') + '</h2>' +
+    '<p style="margin:0 0 12px">' + (made ? 'It is the only way back in if you forget your password. It is shown once, here. Write it down and do not share it: whoever has it can open your account.'
+      : 'Your old NovaClip code could be seen by other people, so it does not open your account any more. Nothing you made is lost. ' +
+    'This is your new recovery code. Write it down and do not share it: it is how you get back in on another device.') + '</p>' +
+    '<code id="ncreccode" translate="no" style="display:block;font-size:1.05rem;letter-spacing:.04em;padding:12px;border-radius:10px;background:#05070E;color:#EAF2FF;text-align:center;user-select:all"></code>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button type="button" id="ncreccopy" style="' + side + '">Copy</button><button type="button" id="ncrecpic" style="' + side + '">Save as a picture</button></div>' +
     '<button type="button" id="ncrecok" style="margin-top:14px;width:100%;min-height:44px;border:0;border-radius:12px;background:#00F0FF;color:#04121a;font:700 15px system-ui;cursor:pointer">I wrote it down</button></div>';
   document.body.appendChild(el);
   document.getElementById('ncreccode').textContent = code;
@@ -6217,8 +6239,46 @@ function ncRecoveryCard(code, names) {
     document.getElementById('ncrecok').before(row);
   });
   const ok = document.getElementById('ncrecok');
-  ok.onclick = function () { el.remove(); };
+  ok.onclick = function () { el.remove(); const line = document.getElementById('ncnocode'); if (line) line.remove(); closed(true); };
   ok.focus();
+  document.getElementById('ncreccopy').onclick = function () {
+    const b = this, sel = function () { const g = getSelection(), a = document.createRange(); a.selectNodeContents(document.getElementById('ncreccode')); g.removeAllRanges(); g.addRange(a); };
+    Promise.resolve().then(function () { return navigator.clipboard.writeText(code); }).then(function () { b.textContent = 'Copied'; }, function () { sel(); });
+  };
+  document.getElementById('ncrecpic').onclick = function () {
+    const k = document.createElement('canvas'), g = k.getContext('2d'); k.width = 900; k.height = 420;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 420); g.fillStyle = '#111'; g.textAlign = 'center';
+    g.font = '700 40px system-ui,sans-serif'; g.fillText('NovaClip', 450, 100);
+    g.font = '28px system-ui,sans-serif'; g.fillText('@' + ncLoginName(), 450, 160);
+    g.font = '700 42px monospace'; g.fillText(code, 450, 260);
+    g.font = '24px system-ui,sans-serif'; g.fillText(lang() === 'id' ? 'Kode pemulihan. Jangan dibagikan.' : 'Recovery code. Do not share it.', 450, 340);
+    const a = document.createElement('a'); a.href = k.toDataURL('image/png'); a.download = 'novaclip-recovery-code.png'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  });
+}
+/* Makes one and shows it. The code before it goes on working until this one is on the
+   screen. Answers whether the card was shown. */
+window.ncMakeCode = async function () {
+  const code = await ncNewRecovery(), card = ncRecoveryCard(code, null, true);
+  const seen = (n) => ncApi('/account/recovery', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: ncCode(), key: ncKey(), seen: true }) })
+    .catch(function () { if (n < 3) setTimeout(function () { seen(n + 1); }, 6000); });
+  if (ncCodeHeld && document.getElementById('ncreccard')) seen(0);
+  return card;
+};
+/* A quiet line on Home and Profile for an account that never made one: without it a
+   forgotten password closes the account for good. */
+function ncNoCodeLine() {
+  if (!/(^|\/)(index\.html|profile\.html)?$/.test(location.pathname) || document.getElementById('ncnocode') || !ncLoginName() || !ncKey()) return;
+  const at = document.querySelector('#inBox') || document.querySelector('.hero');
+  if (!at) return;
+  const el = document.createElement('p'); el.id = 'ncnocode';
+  el.style.cssText = (at.id === 'inBox' ? 'margin:0 0 14px' : 'margin:12px 16px 0') + ';padding:4px 14px;border:1px solid rgba(128,128,128,.5);border-radius:12px;font-size:.9rem;line-height:1.5';
+  const t = document.createElement('span'), b = document.createElement('button');
+  t.textContent = 'You do not have a recovery code yet.'; b.type = 'button'; b.textContent = 'Make one now';
+  b.style.cssText = 'background:none;border:0;min-height:44px;padding:0 6px;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer';
+  b.onclick = function () { b.disabled = true; ncMakeCode().catch(function (e) { t.textContent = e.message; }).then(function () { b.disabled = false; }); };
+  el.appendChild(t); el.appendChild(b);
+  if (at.id === 'inBox') at.insertBefore(el, at.firstChild); else at.parentNode.insertBefore(el, at);
 }
 /* The key a request was made with. */
 function ncKeyIn(opts) {
@@ -7308,6 +7368,13 @@ function ncScreenTime() {
   const FREE = /(^|\/)(parent|shield|report|privacy|terms|privacy-id|privacy-pt|terms-id|pricing|verify|offline|404)\.html$/i.test(ncPagePath());
 
   let last = Date.now();
+  /* THE SAME SECOND IS COUNTED ONCE. Two windows side by side each added their own, and an
+     hour's limit was over in half an hour. nc_st_last is up to when any window has counted. */
+  function fresh(now) {
+    const by = get('nc_st_last', 0), from = by > last && by <= now ? by : last;
+    last = now; set('nc_st_last', now);
+    return Math.max(0, Math.min(now - from, 10000));             // a sleeping laptop must not bill hours
+  }
   function tick() {
     const now = Date.now();
 
@@ -7335,14 +7402,16 @@ function ncScreenTime() {
       unlockScreen();
       badge.style.display = 'none';
       const on = !document.hidden && ((now - lastTouch) < NC_ST_IDLE || ncMediaPlaying());
-      const d = Math.min(now - last, 10000);
-      last = now;
-      if (on) { ncStLog(d, 0); try { ncStreakCheck(); } catch (e) {} }
+      if (!on) last = now;
+      if (on) { ncStLog(fresh(now), 0); try { ncStreakCheck(); } catch (e) {} }
       set('nc_st_used', 0);
       return;
     }
 
-    const lockUntil = get('nc_st_lock', 0);
+    let lockUntil = get('nc_st_lock', 0);
+    /* A break is fifteen minutes. One that ends later than that was written while this
+       device's clock was wrong, and stood there for days. */
+    if (lockUntil - now > NC_ST_BREAK) { lockUntil = now + NC_ST_BREAK; set('nc_st_lock', lockUntil); }
 
     if (now < lockUntil) {
       lockScreen(lockUntil);
@@ -7364,9 +7433,8 @@ function ncScreenTime() {
        watching video on the site is using the site. */
     const active = !document.hidden &&
       ((now - lastTouch) < NC_ST_IDLE || ncMediaPlaying());
-    const delta = Math.min(now - last, 10000);   // a sleeping laptop must not bill hours
-    last = now;
-    if (!active) { badge.style.display = 'none'; return; }
+    if (!active) { last = now; badge.style.display = 'none'; return; }
+    const delta = fresh(now);
 
     /* A REST ALREADY TAKEN COUNTS. Eighty minutes in the morning and ten in the
        evening used to be a forced break. As long away as the break is, and it starts
@@ -8031,6 +8099,28 @@ function ncIcon(name) {
          'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
 }
 
+/* "THIS ONLY DECIDES WHAT YOU ARE SHOWN FIRST", says the first question of the welcome, and
+   nothing did. For a parent the Family Dashboard is the first row and the first card. */
+function ncIsParent() { try { return localStorage.getItem('nc_role') === 'parent'; } catch (e) { return false; } }
+function ncParentRow() {
+  if (!ncIsParent() || NC_NAV[0].parent) return;
+  for (const g of NC_NAV) {
+    const i = (g.items || []).findIndex((x) => x[0] === 'parent.html');
+    if (i >= 0) { const row = g.items.splice(i, 1)[0]; NC_NAV.unshift({ parent: true, items: [row] }); return; }
+  }
+}
+function ncParentCard() {
+  const at = document.querySelector('.hero');
+  if (!at || !/(^|\/)(index\.html)?$/.test(location.pathname) || !ncIsParent() || document.getElementById('ncparcard')) return;
+  const a = document.createElement('a'), b = document.createElement('b'), s = document.createElement('span');
+  a.id = 'ncparcard'; a.href = 'parent.html';
+  a.style.cssText = 'display:block;margin:16px;padding:16px 18px;border:1px solid var(--nc-line2,rgba(128,128,128,.5));border-radius:16px;background:var(--nc-card,rgba(127,140,255,.12));color:inherit;text-decoration:none;line-height:1.5';
+  b.style.cssText = 'display:block;font-size:1.1rem'; s.style.cssText = 'display:block;font-size:.92rem';
+  b.setAttribute('data-t', 'ui_fam_dash'); b.textContent = tr('ui_fam_dash'); s.setAttribute('data-t', 'wel_role_ps'); s.textContent = tr('wel_role_ps');
+  a.appendChild(b); a.appendChild(s); at.parentNode.insertBefore(a, at);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ncParentCard); else setTimeout(ncParentCard, 0);
+
 function ncNav() {
   const bar = document.querySelector('.sidebar');
   if (!bar || document.getElementById('ncnav')) return;
@@ -8426,6 +8516,7 @@ function ncNav() {
      it" actually asks for. The groups still collapse when somebody clicks a
      header — that is theirs to choose, and the fit runs again after it. */
 
+  ncParentRow();
   NC_NAV.forEach(group => {
     const g = document.createElement('div');
     /* Every group is built open. Which one you are in is shown by the active
@@ -10200,15 +10291,17 @@ window.addEventListener('DOMContentLoaded', () => {
      Nothing here is dismissable and nothing writes a flag that would let the
      next load skip it. The only way out is a different answer, which means
      going back through the question. */
+  /* These three layers scroll: with a phone on its side the card is higher than the screen,
+     and centred without scrolling its top and its links could not be reached. */
   function ncAgeBlocked() {
     if (document.getElementById('ncAgeGate')) return;
     const o = document.createElement('div');
     o.id = 'ncAgeGate';
     o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
     o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.98);color:#EAF2FF;' +
-      'display:flex;align-items:center;justify-content:center;padding:24px;' +
+      'display:flex;overflow-y:auto;padding:24px;' +
       'font-family:Segoe UI,system-ui,sans-serif;backdrop-filter:blur(8px);';
-    o.innerHTML = '<div style="width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
+    o.innerHTML = '<div style="margin:auto;width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
       'border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
       '<h2 style="margin-bottom:10px;font-size:1.4rem">' + tr('ui_age_u_t') + '</h2>' +
       '<p style="color:#7E8AA6;font-size:0.94rem;line-height:1.7">' + tr('ui_age_u_b') + '</p>' +
@@ -10271,8 +10364,8 @@ window.addEventListener('DOMContentLoaded', () => {
     const o = document.createElement('div');
     o.id = 'ncAgeGate';
     o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-labelledby', 'ncAgeQ');
-    o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.96);color:#EAF2FF;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Segoe UI,sans-serif;backdrop-filter:blur(8px);';
-    o.innerHTML = '<div style="width:100%;max-width:360px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
+    o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.96);color:#EAF2FF;display:flex;overflow-y:auto;padding:24px;font-family:Segoe UI,sans-serif;backdrop-filter:blur(8px);';
+    o.innerHTML = '<div style="margin:auto;width:100%;max-width:360px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
       '<h2 id="ncAgeQ" style="margin-bottom:14px;font-size:1.5rem;color:#EAF2FF">' + tr('ui_age_q') + '</h2>' +
       '<div id="ncWheelWrap" style="position:relative">' +
         '<div id="ncWheelBand"></div>' +
@@ -10391,7 +10484,7 @@ window.addEventListener('DOMContentLoaded', () => {
     /* One screen, one outcome. It replaces the card rather than sitting under
        it, so there is no box left to change your mind in. */
     function outcome(title, body, cta) {
-      o.innerHTML = '<div style="width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
+      o.innerHTML = '<div style="margin:auto;width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
         '<h2 style="margin-bottom:10px;font-size:1.4rem">' + title + '</h2>' +
         '<p style="color:#7E8AA6;font-size:0.94rem;line-height:1.7">' + body + '</p>' +
         (cta || '') + '</div>';
@@ -10522,9 +10615,9 @@ window.addEventListener('DOMContentLoaded', () => {
     o.dataset.why = why || '';
     o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
     o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.97);color:#EAF2FF;' +
-      'display:flex;align-items:center;justify-content:center;padding:24px;' +
+      'display:flex;overflow-y:auto;padding:24px;' +
       'font-family:Segoe UI,system-ui,sans-serif;backdrop-filter:blur(8px)';
-    o.innerHTML = '<div style="width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
+    o.innerHTML = '<div style="margin:auto;width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
       'border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
       '<h2 style="margin-bottom:10px;font-size:1.35rem">' + title + '</h2>' +
       '<p style="color:#7E8AA6;font-size:0.94rem;line-height:1.7">' + body + '</p>' +
@@ -10654,7 +10747,8 @@ window.addEventListener('DOMContentLoaded', () => {
     };
     if (age && age < NC_MIN_AGE) tell();
 
-    post('/account/state', { trial: (window.ncOldTrial && ncOldTrial()) || undefined }).then((st) => {
+    post('/account/state', { trial: (window.ncOldTrial && ncOldTrial()) || undefined, rec: ncGet('nc_login') && ncGet('nc_has_code') !== '1' ? 1 : undefined }).then((st) => {
+      if (st.hasCode === true) ncPut('nc_has_code', '1'); else if (st.hasCode === false) ncNoCodeLine();
       if (st.rotate) ncRotateKey(key);
       if (st.now) { try { localStorage.setItem('nc_clock_off', String(Math.abs(st.now - Date.now()) > 60000 ? st.now - Date.now() : 0)); } catch (e) {} }
       if (st.blocked) {
@@ -11164,7 +11258,8 @@ window.addEventListener('DOMContentLoaded', () => {
             '<div class="nccg-row">' +
               '<button class="nccg-save" id="ncParentGo" data-t="wel_par_go">' + tr('wel_par_go') + '</button>' +
             '</div>' +
-            '<button class="nccg-skip" id="ncParentSkip" data-t="wel_par_skip">' + tr('wel_par_skip') + '</button>' +
+            '<button class="nccg-skip" id="ncParentSkip" data-t="wel_par_skip">' + tr('wel_par_skip') + '</button> ' +
+            '<button class="nccg-skip" id="ncParentBack" style="margin-left:16px">' + (lang() === 'id' ? 'Kembali' : 'Back') + '</button>' +
           '</div>' +
 
           /* STEP TWO */
@@ -11344,7 +11439,12 @@ window.addEventListener('DOMContentLoaded', () => {
       done();
       location.href = 'parent.html';
     };
-    document.getElementById('ncParentSkip').onclick = done;
+    document.getElementById('ncParentSkip').onclick = function () { done(); ncParentCard(); };
+    document.getElementById('ncParentBack').onclick = function () {
+      window.ncSetRole('');
+      stepP.hidden = true; step0.hidden = false;
+      try { document.getElementById('ncRoleParent').focus({ preventScroll: true }); } catch (e) {}
+    };
 
     /* Already have one — from an account, or a previous visit that set it
        before this dialog existed. Asking again for something we know is the
@@ -11363,7 +11463,9 @@ window.addEventListener('DOMContentLoaded', () => {
         h2.textContent = tr('wel_cat_hi').replace('{n}', n);
         h2.removeAttribute('data-t');
       }
-      try { document.getElementById('ncCatOwn').focus({ preventScroll: true }); } catch (e) {}
+      /* The heading and not the box under the ten choices: there a phone puts its keyboard
+         over the choices. */
+      try { var hh = document.getElementById('ncCatH2'); hh.tabIndex = -1; hh.style.outline = 'none'; hh.focus({ preventScroll: true }); } catch (e) {}
     }
 
     function saveName() {
@@ -11633,6 +11735,8 @@ window.addEventListener('DOMContentLoaded', () => {
         await (mode === 'new' ? NC_ACCOUNT.register(u, p) : NC_ACCOUNT.login(u, p));
         if (typeof ncPull === 'function') { try { await ncPull(); } catch (e) {} }
         done();
+        /* The same card as on the Profile page. "No email" means this is the only other way in. */
+        if (mode === 'new') await ncMakeCode().catch(function () {});
       } catch (e) {
         var m = (e && e.message) || String(e);
         /* A worker that cannot be reached must not hold the door shut. */

@@ -175,6 +175,22 @@
   /* --------------------------------------------------------------------------
      THE THREE THINGS IT DOES
      -------------------------------------------------------------------------- */
+  /* THE ANSWER WAS LOST, WHICH IS NOT "IT DID NOT WORK". On mobile data the server often did
+     the work and only its answer went missing. Asked by signing in with the new password:
+     that works, or the server says no, or nobody knows. */
+  async function arrived(e, username, authKey) {
+    if (!e || !e.unreachable) throw e;
+    var last = e;
+    for (var i = 0; i < 3; i++) {
+      await new Promise(function (go) { setTimeout(go, i ? 4000 : 1200); });
+      try { return await post('/account/login', { username: username, authKey: authKey }); }
+      catch (x) { last = x; if (!x.unreachable && !/slow down/i.test(x.message)) throw e; }
+    }
+    last = new Error('The connection was lost, so we do not know whether it arrived. Wait a minute, then try to sign in with the new password.');
+    last.unsure = true; last.unreachable = true;
+    throw last;
+  }
+
   async function register(username, password) {
     username = String(username || '').trim().toLowerCase();
     var bad = checkUsername(username) || checkPassword(password, username) || (window.ncNoRoom && window.ncNoRoom());
@@ -188,11 +204,14 @@
        proof — anybody can post any key — but the worst it can do is attach a
        username to an account whose key you already hold, and holding the key
        is holding the account. */
-    var out = await post('/account/register', {
-      username: username, authKey: authKey,
-      key: (typeof window.ncKey === 'function' && window.ncKey()) || undefined,
-      code: (typeof window.ncCode === 'function' && window.ncCode()) || undefined
-    });
+    var out;
+    try {
+      out = await post('/account/register', {
+        username: username, authKey: authKey,
+        key: (typeof window.ncKey === 'function' && window.ncKey()) || undefined,
+        code: (typeof window.ncCode === 'function' && window.ncCode()) || undefined
+      });
+    } catch (e) { out = await arrived(e, username, authKey); if (out.key && !out.code) out.code = await window.ncCodeOf(out.key); }
     /* Projects kept here by somebody who deleted their account go into a new one only when the
        person making it says they are theirs. */
     var whose = '';
@@ -236,9 +255,8 @@
        store the new one without handing out a second salt. */
     var authKey = await derive(oldPassword, s.salt, s.rounds);
     var newAuthKey = await derive(newPassword, s.salt, s.rounds);
-    return post('/account/password', {
-      username: username, authKey: authKey, newAuthKey: newAuthKey
-    });
+    try { return await post('/account/password', { username: username, authKey: authKey, newAuthKey: newAuthKey }); }
+    catch (e) { await arrived(e, username, newAuthKey); return { ok: true }; }
   }
 
   function remember(out, username, whose) {
