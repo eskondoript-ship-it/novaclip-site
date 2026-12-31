@@ -77,8 +77,15 @@
     '/publish':    { label: 'the AI Editor',        guide: 'publish.html' },
     '/photo':      { label: 'the Photo editor',     guide: 'photo.html' },
     '/hype':       { label: 'Hype Lab',             guide: 'hype.html' },
-    '/studio':     { label: 'Studio',               guide: 'analytics.html' }
+    '/ai-editor':  { label: 'the AI Editor',        guide: 'editor.html' }
   };
+  /* Every other screen by the name it has in the menu, from the menu's own
+     table: a row added there and not here was called "Studio home" and got
+     Trend Spotter's steps. */
+  function studioPanel(hash) {
+    var all = (window.NC_TRENDS_NAV && window.NC_TRENDS_NAV.panels) || {};
+    return ROUTES[hash] || (all[hash] ? { label: all[hash].label, guide: '', bg: 'trends.html' } : ROUTES['/']);
+  }
 
   /* What a page is called in a sentence. Anything missing falls back to the
      page's own <h1> and then to the filename, so a new page is never nameless
@@ -260,7 +267,7 @@
     /* 2. A Studio route. */
     if (/trends\.html/.test(file)) {
       var hash = (location.hash || '#/').replace(/^#/, '') || '/';
-      var r = ROUTES[hash] || ROUTES['/'];
+      var r = studioPanel(hash);
       return { label: r.label, guide: r.guide, bg: r.bg || r.guide, route: hash };
     }
     /* 3. A tool inside a frame. The page is the right answer, but saying so
