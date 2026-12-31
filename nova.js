@@ -8604,6 +8604,8 @@ function ncCareShow(said, text, about) {
         if (/^tel:/.test(n[1])) { a.removeAttribute('target'); a.removeAttribute('rel'); }
         link.parentNode.insertBefore(a, link);
       });
+      /* All of it on a small phone, Close included. */
+      el.style.padding = '10px'; el.firstChild.style.padding = '16px'; el.firstChild.style.font = '14px/1.45 system-ui,sans-serif'; el.firstChild.style.maxHeight = 'calc(100dvh - 20px)'; el.querySelector('p').style.marginBottom = '12px';
       if (hurt[1].length) { link.style.background = 'transparent'; link.style.color = 'inherit'; link.style.border = '1px solid rgba(255,255,255,.25)'; }
     }
     const stops = [].slice.call(el.querySelectorAll('a,button'));
