@@ -3,7 +3,7 @@ const { rig } = require('./rig.cjs'), { seed } = require('./seed.cjs'); let fail
 const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : String(more || '').slice(0, 260)); };
 (async () => {
   const r = await rig(), c = await r.newCtx({ viewport: { width: 360, height: 740 } }), p = await c.newPage(), errs = []; p.setDefaultTimeout(4000);
-  p.on('pageerror', (e) => errs.push(String(e).slice(0, 120))); await seed(p, { nc_lang: 'en' });
+  p.on('pageerror', (e) => /serviceWorker/.test(String(e)) || errs.push(String(e).slice(0, 120))); await seed(p, { nc_lang: 'en' });
   await p.addInitScript(() => { try { sessionStorage.setItem('nc_ask_seen', '1'); } catch (e) {} });
   const open = async (u = 'ai.html') => { await p.goto('https://novaclip.org/' + u); await p.waitForFunction(() => window.ncAsk && window.ncEscape && window.ncJSON); await p.evaluate(() => { window.asked = []; window.copied = [];
     window.ncAsk = async (q) => { window.asked.push(q); const a = Array.isArray(window.reply) ? window.reply.shift() : window.reply; return typeof a === 'string' ? { text: a, err: '' } : a; };

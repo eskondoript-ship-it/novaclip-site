@@ -367,6 +367,7 @@
     '#nchq-chips button{padding:7px 12px;border-radius:999px;cursor:pointer;text-align:left;' +
       'border:1px solid rgba(167,139,250,.35);background:rgba(167,139,250,.12);' +
       'color:#d9d2ff;font-weight:500;font-size:12.5px;line-height:1.35;font-family:inherit}' +
+    '#nchq-chips button[disabled]{opacity:.55;cursor:default}' +
     '#nchq-chips button:hover{background:rgba(167,139,250,.26);color:#fff}' +
 
     /* The written steps, folded away. */
@@ -495,7 +496,12 @@
   function ask(p, q, out, go, mode, had) {
     out.className = '';
     out.textContent = mode === 'explain' ? 'Reading the screen…' : 'Thinking…';
-    if (go) go.disabled = true;
+    /* One question at a time: with the others still pressable, an answer landed
+       under the question asked after it, and each press cost a question. */
+    var box = out.parentNode, wait = function (on) {
+      [].forEach.call(box.querySelectorAll('#nchq-explain,.row button,#nchq-chips button'), function (b) { b.disabled = on; });
+    };
+    wait(true);
     var w = written(p);
     var steps = (w && w.steps) ? w.steps.map(function (s) { return s.replace(/<[^>]+>/g, ''); }) : [];
     var screen = readScreen(mode === 'explain' ? 3000 : 2200);
@@ -533,11 +539,11 @@
     if (typeof window.ncAsk !== 'function') {
       out.className = 'bad';
       out.textContent = 'The AI has not loaded on this page. The steps below still work.';
-      if (go) go.disabled = false;
+      wait(false);
       return;
     }
     window.ncAsk(prompt, { maxTokens: mode === 'explain' ? 500 : 400, temperature: 0.4 }).then(function (r) {
-      if (go) go.disabled = false;
+      wait(false);
       if (r && r.care) { out.textContent = r.err; return; }
       if (!r || r.err) {
         out.className = 'bad';
@@ -555,7 +561,7 @@
         more.querySelector('button').onclick = function () { ask(p, q, out, go, mode, said); };
       }
     }, function () {
-      if (go) go.disabled = false;
+      wait(false);
       out.className = 'bad';
       out.textContent = 'The AI could not be reached.';
     });
@@ -588,6 +594,7 @@
 
     input.placeholder = 'Ask anything about this screen…';
     go.onclick = function () {
+      if (go.disabled) return;
       var q = input.value.trim();
       if (!q) { input.focus(); return; }
       ask(p, q, out, go);
