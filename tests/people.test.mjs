@@ -25,11 +25,12 @@ both('SRV-09 blocking: no requests, no posts, no replies; and undone', async (o)
   let f = (await s.call('/feed', a)).j.posts; assert.deepEqual(f.map((p) => p.text), ['from Citra']); assert.ok(!f[0].replies);
   assert.equal((await s.call('/post', { ...a, text: 'from Ana' })).j.posts.length, 2);
   assert.equal((await s.call('/feed', c)).j.posts.length, 3, 'only for the one who blocked');
-  const bl = (await s.call('/friends/blocked', a)).j.blocked; assert.deepEqual(bl.map((x) => [x.id, x.name]), [[hb, 'Budi']]); assert.ok(!JSON.stringify(bl).includes(s.bare(b.code)));
+  const bl = (await s.call('/friends/blocked', a)).j.blocked; assert.deepEqual(bl.map((x) => x.name), ['Budi']); assert.ok(!JSON.stringify(bl).includes(s.bare(b.code)) && !JSON.stringify(bl).includes(hb), 'neither the account nor the friend code');
   await s.call('/friends/add', { ...b, friend: ha }); assert.equal((await s.call('/friends', a)).j.requests.length, 0);
   await s.call('/friends/remove', { ...a, friend: hb }); assert.equal((await s.call('/friends/blocked', a)).j.blocked.length, 1, 'removing does not unblock');
   assert.equal((await s.call('/friends/add', { ...a, friend: hb })).status, 409);
-  await s.call('/friends/unblock', { ...a, friend: hb });
+  await s.call('/friends/unblock', { ...a, friend: bl[0].id });
+  await s.call('/friends/block', { ...a, friend: hb }); assert.equal((await s.call('/friends/blocked', a)).j.blocked[0].id, hb); await s.call('/friends/unblock', { ...a, friend: hb });
   assert.equal((await s.call('/feed', a)).j.posts.length, 3); await s.call('/friends/add', { ...b, friend: ha }); assert.equal((await s.call('/friends', a)).j.requests.length, 1);
   assert.equal((await s.call('/friends/block', { ...a, friend: ha })).status, 400);
 });

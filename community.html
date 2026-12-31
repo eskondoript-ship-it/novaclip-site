@@ -148,6 +148,10 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 .fr .cd{font:600 12px/1 ui-monospace,monospace;color:var(--nc-dim,#5C6883)}
 /* on a phone the buttons go under the name: three of them were off the screen */
 @media(max-width:560px){.fr{flex-wrap:wrap}.fr .nm{flex:1 1 calc(100% - 60px)}.fr .mini{min-height:40px}}
+/* Block: only once the server has said that it can (an older one cannot) */
+.blk{display:none}
+.can-block .blk{display:inline-block}
+.post .acts{display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
 .empty{padding:30px 18px;text-align:center;color:var(--dim);font-size:14px;
   border:1px dashed var(--line);border-radius:15px}
 
@@ -240,6 +244,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       <div id='reqs'></div>
       <h2 style='margin-top:22px'>Friends</h2>
       <div id='friends'></div>
+      <div class='blk' style='width:100%'><h2 style='margin-top:22px'>Blocked</h2>
+      <div id='blocked'></div></div>
     </div>
 
     <!-- ---------- groups ---------- -->
@@ -394,7 +400,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         '<span class="when">' + ago + '</span></div>' +
         '<div class="tx" translate="no">' + esc(p.text) + '</div></div>' +
         (p.mine ? '<button class="del" data-id="' + esc(p.id) + '" title="Delete">×</button>'
-          : '<button class="mini rep" data-id="' + esc(p.id) + '">Report</button>') +
+          : '<span class="acts"><button class="mini rep" data-id="' + esc(p.id) + '">Report</button>' +
+            '<button class="mini bad blk" data-block="' + esc(p.id) + '">Block</button></span>') +
         '</div>';
     }).join('');
     $('posts').querySelectorAll('.del').forEach(b => b.onclick = async () => {
@@ -402,6 +409,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       try { const left = (await api('/post/delete', { room: here, id: b.dataset.id })).posts; if (here === room) drawPosts(left); }
       catch (e) { if (!handleSuspension(e)) say('postSay', 'no', 'Could not delete', e.error || ''); }
     });
+    $('posts').querySelectorAll('[data-block]').forEach(b => b.onclick = () =>
+      block(b.closest('.post').querySelector('.nm').textContent, { postId: b.dataset.block, room: room }, 'postSay'));
     /* A group is where bullying happens out of sight, and it had no way to tell
        anybody. The room goes with the report, so a group post can be found. */
     $('posts').querySelectorAll('.rep').forEach(b => b.onclick = async () => {
@@ -459,7 +468,35 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   /* ---- friends ----------------------------------------------------------- */
   /* A list that did not come is not an empty list. */
   const notNow = e => '<div class="empty">Could not load this. ' + esc((e && (e.why || e.detail || e.error)) || 'Check your connection and open this page again.') + '</div>';
+  /* BLOCKING. Before this there was only Ignore, and somebody who was ignored could ask
+     again the same second. Nobody is told that they were blocked. */
+  const sayAsk = (en, id) => confirm(document.documentElement.lang === 'id' ? id : en);
+  async function block(name, whom, where) {
+    if (!sayAsk('Block ' + name + '? They cannot ask to be your friend any more and you will not see what they write. They are not told, and you can undo it under Friends.',
+                'Blokir ' + name + '? Dia tidak bisa meminta jadi temanmu lagi dan kamu tidak melihat apa yang dia tulis. Dia tidak diberi tahu, dan kamu bisa membatalkannya di bagian Teman.')) return;
+    try {
+      await api('/friends/block', whom);
+      say(where, 'yes', 'Blocked', 'You can undo it at the bottom of the Friends tab.');
+      loadFeed(); loadFriends();
+    } catch (e) { if (!handleSuspension(e)) say(where, 'no', 'Could not block', e.detail || e.error || ''); }
+  }
+  async function loadBlocked() {
+    let l;
+    try { l = (await api('/friends/blocked', {})).blocked; } catch (e) { return; }
+    if (!l) return;
+    document.body.classList.add('can-block');
+    $('blocked').innerHTML = l.length ? l.map(f =>
+      '<div class="fr"><span class="nm">' + esc(f.name) + '</span><span class="cd">' + (/^NC-/.test(f.id) ? esc(f.id) : '') + '</span>' +
+      '<button class="mini" data-un="' + esc(f.id) + '">Unblock</button></div>').join('')
+      : '<div class="empty">You have not blocked anybody.</div>';
+    $('blocked').querySelectorAll('[data-un]').forEach(b => b.onclick = async () => {
+      try { await api('/friends/unblock', { friend: b.dataset.un }); loadBlocked(); loadFeed(); }
+      catch (e) { if (!handleSuspension(e)) say('frSay', 'no', 'Did not work', e.detail || e.error || ''); }
+    });
+  }
+
   async function loadFriends() {
+    loadBlocked();
     try {
       const out = await api('/friends', {});
       showHandle(out.handle);
@@ -471,13 +508,15 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         '<span class="nm">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
         '<button class="mini" data-ok="' + esc(f.id) + '">Accept</button>' +
         '<button class="mini bad" data-no="' + esc(f.id) + '">Ignore</button>' +
-        '<button class="mini" data-rq="' + esc(f.id) + '">Report</button></div>').join('')
+        '<button class="mini" data-rq="' + esc(f.id) + '">Report</button>' +
+        '<button class="mini bad blk" data-bl="' + esc(f.id) + '" data-nm="' + esc(f.name) + '">Block</button></div>').join('')
         : '<div class="empty">No requests.</div>';
 
       $('friends').innerHTML = out.friends.length ? out.friends.map(f =>
         '<div class="fr"><span class="face">' + faceOf(f.face) + '</span>' +
         '<span class="nm">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
-        '<button class="mini bad" data-rm="' + esc(f.id) + '">Remove</button></div>').join('')
+        '<button class="mini bad" data-rm="' + esc(f.id) + '">Remove</button>' +
+        '<button class="mini bad blk" data-bl="' + esc(f.id) + '" data-nm="' + esc(f.name) + '">Block</button></div>').join('')
         : '<div class="empty">Nobody yet. Swap friend codes with someone you know.</div>';
 
       const wire = (attr, fn) => document.querySelectorAll('[' + attr + ']').forEach(b =>
@@ -485,6 +524,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
           try { await fn(b.getAttribute(attr)); loadFriends(); }
           catch (e) { if (!handleSuspension(e)) say('frSay', 'no', 'Did not work', e.error || ''); }
         });
+      document.querySelectorAll('[data-bl]').forEach(b => b.onclick = () => block(b.dataset.nm, { friend: b.dataset.bl }, 'frSay'));
       wire('data-ok', c => api('/friends/accept', { friend: c }));
       wire('data-no', c => api('/friends/remove', { friend: c }));
       wire('data-rq', c => {

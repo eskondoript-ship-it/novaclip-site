@@ -5909,14 +5909,14 @@ async function handle(request, env, ctx, tally) {
     if (path === '/friends/blocked' && request.method === 'POST') {
       const g = await gate(env, body, true);
       if (g.stop) return g.stop;
-      return json({ ok: true, blocked: ((await env.DB.get('no:' + g.code, 'json')) || []).filter((x) => x.block).map((x) => ({ id: x.h ? showHandle(x.h) : '', name: x.name || '', at: x.at })) });
+      return json({ ok: true, blocked: ((await env.DB.get('no:' + g.code, 'json')) || []).filter((x) => x.block).map((x) => ({ id: x.k || (x.h ? showHandle(x.h) : ''), name: x.name || '', at: x.at })) });
     }
     if (path === '/friends/unblock' && request.method === 'POST') {
       const g = await gate(env, body, true);
       if (g.stop) return g.stop;
-      const h = cleanHandle(body.friend);
-      if (!h) return json({ error: 'nobody has that friend code' }, 404);
-      await thin(env, 'no:' + g.code, (x) => x.h !== h);
+      const h = cleanHandle(body.friend), k = String(body.friend || '');
+      if (!k) return json({ error: 'nobody has that friend code' }, 404);
+      await thin(env, 'no:' + g.code, (x) => x.k ? x.k !== k : !h || x.h !== h);
       return json({ ok: true });
     }
 
@@ -5943,7 +5943,9 @@ async function handle(request, env, ctx, tally) {
          at once, as often as they liked, with a name of their own choosing. */
       const was = [...((await env.DB.get('fr:' + g.code, 'json')) || []), ...((await env.DB.get('frq:' + g.code, 'json')) || [])].find((f) => f.code === them);
       if (block || was) {
-        const no = { code: them, h: (was && was.h) || h || await handleOf(env, them), name: as || (was && was.name) || '', at: Date.now(), ...(block ? { block: true } : {}) };
+        const no = { code: them, h: (was && was.h) || h || await handleOf(env, them), name: as || (was && was.name) || '', at: Date.now(), ...(block ? { block: true } : {}),
+                     /* blocked from a post: a friend code is not something a post gives away */
+                     ...(as && !was ? { k: 'p' + newId() } : {}) };
         const there = (l) => (l || []).some((x) => x.code === them && !!x.block >= block);
         await change(env, 'no:' + g.code, (l) => {
           if (there(l)) return undefined;
