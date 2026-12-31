@@ -1719,6 +1719,7 @@
  "🚗 Vehicles": "🚗 Kendaraan",
  "Lessons you have": "Pelajaran yang kamu punya",
  "Put it back": "Pasang lagi",
+ "It would use this one": "Ia akan memakai yang ini",
  "This is too long, and the end would be lost. Make it shorter, or make two lessons of it.": "Ini terlalu panjang, dan bagian akhirnya akan hilang. Pendekkan, atau jadikan dua pelajaran.",
  "Change": "Ubah",
  "Save the change": "Simpan perubahan",

@@ -668,7 +668,10 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     if (r.err) return say('titleSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
     if (!j || !j.scores) return say('titleSay', 'no', 'The answer came back unreadable', 'Try again.');
-    say('titleSay', 'yes', 'It would use number ' + (j.best || 1), j.why || '');
+    /* The title itself: the number is its place in the box, and the list below is
+       in order of points. A number that is not one of them: the most points. */
+    const top = list[+j.best - 1] || j.scores.slice().sort((a, b) => (+b.score || 0) - (+a.score || 0))[0].title;
+    say('titleSay', 'yes', 'It would use this one', '“' + top + '” ' + (j.why || ''));
     $('titleOut').innerHTML = j.scores
       .slice().sort((a, b) => (+b.score || 0) - (+a.score || 0))
       .map(s => '<div class="score"><div class="dial" style="--v:' + (+s.score || 0) + '" data-v="' +
