@@ -1256,6 +1256,7 @@
   var BADGES = { hot: 1, rising: 1, breakout: 1, opportunity: 1 };
 
   var scanCache = {};      /* in memory only — see the note above */
+  var stopScan = null;     /* the panel's own scanStop, for route() */
   var scanOn = {};         /* scans still on their way, also those nobody waits for any more */
   var lastScan = null;     /* what is on screen, for the modal and the radar */
   var lastNiche = '';      /* and what was asked for, to rebuild the headings */
@@ -1470,6 +1471,7 @@
        comes (see find). The second request is never made. */
     var scan = null, STOPPED = {};
     function scanStop() { if (scan) scan.end(STOPPED); stageClose(); }
+    stopScan = scanStop;
     function tick() {
       var s = barHost.querySelector('.nc-scan-secs');
       if (s && scan) s.textContent = tr('ts_secs').replace('{s}', Math.round((Date.now() - scan.t0) / 1000));
@@ -3473,6 +3475,8 @@
   var routed = null;   // the panel drawn last: the same one again keeps its place on the page
   function route() {
     var h = hash();
+    /* Back during a scan: its full screen lay over the page that came next. */
+    if (h !== '/trends' && stopScan) stopScan();
 
     /* Somebody with an old bookmark for a route that has moved. replace(),
        so the back button does not bounce them straight back here. */
