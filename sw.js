@@ -59,7 +59,7 @@
    this file on every visit.
    ============================================================================ */
 
-const CACHE = 'novaclip-v305';
+const CACHE = 'novaclip-v306';
 
 /* Short on purpose: what every page needs, and the page that says there is no
    network. Everything else is kept when it is first used. */
