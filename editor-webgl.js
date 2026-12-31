@@ -632,6 +632,9 @@
      The strength argument cross-fades between the original frame and the
      shaded one. ISF has no strength of its own, and an effect that can only
      be fully on does not belong beside 61 that can be dialled. */
+  /* The 12 that do not build on WebGL2 (see below), by name. */
+  var NO_BUILD = ['Color Bars', 'Thermal Camera', 'Life', 'God Rays', 'Neon', 'RGB Halftone-lookaround', 'CMYK Halftone-Lookaround',
+                  'Slit Scan', 'Tiny Date Time Overlay', 'Zooming Feedback', 'Comet Tails', 'v002-CRT-Mask'];
   function registerISF() {
     var T = window.ISF_EFFECTS, fx = window.NC_FX, ui = window.NC_TRANS_UI;
     if (!T || !fx) return 0;
@@ -640,17 +643,21 @@
     Object.keys(T).forEach(function (name) {
       var def = T[name], id = 'isf:' + name;
       if (fx.PAINT[id]) return;
-      /* COMPILE IT BEFORE LISTING IT. 12 of the 109 do not build on WebGL2:
+      /* NOT LISTED, AND NOT COMPILED HERE EITHER. 12 of the 109 do not build on WebGL2:
          four want persistent feedback buffers, one wants an external
          texture, and the rest use GLSL ES 3.00 syntax or constructs ES 1.00
          forbids — non-constant loop bounds, array constructors, uvec2.
          Fixing those means rewriting shaders this project does not own and
          inheriting the job of maintaining them. Registering them anyway
          would put a dozen tiles in the panel that render nothing, which is
-         the failure mode this session has spent the most time undoing. */
-      var probe = R.init() && isfProgram(R.gl, def, name);
-      if (!probe || probe.err) { dead.push(name); return; }
-      R.progs['isf:' + name] = probe;
+         the failure mode this session has spent the most time undoing.
+
+         All 109 used to be compiled right here to find those out, and the
+         editor stood still for two to nine seconds on a cheap phone. They are
+         always the same, so they are a list now; the rest are compiled one at a
+         time, by drawISF, the first time each is painted. One that this device
+         cannot build after all takes its tile away then. */
+      if (NO_BUILD.indexOf(name) >= 0) { dead.push(name); return; }
       fx.PAINT[id] = function (g, w, h, v) {
         if (!(v > 0.002)) return;
         var src = document.createElement('canvas');
@@ -663,7 +670,15 @@
         } catch (e) {}
         /* The frame's own time while a frame is painted (editor-fx.js, THE CLOCK). */
         var isfT = (typeof window.__ncFxT === 'number' && isFinite(window.__ncFxT)) ? window.__ncFxT : performance.now() / 1000;
-        if (!R.drawISF(name, def, src, w, h, ps, isfT)) return;
+        if (!R.drawISF(name, def, src, w, h, ps, isfT)) {
+          var got = R.progs[id];
+          if (got && got.err && !R.lost && dead.indexOf(name) < 0) {
+            dead.push(name); state.isf--;
+            if (ui && ui.effects) delete ui.effects[id];
+            try { document.querySelectorAll('[data-fx]').forEach(function (t) { if (t.getAttribute('data-fx') === id) t.remove(); }); } catch (e) {}
+          }
+          return;
+        }
         g.save();
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.globalAlpha = Math.min(1, v);
