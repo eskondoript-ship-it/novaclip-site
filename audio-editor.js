@@ -43,6 +43,11 @@
      is already ~184MB on a long file — low enough to survive a phone, high
      enough that nobody loses work they were actually thinking about. */
   var UNDO_MAX = 8;
+  /* And never more than this together, however few steps that is (one always
+     stays): eight copies of a twenty-minute recording are 3.7 GB, which no tab
+     survives. */
+  var UNDO_BYTES = (navigator.deviceMemory && navigator.deviceMemory <= 4 ? 150 : 300) * 1048576;
+  function weight(b) { return b.length * b.numberOfChannels * 4; }
 
   var BOX = null, ctx = null;
   var S = {
@@ -116,9 +121,10 @@
   }
 
   function push(next) {
+    stop();                 /* what is playing is the sound from before */
     if (S.buf) {
       S.undo.push(S.buf);
-      if (S.undo.length > UNDO_MAX) S.undo.shift();
+      while (S.undo.length > UNDO_MAX || (S.undo.length > 1 && S.undo.reduce(function (n, b) { return n + weight(b); }, 0) > UNDO_BYTES)) S.undo.shift();
     }
     S.redo.length = 0;
     S.buf = next;
@@ -216,12 +222,14 @@
 
   function undo() {
     if (!S.undo.length) return;
+    stop();
     S.redo.push(S.buf);
     S.buf = S.undo.pop();
     clampSel(); draw(); paintBar();
   }
   function redo() {
     if (!S.redo.length) return;
+    stop();
     S.undo.push(S.buf);
     S.buf = S.redo.pop();
     clampSel(); draw(); paintBar();
@@ -294,6 +302,9 @@
   function tick() {
     cancelAnimationFrame(raf);
     if (!S.play) { draw(); return; }
+    /* another page of Studio is open: the Stop button went with this one */
+    var cv = BOX && BOX.querySelector('.ncaud-wave');
+    if (!cv || !cv.offsetWidth) { stop(); return; }
     draw();
     raf = requestAnimationFrame(tick);
   }
@@ -331,6 +342,11 @@
     if (!S.buf) return;
 
     var vw = view(), span = vw.b - vw.a;
+    var pan = BOX.querySelector('.ncaud-pan');
+    if (pan) {
+      pan.style.display = S.zoom > 1 ? '' : 'none';
+      if (document.activeElement !== pan || Math.abs(pan.value / 1000 * (S.buf.length - span) - vw.a) > 2) pan.value = S.buf.length > span ? vw.a / (S.buf.length - span) * 1000 : 0;
+    }
     var chans = Math.min(2, S.buf.numberOfChannels);
     var lane = h / chans;
 
@@ -378,6 +394,7 @@
      ----------------------------------------------------------------------- */
   function load(file) {
     if (!file) return;
+    stop();
     if (!audio()) { S.err = t('st_aud_nosupport', 'This browser has no Web Audio, so sound cannot be opened here.'); paint(); return; }
     S.busy = t('st_aud_opening', 'Opening…'); S.err = ''; paint();
     var fr = new FileReader();
@@ -406,14 +423,16 @@
      RENDER
      ----------------------------------------------------------------------- */
   function flashMsg(which) {
-    var m = BOX && BOX.querySelector('.ncaud-flash');
-    if (!m) return;
-    m.textContent = which === 'copied' ? t('st_aud_copied', 'Copied')
-                  : which === 'silent' ? t('st_aud_silent', 'That stretch is already silent')
-                  : '';
-    clearTimeout(m._tm);
-    m._tm = setTimeout(function () { m.textContent = ''; }, 1800);
+    /* kept in S: the panel is built again right after a button, line and all */
+    S.flash = which === 'copied' ? t('st_aud_copied', 'Copied')
+            : which === 'silent' ? t('st_aud_silent', 'That stretch is already silent')
+            : '';
+    paintFlash();
+    clearTimeout(flashOff);
+    flashOff = setTimeout(function () { S.flash = ''; paintFlash(); }, 1800);
   }
+  var flashOff = 0;
+  function paintFlash() { var m = BOX && BOX.querySelector('.ncaud-flash'); if (m) m.textContent = S.flash || ''; }
 
   function paintBar() {
     var bar = BOX && BOX.querySelector('.ncaud-stat');
@@ -514,6 +533,13 @@
     wrap.appendChild(cv);
     host.appendChild(wrap);
     wireWave(cv);
+    /* WHERE ON THE SOUND THIS IS. Zoomed in, only a mouse wheel could move the
+       view, so on a phone the start and the end could not be reached. */
+    var pan = el('input', 'ncaud-pan');
+    pan.type = 'range'; pan.min = 0; pan.max = 1000; pan.step = 'any';
+    pan.setAttribute('aria-label', t('st_aud_pan', 'Move along the sound'));
+    pan.oninput = function () { S.scroll = pan.value / 1000 * (S.buf.length - S.buf.length / S.zoom); draw(); };
+    host.appendChild(pan);
 
     host.appendChild(el('div', 'ncaud-stat'));
     host.appendChild(el('div', 'ncaud-flash'));
@@ -543,11 +569,13 @@
 
     draw();
     paintBar();
+    paintFlash();
   }
 
   function setZoom(z) {
     if (!S.buf) return;
-    var mid = view().a + (view().b - view().a) / 2;
+    /* in, to what is selected when something is; otherwise the middle stays */
+    var mid = z > S.zoom && S.sel ? (S.sel.a + S.sel.b) / 2 : view().a + (view().b - view().a) / 2;
     S.zoom = Math.max(1, Math.min(2048, z));
     var span = S.buf.length / S.zoom;
     S.scroll = Math.max(0, Math.min(S.buf.length - span, mid - span / 2));
@@ -555,7 +583,8 @@
   }
 
   function wireWave(cv) {
-    var dragging = false, anchor = 0;
+    var dragging = false, anchor = 0, two = null;
+    function middle(ev) { return (ev.touches[0].clientX + ev.touches[1].clientX) / 2; }
     function at(ev) {
       var r = cv.getBoundingClientRect();
       var x = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left) / r.width;
@@ -565,17 +594,29 @@
     }
     function down(ev) {
       if (!S.buf) return;
+      if (ev.touches && ev.touches.length > 1) {        /* two fingers move the view */
+        if (dragging) { dragging = false; S.sel = before; }
+        two = { x: middle(ev), from: view().a }; draw(); paintBar(); ev.preventDefault(); return;
+      }
+      before = S.sel;
       dragging = true; anchor = at(ev);
       S.sel = null; draw(); paintBar();
       ev.preventDefault();
     }
+    var before = null;
     function move(ev) {
+      if (two && ev.touches && ev.touches.length > 1) {
+        var v = view(), span = v.b - v.a;
+        S.scroll = Math.max(0, Math.min(S.buf.length - span, two.from - (middle(ev) - two.x) / cv.clientWidth * span));
+        draw(); return;
+      }
       if (!dragging || !S.buf) return;
       var p = at(ev);
       S.sel = { a: Math.min(anchor, p), b: Math.max(anchor, p) };
       clampSel(); draw(); paintBar();
     }
-    function up() {
+    function up(ev) {
+      if (two && !(ev && ev.touches && ev.touches.length > 1)) { two = null; paint(); return; }
       if (!dragging) return;
       dragging = false;
       paint();
@@ -619,6 +660,7 @@
         'border:1px solid var(--nc-line,rgba(255,255,255,.12))}' +
       '.ncaud-wave{display:block;width:100%;height:220px;--wave-bg:#070910;' +
         'cursor:text;touch-action:none}' +
+      '.ncaud-pan{display:block;width:100%;height:28px;margin:6px 0 0;accent-color:#00D2FF}' +
       '.ncaud-stat{margin-top:9px;font-size:12px;opacity:.78;' +
         'font-variant-numeric:tabular-nums;word-break:break-word}' +
       '.ncaud-flash{font-size:12px;color:#34D399;min-height:16px;margin-top:3px}' +

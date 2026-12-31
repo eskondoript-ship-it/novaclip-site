@@ -256,7 +256,9 @@
   var recent = {}, stats = { steps: 0, merged: 0, edits: 0, last: [] };
   function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
 
-  var quiet = false;                       /* an action whose step would undo nothing */
+  /* An action whose step would undo nothing. Counted, not switched: a tool that
+     works inside another one's single step must not end it for the outer one. */
+  var quiet = 0;
   function push() {
     if (quiet) return;
     if (pushCtx) {
@@ -326,6 +328,20 @@
      while it played. And a title whose Position X is keyframed is left
      alone, because a ticker is supposed to run off the edge. */
   var wrapCache = new Map();
+  /* A text as the signs a reader sees: an emoji, a flag or a family is one. */
+  var signer = null;
+  try { signer = new Intl.Segmenter(undefined, { granularity: 'grapheme' }); } catch (e) {}
+  function signs(s) { return signer ? Array.from(signer.segment(s), function (x) { return x.segment; }) : Array.from(s); }
+  /* THE "TYPING" ANIMATION: what is on each line `at` seconds in. It was spread
+     over the whole clip, so the last letter was due when the clip was already
+     gone, and it counted half signs. Now a letter comes every 0.06 s, or faster
+     when the clip is short, so that the last 40% of the clip can be read. One
+     line after the other. */
+  window.__ncTyped = function (lines, at, dur) {
+    var all = lines.map(signs), n = all.reduce(function (m, l) { return m + l.length; }, 0);
+    var left = Math.max(1, Math.floor(at / Math.max(1e-6, Math.min(dur * .6, n * .06)) * n + 1e-6));
+    return all.map(function (l) { var k = Math.min(l.length, Math.max(0, left)); left -= l.length; return l.slice(0, k).join(''); });
+  };
   window.__ncWrapText = function (ctx, clip, lines, frameW) {
     try {
       var x = (clip && clip.text) || {}, tr = (clip && clip.transform) || {};
@@ -352,11 +368,10 @@
           if (wide(both) <= max) { cur = both; continue; }
           if (cur) out.push(cur);
           /* one word wider than the frame: break it where it stops fitting */
-          while (word.length > 1 && wide(word) > max) {
-            var lo = 1, hi = word.length - 1;
-            while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (wide(word.slice(0, mid)) <= max) lo = mid; else hi = mid - 1; }
-            out.push(word.slice(0, lo));
-            word = word.slice(lo);
+          for (var ch = wide(word) > max ? signs(word) : []; ch.length > 1 && wide(word) > max; word = ch.join('')) {
+            var lo = 1, hi = ch.length - 1;
+            while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (wide(ch.slice(0, mid).join('')) <= max) lo = mid; else hi = mid - 1; }
+            out.push(ch.splice(0, lo).join(''));
           }
           cur = word;
         }
@@ -538,10 +553,10 @@
   window.__ncOneStep = function (fn) {
     var st0 = state(), n0 = st0.past.length, future0 = st0.future;
     try { st0.pushHistory(); } catch (e) {}
-    quiet = true; window.__ncNoTidy = true;      /* editor-tidy.js: do not slide the lane between the cuts */
+    quiet++; window.__ncNoTidy = true;      /* editor-tidy.js: do not slide the lane between the cuts */
     try { return fn(); }
     finally {
-      quiet = false; window.__ncNoTidy = false;
+      quiet--; window.__ncNoTidy = false;
       /* a tool that found nothing to do has not earned an Undo step (nor
          the right to throw away what Redo was holding) */
       try {
@@ -1110,7 +1125,13 @@
       var ends = media && !frozen && a.duration > 0 && isFinite(a.duration);
       var oldEnd = c.start + c.duration, newSrc = src;
       var left = Math.abs((start + dur) - oldEnd) < 1e-6 && Math.abs(start - c.start) > 1e-9;
-      if (left && media && !frozen) {
+      /* Reverse is on and its copy is still being made (editor-moves.js): the front of
+         the clip is the END of the stretch, so the two edges change places. */
+      var back = !!(media && !frozen && c.speed && c.speed.reverse && !c.ncRev);
+      if (back) {
+        if (left) { if (ends && dur > (a.duration - src) / rate) { dur = (a.duration - src) / rate; start = oldEnd - dur; } }
+        else { newSrc = src + (c.duration - dur) * rate; if (newSrc < 0) { dur += newSrc / rate; newSrc = 0; } }
+      } else if (left && media && !frozen) {
         newSrc = src + (start - c.start) * rate;
         if (newSrc < 0) {                                  /* pulled out further than the file goes back */
           start = Math.max(0, c.start - src / rate); newSrc = Math.max(0, src - (c.start - start) * rate); dur = oldEnd - start;
@@ -1122,7 +1143,8 @@
       }
       pushCtx = 'resize:' + id;
       try { orig.call(this, id, start, dur); } finally { pushCtx = ''; }
-      if (Math.abs(newSrc - src) > 1e-9) {
+      var moved = Math.abs(newSrc - src) > 1e-9 || (back && left);
+      if (moved) {
         var s2 = state(), by = start - c.start;
         store().setState({ clips: s2.clips.map(function (x) {
           if (x.id !== id) return x;
@@ -1144,7 +1166,8 @@
           }
           return y;
         }) });
-      } else closing(id, c.duration);
+      }
+      if (!moved || (back && !left)) closing(id, c.duration);
     }; });
 
     wrap('splitClip', function (orig) { return function (id, at) {
@@ -1156,12 +1179,13 @@
           (at - before.start < .05 || before.start + before.duration - at < .05)) {
         say('That is too close to the edge of the clip to cut.'); return;
       }
+      var was = {}; state().clips.forEach(function (x) { was[x.id] = 1; });
       var r = orig.apply(this, arguments);
       try {
         var s2 = state();
         if (!before || !(at > before.start + 1e-9 && at < before.start + before.duration - 1e-9)) return r;
         var second = null;
-        for (var i = 0; i < s2.clips.length; i++) { var x = s2.clips[i]; if (x.id === s2.selectedClipId && x.id !== id && x.trackId === before.trackId && Math.abs(x.start - at) < 1e-6) second = x; }
+        for (var i = 0; i < s2.clips.length; i++) { var x = s2.clips[i]; if (x.id === s2.selectedClipId && !was[x.id] && x.trackId === before.trackId) second = x; }
         if (!second) return r;
         var fades = before.transitionIn || before.transitionOut || before.fadeIn > 0 || before.fadeOut > 0;
         var entrance = before.kind === 'text' && before.text && before.text.animation && before.text.animation !== 'none';
@@ -1266,8 +1290,8 @@
     wrap('addAssets', function (orig) { return function (list) {
       /* The library is not part of what Undo keeps, so the step the bundle
          records here undid nothing: one wasted press after every import. */
-      var r; quiet = true;
-      try { r = orig.apply(this, arguments); } finally { quiet = false; }
+      var r; quiet++;
+      try { r = orig.apply(this, arguments); } finally { quiet--; }
       try { (Array.isArray(list) ? list : []).forEach(verify); } catch (e) {}
       return r;
     }; });
@@ -1325,13 +1349,13 @@
       if (to) return orig.call(this, to.id, start, content);
       var self = this, r;
       try { state().pushHistory(); } catch (e) {}
-      quiet = true;
+      quiet++;
       try {
         state().addTrack('text');
         ts = state().tracks;
         for (i = ts.length - 1; i >= 0; i--) if (ts[i].kind === 'text' && !ts[i].locked && freeAt(ts[i].id, at, 4)) { to = ts[i]; break; }
         r = orig.call(self, to ? to.id : trackId, start, content);
-      } finally { quiet = false; }
+      } finally { quiet--; }
       if (to) say('That spot already had a title, so this one is on its own lane (' + to.name + ').');
       return r;
     }; });

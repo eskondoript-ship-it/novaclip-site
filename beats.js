@@ -105,17 +105,18 @@
        onset pickers do, and it is stable because the order no longer depends
        on where the scan happened to start. */
     cand.sort(function (p, q) { return q.v - p.v; });
-    var kept = [];
+    var kept = [], power = {};
     cand.forEach(function (c) {
       for (var i = 0; i < kept.length; i++) {
         if (Math.abs(kept[i] - c.t) < MIN_GAP) return;
       }
-      kept.push(c.t);
+      kept.push(c.t); power[c.t.toFixed(3)] = c.v;
     });
     kept.sort(function (p, q) { return p - q; });
 
     var beats = [];
     for (var z = 0; z < kept.length; z++) beats.push(+kept[z].toFixed(3));
+    beats.power = beats.map(function (t) { return power[t.toFixed(3)] || 0; });
     return beats;
   }
 
@@ -140,7 +141,44 @@
     while (bpm > 180) bpm /= 2;
     while (bpm < 70) bpm *= 2;
     return { bpm: Math.round(bpm), onsetBpm: Math.round(60 / med),
-             steady: close / gaps.length, gap: med };
+             steady: close / gaps.length, gap: med, beat: 60 / bpm };
+  }
+
+  /* EVERY 2ND, 4TH OR 8TH BEAT OF THE SONG, not of the hits that were found. A
+     drum fill is one hit more and a rest one hit less, and from there to the end
+     of the song "once a bar" was a beat off. So the beat is followed through the
+     song: from line to line by the length of a beat, onto the hit that is there
+     when there is one, a little slower or faster when the song is. It starts
+     where most of the hits, and the loudest, fall on a line. Without a steady
+     beat it counts hits, as before. */
+  function every(all, t, n) {
+    var plain = all.filter(function (_, i) { return i % n === 0; });
+    if (n < 2 || !t || !(t.steady >= 0.5)) return plain;
+    var NEAR = Math.min(0.07, t.beat * 0.2), last = all[all.length - 1];
+    function walk(from) {
+      var lines = [], beat = t.beat, at = all[from], hits = 0, loud = 0, i = from, was = null;
+      while (at <= last + NEAR) {
+        while (i < all.length && all[i] < at - NEAR) i++;
+        var best = -1;
+        for (var k = i; k < all.length && all[k] <= at + NEAR; k++) if (best < 0 || Math.abs(all[k] - at) < Math.abs(all[best] - at)) best = k;
+        if (best >= 0) {
+          hits++; loud += (all.power && all.power[best]) || 0;
+          if (was !== null) beat += 0.25 * Math.max(-0.1 * t.beat, Math.min(0.1 * t.beat, all[best] - was - beat));
+          at = was = all[best];
+        } else was = null;
+        lines.push(at); at += beat;
+      }
+      return { lines: lines, hits: hits, loud: loud };
+    }
+    var win = null;
+    for (var s = 0; s < all.length && all[s] < all[0] + 4 * t.beat - NEAR; s++) {
+      var w = walk(s);
+      /* the same beat, joined later: not a better one */
+      if (win && w.lines.some(function (x) { return win.lines.some(function (y) { return Math.abs(x - y) < 1e-6; }); }) && w.hits <= win.hits) continue;
+      if (!win || w.hits > win.hits * 1.1 || (w.hits > win.hits * 0.9 && w.loud > win.loud * 1.15)) win = w;
+    }
+    if (win.hits < win.lines.length * 0.4) return plain;
+    return win.lines.filter(function (_, i) { return i % n === 0; }).map(function (x) { return +x.toFixed(3); });
   }
 
   /* ------------------------------------------------------------------- doing */
@@ -343,10 +381,10 @@
       decode(src.asset.url).then(function (audio) {
         var all = onsets(energy(audio), sens);
         var t = tempo(all);
-        var every = parseInt(panel.querySelector('.every').value, 10) || 1;
+        var nth = parseInt(panel.querySelector('.every').value, 10) || 1;
         /* Every onset is a cut every quarter of a second, which is not an edit,
            it is a strobe. Cutting on the bar is what people actually do. */
-        var picked = all.filter(function (_, i) { return i % every === 0; });
+        var picked = every(all, t, nth);
         /* Mapped onto the timeline HERE, once, so everything downstream is
            already in timeline seconds and nobody has to remember to add an
            offset — which is the mistake this is fixing. */
@@ -420,5 +458,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  window.NC_BEATS = { open: open, close: close, energy: energy, onsets: onsets, tempo: tempo };
+  window.NC_BEATS = { open: open, close: close, energy: energy, onsets: onsets, tempo: tempo, every: every };
 })();

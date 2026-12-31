@@ -436,7 +436,7 @@
     document.head.appendChild(st);
 
     ui = document.createElement('div');
-    ui.id = 'ncvc';
+    ui.id = 'ncvc'; ui.setAttribute('role', 'dialog'); ui.setAttribute('aria-modal', 'true'); ui.setAttribute('aria-label', 'Voice changer');
     ui.innerHTML =
       '<div class="box">' +
         /* Same exit as Record yourself, for the same reason: this panel takes
@@ -516,8 +516,14 @@
   }
 
   /* `from`: the project's asset this sound is from; nothing for a file or a recording. */
+  var loadNo = 0;
   function loadFrom(url, name, from) {
     say('info', 'Reading the sound…');
+    /* The voice that was made belongs to the sound before: it was added under the
+       new one's name and length. */
+    outBlob = null; $('ncVcAdd').disabled = true;
+    var old = $('ncVcOut'); if (old) { old.pause(); old.style.display = 'none'; }
+    var no = ++loadNo;
     /* Reading the file and decoding it fail for different reasons, and were
        both answered with "the browser may not be able to read its audio
        track". A clip whose file is gone (the page was reloaded since it was
@@ -526,6 +532,7 @@
     return fetch(url).then(function (r) { return r.arrayBuffer(); }, function (e) { gone = true; throw e; })
       .then(function (ab) { return (window.ncDecodeSound || function (c, b) { return c.decodeAudioData(b); })(audioCtx(), ab); })
       .then(function (buf) {
+        if (no !== loadNo) return;                       /* another one was chosen meanwhile */
         if (buf.duration > V.limits.maxSeconds)
           say('info', '<b>Long clip.</b> Only the first ' + V.limits.maxSeconds +
             ' seconds will be changed.');
@@ -535,6 +542,7 @@
           srcName.replace(/[<>&"']/g, '') + '</b>. Pick a voice and press <b>Change the voice</b>.');
       })
       .catch(function () {
+        if (no !== loadNo) return;
         srcBuf = null; $('ncVcGo').disabled = true;
         if (gone) { say('no', '<b>That clip\u2019s file is no longer open here.</b> It happens after the page is reloaded. Add the file again and it will work.'); return; }
         say('no', '<b>That would not decode.</b> If it is a video, the browser may not be ' +
@@ -556,7 +564,9 @@
     /* Out to the next turn of the event loop before the arithmetic starts, so
        the "Changing it" actually paints. A few seconds of audio is tens of
        millions of multiplies and it all happens in one go. */
+    var no = loadNo;
     setTimeout(function () {
+      if (no !== loadNo) return;
       try {
         for (var c = 0; c < srcBuf.numberOfChannels; c++) {
           var raw = srcBuf.getChannelData(c).subarray(0, cap);

@@ -177,6 +177,19 @@
     return moves;
   }
 
+  /* IS THE CLIP THAT WAS CUT ALONE? Only then does it go to the start. With
+     something else on before it ends (the main video under a small one, an
+     opening title, music) its place was chosen for that, and moving it put the
+     reaction four seconds early. `id` is the first half. */
+  function alone(id) {
+    var st = state(), c = null;
+    (st && st.clips || []).forEach(function (x) { if (x.id === id) c = x; });
+    if (!c || (clipsOn(c.trackId)[0] || {}).id !== id) return false;
+    var on = clipsOn(c.trackId), end = 0;
+    for (var i = 0; i < on.length; i++) { if (i && (on[i].start || 0) > end + EPS) break; end = (on[i].start || 0) + (on[i].duration || 0); }
+    return !st.clips.some(function (x) { return x.trackId !== c.trackId && (x.start || 0) < end - EPS; });
+  }
+
   function tidyAfterSplit(trackId) {
     var moves = pullToStart(trackId);
     if (moves) followPlayhead(moves, null);
@@ -297,7 +310,7 @@
           for (var q2 = 0; q2 < as.length; q2++) if (clip && as[q2].id === clip.assetId) mine = as[q2];
           if (mine && mine.kind !== 'video') footage = false;
         } catch (e) {}
-        if (track && kind === 'video' && footage && now && now.clips && now.clips.length > had && had >= 0) tidyAfterSplit(track);
+        if (track && kind === 'video' && footage && now && now.clips && now.clips.length > had && had >= 0 && alone(id)) tidyAfterSplit(track);
         return out;
       };
     }

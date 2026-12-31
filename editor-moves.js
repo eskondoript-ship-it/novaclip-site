@@ -110,6 +110,38 @@
      (editor-core.js), and a cut or a mirror has to carry it along. */
   function shapeOf(list) { return list.some(function (k) { return k.v0 != null; }) ? list.map(function (k) { return k.v0 == null ? k : Object.assign({}, k, { value: k.v0 }); }) : null; }
   function withShape(k, list, t) { var s = shapeOf(list); if (s) k.v0 = valueAt(s, t, 0); return k; }
+  /* A STRETCH OF A CURVE IS A CURVE. The key at a cut was always "linear", so a
+     smooth zoom went stiff before the cut and began slowly again after it.
+     Every easing here is a cubic (ease in and out is two of them, back to back),
+     so any part of one can be written exactly as the bundle's own "bezier". */
+  var CUBIC = { linear: [1 / 3, 1 / 3, 2 / 3, 2 / 3], easeIn: [1 / 3, 0, 2 / 3, 0], easeOut: [1 / 3, 1, 2 / 3, 1] };
+  function mix(a, b, u) { return a + (b - a) * u; }
+  function blend(p, u, v, w) {                       /* the point three parameters share (de Casteljau, opened up) */
+    var a = mix(p[0], p[1], u), b = mix(p[1], p[2], u), c = mix(p[2], p[3], u);
+    return mix(mix(a, b, v), mix(b, c, v), w);
+  }
+  /* The keys that carry s..o from u0 to u1 (0..1 of that stretch): [u, easing, bezier] */
+  function curvePart(o, u0, u1) {
+    var cp = o.easing === 'bezier' && o.bezier ? [o.bezier.cp1x, o.bezier.cp1y, o.bezier.cp2x, o.bezier.cp2y] : CUBIC[o.easing];
+    if (o.easing === 'easeInOut') {
+      var out = [];
+      if (u0 < .5) out = out.concat(curvePart({ easing: 'easeIn' }, u0 * 2, Math.min(1, u1 * 2)).map(function (r) { return [r[0] / 2, r[1], r[2]]; }));
+      if (u1 > .5) out = out.concat(curvePart({ easing: 'easeOut' }, Math.max(0, u0 * 2 - 1), u1 * 2 - 1).map(function (r) { return [.5 + r[0] / 2, r[1], r[2]]; }));
+      return out;
+    }
+    if (!cp || o.easing === 'linear') return [[u1, 'linear']];
+    if (u0 < 1e-6 && u1 > 1 - 1e-6) return [[u1, o.easing, o.bezier]];
+    var X = [0, cp[0], cp[2], 1], Y = [0, cp[1], cp[3], 1];
+    function at(x) { var lo = 0, hi = 1; for (var i = 0; i < 40; i++) { var m = (lo + hi) / 2; if (blend(X, m, m, m) < x) lo = m; else hi = m; } return (lo + hi) / 2; }
+    return (function part(a, b, deep) {
+      var x0 = blend(X, a, a, a), x3 = blend(X, b, b, b), y0 = blend(Y, a, a, a), y3 = blend(Y, b, b, b);
+      /* there and back to the same height: it has no "from here to there", so in two pieces */
+      if (Math.abs(y3 - y0) < .02 && x3 - x0 > .02 && deep < 4) { var m = (a + b) / 2; return part(a, m, deep + 1).concat(part(m, b, deep + 1)); }
+      if (Math.abs(y3 - y0) < 1e-7 || x3 - x0 < 1e-7) return [[x3, 'linear']];
+      return [[x3, 'bezier', { cp1x: (blend(X, a, a, b) - x0) / (x3 - x0), cp1y: (blend(Y, a, a, b) - y0) / (y3 - y0),
+                               cp2x: (blend(X, a, b, b) - x0) / (x3 - x0), cp2y: (blend(Y, a, b, b) - y0) / (y3 - y0) }]];
+    })(at(u0), at(u1), 0);
+  }
   /* The part of an animation between two moments of a clip, as its own
      animation starting at zero. */
   function sliceKeys(keys, from, to) {
@@ -118,10 +150,18 @@
       var list = keys[prop];
       if (!list || !list.length) return;
       var rows = [withShape(kf(0, valueAt(list, from, list[0].value), 'linear'), list, from)];
-      list.slice().sort(function (a, b) { return a.time - b.time; }).forEach(function (k) {
-        if (k.time > from + 1e-4 && k.time < to - 1e-4) { var c = clone(k); c.id = uid('kf'); c.time = +(k.time - from).toFixed(4); rows.push(c); }
+      list.slice().sort(function (a, b) { return a.time - b.time; }).forEach(function (o, i, r) {
+        var s = r[i - 1], c;
+        if (o.time <= from + 1e-4 || (s && s.time >= to - 1e-4) || (!s && o.time >= to - 1e-4)) return;
+        if (o.time < to - 1e-4 && (!s || s.time > from - 1e-4)) { c = clone(o); c.id = uid('kf'); c.time = +(o.time - from).toFixed(4); rows.push(c); return; }
+        var L = o.time - s.time, end = Math.min(o.time, to);
+        curvePart(o, Math.max(0, (from - s.time) / L), Math.min(1, (end - s.time) / L)).forEach(function (p, n, all) {
+          var t = n === all.length - 1 ? end : s.time + p[0] * L, k = withShape(kf(t - from, valueAt(list, t, list[0].value), p[1]), list, t);
+          if (p[2]) k.bezier = clone(p[2]);
+          rows.push(k);
+        });
       });
-      rows.push(withShape(kf(to - from, valueAt(list, to, list[0].value), 'linear'), list, to));
+      if (rows[rows.length - 1].time < to - from - 1e-4) rows.push(withShape(kf(to - from, valueAt(list, to, list[0].value), 'linear'), list, to));
       out[prop] = rows;
     });
     return out;
@@ -139,7 +179,9 @@
       for (var j = 0; j < r.length; j++) {
         var src = r[r.length - 1 - j], arrive = j > 0 ? r[r.length - j] : null;
         var e = arrive ? (arrive.easing === 'bezier' ? 'easeInOut' : (FLIP[arrive.easing] || arrive.easing)) : 'linear';
-        m.push(kf(D - src.time, src.value, e)); if (src.v0 != null) m[j].v0 = src.v0;
+        var z = arrive && arrive.easing === 'bezier' && arrive.bezier;
+        m.push(kf(D - src.time, src.value, z ? 'bezier' : e)); if (z) m[j].bezier = { cp1x: 1 - z.cp2x, cp1y: 1 - z.cp2y, cp2x: 1 - z.cp1x, cp2y: 1 - z.cp1y };
+        if (src.v0 != null) m[j].v0 = src.v0;
       }
       out[prop] = m;
     });
@@ -153,8 +195,8 @@
     p.start = +(c.start + from).toFixed(4); p.duration = +(to - from).toFixed(4);
     p.sourceStart = (c.sourceStart || 0) + from * rateOf(c);
     p.keyframes = sliceKeys(c.keyframes || {}, from, to);
-    if (from > 1e-3) delete p.transitionIn;
-    if (to < c.duration - 1e-3) delete p.transitionOut;
+    if (from > 1e-3) { delete p.transitionIn; if (p.fadeIn) p.fadeIn = 0; }        /* soft at the clip's own two ends only */
+    if (to < c.duration - 1e-3) { delete p.transitionOut; if (p.fadeOut) p.fadeOut = 0; }
     return p;
   }
   function ripple(clips, trackId, at, by, skip) {
@@ -184,17 +226,24 @@
     var orig = st.splitClip;
     var fixed = function (id, at) {
       var before = (state().clips || []).filter(function (c) { return c.id === id; })[0];
+      /* The second half is the new clip that is selected now, not the one that
+         starts at the cut: closing the track up (editor-tidy.js) may have moved it. */
+      var was = {}; (state().clips || []).forEach(function (c) { was[c.id] = 1; });
       orig(id, at);
       if (!before) return;
       var r = rateOf(before), hasKeys = Object.keys(before.keyframes || {}).some(function (k) { return (before.keyframes[k] || []).length; });
-      if (r === 1 && !hasKeys) return;
+      /* Reverse is on and its copy is still being made: the first piece plays the
+         END of the stretch. Cut as if it ran forwards, each piece was turned round
+         on its own and the film jumped in the middle. */
+      var back = !!(before.speed && before.speed.reverse && !before.ncRev && (isRealVideo(state(), before) || isSound(state(), before)));
+      if (r === 1 && !hasKeys && !back) return;
       var s2 = state(), cut = at - before.start;
       if (!(cut > 0 && cut < before.duration)) return;
-      var second = s2.clips.filter(function (c) { return c.id !== id && c.assetId === before.assetId && c.trackId === before.trackId && Math.abs(c.start - at) < 1e-6 && c.id === s2.selectedClipId; })[0];
+      var second = s2.clips.filter(function (c) { return c.id !== id && c.assetId === before.assetId && c.trackId === before.trackId && !was[c.id] && c.id === s2.selectedClipId; })[0];
       if (!second) return;
       store().setState({ clips: s2.clips.map(function (c) {
-        if (c.id === id) { var a = clone(c); a.keyframes = sliceKeys(before.keyframes, 0, cut); return a; }
-        if (c.id === second.id) { var b = clone(c); b.sourceStart = (before.sourceStart || 0) + cut * r; b.keyframes = sliceKeys(before.keyframes, cut, before.duration); return b; }
+        if (c.id === id) { var a = clone(c); if (back) a.sourceStart = (before.sourceStart || 0) + (before.duration - cut) * r; a.keyframes = sliceKeys(before.keyframes, 0, cut); return a; }
+        if (c.id === second.id) { var b = clone(c); b.sourceStart = (before.sourceStart || 0) + (back ? 0 : cut * r); b.keyframes = sliceKeys(before.keyframes, cut, before.duration); return b; }
         return c;
       }) });
     };
@@ -412,6 +461,8 @@
     R.keyframes = mirrorKeys(F.keyframes, L);
     R.speed = Object.assign({}, R.speed, { reverse: true });
     delete R.transitionIn; delete R.transitionOut;
+    if (R.fadeIn) R.fadeIn = 0;                             /* and no dip where it turns round */
+    if (F.fadeOut) F.fadeOut = 0;
     var out = [], skip = {};
     if (at > .03) out.push(piece(c, 0, at)); else { F.start = c.start; R.start = +(c.start + L).toFixed(4); if (c.transitionIn) F.transitionIn = c.transitionIn; }
     out.push(F, R);
@@ -432,10 +483,10 @@
     R.id = uid('clip'); R.selected = false; R.start = +(c.start + c.duration).toFixed(4);
     R.keyframes = mirrorKeys(c.keyframes || {}, c.duration);
     R.speed = Object.assign({}, R.speed, { reverse: !(c.speed && c.speed.reverse) });
-    delete R.transitionIn;
+    delete R.transitionIn; if (R.fadeIn) R.fadeIn = 0;
     var skip = {}; skip[R.id] = 1; skip[c.id] = 1;
     var rest = ripple(st.clips, c.trackId, c.start + c.duration, c.duration, skip).map(function (x) {
-      if (x.id !== c.id) return x; var n = clone(x); delete n.transitionOut; return n; });
+      if (x.id !== c.id) return x; var n = clone(x); delete n.transitionOut; if (n.fadeOut) n.fadeOut = 0; return n; });
     commit({ clips: rest.concat([R]), selectedClipId: R.id });
     return ok('The rewind is after the clip. It is being reversed now.');
   }
@@ -468,6 +519,7 @@
       p.keyframes = {};
       p.start = +t.toFixed(4);
       p.duration = +(part * r0 / r).toFixed(4);
+      if (p.fadeIn > p.duration) p.fadeIn = p.duration; if (p.fadeOut > p.duration) p.fadeOut = p.duration;
       t += p.duration;
       skip[p.id] = 1; out.push(p);
     }
@@ -563,8 +615,10 @@
   var REV_MAX = 60;                       /* seconds of source, per clip */
   var SONG_MAX = 600;                     /* the same for a sound clip */
   var revCache = {};                      /* key -> reversed asset id */
+  var revGone = {};                       /* original|from -> how often its copy went, and when */
   var revBusy = {};                       /* clip id -> true */
   var revJobs = {};                       /* key -> promise of asset id */
+  var revWait = {};                       /* key -> clips waiting for it */
   var lastEncoder = '';                   /* which encoder made the last reversed copy */
 
   function canReverse() {
@@ -794,7 +848,12 @@
     if (to - from < .03) return undoFlag('There is nothing there to reverse.');
     var fps = Math.max(24, Math.min(60, Math.round((st.settings && st.settings.fps) || 30)));
     var key = revKey(a.id, from, to, fps);
-    revBusy[c.id] = true;
+    /* Its copy can have been removed from Media since: then it is made again. This
+       used to hand out the file that was gone, watch() below put the original
+       back, and that asked for the same reverse, for ever: the page froze. */
+    if (revCache[key] && !(st.assets || []).some(function (x) { return x.id === revCache[key]; })) delete revCache[key];
+    revBusy[c.id] = true; revWait[key] = (revWait[key] || 0) + 1;
+    var fresh = !revCache[key];
     var job = revCache[key] ? Promise.resolve(revCache[key]) : (revJobs[key] || (revJobs[key] = (song ? reversedSong(a, from, to) : makeReversed(a, from, to, fps, function (p) {
       toast('Reversing… ' + Math.round(p * 100) + '%', 0);
     })).then(function (r) {
@@ -808,12 +867,13 @@
       return id;
     })));
     job.then(function (revId) {
-      delete revBusy[c.id]; delete revJobs[key];
-      var s2 = state(), sel = s2.selectedClipId;
+      delete revBusy[c.id]; delete revJobs[key]; revWait[key]--;
+      var s2 = state(), sel = s2.selectedClipId, took = false;
       var next = s2.clips.map(function (x) {
         if (x.id !== c.id || x.ncRev || !(x.speed && x.speed.reverse) || x.assetId !== a.id) return x;
         var xf = Math.max(0, x.sourceStart || 0);
         if (Math.abs(xf - from) > .002 || Math.abs(xf + x.duration * rateOf(x) - to) > .002 && !(a.duration > 0 && to >= a.duration - .002)) return x;
+        took = true;
         var n = clone(x); n.assetId = revId; n.sourceStart = 0; n.ncRev = { assetId: a.id, from: from, to: to };
         /* A NEW ID, ON PURPOSE. The preview keeps one <video> per clip id and
            gives it its file once, when it first meets the clip. Changing
@@ -825,10 +885,16 @@
         if (sel === x.id) sel = n.id;
         return n;
       });
-      store().setState({ clips: next, selectedClipId: sel });
+      var now = { clips: next, selectedClipId: sel };
+      /* cut or trimmed while it was being made, so nothing plays this copy: not left in Media */
+      if (!took && fresh && !revWait[key] && !next.some(function (x) { return x.assetId === revId; })) {
+        now.assets = s2.assets.filter(function (x) { if (x.id === revId) { try { URL.revokeObjectURL(x.url); } catch (e) {} } return x.id !== revId; });
+        delete revCache[key];
+      }
+      store().setState(now);
       setTimeout(watch, 0);                       /* the clip may have been changed meanwhile: look again */
     }, function (e) {
-      delete revBusy[c.id]; delete revJobs[key];
+      delete revBusy[c.id]; delete revJobs[key]; revWait[key]--;
       undoFlag('That clip could not be reversed: ' + (window.ncPlainError ? window.ncPlainError(e, 'its file is no longer open in the editor. Add the file again, then reverse it.') : ((e && e.message) || e)));
     });
   }
@@ -845,7 +911,13 @@
       } else if (c.ncRev && !assetOf(st, c)) {
         /* The copy is gone (a reload). If the original is here, make it again. */
         var orig = (st.assets || []).filter(function (a) { return a.id === c.ncRev.assetId; })[0];
-        if (orig && !revBusy[c.id]) { put = put || {}; put[c.id] = { assetId: orig.id, sourceStart: c.ncRev.from, again: true }; }
+        if (orig && !revBusy[c.id]) {
+          /* gone a second time within a few seconds: something takes it away, so stop */
+          var k = orig.id + '|' + c.ncRev.from, was = revGone[k], n = was && Date.now() - was.at < 8000 ? was.n + 1 : 1;
+          revGone[k] = { n: n, at: Date.now() };
+          put = put || {}; put[c.id] = { assetId: orig.id, sourceStart: c.ncRev.from, stop: n > 2 };
+          if (n > 2) toast('That clip could not be reversed: its reversed copy keeps disappearing from Media.', 6000);
+        }
       } else if (!c.ncRev && c.speed && c.speed.reverse && !revBusy[c.id] && (isRealVideo(st, c) || isSound(st, c))) {
         reverseClip(c);
       }
@@ -855,6 +927,7 @@
       var next = st.clips.map(function (c) {
         var p = put[c.id]; if (!p) return c;
         var n = clone(c); n.assetId = p.assetId; n.sourceStart = p.sourceStart; delete n.ncRev;
+        if (p.stop) n.speed = Object.assign({}, n.speed, { reverse: false });
         n.id = uid('clip');                       /* a different file: a new id, as above */
         if (sel === c.id) sel = n.id;
         return n;
