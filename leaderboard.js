@@ -253,6 +253,13 @@
       self.clearNote();
       self.held = null;
       submit(self.game, s);      /* with its proof, which is kept with it */
+      /* The other board of this game was waiting for the same name. */
+      Object.keys(boards).forEach(function (g) {
+        var o = boards[g], was = o.held;
+        if (o === self || was == null) return;
+        o.clearNote(); o.held = null;
+        submit(g, was);
+      });
     };
   };
 

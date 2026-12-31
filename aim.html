@@ -163,6 +163,13 @@ function place() {
   placedAt = performance.now();
 }
 
+/* A phone that is turned: the target kept its place, outside the new field. */
+addEventListener('resize', () => {
+  if (!running) return;
+  const f = field.getBoundingClientRect(), t = target.getBoundingClientRect();
+  if (t.right > f.right || t.bottom > f.bottom || t.left < f.left || t.top < f.top) place();
+});
+
 function hud() {
   const shots = hits + misses;
   els.h.textContent = hits;

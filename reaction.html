@@ -266,11 +266,13 @@ function press() {
     return;
   }
 
-  if (state === 'done') { state = 'idle'; press(); }
+  /* A second to read it: one tap too many wiped the result away. */
+  if (state === 'done' && performance.now() - doneAt > 1000) { state = 'idle'; press(); }
 }
 
+let doneAt = 0;
 function finish() {
-  state = 'done';
+  state = 'done'; doneAt = performance.now();
   const mid = Math.round(median(times));
   const best = Math.round(Math.min(...times));
 
