@@ -1719,6 +1719,8 @@
  "🚗 Vehicles": "🚗 Kendaraan",
  "Lessons you have": "Pelajaran yang kamu punya",
  "Put it back": "Pasang lagi",
+ "Stopped. What it finds is kept under your recent scans.": "Dihentikan. Hasilnya nanti disimpan di pemindaian terbarumu.",
+ "Your scan is ready. It is under your recent scans.": "Pemindaianmu sudah siap. Ada di pemindaian terbarumu.",
  "Opening Start here.": "Membuka Mulai di sini.",
  "Opening the AI Clipper.": "Membuka AI Clipper.",
  "Opening the AI Editor.": "Membuka Editor AI.",

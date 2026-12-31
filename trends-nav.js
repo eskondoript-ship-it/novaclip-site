@@ -1256,6 +1256,7 @@
   var BADGES = { hot: 1, rising: 1, breakout: 1, opportunity: 1 };
 
   var scanCache = {};      /* in memory only — see the note above */
+  var scanOn = {};         /* scans still on their way, also those nobody waits for any more */
   var lastScan = null;     /* what is on screen, for the modal and the radar */
   var lastNiche = '';      /* and what was asked for, to rebuild the headings */
   /* WHICH LANGUAGE THE WORDS ON SCREEN ARE IN, which is not the same question
@@ -1465,7 +1466,8 @@
     /* ---- STOPPING A SCAN --------------------------------------------------
        `scan` is the one running, or null. An answer that arrives after it was
        stopped has nothing to land on: the race below is already over. What
-       was sent cannot be called back, but the second request is never made. */
+       was sent cannot be called back and has been counted, so it is kept when it
+       comes (see find). The second request is never made. */
     var scan = null, STOPPED = {};
     function scanStop() { if (scan) scan.end(STOPPED); stageClose(); }
     function tick() {
@@ -1602,6 +1604,28 @@
       if (e.key === 'Enter') { e.preventDefault(); $('#ncxScan', box).click(); }
     });
 
+    /* ONE SCAN, PAID FOR ONCE. Cancel and the time limit stop the waiting, not
+       the scan: it has been counted, and for some it is the only live one this
+       week. So the answer is kept, and the same words asked again join it. */
+    function find(key, t, when, size) {
+      if (scanOn[key]) return scanOn[key];
+      var code = nowLang(), p = scanOn[key] = passOne(t, when, size);
+      p.then(function (found) {
+        delete scanOn[key];
+        if (scanCache[key] || !found.length) return;
+        scanCache[key] = { trends: found, extra: null, at: Date.now(), lang: code };
+        /* Somebody is still waiting for it, and the click below goes on. */
+        if (scan && scan.key === key) return;
+        rememberNiche(t);
+        if (box.dataset.view !== 'trends' || !$('#ncxRecent', box)) return;
+        if (!errBox.isConnected) return;
+        paintRecent();
+        if (!scan) note('Your scan is ready. It is under your recent scans.');
+      }, function () { delete scanOn[key]; });
+      return p;
+    }
+    function note(text) { errBox.innerHTML = '<p style="margin:10px 0 0;font-size:.86rem;line-height:1.5;opacity:.85">' + esc(text) + '</p>'; }
+
     $('#ncxScan', box).addEventListener('click', async function () {
       var t = (niche.value || '').trim();
       if (!t) { err(tr('st_scan_need')); niche.focus(); return; }
@@ -1617,11 +1641,13 @@
       err('');
       var btn = this;
 
-      if (scanCache[key]) { draw(scanCache[key], t); return; }
+      /* Without its second half it is not finished: that half is asked for again. */
+      var had = scanCache[key];
+      if (had && had.extra) { draw(had, t); return; }
 
       if (scan) return;
       btn.disabled = true;
-      var me = scan = { t0: Date.now() };
+      var me = scan = { t0: Date.now(), key: key };
       var halt = new Promise(function (go, no) { me.end = no; });
       halt.catch(function () {});
       var late = setTimeout(function () { me.end(new Error(tr('ts_slow'))); }, window.__ncScanWait || 90000);
@@ -1638,7 +1664,7 @@
       stageOpen(t);
       meter(30, 'ts_step1');
       try {
-        var found = await Promise.race([passOne(t, when, size), halt]);
+        var found = had ? had.trends : await Promise.race([find(key, t, when, size), halt]);
         clearTimeout(late);
         if (!found.length) throw new Error(tr('st_scan_none'));
         meter(70, 'ts_step2');
@@ -1649,12 +1675,12 @@
         try {
           extra = await Promise.race([passTwo(t, found), halt,
             new Promise(function (go) { late = setTimeout(go, window.__ncScanWait || 45000, null); })]);
-        } catch (e2) { extra = null; }
+        } catch (e2) { if (e2 === STOPPED) throw e2; extra = null; }
         meter(100, 'ts_step3');
         /* The language goes on the result, not in a variable beside it, so a
            replay out of scanCache knows what language the words it is handing
            back are in. */
-        var res = { trends: found, extra: extra, at: Date.now(), lang: nowLang() };
+        var res = Object.assign({}, had, { trends: found, extra: extra, at: Date.now(), lang: had ? had.lang : nowLang() });
         scanCache[key] = res;
         rememberNiche(t);
         draw(res, t);
@@ -1679,7 +1705,7 @@
           }
         } catch (e) {}
       } catch (e) {
-        if (e === STOPPED) setAi('', 'ts_ai_ready');
+        if (e === STOPPED) { setAi('', 'ts_ai_ready'); note('Stopped. What it finds is kept under your recent scans.'); }
         else if (e && e.calm) { errBox.textContent = e.message; setAi('', 'ts_ai_ready'); }
         else { err((e && e.message) || tr('st_no_reach')); setAi('error', 'ts_ai_error'); }
         radarHint.setAttribute('data-t', 'ts_radar_idle');
