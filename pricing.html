@@ -190,10 +190,10 @@ html[data-theme="light"] #cartbtn { background: rgba(255,255,255,.92); }
 @media (max-width: 760px) {
   #cartbtn { top: calc(52px + 10px); right: 12px; z-index: 99994; }
 }
-#cart { position: fixed; inset: 0; z-index: 998; display: none; align-items: center; justify-content: center;
+#cart { position: fixed; inset: 0; z-index: 998; display: none; overflow-y: auto; align-items: flex-start; justify-content: center;
   background: rgba(5,6,10,0.86); backdrop-filter: blur(8px); padding: 20px; overflow-y: auto; }
 #cart.show { display: flex; }
-.cartbox { background: var(--nc-bg2,#101725); border: 1px solid rgba(0,240,255,0.3); border-radius: 22px; padding: 28px;
+.cartbox { margin: auto; background: var(--nc-bg2,#101725); border: 1px solid rgba(0,240,255,0.3); border-radius: 22px; padding: 28px;
   width: min(480px, 96vw); position: relative; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
 .cartbox h2 { margin-bottom: 16px; font-size: 1.3rem; }
 .citem { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
@@ -220,6 +220,7 @@ html[data-theme="light"] #cartbtn { background: rgba(255,255,255,.92); }
 .cempty { color: var(--nc-dim,#7E8AA6); text-align: center; padding: 26px 0; font-size: .9rem; }
 .cobtn.alt { background: transparent; border: 1px solid var(--nc-line2,rgba(255,255,255,0.2)); color: var(--nc-text,#EAF2FF); margin-top: 8px; }
 html.nc-co-open #cartbtn { display: none; }
+html:has(#cart.show) #cartbtn { display: none; }
 
 .cardwrap { position: relative; display: flex; align-items: center; }
 .cardwrap input { padding-right: 48px !important; }
@@ -1367,6 +1368,12 @@ document.addEventListener('keydown', function (e) {
   if (e.key !== 'Escape') return;
   var box = document.getElementById('checkout');
   if (box && box.classList.contains('show')) { window.closeCheckout(); }
+  else if (document.getElementById('cart').classList.contains('show')) closeCart();
+});
+/* And a tap beside the window: a phone has no Escape key. */
+document.addEventListener('click', function (e) {
+  if (e.target.id === 'checkout') window.closeCheckout();
+  if (e.target.id === 'cart') closeCart();
 });
 
 /* ---------------------------------------------------------------------------
