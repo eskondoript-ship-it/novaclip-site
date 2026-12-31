@@ -4859,8 +4859,8 @@ function ncEarnName(rule) {
 
 const NC_EARN_PAGES = [
   [/(^|\/)(editor|photo|hype)\.html$/i, 'edit'],
-  [/(^|\/)(publish|trends|analytics|studio-ai|ai)\.html$/i, 'make'],
-  [/(^|\/)(game|aim|flap|reaction|typing|coder|study)\.html$/i, 'game']
+  [/(^|\/)(publish|trends|analytics|studio-ai|ai|coder|study)\.html$/i, 'make'],
+  [/(^|\/)(game|aim|flap|reaction|typing)\.html$/i, 'game']
 ];
 
 function ncEarnSource() {

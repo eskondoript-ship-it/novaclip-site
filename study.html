@@ -362,12 +362,15 @@ ul.goals .del:hover{color:#FF8A9B}
     if (mode.key === 'focus') {
       var n = 0;
       try {
-        n = (parseInt(localStorage.getItem('nc_focus_done') || '0', 10) || 0) + 1;
+        /* today's: the count starts again with the day */
+        var d = new Date(), day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+        n = (localStorage.getItem('nc_study_day') === day && parseInt(localStorage.getItem('nc_focus_done') || '0', 10) || 0) + 1;
         localStorage.setItem('nc_focus_done', String(n));
+        localStorage.setItem('nc_study_day', day);
       } catch (e) {}
       doneLine.textContent = n === 1
         ? 'One focus block done. Take the five minutes.'
-        : n + ' focus blocks done. Take the five minutes.';
+        : n + ' focus blocks done today. Take the five minutes.';
       try { if (typeof addPts === 'function') addPts(5); } catch (e) {}
       try { if (typeof logSkill === 'function') logSkill('focus'); } catch (e) {}
     } else {
