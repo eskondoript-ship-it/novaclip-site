@@ -313,6 +313,7 @@ html[data-embed] .step:first-of-type{margin-top:0}
       return say('say1', 'no', 'That is not a video', 'Drop an MP4, WebM or MOV.');
     }
     if (srcURL) URL.revokeObjectURL(srcURL);
+    window.NC_UNSAVED = true;                       /* nova.js: a new version waits, it does not reload over the clip */
     var mine = srcURL = URL.createObjectURL(f);     /* two dropped quickly: only the last one is wanted */
     say('say1', '', '');
     bar('bar', 0);
@@ -456,7 +457,7 @@ html[data-embed] .step:first-of-type{margin-top:0}
           : (e.slot === 'end' ? 'Ask for the follow' : 'Something for the quiet bit');
         inp.value = e.text || '';
         inp.addEventListener('input', function () {
-          fx[i].text = inp.value;
+          fx[i].text = inp.value; fx[i].mine = !!inp.value.trim();
           drawAt(Math.min(analysis.duration - 0.05, e.at + 0.5));
         });
         d.appendChild(inp);
@@ -494,14 +495,28 @@ html[data-embed] .step:first-of-type{margin-top:0}
           'It could not tell what the clip is about from four frames, and said so instead of ' +
           'inventing a caption for the wrong video. Write them yourself.');
       } else {
-        var put = 0;
+        var put = 0, held = [];
         fx.forEach(function (e) {
-          if (e.kind !== 'words') return;
-          if (w[e.slot]) { e.text = w[e.slot]; put++; }
+          if (e.kind !== 'words' || !w[e.slot]) return;
+          if (e.mine) { held.push(e); return; }              /* somebody's own caption stays */
+          e.text = w[e.slot]; put++;
         });
         drawList();
         drawAt(0.6);
-        if (!put) say('sayAI', 'no', 'There was nowhere to put the words', 'This plan has no captions in it. Tick the words above and ask again.');
+        if (held.length) {
+          say('sayAI', 'ok', 'Your own words are still there', 'Only the empty boxes were filled.');
+          var use = document.createElement('button'), back = null;
+          use.type = 'button'; use.className = 'btn'; use.textContent = 'Use the AI version';
+          use.onclick = function () {
+            if (back) held.forEach(function (e, n) { e.text = back[n]; e.mine = true; });
+            else held.forEach(function (e) { e.text = w[e.slot]; e.mine = false; });
+            back = back ? null : held.map(function (e) { return e.was; });
+            use.textContent = back ? 'Give me mine back' : 'Use the AI version';
+            drawList(); drawAt(0.6);
+          };
+          held.forEach(function (e) { e.was = e.text; });
+          $('sayAI').appendChild(use);
+        } else if (!put) say('sayAI', 'no', 'There was nowhere to put the words', 'This plan has no captions in it. Tick the words above and ask again.');
         else say('sayAI', 'ok', ['One caption written', 'Two captions written', 'Three captions written'][Math.min(3, put) - 1], 'Edit any of them — they are only a starting point.');
       }
     } catch (err) {

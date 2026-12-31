@@ -295,7 +295,7 @@
       say('no', 'Nothing to write yet', 'Fill in the title and description in step 4 first.');
       return false;
     }
-    var rows = $('xpRows');
+    var rows = $('xpRows'), left = false;
     SITES.forEach(function (site) {
       var r = rows.querySelector('[data-site="' + site.id + '"]');
       if (!r) return;
@@ -303,10 +303,13 @@
       var text = site.id === 'yt'
         ? (src.title + '\n\n' + captionFor(site, src, src.title.length + 2))
         : captionFor(site, src);
-      ta.value = text;
+      /* A caption somebody changed is theirs. Empty the box to have it written again. */
+      if (ta.value.trim() && ta.value !== ta.dataset.wrote) { left = true; return; }
+      ta.value = ta.dataset.wrote = text;
       count(r, site);
     });
-    say('yes', 'Written', 'Five versions, each inside that platform’s limit. Edit any of them before you send it.');
+    if (left) say('yes', 'Written', 'The captions you changed yourself were left alone. Empty a box and press again to have it written.');
+    else say('yes', 'Written', 'Five versions, each inside that platform’s limit. Edit any of them before you send it.');
     return true;
   }
 
@@ -407,7 +410,7 @@
     /* Starts dimmed like steps 3 to 6 and is woken by the page's openSteps().
        A step that is live before there is a clip in invites somebody to write
        five captions for a video that is not there. */
-    step.className = 'step off';
+    step.className = 'step off'; step.inert = true;
     step.id = 's7';
     step.innerHTML = panelHTML();
     s6.parentNode.insertBefore(step, s6.nextSibling);

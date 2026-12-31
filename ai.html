@@ -110,6 +110,7 @@ h2{font-size:1.15rem;font-weight:650;letter-spacing:-.02em;margin:0 0 4px}
 .launch b{display:block;font-size:14.5px;font-weight:680}
 .launch p{font-size:12px;color:var(--dim);line-height:1.5;margin-top:3px}
 .launch .ar{position:absolute;top:18px;right:15px;color:var(--dim);font-size:13px;opacity:0;transition:.18s}
+@media(hover:none){.launch .ar{opacity:.8}}          /* no mouse, nothing to hover with */
 .launch button:hover .ar{opacity:1;color:var(--cyan)}
 .ico{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:10px;
   background:var(--grad);color:var(--nc-bg,#05070E);margin:0 10px -8px 0;box-shadow:0 5px 14px -5px rgba(124,92,255,.7)}
@@ -207,6 +208,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
 </style>
 </head>
 <body>
+<script src='nc-wait.js'></script>
 <div class='sidebar'>
   <!-- nova.js builds the links; this is only the shell it fills -->
   <div class='themewrap'>
@@ -252,7 +254,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
         </div>
       </div>
       <label class='f' for='askbox'>Your question</label>
-      <textarea id='askbox' rows='3' placeholder='e.g. my views drop after 20 seconds, what do I actually change?'></textarea>
+      <textarea id='askbox' data-keep='ai-askbox' rows='3' placeholder='e.g. my views drop after 20 seconds, what do I actually change?'></textarea>
       <div class='chips'>
         <button>why do people click off early?</button>
         <button>3 title ideas for a Minecraft build video</button>
@@ -271,7 +273,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       <h2><span class='ico'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M3 6h18v12H3zM7 6v12M17 6v12M3 12h18'/></svg></span>Video director</h2>
       <p class='sub'>An idea in, a shot-by-shot plan out — hook, scenes, sound, and a CTR guess.</p>
       <label class='f' for='idea'>The idea</label>
-      <textarea id='idea' rows='2' placeholder='e.g. I try every energy drink and rank them'></textarea>
+      <textarea id='idea' data-keep='ai-idea' rows='2' placeholder='e.g. I try every energy drink and rank them'></textarea>
       <label class='f' for='platform'>Made for</label>
       <select id='platform' class='f'>
         <option value='YouTube Shorts'>YouTube Shorts</option><option value='TikTok'>TikTok</option>
@@ -289,7 +291,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       <h2><span class='ico'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3v12a3 3 0 106 0V3M18 3v12a3 3 0 11-6 0'/></svg></span>Clip finder</h2>
       <p class='sub'>Paste what was said and it picks the moments worth cutting out.</p>
       <label class='f' for='trans'>Transcript or notes <span class='cnt' id='cTrans'>0</span></label>
-      <textarea id='trans' rows='7' placeholder='Paste a transcript, subtitles, or just what you remember saying.'></textarea>
+      <textarea id='trans' data-keep='ai-trans' rows='7' placeholder='Paste a transcript, subtitles, or just what you remember saying.'></textarea>
       <label class='f' for='clipLen'>Clip length to aim for</label>
       <select id='clipLen' class='f'><option value='15s'>15s</option><option selected>30s</option><option value='45s'>45s</option><option value='60s'>60s</option></select>
       <div class='row'><button class='go' id='clipBtn'>Find the clips</button></div>
@@ -304,7 +306,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       <h2><span class='ico'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7V5h16v2M9 5v14M15 5v14M7 19h10'/></svg></span>Title tester</h2>
       <p class='sub'>Write a few and it scores them against each other, with the reason.</p>
       <label class='f' for='titles'>One title per line</label>
-      <textarea id='titles' rows='5' placeholder='I built a house in one day&#10;24 hours building a house&#10;This took me 24 hours'></textarea>
+      <textarea id='titles' data-keep='ai-titles' rows='5' placeholder='I built a house in one day&#10;24 hours building a house&#10;This took me 24 hours'></textarea>
       <label class='f' for='tAbout'>What the video actually is</label>
       <input type='text' id='tAbout' placeholder='So it can tell you which title lies'>
       <div class='row'><button class='go' id='titleBtn'>Score them</button></div>
@@ -319,7 +321,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       <h2><span class='ico'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3'/></svg></span>SEO hub</h2>
       <p class='sub'>A description that reads like a person wrote it, plus tags worth having.</p>
       <label class='f' for='seoAbout'>What is the video?</label>
-      <textarea id='seoAbout' rows='3' placeholder='e.g. a tutorial on making thumbnails in Canva for free'></textarea>
+      <textarea id='seoAbout' data-keep='ai-seoAbout' rows='3' placeholder='e.g. a tutorial on making thumbnails in Canva for free'></textarea>
       <div class='row'><button class='go' id='seoBtn'>Write it</button></div>
       <div class='say' id='seoSay'></div>
       <div id='seoOut' style='margin-top:18px'></div>
@@ -332,7 +334,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       <h2><span class='ico'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6'/></svg></span>Thumbnail lab</h2>
       <p class='sub'>Generated at 16:9. Read it at the size of a stamp before you use it.</p>
       <label class='f' for='thumbIdea'>Describe the thumbnail</label>
-      <textarea id='thumbIdea' rows='2' placeholder='e.g. me looking shocked next to a giant stack of energy drinks, bright yellow background'></textarea>
+      <textarea id='thumbIdea' data-keep='ai-thumbIdea' rows='2' placeholder='e.g. me looking shocked next to a giant stack of energy drinks, bright yellow background'></textarea>
       <div class='row'>
         <button class='go' id='thumbBtn'>Make it</button>
         <button class='alt' id='thumbSave' style='display:none'>Save it</button>
@@ -559,13 +561,17 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     $('coachOut').textContent = r.text;
     $('coachCopy').style.display = '';
     $('coachCopy').onclick = () => {
-      navigator.clipboard.writeText($('coachOut').textContent);
-      $('coachCopy').textContent = 'Copied';
-      setTimeout(() => { $('coachCopy').textContent = 'Copy answer'; }, 1600);
+      copied($('coachCopy'), $('coachOut').textContent, 'Copy answer');
     };
     if (window.saveHist) saveHist($('subject').selectedOptions[0].textContent, q, r.text);
     reward(5);
   };
+
+  /* "Copied" once it is, and not before. */
+  function copied(b, text, name) {
+    const show = t => { b.textContent = t; setTimeout(() => { b.textContent = name; }, 1600); };
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => show('Copied'), () => show('Not copied'));
+  }
 
   /* ---- 2. video director ------------------------------------------------- */
   $('dirBtn').onclick = async () => {
@@ -704,9 +710,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
           j.searches.map(esc).join(' · ') + '</dd></dl>' : '') +
       '<div class="row"><button class="alt" id="seoCopy">Copy the description</button></div></div>';
     $('seoCopy').onclick = () => {
-      navigator.clipboard.writeText((j.description || '') + '\n\n' + (j.tags || []).join(', '));
-      $('seoCopy').textContent = 'Copied';
-      setTimeout(() => { $('seoCopy').textContent = 'Copy the description'; }, 1600);
+      copied($('seoCopy'), (j.description || '') + '\n\n' + (j.tags || []).join(', '), 'Copy the description');
     };
     reward(5);
   };

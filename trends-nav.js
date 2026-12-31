@@ -2159,9 +2159,10 @@
           var to = b.dataset.go;
           if (to === 'copy') {
             var text = (it.name || '') + '\n' + (it.why || '') + '\n' + (it.angle || '');
-            try { navigator.clipboard.writeText(text); } catch (e) {}
-            b.textContent = tr('st_copied');
-            b.removeAttribute('data-t');
+            (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () {
+              b.textContent = tr('st_copied');
+              b.removeAttribute('data-t');
+            }, function () { b.removeAttribute('data-t'); b.textContent = 'Not copied'; });
             return;
           }
           handSeed(it.name, to === 'ideas' ? 'ideas' : 'scripts');
@@ -2591,7 +2592,7 @@
             var it = ideas[+b3.dataset.c] || {};
             var text = (it.title || '') + '\n' + (it.hook || '') + '\n' + (it.shape || '') +
                        (it.first ? '\n' + it.first : '');
-            try { navigator.clipboard.writeText(text); say(sayEl, 'ok', tr('st_copied')); } catch (e) {}
+            (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { say(sayEl, 'ok', tr('st_copied')); }, function () { say(sayEl, 'no', 'Not copied'); });
           });
         });
 
@@ -2781,10 +2782,8 @@
 
     copy.addEventListener('click', function () {
       if (!out.value.trim()) return;
-      try {
-        navigator.clipboard.writeText(out.value);
-        say(sayEl, 'ok', tr('st_copied'));
-      } catch (e) { out.select(); }
+      (navigator.clipboard ? navigator.clipboard.writeText(out.value) : Promise.reject())
+        .then(function () { say(sayEl, 'ok', tr('st_copied')); }, function () { out.select(); });
     });
 
     /* mm:ss from a running total, so a beat sheet reads like a timeline

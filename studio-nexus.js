@@ -96,6 +96,7 @@
 
   function fmtAge(d) {
     var days = Math.floor((Date.now() - d.getTime()) / 86400000);
+    if (days < 30 && window.ncAgo) return window.ncAgo(d.getTime());
     if (days < 1) return 'today';
     if (days < 2) return 'yesterday';
     if (days < 30) return days + ' days ago';

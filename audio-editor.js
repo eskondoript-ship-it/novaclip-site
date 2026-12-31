@@ -388,6 +388,7 @@
       ctx.decodeAudioData(fr.result, function (buf) {
         S.busy = ''; S.err = '';
         S.buf = buf; S.name = file.name || '';
+        window.NC_UNSAVED = true;        /* nova.js: a new version waits, it does not reload over the sound */
         S.undo.length = 0; S.redo.length = 0;
         S.sel = null; S.zoom = 1; S.scroll = 0;
         paint();
