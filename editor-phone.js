@@ -244,7 +244,7 @@
        The order of the header changes too, because one row of it is wider
        than the screen: the project, the transport, undo and the cutting
        tools and Export come first and are always on screen, and the
-       Quick/Complex switch and the layout button go to the end of the row,
+       Quick/Complex switch goes to the end of the row,
        a swipe away. */
     '@media (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
     '  :root { --ncland-h: calc(100dvh - var(--nc-bar-h, 52px) - 49px); }',
@@ -257,7 +257,6 @@
     '  #root > div > header > * { flex-shrink: 0; }',
     '  #root > div > header > .ml-auto { margin-left: 0; }',
     '  #root > div > header > div:has(> :is(button[title^="Quick edit"],button[title^="Simple mode"],button[data-en-title^="Simple mode"],button[data-en-title^="Quick edit"])) { order: 20; }',
-    '  #root > div > header > .nclay-btn { order: 21; }',
     '  #ncpj-btn { max-width: 104px !important; overflow: hidden; white-space: nowrap; }',
     '  #ncpj-btn #ncpj-now { overflow: hidden; text-overflow: ellipsis; }',
 

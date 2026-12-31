@@ -44,7 +44,7 @@ const WORDS = { en: { title: 'AI Editor', chips: ['Make it punchy', 'Add a title
       say(!!head && head.title === W.title, tag + 'the AI panel is already open, and is called ' + W.title, JSON.stringify(head));
       say(!!head && head.l >= 0 && head.r <= head.w && head.t >= 0 && head.b <= head.h, tag + 'the panel is inside the screen', JSON.stringify(head));
       /* an empty timeline: it points at the editor's own Upload button, and asks the model nothing */
-      const up = await f.evaluate(() => { const i = document.querySelector('input[type=file][accept*="video"]'), b = i && i.parentNode.querySelector('button'); return b ? b.textContent.trim() : ''; });
+      const up = await f.evaluate(() => { const i = document.querySelector('input[type=file][accept*="video"]'), b = i && [...i.parentNode.querySelectorAll('button')].find((x) => x.textContent.trim()); return b ? b.textContent.trim() : ''; });
       let empty = await f.evaluate(() => { const e = document.querySelector('.ncdir .empty'); return e && e.getClientRects().length ? e.textContent : ''; });
       say(!!up && empty.indexOf(up) >= 0, tag + 'with nothing on the timeline it says to add a video and names the editor\'s "' + up + '" button', empty);
       await f.fill('.ncdir .ask', 'make it better'); await f.click('.ncdir .plan'); await p.waitForTimeout(600);
