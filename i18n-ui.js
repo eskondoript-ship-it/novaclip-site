@@ -904,6 +904,8 @@
     "Browse the files": ["", "", "", "", "", "", "Ver os ficheiros", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Not Chrome?": ["", "", "", "", "", "", "Não usas o Chrome?", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Turn on": ["", "", "", "", "", "", "Liga o", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ", and choose the folder": ["", "", "", "", "", "", ", e escolhe a pasta", "", "", "", "", "", "", "", "", "", "", "", ""],
+    "that you unzipped.": ["", "", "", "", "", "", "que descompactaste.", "", "", "", "", "", "", "", "", "", "", "", ""],
     "folder you unzipped.": ["", "", "", "", "", "", "pasta que descompactaste.", "", "", "", "", "", "", "", "", "", "", "", ""],
     "That is it. The shield tells this page it has arrived, and the strip at the top of this page turns green by itself — you do not have to copy the ID Chrome shows, or come back and paste anything.": ["", "", "", "", "", "", "É isto. O escudo avisa esta página de que chegou, e a faixa no topo desta página fica verde sozinha — não tens de copiar o ID que o Chrome mostra, nem de voltar aqui para colar nada.", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Pairing — nothing to do": ["", "", "", "", "", "", "Emparelhamento — nada a fazer", "", "", "", "", "", "", "", "", "", "", "", ""],

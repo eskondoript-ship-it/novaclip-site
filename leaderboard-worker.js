@@ -744,11 +744,19 @@ async function rateLimited(env, bucket, ms) {
   return false;
 }
 
+/* The wait goes, the try stays counted: for something that then did not happen. */
+async function rateUndo(env, bucket) {
+  RL_MEM.delete(bucket);
+  if (env.METER && typeof env.METER.idFromName === 'function') {
+    try { await env.METER.get(env.METER.idFromName(bucket)).fetch('https://meter/', { method: 'POST', body: JSON.stringify({ undo: true }) }); } catch (e) {}
+  }
+}
+
 /* One bucket, counted in one place in the world. Bound as METER. */
 export class Meter {
   constructor(state) { this.state = state; }
   async fetch(request) {
-    const { gap, most, over, add, ttl } = await request.json();
+    const { gap, most, over, add, ttl, undo } = await request.json();
     const st = this.state.storage, now = Date.now();
     /* a plain count, for a day's share */
     if (typeof add === 'number') {
@@ -757,6 +765,7 @@ export class Meter {
       return new Response(JSON.stringify({ v: was + add }));
     }
     let c = await st.get('c');
+    if (undo) { if (c) { c.last = 0; await st.put('c', c); } return new Response('{}'); }
     if (!c || now - c.from > over) c = { n: 0, from: now, last: 0 };
     const stop = now - c.last < gap || c.n >= most;
     if (!stop) { c.n++; c.last = now; await st.put('c', c); await st.setAlarm(c.from + over + 1000); }
@@ -4200,7 +4209,8 @@ async function handle(request, env, ctx, tally) {
       }
       /* And per ADDRESS as well as per account, so a pile of accounts cannot
          be pointed at one inbox. */
-      if (await rateLimited(env, 'pmailto:' + (await hmacHex(env.PEPPER || 'p', email)).slice(0, 24), 60000)) {
+      const inbox = 'pmailto:' + (await hmacHex(env.PEPPER || 'p', email)).slice(0, 24);
+      if (await rateLimited(env, inbox, 60000)) {
         return json({ error: 'a code was just sent to that address',
                       detail: 'give it a minute before asking for another' }, 429);
       }
@@ -4208,7 +4218,11 @@ async function handle(request, env, ctx, tally) {
       const code = sixDigits();
       const mail = parentCodeMail(code);
       const out = await sendMail(env, email, mail.subject, mail.text, mail.html);
-      if (!out.ok) return json({ error: out.error, detail: out.detail }, out.status);
+      if (!out.ok) {
+        /* Nothing went out, so nobody is told to wait for it. */
+        await rateUndo(env, 'pmail:' + g.code); await rateUndo(env, inbox);
+        return json({ error: out.error, detail: out.detail }, out.status);
+      }
 
       /* Only once the provider has actually accepted it. Storing first and
          sending second gives you a code that works for an email nobody got. */

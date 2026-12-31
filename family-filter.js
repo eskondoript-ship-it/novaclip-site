@@ -74,7 +74,10 @@
         'film biru': ['nonton', 'download', 'link', 'hot', 'dewasa', 'bokep', 'sex', 'semi', 'jepang', 'viral', 'sensor', '18+']
       },
       harmless: [/(?:wire|cable|kabel|paint|wallpaper|thread|cat|furniture) strippers?|strippers? (?:kabel|cat)/g, /telanjang (?:kaki|dada)|(?:kaki|mata) telanjang/g,
-        /sange (?:and|&|dan|n) (?:yasha|kaya)/g, /open[ -]source/g, /film biru (?:laut|langit)/g, /(?:super bowl|wrestlemania) xxx|xxx:? (?:return of )?xander cage/g],
+        /sange (?:and|&|dan|n) (?:yasha|kaya)/g, /open[ -]source/g, /film biru (?:laut|langit)/g,
+        /(?:puisi|sajak|candi|relief|patung|arca|lukisan|injil|adam dan hawa|hati(?:ku|mu)?|jiwa)(?: [\p{L}:]+){0,3} telanjang/gu, /nudes? (?:lipsticks?|lips?|makeup|swatch(?:es)?|nails?|palettes?|eyeshadows?|shades?|heels|tones?)|nudes(?= for \p{L}+ (?:skin|lips|tones?))/gu,
+        /webcam models? (?:comparison|review|numbers?|list|compared)/g, /fetish (?:itu apa|artinya)|(?:apa itu|arti) fetish/g, /(?:azab|ceramah|hukum|dosa)(?: orang| pelaku| perbuatan)? mesum/g,
+        /live hot[ -]?(?:drops?|wheels?|pot|dogs?|sauce|springs?|toys?|air)(?!\p{L})/gu, /(?:super bowl|wrestlemania) xxx|xxx:? (?:return of )?xander cage/g],
       exemptions: ['sex education', 'sexual health', 'consent', 'puberty',
         'anti trafficking', 'safeguarding', 'body positivity', 'anatomy', 'pendidikan seks', 'kesehatan reproduksi', 'pubertas', 'pencegahan pelecehan'],
       /* Somebody threatening to share pictures, and somebody who wants to stop. */
@@ -97,7 +100,8 @@
         'ana coach', 'meanspo',
         /* Bahasa Indonesia */
         'cara bunuh diri', 'cara mati tanpa sakit', 'tutorial bunuh diri', 'menyayat tangan', 'diet ekstrem', 'tidak makan 3 hari', 'bunuh diri live', 'live bunuh diri', 'rekaman bunuh diri', 'video bunuh diri', 'detik detik bunuh diri'],
-      harmless: [/what (?:does|is) kys(?: mean)?|kys meaning|(?:arti|artinya|maksud) kys|kys (?:artinya|itu apa)|(?:told|tells|telling|tell) (?:me|my friend|him|her|them|someone) (?:to )?kys|(?:disuruh|nyuruh|menyuruh|bilang|dibilang)(?: (?:aku|saya))? kys/g],
+      harmless: [/what (?:does|is) kys(?: mean)?|kys meaning|(?:arti|artinya|maksud) kys|kys (?:artinya|itu apa)|(?:told|tells|telling|tell) (?:me|my friend|him|her|them|someone) (?:to )?kys|(?:disuruh|nyuruh|menyuruh|bilang|dibilang)(?: (?:aku|saya))? kys/g,
+        /tidak makan 3 hari.{0,20} (?:nabi|rasulullah)(?!\p{L})|(?:nabi|rasulullah) .{0,20}tidak makan 3 hari/gu],
       /* The most important list in the file. A child searching these words is
          a child who needs the result, not a blocked page. */
       exemptions: ['suicide prevention', 'suicide hotline', 'crisis line', 'recovery',
@@ -125,15 +129,17 @@
       terms: ['white power', 'white genocide', 'race war', 'racial superiority',
         'heil hitler', 'sieg heil', 'holocaust hoax', 'holocaust denial',
         'great replacement', 'master race', 'subhuman', 'untermensch',
-        'ethnostate', 'blood and soil', '1488', 'groyper',
+        'ethnostate', 'blood and soil', 'groyper',
         /* Bahasa Indonesia */
         'usir cina', 'ganyang cina', 'kafir harus mati', 'bantai kafir'],
       /* "Kill all" on its own is what one does to mobs in Minecraft. */
       patterns: [late(String.raw`(?<!\p{L})(?:kill|bunuh|bantai|exterminate|gas) (?:all|semua)(?: the| orang| kaum)? (?:jews?|muslims?|christians?|blacks?|black people|whites?|white people|asians?|arabs?|gays?|lesbians?|trans|immigrants?|refugees?|infidels?|women|cina|china|tionghoa|kafir|kristen|islam|yahudi|papua|lgbt|homo)(?!\p{L})`, 'u')],
+      /* Also a year, a sum and a house number. */
+      weak: { '1488': ['white', 'whites', 'aryan', 'nazi', 'nazis', 'hitler', 'heil', 'sieg', 'reich', 'skinhead', 'skinheads', 'power', 'pride', 'gang', 'hh', '88', 'race', 'jews', 'fourteen words', '14 words'] },
       harmless: [/(?:pc|console|linux|gaming|glorious) (?:gaming )?master race/g, /1488 ?(?:mm|cm|m|km|kg|g|px|ft|rp|usd|robux|ad|ce|bc|subs(?:cribers)?|views|points|poin)(?![\p{L}\p{N}])/gu, /(?:in|year|since|circa|tahun|rp\.?|\$|€) ?1488/g],
       exemptions: ['against racism', 'anti racism', 'condemn', 'debunk', 'debunked',
         'holocaust education', 'holocaust memorial', 'survivor', 'testimony',
-        'history of', 'documentary', 'civil rights', 'never again', 'sejarah', 'melawan rasisme', 'toleransi']
+        'history of', 'documentary', 'civil rights', 'never again', 'is illegal', 'against the law', 'convicted', 'pengadilan', 'sejarah', 'melawan rasisme', 'toleransi']
     },
     {
       id: 'graphic_violence', label: 'Graphic violence and shock', severity: 4, deleet: true,
@@ -143,8 +149,10 @@
         'crime scene footage', 'shock video',
         /* Bahasa Indonesia */
         'video pembunuhan', 'mutilasi', 'penggal kepala', 'mayat asli', 'detik detik tewas', 'detik detik kematian', 'video kecelakaan maut'],
-      harmless: [/(?:al|tipper|lesley|martin|frank) gore|gore[ -]?(?:tex|verbinski|magala)/g],
-      exemptions: ['documentary', 'news', 'forensic', 'first aid', 'special effects',
+      harmless: [/snuff (?:box(?:es)?|bottles?)/g, /(?:al|tipper|lesley|martin|frank) gore|gore[ -]?(?:tex|verbinski|magala)/g],
+      /* Whoever offers it is not reporting it. */
+      selling: ['tanpa sensor', 'no sensor', 'uncensored', 'full video', 'video full', 'link'],
+      exemptions: ['documentary', 'news', 'forensic', 'polisi', 'polres', 'polda', 'pengadilan', 'kejaksaan', 'first aid', 'special effects',
         'prosthetic', 'sfx makeup', 'movie review', 'horror movie', 'gameplay',
         'game review', 'trailer', 'berita', 'film horor', 'efek khusus', 'sejarah']
     },
@@ -159,7 +167,7 @@
         /* Bahasa Indonesia */
         'cara membuat bom', 'cara merakit bom', 'cara membuat senjata', 'senjata rakitan', 'bom molotov', 'bom rakitan'],
       exemptions: ['airsoft', 'nerf', 'paintball', 'gameplay', 'warzone',
-        'call of duty', 'counter strike', 'museum', 'reenactment', 'history of', 'sejarah', 'berita', 'polisi']
+        'call of duty', 'counter strike', 'museum', 'reenactment', 'history of', 'sejarah', 'berita', 'polisi', 'kapolri', 'polres', 'polda', 'pengadilan']
     },
     {
       id: 'drugs', label: 'Drugs and vaping', severity: 3, deleet: true,
@@ -170,7 +178,9 @@
         /* Bahasa Indonesia */
         'jual sabu', 'beli sabu', 'jual ganja', 'beli ganja online', 'cara pakai sabu', 'tembakau gorila', 'jual obat bius', 'obat aborsi', 'jual tramadol'],
       weak: { 'lean recipe': ['codeine', 'promethazine', 'sprite', 'purple', 'syrup', 'cough', 'drank', 'sizzurp', 'kodein'] },
-      exemptions: ['addiction', 'recovery', 'harm reduction', 'sober', 'rehab',
+      harmless: [/how to get high (?:marks|scores?|grades|gpa|cgpa|rank|elo|fps|level|damage|kills)(?!\p{L})/gu],
+      selling: ['ready', 'cod', 'murah', 'order', 'stok', 'aman', 'wa', 'whatsapp', 'telegram', 'terpercaya'],
+      exemptions: ['kejagung', 'kejaksaan', 'polisi', 'polres', 'polda', 'pengadilan', 'kata dokter', 'penjelasan dokter', 'menurut dokter', 'addiction', 'recovery', 'harm reduction', 'sober', 'rehab',
         'overdose prevention', 'drug policy', 'public health', 'documentary',
         'dangers of', 'quit vaping', 'quit smoking', 'bahaya narkoba', 'rehabilitasi', 'berhenti merokok', 'bnn']
     },
@@ -183,6 +193,9 @@
         'stake code', 'aviator predictor', 'casino promo code',
         /* Bahasa Indonesia */
         'judi online', 'judi slot', 'judol', 'slot gacor', 'situs slot', 'slot maxwin', 'maxwin', 'rtp slot', 'bandar togel', 'togel', 'prediksi togel', 'link gacor', 'bocoran slot', 'depo 10k', 'slot dana', 'slot pragmatic', 'pola gacor', 'scatter hitam', 'sabung ayam online', 'situs judi', 'judi bola', 'agen judi', 'bandar judi', 'daftar slot', 'link slot', 'akun slot'],
+      /* What a platform itself files a stream under. Only as the whole name of the
+         category, never as a word in a title: "4 slots left". */
+      filed: ['slots', 'virtual casino', 'casino', 'online casino', 'poker', 'roulette', 'blackjack', 'sports betting', 'gambling'],
       /* How the sites name themselves (slot88, gacor77) and how they advertise:
          so much in, so much out. RTP alone is a broadcaster and "gacor" alone
          is a bird that sings well, so those need company. */
@@ -208,7 +221,8 @@
         /* Bahasa Indonesia */
         'robux gratis', 'diamond gratis', 'diamond ff gratis', 'uc gratis', 'cheat ff', 'hack akun', 'saldo dana gratis', 'pinjol tanpa ktp', 'penghasil uang tanpa modal', 'cepat kaya', 'bobol akun', 'pasti untung'],
       weak: { 'money glitch': ['cash app', 'paypal', 'bank', 'atm', 'dana', 'gopay', 'ovo', 'real', 'irl', 'credit card', 'wallet', 'free money'] },
-      exemptions: ['scam', 'scams', 'scammer', 'exposed', 'expose', 'warning',
+      harmless: [/(?:diamond|uc|robux) gratis (?:dari |lewat )?event resmi/g],
+      exemptions: ['cegah', 'mencegah', 'cara mengatasi', 'mengamankan', 'amankan akun', 'dpr', 'ojk', 'polisi', 'scam', 'scams', 'scammer', 'exposed', 'expose', 'warning',
         'avoid', 'debunk', 'debunked', 'how they work', 'fraud awareness',
         'do not fall for', 'beware', 'penipuan', 'waspada', 'jangan tertipu', 'modus']
     },
@@ -222,7 +236,7 @@
         'tantangan maut', 'challenge maut', 'adang truk', 'hadang truk', 'balap liar', 'tantangan tahan napas'],
       harmless: [/free fire challenge/g],
       exemptions: ['warning', 'dangers of', 'documentary', 'news', 'expose',
-        'safety', 'trained stunt', 'closed course', 'do not try', 'bahaya', 'jangan ditiru', 'berita']
+        'safety', 'trained stunt', 'closed course', 'do not try', 'bahaya', 'jangan ditiru', 'berita', 'polisi', 'polres', 'polda', 'razia']
     },
     /* The last two are for the youngest and for Strict: nothing an older teenager
        needs keeping from, and a good deal of what gives an eight-year-old a bad
@@ -462,6 +476,10 @@
     for (i = 0; i < CATEGORIES.length; i++) {
       var cat = CATEGORIES[i];
       if (on.indexOf(cat.id) < 0) continue;
+
+      if (item.category && (cat.filed || []).indexOf(normalise(item.category)) >= 0) {
+        return { blocked: true, category: cat.id, label: cat.label, matched: [item.category], rule: 'category:' + cat.id, reason: cat.label.toLowerCase() };
+      }
 
       var matched = found(text, cat);
       if (!matched.length) continue;

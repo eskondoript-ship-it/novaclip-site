@@ -169,7 +169,7 @@
         "<div class='tv-nav-row'>" +
           "<button class='tv-brand' id='tvBrand' type='button' aria-label='Community: back to the feed'>" +
             "<span class='sq'>" + I.spark + '</span>' +
-            '<span><span class="nm">Teen<em>Verse</em>' +
+            '<span><span class="nm"><span translate="no">Teen<em>Verse</em></span>' +
               "<span class='tag tv-skew10'><span>Community</span></span></span>" +
               "<span class='sub'>CONNECT • CREATE • GROW</span></span>" +
           '</button>' +
@@ -1134,7 +1134,7 @@
       "<main class='tv-main' id='tvMain'></main>" +
       "<footer class='tv-foot'><div class='in'>" +
         "<div class='brand'><span class='sq'>" + I.spark + '</span>' +
-        '<div><b>Teen<em>Verse</em></b>' +
+        '<div><b translate="no">Teen<em>Verse</em></b>' +
         '<p>A youth-first community for making things, studying and asking.</p></div></div>' +
         "<div class='links' id='tvFootLinks'></div>" +
         "<div class='fine'>For creators aged 13–18 • nothing here is sent to advertisers</div>" +

@@ -2,7 +2,7 @@
    throw, and a blanked YouTube reads as "the shield is broken" rather than
    "that video was blocked". The end of the class is the shield's own ID, so two
    shields on one page do not undo each other. */
-[class*="ncfs-hidden-"] { display: none !important; }
+[class*="ncfs-hidden-"], [data-ncfs-off] { display: none !important; }
 
 .ncfs-cover {
   position: fixed; inset: 0; z-index: 2147483647;

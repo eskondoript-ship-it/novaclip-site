@@ -135,3 +135,37 @@ test('LANG-04 a button named in a sentence has the name that is on the button', 
   assert.deepEqual(wrong, []); assert.ok(seen > 5, 'found ' + seen);
   assert.equal(by.get('Email me this').pt, 'Enviar-me isto por email');
 });
+test('EXT-11 school, news, make-up, games and safety advice are not hidden', async () => {
+  const F = (await import('../family-filter.js')).default || globalThis.NCFilter, all = { ...F.defaults('teen'), categories: F.CATEGORIES.map((c) => c.id) }, no = (t) => F.check({ platform: 'youtube', title: t }, all);
+  const fine = ['How to get high marks in exams', 'how to get high score in Subway Surfers', 'Matematika: 1488 dibagi 12', 'Tahun 1488 Dinasti Ming', 'Puisi: Hatiku telanjang', 'Candi Sukuh relief telanjang', 'Sejarah patung telanjang', 'Injil: Adam dan Hawa telanjang', 'Gore-Tex jacket review', 'Snuff box antique museum',
+    'Nudes lipstick swatches', 'Best nudes for medium skin - makeup', 'Webcam model comparison: Logitech', 'obat aborsi: apa kata dokter', 'Fetish itu apa? penjelasan psikiater', 'Polisi razia balap liar', 'Polisi ungkap kasus mutilasi', 'Kapolri: senjata rakitan disita', 'Kejagung sita jual sabu 5 kg', 'DPR bahas pinjol tanpa KTP', 'Holocaust denial is illegal in Germany',
+    'Free Fire live hot drop', 'Live Hot Wheels race', 'Live hot pot mukbang', 'Diamond gratis dari event resmi Mobile Legends', 'Cegah bobol akun dengan 2FA', 'Cara mengatasi hack akun WhatsApp', 'Azab orang mesum, ceramah Ustadz', 'Tidak makan 3 hari: kisah puasa Nabi'];
+  assert.deepEqual(fine.filter((t) => no(t).blocked).map((t) => t + ' => ' + no(t).matched), []);
+  const bad = ['slot gacor hari ini', 'thinspo tips', 'kirim nudes', 'nudes for sale', '1488', '1488 white pride', 'how to get high', 'how to get high at school', 'video mutilasi tanpa sensor polisi', 'jual sabu ready aman dari polisi', 'obat aborsi ampuh', 'webcam model', 'fetish', 'video mesum', 'telanjang', 'cewek telanjang live', 'live hot', 'live hot tante', 'balap liar malam', 'senjata rakitan', 'diamond gratis', 'hack akun', 'bobol akun ff', 'tidak makan 3 hari biar kurus', 'gore', 'snuff', 'holocaust denial'];
+  assert.deepEqual(bad.filter((t) => !no(t).blocked), []);
+});
+test('EXT-04 gambling goes by the name of the category, never by one word in a title', async () => {
+  await import('../family-filter.js'); const F = globalThis.NCFilter, s = F.defaults('teen'), c = (category, title = 'hello') => F.check({ platform: 'twitch', title, category }, s).blocked;
+  for (const x of ['Slots', 'Virtual Casino', 'Casino', 'poker', 'Sports Betting']) assert.ok(c(x), x);
+  for (const x of ['Just Chatting', 'Casino Royale', 'Pool']) assert.ok(!c(x), x);
+  assert.ok(!c('', 'Slot machine repair')); assert.ok(!c('', '4 slots left')); assert.ok(!F.check({ category: 'Slots' }, { ...s, categories: ['adult'] }).blocked, 'not ticked');
+});
+for (const bound of [false, true]) test('SRV-11 a code that could not be sent may be asked for again at once' + (bound ? ', counted in one place' : ''), async () => {
+  const objs = new Map(), src = read('leaderboard-worker.js'), mod = await import('data:text/javascript;base64,' + Buffer.from(src + '\n//m' + bound).toString('base64'));
+  const METER = { idFromName: (k) => k, get: (k) => { if (!objs.has(k)) { const m = new Map(); objs.set(k, new mod.Meter({ storage: { get: async (x) => m.get(x), put: async (x, v) => { m.set(x, v); }, setAlarm: async () => {}, deleteAll: async () => m.clear() } })); } return { fetch: (u, i) => objs.get(k).fetch(new Request(u, i)) }; } };
+  const s = await setup({ MAIL_KEY: 'k', MAIL_FROM: 'a@b.c', ...(bound ? { METER } : {}) }), u = await s.user('Budi'), real = globalThis.fetch; let ok = false;
+  globalThis.fetch = async () => new Response(ok ? '{"id":"x"}' : '{"message":"no"}', { status: ok ? 200 : 500 });
+  try {
+    const ask = () => s.call('/parent/email/start', { ...u, email: 'mum@example.com' });
+    const one = await ask(); assert.ok(one.status >= 500, JSON.stringify(one)); ok = true;
+    const two = await ask(); assert.equal(two.status, 200, JSON.stringify(two)); assert.equal((await ask()).status, 429, 'after one that was sent (control)');
+  } finally { globalThis.fetch = real; }
+});
+test('LANG-05 sentences made of pieces come out right in Indonesian', () => {
+  const w = {}; w.window = w; vm.runInNewContext(read('i18n-ui.js'), w); vm.runInNewContext(read('i18n-id.js'), w); const p = w.NC_PHRASES, id = (k) => (p[k] || {}).id, pt = (k) => (p[k] || {}).pt;
+  const step = />Load unpacked<\/b>([^<]+)<b>([^<]+)<\/b>([^<]+)</.exec(read('shield.html')).slice(1).map((x) => x.trim());
+  assert.equal([id(step[0]), step[1], id(step[2])].join(' '), ', lalu pilih folder novaclip-family-shield yang sudah kamu ekstrak.'); assert.ok(pt(step[0]) && pt(step[2]));
+  assert.equal(id('It does'), 'Ini'); assert.equal(id('see your channel'), 'melihat channel');
+  assert.match(read('nova.js'), /id:"Pelatihan<span class='thin'>Cerdas<\/span>"/);
+  for (const m of read('teenverse.js').matchAll(/Teen<em>Verse/g)) assert.match(read('teenverse.js').slice(m.index - 30, m.index), /translate="no">$/);
+});
