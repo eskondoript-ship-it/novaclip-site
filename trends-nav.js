@@ -2243,9 +2243,16 @@
     var q = (cut[1] || '').split('&').filter(function (x) { return x && !/^(utm_\w+|fbclid|gclid|igshid|mc_\w+|ref|feature|si)(=|$)/i.test(x); }).sort().join('&');
     return cut[0].toLowerCase().replace(/^www\./, '').replace(/\/+$/, '') + (q ? '?' + q : '');
   }
+  function forwards(u) { return /^https?:\/\/vertexaisearch\.cloud\.google\.com\//.test(u || ''); }
   function matched(src, sources) {
     var want = (Array.isArray(src) ? src : [src]).map(bareUrl).filter(Boolean);
-    return (sources || []).filter(function (s) { return s && /^https?:/.test(s.uri || '') && want.indexOf(bareUrl(s.uri)) >= 0; }).slice(0, 2);
+    /* Google's own search hands over addresses that only forward, with the name
+       of the site as the title. Those can be matched by that name alone. */
+    var sites = want.map(function (w) { return w.split(/[\/?]/)[0]; });
+    return (sources || []).filter(function (s) {
+      if (!s || !/^https?:/.test(s.uri || '')) return false;
+      return forwards(s.uri) ? sites.indexOf(String(s.title || '').trim().toLowerCase().replace(/^www\./, '')) >= 0 : want.indexOf(bareUrl(s.uri)) >= 0;
+    }).slice(0, 2);
   }
   /* The search engine's own date: a day is written the reader's way, words
      such as "3 days ago" as they came. */
@@ -2256,7 +2263,7 @@
   function sourceLink(s) {
     var site = s.uri.replace(/^https?:\/\/(www\.)?/, '').split('/')[0], day = sourceDate(s.date);
     return '<a href="' + esc(s.uri) + '" target="_blank" rel="noopener" style="overflow-wrap:anywhere">' + esc(s.title || site) + '</a>' +
-           '<span style="opacity:.75"> &middot; ' + esc(site) + (day ? ' &middot; ' + esc(day) : '') + '</span>';
+           '<span style="opacity:.75">' + (forwards(s.uri) ? '' : ' &middot; ' + esc(site)) + (day ? ' &middot; ' + esc(day) : '') + '</span>';
   }
   function fromHTML(it) {
     if (!it.from || it.ungrounded) return '';
