@@ -2552,7 +2552,9 @@
       var btn = this;
       btn.disabled = true;
       say(sayEl, '', tr('st_i_thinking'));
-      list.innerHTML = '';
+      /* The ideas already here stay until there are new ones: they were paid for,
+         and an answer that fails must not take them. */
+      list.style.opacity = '.45';
 
       var shapeId = $('#ncxShape', box).value;
       var shape = shapeBy(shapeId);
@@ -2719,6 +2721,7 @@
       } catch (err) {
         say(sayEl, err && err.calm ? '' : 'no', esc((err && err.message) || String(err)));
       }
+      list.style.opacity = '';
       btn.disabled = false;
     });
   }
@@ -2869,7 +2872,7 @@
       if (typeof window.ncAsk !== 'function') return say(sayEl, 'no', tr('st_no_ai'));
       write.disabled = true;
       say(sayEl, '', tr('st_s_writing'));
-      beats.innerHTML = '';
+      beats.style.opacity = '.45';
 
       var secs = parseInt($('#ncxLen', box).value, 10) || 30;
       var tone = $('#ncxTone', box).value;
@@ -2971,6 +2974,7 @@
       } catch (err) {
         say(sayEl, err && err.calm ? '' : 'no', esc((err && err.message) || String(err)));
       }
+      beats.style.opacity = '';
       write.disabled = false;
     });
   }
