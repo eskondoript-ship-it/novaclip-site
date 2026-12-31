@@ -250,7 +250,11 @@
     }
     return null;
   }
-  function canTake() { return typeof window.__ncImportFiles === 'function' || !!fileInput(); }
+  /* Only the video editor. The photo tool has a picture input of its own, and its
+     button used to send the picture straight back into it: the layers were gone
+     and the editor got nothing. */
+  function canTake() { return typeof window.__ncImportFiles === 'function' || (isEditor() && !!fileInput()); }
+  function isEditor() { return /\/editor(\.html)?\/?$/i.test(location.pathname); }
 
   function take(file) {
     if (file && typeof window.__ncImportFiles === 'function') { window.__ncImportFiles([file]); return true; }
@@ -406,7 +410,7 @@
   /* THE VIDEO EDITOR. React has not necessarily rendered the input yet, so
      this is retried the same way editor-rail.js waits for its rail. */
   function asEditor() {
-    if (!/\/editor(\.html)?\/?$/i.test(location.pathname)) return false;
+    if (!isEditor()) return false;
     acceptDrops();
     listen();
     var tries = 0;
