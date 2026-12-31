@@ -364,11 +364,22 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   });
   $('file').onchange = e => { if (e.target.files[0]) takeFile(e.target.files[0]); };
 
+  const dropSays = $('drop').innerHTML;
   function takeFile(f) {
     /* some phones hand a video over with no type at all, so its name counts too */
     if (!/^video\//.test(f.type) && !(!f.type && /\.(mov|mp4|m4v|webm|mkv|3gp|avi)$/i.test(f.name))) {
       $('drop').innerHTML = '<b>That is not a video</b><span>Try an MP4, WebM or MOV.</span>';
       return;
+    }
+    $('drop').innerHTML = dropSays;
+    /* A plan is for the video it was made for. Another one chosen after it left the
+       old plan and its button standing, and the button opened the first video. */
+    const same = file && file.name === f.name && file.size === f.size;
+    if (planned && !same) {
+      planned = false;
+      window.NC_AI_EDIT.clear();
+      $('planOut').innerHTML = '';
+      say('planSay', 'wait', 'New video', 'Plan the edit again: the last plan was for the video before it.');
     }
     file = f; dur = 0; thumbDrawn = false;
     /* crosspost.js hands this exact file to the phone's share sheet, so it
@@ -492,6 +503,8 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       return say('planSay', 'no', 'The AI is not loaded', 'nova.js did not load on this page.');
 
     $('planBtn').disabled = true;
+    takeTags();
+    const asked = file;
     say('planSay', 'wait', 'Thinking…', 'Working out an edit that only uses tools this editor has.');
 
     const prompt =
@@ -530,6 +543,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
 
     const r = await window.ncAsk(prompt, { maxTokens: 1200, temperature: 0.5 });
     $('planBtn').disabled = false;
+    if (file !== asked) return say('planSay', 'wait', 'New video', 'Plan the edit again: the last plan was for the video before it.');
     if (r.err) return say('planSay', 'no', 'Could not reach the AI', r.err);
 
     const j = window.ncJSON ? window.ncJSON(r.text) : null;
@@ -641,11 +655,21 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   $('tagin').addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const v = e.target.value.trim().replace(/,/g, '');
-    if (v && tags.indexOf(v) < 0 && tags.length < 30) tags.push(v);
-    e.target.value = '';
-    drawTags();
+    takeTags();
   });
+  /* A LIST IS A LIST: YouTube and "Copy all" write tags with commas, and a pasted
+     list became one long tag. Also taken when something needs the tags and the last
+     one is still in the box. */
+  function takeTags() {
+    const box = $('tagin');
+    if (!box.value.trim()) { box.value = ''; return; }
+    box.value.split(/[,\n\uFF0C\u3001\u060C]|\s(?=#)/).forEach(p => {
+      const v = p.trim().replace(/^#+/, '').trim();
+      if (v && tags.indexOf(v) < 0 && tags.length < 30) tags.push(v);
+    });
+    box.value = '';
+    drawTags();
+  }
   /* What this creator makes, from categories.js, appended to the prompts that
      give advice about their channel. Empty when nothing is set. The edit plan
      itself is deliberately left alone: it reads the footage, and what a clip
@@ -708,6 +732,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   const NOCOPY = 'The browser did not allow it. Select the text and copy it by hand.';
   const toClipboard = t => navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject();
   $('copyMeta').onclick = () => {
+    takeTags();
     const txt = 'TITLE\n' + $('title').value + '\n\nDESCRIPTION\n' + $('desc').value +
                 '\n\nTAGS\n' + tags.join(', ');
     toClipboard(txt).then(() => {
@@ -829,6 +854,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
     if (at < Date.now()) return say('schedSay', 'no', 'That is in the past', 'Pick a time still to come.');
     if (!$('title').value.trim()) return say('schedSay', 'no', 'It needs a title', 'Step 4.');
     if (queue.length >= QMAX) return say('schedSay', 'no', 'The list is full', 'It holds 40 videos. Remove one that has gone out first.');
+    takeTags();
     const held = { at: at, title: $('title').value.trim(), desc: $('desc').value, tags: tags.slice(),
                  file: file ? file.name : '' };
     queue.push(held);
