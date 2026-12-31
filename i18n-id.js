@@ -676,6 +676,8 @@
  "Hex iris": "Iris heksagon",
  "Hide": "Sembunyikan",
  "Dismiss": "Abaikan",
+ "Not sure if it was posted": "Belum pasti terkirim",
+ "The connection was lost. Your words are still in the box. Press Post again in a moment: if it did arrive, it is not posted twice.": "Koneksinya terputus. Tulisanmu masih ada di kotak. Tekan Posting lagi sebentar lagi: kalau ternyata sudah sampai, tidak akan terkirim dua kali.",
  "That post is not there any more.": "Postingan itu sudah tidak ada.",
  "Your reply is in the box above. You can post it by itself or copy it.": "Balasanmu ada di kotak di atas. Kamu bisa mempostingnya sendiri atau menyalinnya.",
  "Small groups with their own feed. Join one, or start the one that should exist.": "Grup kecil dengan feed sendiri. Gabung ke salah satunya, atau buat yang seharusnya ada.",

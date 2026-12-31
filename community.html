@@ -522,19 +522,42 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     }
   }
 
+  /* THE ANSWER CAN GET LOST AFTER THE POST ARRIVED: a train, a lift. It said "Not posted",
+     and pressing again posted it twice. So the feed is looked at: a post of mine with these
+     words that was not there before is this one. `unsure` is one that could not be looked
+     up yet; pressing Post again looks first. */
+  let unsure = null;
+  const same = t => String(t || '').replace(/\s+/g, ' ').trim();
+  async function landed(u) {
+    const got = (await api('/feed', { room: u.room })).posts;
+    return got.some(p => p.mine && same(p.text) === same(u.text) && !u.before.includes(p.id)) ? got : null;
+  }
   $('postBtn').onclick = async () => {
     const text = $('say').value.trim();
     if (!text) return;
     $('postBtn').disabled = true;
     say('postSay', 'wait', 'Posting…', '');
-    try {
-      const here = room, out = await api('/post', { room: here, text: text });
-      $('say').value = ''; $('cSay').textContent = '0 / 400';
+    const here = room, done = posts => {
+      unsure = null;
+      if (same($('say').value) === same(text)) { $('say').value = ''; $('say').oninput(); }
       say('postSay', 'yes', 'Posted', '');
-      if (here === room) drawPosts(out.posts);
+      if (here === room) drawPosts(posts);
       if (window.addPts) addPts(2);
       if (window.logSkill) logSkill('community');
+    };
+    const again = unsure && unsure.room === here && same(unsure.text) === same(text), u = again ? unsure : { room: here, text: text, before: shown.map(p => p.id) };
+    try {
+      const there = again && await landed(u);
+      done(there || (await api('/post', { room: here, text: text })).posts);
     } catch (e) {
+      if (!e || !e.__status) {
+        unsure = u;
+        const there = await landed(u).catch(() => null);
+        if (there) done(there);
+        else say('postSay', 'no', 'Not sure if it was posted', 'The connection was lost. Your words are still in the box. Press Post again in a moment: if it did arrive, it is not posted twice.');
+        $('postBtn').disabled = false;
+        return;
+      }
       if (e && e.about === 'hurt') { $('say').value = ''; $('say').oninput(); }
       if (!handleSuspension(e)) say('postSay', 'no', 'Not posted', whyOf(e) || 'The server refused it.');
       else say('postSay', 'no', 'Not posted', '');
