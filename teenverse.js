@@ -306,6 +306,7 @@
 
   function visible() {
     var out = S_.posts.filter(function (p) { return S_.hidden.indexOf(String(p.id)) < 0; });
+    if (S_.sort === 'saved') { var kept = ls('nc_tv_up', {}); out = out.filter(function (p) { return kept[p.id]; }); }
     if (S_.channel !== 'all') out = out.filter(function (p) { return (p.channel || 'general') === S_.channel; });
     if (S_.q) {
       var q = S_.q.toLowerCase();
@@ -314,8 +315,9 @@
                 ' ' + (p.name || '')).toLowerCase().indexOf(q) >= 0;
       });
     }
-    if (S_.sort === 'new') out.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
-    else out.sort(function (a, b) { return (b.up || 0) - (a.up || 0) || (b.at || 0) - (a.at || 0); });
+    /* "Hot" is what was talked about last, which is the same for everybody who looks. */
+    function heat(p) { return S_.sort === 'hot' ? (p.replies || []).reduce(function (t, r) { return Math.max(t, r.at || 0); }, p.at || 0) : p.at || 0; }
+    out.sort(function (a, b) { return heat(b) - heat(a); });
     return out;
   }
 
@@ -379,7 +381,6 @@
     var open = !!(S_.open && S_.open[p.id]), nReplies = (p.replies || []).length;
     var ups = ls('nc_tv_up', {});
     var up = !!ups[p.id];
-    var reacts = p.reactions || {};
     return (
       "<article class='tv-post" + (p.pinned ? ' pin' : '') + "' data-p='" + esc(p.id) + "'>" +
         (p.pinned ? "<div class='pinbar'><span>📌 PINNED</span>" +
@@ -403,12 +404,15 @@
               }).join('') + '</div>'
             : '') +
           "<div class='bar'><div class='l'>" +
-            "<button class='tv-act" + (up ? ' on' : '') + "' type='button' data-up='" + esc(p.id) + "'>" +
-              I.heart + "<span class='c'>" + (p.up || 0) + '</span></button>' +
+            /* THE HEART KEEPS A POST FOR YOU, and says so. It showed a number that was made up
+               in this browser: nobody else ever saw it, the writer neither. Counting hearts for
+               real would be a write to the store for each tap, and there are 1,000 a day for the
+               whole site. An emoji goes into the reply box, where the writer does see it. */
+            "<button class='tv-act" + (up ? ' on' : '') + "' type='button' data-up='" + esc(p.id) + "' aria-pressed='" + up + "'>" +
+              I.heart + "<span class='c'>" + (up ? L('Saved', 'Tersimpan') : L('Save', 'Simpan')) + '</span></button>' +
             EMOJI.map(function (e) {
-              var n = reacts[e] || 0;
-              return "<button class='tv-emoji" + (n ? ' on' : '') + "' type='button' data-re='" +
-                     esc(p.id) + "' data-e='" + e + "'>" + e + (n ? ' ' + n : '') + '</button>';
+              return "<button class='tv-emoji' type='button' data-re='" + esc(p.id) + "' data-e='" + e + "' " +
+                     "aria-label='" + L('Reply with ', 'Balas dengan ') + e + "'>" + e + '</button>';
             }).join('') +
           '</div>' +
           "<div class='r'>" +
@@ -453,6 +457,8 @@
               I.flame + '<span>Hot</span></button>' +
             "<button type='button' data-sort='new' aria-selected='" + (S_.sort === 'new') + "'>" +
               I.clock + '<span>Newest</span></button>' +
+            "<button type='button' data-sort='saved' aria-selected='" + (S_.sort === 'saved') + "'>" +
+              I.heart + '<span>' + L('Saved', 'Tersimpan') + '</span></button>' +
           '</div>' +
           (list.length
             ? list.map(postCard).join('')
@@ -1049,21 +1055,20 @@
       b.onclick = function () {
         var id = b.getAttribute('data-up');
         var ups = ls('nc_tv_up', {});
-        ups[id] = !ups[id];
+        if (ups[id]) delete ups[id]; else ups[id] = true;
         set('nc_tv_up', ups);
-        var p = S_.posts.filter(function (x) { return String(x.id) === id; })[0];
-        if (p) p.up = Math.max(0, (p.up || 0) + (ups[id] ? 1 : -1));
         render();
+        refocus("[data-up='" + id + "']");
       };
     });
     [].forEach.call(m.querySelectorAll('[data-re]'), function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-re'), e = b.getAttribute('data-e');
-        var p = S_.posts.filter(function (x) { return String(x.id) === id; })[0];
-        if (!p) return;
-        p.reactions = p.reactions || {};
-        p.reactions[e] = (p.reactions[e] || 0) + 1;
+        S_.open = S_.open || {}; S_.open[id] = true;
+        S_.drafts = S_.drafts || {};
+        S_.drafts[id] = ((S_.drafts[id] || '') + e).slice(0, REPLY_MAX);
         render();
+        refocus('#tvR' + id);
       };
     });
     [].forEach.call(m.querySelectorAll('[data-flag]'), function (b) {
