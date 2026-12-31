@@ -412,7 +412,7 @@
       var id = 'meme_cap_' + Date.now();
       var st = store.getState();
       st.addAssets([{
-        id: id, name: name + ' — ' + (texts.filter(Boolean)[0] || 'meme'),
+        id: id, name: name + ' — ' + (texts.filter(Boolean)[0] || 'meme').replace(/\s+/g, ' '),
         kind: 'image', url: URL.createObjectURL(blob), duration: 5,
         width: cv.width, height: cv.height, thumbnail: '', createdAt: Date.now()
       }]);
