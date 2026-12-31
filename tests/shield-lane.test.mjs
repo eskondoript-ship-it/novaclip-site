@@ -96,3 +96,18 @@ test('SRV-28 the child\'s clock is kept for the form, and the rules run on the o
   await put(h - 2, h + 3); assert.equal((await s.call('/post', { ...u, text: 'hello all' })).status, 403); await put(h + 4, h + 6); assert.equal((await s.call('/post', { ...u, text: 'hello all' })).status, 200);
   const grown = await s.user('Ana', 25); await parent(s, grown); await s.call('/account/state', { ...grown, tz: 'Asia/Riyadh' }); assert.equal(s.map.has('kidtz:' + s.bare(grown.code)), false);
 });
+test('EXT-13 Strict is more than Standard at every age, and a younger age is more than an older one', () => {
+  const n = (p, s) => F.presetFor(p, s), more = (a, b) => b.every((x) => a.includes(x)) && a.length > b.length;
+  for (const p of ['young', 'tween', 'teen']) { assert.ok(more(n(p, 'strict'), n(p, 'normal')), p); assert.ok(more(n(p, 'normal'), n(p, 'relaxed')), p); }
+  for (const s of ['strict', 'normal', 'relaxed']) { assert.ok(more(n('young', s), n('tween', s)), s); assert.ok(more(n('tween', s), n('teen', s)), s); }
+  assert.deepEqual([n('tween', 'normal').length, n('teen', 'normal').length], [9, 8], 'what families have now does not change');
+  const b = (t, s) => F.check({ title: t }, s).blocked, S = F.defaults('young', 'strict');
+  for (const t of ['horror game jumpscare', 'cerita hantu', 'what the fuck']) { assert.equal(b(t, S), true, t); assert.equal(b(t, F.defaults('tween')), false, t); }
+  for (const t of ['shiitake mushrooms', 'Scunthorpe United', 'shih tzu puppy', 'horoscope today']) assert.equal(b(t, S), false, t);
+});
+test('EXT-13 another age ticks its boxes, unless a parent ticked their own', () => {
+  const f = form(F.defaults('tween')); f.set('fProfile', 'teen');
+  assert.deepEqual(f.now().categories, F.presetFor('teen', 'normal')); assert.match(f.get('fPresetSay').textContent, /14 to 17/);
+  f.cat('gambling', false); f.set('fProfile', 'young'); assert.equal(f.now().categories.length, 7); assert.match(f.get('fPresetSay').textContent, /have not changed/);
+  f.apply(); assert.deepEqual(f.now().categories, F.presetFor('young', 'normal'));
+});

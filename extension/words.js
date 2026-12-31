@@ -28,6 +28,8 @@
     'Gambling and loot boxes': 'Judi dan loot box',
     'Scams and generators': 'Penipuan dan generator palsu',
     'Dangerous challenges': 'Tantangan berbahaya',
+    'Horror and scary stories': 'Horor dan cerita seram',
+    'Swearing': 'Kata-kata kasar',
     'Settings come from the Family Dashboard. This window shows what the shield is doing.': 'Aturannya berasal dari Dasbor Keluarga. Halaman ini menunjukkan apa yang sedang dilakukan shield.',
     'Parent PIN': 'PIN orang tua',
     'Current PIN': 'PIN sekarang',

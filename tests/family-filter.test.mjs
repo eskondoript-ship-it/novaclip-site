@@ -155,7 +155,7 @@ test('every profile is a real set of categories', () => {
   for (const key of Object.keys(F.PROFILES)) {
     const d = F.defaults(key);
     assert.ok(d.categories.length > 0, key + ' has no categories');
-    assert.ok(F.THRESHOLD[d.strictness], key + ' has an unknown strictness');
+    assert.ok(F.PROFILES[key].limit[d.strictness], key + ' has an unknown strictness');
     for (const c of d.categories) {
       assert.ok(F.CATEGORIES.some(x => x.id === c), key + ' names an unknown category: ' + c);
     }

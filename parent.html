@@ -739,6 +739,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         </select>
         <button class='btn' id='fApplyPreset' style='width:auto'>Apply preset</button>
       </div>
+      <p class='sthint' id='fPresetSay' role='status' style='margin:-4px 0 12px'></p>
 
       <h3 style='margin-top:6px' data-t='par_shield_plat'>Where it applies</h3>
       <div id='fPlatforms' style='display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:16px'></div>
@@ -2364,11 +2365,27 @@ function fSendShield(s, pin, typed) {
   }
 }
 
+/* ANOTHER AGE, OR ANOTHER PRESET. Choosing one changed nothing until Apply was
+   pressed, and nothing said so. A form that still had the old preset's ticks
+   takes the new one's; ticks a parent chose stay, and the line says that. */
+function fPresetPick() {
+  var had = NCFilter.presetFor(fSettings.profile, fSettings.strictness).slice().sort().join(), s = fCollect();
+  var same = s.categories.slice().sort().join() === had;
+  if (same) { s.categories = NCFilter.presetFor(s.profile, s.strictness); fRender(); }
+  fPresetTell(same);
+}
+function fPresetTell(done) {
+  var out = document.getElementById('fPresetSay');
+  out.textContent = !done ? 'The ticked boxes have not changed, because you chose them yourself. Press Apply preset to use the ones for this age.'
+    : 'The boxes below are now ticked for the age ' + NCFilter.PROFILES[fSettings.profile].label + '. Press Save and send to the shield to use them.';
+}
+
 function fInit() {
   if (typeof NCFilter === 'undefined' || !document.getElementById('fCats')) return;
   fRender();
   document.getElementById('fSave').onclick = fSaveShield;
   document.getElementById('fTest').oninput = fTest;
+  ['fProfile', 'fStrict'].forEach(function (id) { document.getElementById(id).onchange = fPresetPick; });
   ['fEnabled', 'fProfile', 'fStrict', 'fAllow', 'fBlock'].forEach(function (id) {
     document.getElementById(id).addEventListener('change', fTest);
   });
@@ -2379,7 +2396,7 @@ function fInit() {
        parent's own, and a preset used to empty them without a word. */
     var s = fCollect();
     s.categories = NCFilter.presetFor(s.profile, s.strictness);
-    fRender();
+    fRender(); fPresetTell(true);
   };
 
   /* an answer from before the form was drawn */

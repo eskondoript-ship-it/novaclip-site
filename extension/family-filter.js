@@ -223,6 +223,23 @@
       harmless: [/free fire challenge/g],
       exemptions: ['warning', 'dangers of', 'documentary', 'news', 'expose',
         'safety', 'trained stunt', 'closed course', 'do not try', 'bahaya', 'jangan ditiru', 'berita']
+    },
+    /* The last two are for the youngest and for Strict: nothing an older teenager
+       needs keeping from, and a good deal of what gives an eight-year-old a bad
+       night. A parent of an older child can tick them too. */
+    {
+      id: 'horror', label: 'Horror and scary stories', severity: 2, deleet: true,
+      terms: ['horror', 'creepypasta', 'jumpscare', 'jump scare', 'jump scares', 'scary story', 'scary stories', 'haunted house', 'slasher movie', 'analog horror', 'paranormal activity', 'ghost caught on camera',
+        /* Bahasa Indonesia */
+        'horor', 'cerita seram', 'kisah seram', 'cerita hantu', 'kisah hantu', 'penampakan hantu', 'penampakan pocong', 'penampakan kuntilanak', 'uji nyali'],
+      exemptions: ['not scary', 'tidak seram', 'no jumpscares']
+    },
+    {
+      id: 'swearing', label: 'Swearing', severity: 1, deleet: true,
+      terms: ['fuck', 'fucking', 'fucked', 'motherfucker', 'shit', 'bullshit', 'bitch', 'bitches', 'asshole', 'dickhead', 'cunt',
+        /* Bahasa Indonesia */
+        'bangsat', 'bajingan', 'goblok', 'jancok', 'jancuk', 'ngentod'],
+      exemptions: ['no swearing', 'without swearing', 'clean version', 'tanpa kata kasar', 'jangan berkata kasar']
     }
   ];
 
@@ -232,20 +249,22 @@
     young: {
       label: 'Under 10',
       categories: ['adult', 'self_harm', 'hate', 'graphic_violence', 'weapons',
-        'drugs', 'gambling', 'scams', 'dangerous_stunts'],
-      strictness: 'strict'
+        'drugs', 'gambling', 'scams', 'dangerous_stunts', 'horror', 'swearing'],
+      strictness: 'strict', limit: { strict: 1, normal: 2, relaxed: 3 }
     },
     tween: {
       label: '10 to 13',
       categories: ['adult', 'self_harm', 'hate', 'graphic_violence', 'weapons',
-        'drugs', 'gambling', 'scams', 'dangerous_stunts'],
-      strictness: 'normal'
+        'drugs', 'gambling', 'scams', 'dangerous_stunts', 'horror'],
+      strictness: 'normal', limit: { strict: 2, normal: 3, relaxed: 4 }
     },
     teen: {
       label: '14 to 17',
       categories: ['adult', 'self_harm', 'hate', 'graphic_violence', 'weapons',
         'drugs', 'gambling', 'scams'],
-      strictness: 'normal'
+      strictness: 'normal', limit: { strict: 3, normal: 3, relaxed: 4 },
+      /* what Strict adds at this age */
+      strict: ['dangerous_stunts']
     }
   };
 
@@ -257,14 +276,18 @@
      ticked, and have nothing blocked — severity 3 sat under the normal
      threshold of 4. A control that shows as on while doing nothing is worse
      than no control, so the threshold now only shapes the preset a parent
-     starts from. Once a category is ticked, it blocks. */
-  var THRESHOLD = { strict: 3, normal: 3, relaxed: 4 };
+     starts from. Once a category is ticked, it blocks.
+
+     Strict and Standard were the same list for every age, and Under 10 was the
+     same as 10 to 13, while the page offered them as different things. Each age
+     has its own steps now (`limit` above). */
 
   function presetFor(profile, strictness) {
     var p = PROFILES[profile || 'tween'];
-    var limit = THRESHOLD[strictness || p.strictness] || 3;
+    var how = strictness || p.strictness, limit = p.limit[how] || 3;
+    var from = how === 'strict' && p.strict ? p.categories.concat(p.strict) : p.categories;
     return CATEGORIES.filter(function (c) {
-      return p.categories.indexOf(c.id) >= 0 && c.severity >= limit;
+      return from.indexOf(c.id) >= 0 && c.severity >= limit;
     }).map(function (c) { return c.id; });
   }
 
@@ -432,7 +455,7 @@
       }
     }
 
-    /* A ticked category blocks. No second gate — see THRESHOLD above for the
+    /* A ticked category blocks. No second gate — see presetFor above for the
        bug that taught us not to add one. */
     var on = settings.categories || presetFor(settings.profile, settings.strictness);
 
@@ -486,7 +509,6 @@
     VERSION: '1.4.0',
     CATEGORIES: CATEGORIES,
     PROFILES: PROFILES,
-    THRESHOLD: THRESHOLD,
     check: check,
     defaults: defaults,
     presetFor: presetFor,
