@@ -1392,7 +1392,7 @@
      BOOT
      ====================================================================== */
   /* What a moderator decided about something of yours. */
-  function news() {
+  function fromModerators() {
     if (server() && myKey() && window.ncNews) api('/me', { key: myKey(), code: myCode() }).then(function (r) { ncNews($('tvNews'), r.news); }).catch(function () {});
   }
   function boot() {
@@ -1486,6 +1486,6 @@
   addEventListener('storage', function (e) { if ((e.key === 'nc_code' || e.key === null) && ACC && myCode() !== ACC) location.reload(); });
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { boot(); load(); news(); });
-  } else { boot(); load(); news(); }
+    document.addEventListener('DOMContentLoaded', function () { boot(); load(); fromModerators(); });
+  } else { boot(); load(); fromModerators(); }
 })();
