@@ -3317,7 +3317,11 @@ async function handle(request, env, ctx, tally) {
          empty one and orphaning everything they have done — which is what
          handing back a fresh key would do. */
       let key = validKey(body.key) ? body.key : null;
-      let code = null;
+      let code = null, fresh = false;
+      /* TWO PEOPLE, ONE NAME, ONE MOMENT. Both were told it was theirs, and the first
+         one's password never worked again. */
+      const first = await claim(env, 'user:' + user, (await sha256Hex('take|' + body.authKey)).slice(0, 24));      /* the same person may press again */
+      if (first === false) return json({ error: 'that username is taken' }, 409);
       if (key && !(await env.DB.get('save:' + key))) key = null;   // key we have never seen
 
       if (key) {
@@ -3325,7 +3329,7 @@ async function handle(request, env, ctx, tally) {
         code = (await proves(env, { code: body.code, key })) ? String(body.code).toUpperCase() : null;
         if (!code) { const c = await env.DB.get('k2c:' + key); if (c && (await env.DB.get('code:' + c)) === key) code = spell(c); }
       } else {
-        key = newKey();
+        key = newKey(); fresh = true;
         code = newCode();
         let tries = 0;
         while (await env.DB.get('code:' + cleanCode(code)) && tries++ < 5) code = newCode();
@@ -3338,6 +3342,14 @@ async function handle(request, env, ctx, tally) {
       await env.DB.put('user:' + user, JSON.stringify({
         key, code: code ? cleanCode(code) : undefined, salt, rounds: PBKDF2_ROUNDS, hash, at: Date.now()
       }));
+      if (first === null) {
+        await pause(env, 1000 + Math.random() * 500);
+        const now = await env.DB.get('user:' + user, 'json');
+        if (now && now.hash !== hash) {
+          if (fresh) { await env.DB.delete('code:' + cleanCode(code)); await env.DB.delete('save:' + key); }
+          return json({ error: 'that username is taken' }, 409);
+        }
+      }
       return json({ ok: true, key, code, username: user });
     }
 
@@ -4749,9 +4761,18 @@ async function handle(request, env, ctx, tally) {
       const word = /^[a-z0-9]{12}$/.test(String(body.word || '')) ? String(body.word) : '';
       if (row.to === g.code && word && row.word === word) return json({ ok: true, pts: row.pts });
       if (row.to) return json({ error: row.to === g.code ? 'already yours' : 'somebody opened this first', mine: row.to === g.code }, 409);
-      row.to = g.code;
+      /* Two people opening it together: the coins are for one of them, and it is asked
+         before anything is paid. */
+      const mark = newId(), first = await claim(env, 'gift:' + id, word ? g.code + word : mark);
+      if (first === false) return json({ error: 'somebody opened this first', mine: false }, 409);
+      row.to = g.code; row.mark = mark;
       if (word) row.word = word;
       await env.DB.put('gift:' + id, JSON.stringify(row), { expirationTtl: 90 * 86400 });
+      if (first === null) {
+        await pause(env, 1000 + Math.random() * 500);
+        const now = await env.DB.get('gift:' + id, 'json');
+        if (now && now.mark && now.mark !== mark && !(now.to === g.code && word && now.word === word)) return json({ error: now.to === g.code ? 'already yours' : 'somebody opened this first', mine: now.to === g.code }, 409);
+      }
       return json({ ok: true, pts: row.pts });
     }
 
