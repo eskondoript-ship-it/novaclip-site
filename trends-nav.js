@@ -2234,7 +2234,15 @@
   /* THE ARTICLES ONE TREND CAME FROM. The model is asked for the address of the
      result it used, and only an address that is really in the results counts:
      one it made up matches nothing and is not shown. */
-  function bareUrl(u) { return String(u || '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''); }
+  /* What names the page stays: watch?v=… is the video, story?id=… the story.
+     Only what a link picks up on its way (utm_source and the like) goes. */
+  function bareUrl(u) {
+    var s = String(u || '').trim().replace(/^https?:\/\//i, ''), v;
+    if ((v = s.match(/^(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]+)/i))) return 'youtube:' + v[1];
+    var cut = s.replace(/#.*$/, '').split('?');
+    var q = (cut[1] || '').split('&').filter(function (x) { return x && !/^(utm_\w+|fbclid|gclid|igshid|mc_\w+|ref|feature|si)(=|$)/i.test(x); }).sort().join('&');
+    return cut[0].toLowerCase().replace(/^www\./, '').replace(/\/+$/, '') + (q ? '?' + q : '');
+  }
   function matched(src, sources) {
     var want = (Array.isArray(src) ? src : [src]).map(bareUrl).filter(Boolean);
     return (sources || []).filter(function (s) { return s && /^https?:/.test(s.uri || '') && want.indexOf(bareUrl(s.uri)) >= 0; }).slice(0, 2);
