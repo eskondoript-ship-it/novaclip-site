@@ -516,10 +516,14 @@
       cat: $('t-cat').value, level: $('t-level').value,
       price: parseFloat($('t-price').value) || 0, coins: parseInt($('t-coins').value, 10) || 0
     }).then(function (r) {
-      out.innerHTML = '<p class="muted">Up on the shelf.' + (r.note ? ' ' + esc(r.note) + '.' : '') + '</p>';
+      out.innerHTML = '<p class="muted">Up on the shelf.</p>' + (r.note ? '<p class="muted">' + esc(r.note.charAt(0).toUpperCase() + r.note.slice(1)) + '.</p>' : '');
       $('t-title').value = ''; $('t-blurb').value = ''; $('t-desc').value = ''; $('t-body').value = '';
       mine(); shelf();
-    }).catch(function (e) { out.innerHTML = why(e); });
+    }).catch(function (e) {
+      out.innerHTML = why(e);
+      /* which words: in six thousand letters nobody finds them otherwise */
+      if (e.body && e.body.found) out.insertAdjacentHTML('beforeend', '<p class="muted"><span>These are the words we mean:</span> <b translate="no">\u201C' + esc(e.body.found) + '\u201D</b></p>');
+    });
   }
 
   function mine() {

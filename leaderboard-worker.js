@@ -2412,7 +2412,7 @@ async function wallet(env, code) {
 }
 /* `ev`: the last payments that were counted, so that none is counted twice. `owe`: what
    a teacher still has to give back. Neither is anything to show. */
-const showWallet = ({ ev, owe, paid, ...w }) => w;
+const showWallet = ({ ev, owe, paid, back, ...w }) => w;
 const EMPTY_WALLET = { bal: 0, bought: 0, earned: 0, spent: 0 };
 const EV_KEPT = 80;
 /* THE TEACHER'S TOTALS, for one order. Read, added to and written back by two buyers
@@ -2679,8 +2679,30 @@ function phoneInProse(text) {
    which passed "WA aku ya kalau bingung" and refused "discord server is fun". In
    a lesson, long runs of digits are taken out first (phoneInProse has looked at
    them), and so are the things on a page that are called a line. */
+/* A HEADING IS NOT A USER NAME. "Opening line: never say hello" and "TikTok: pakai rasio
+   9:16" are how a lesson about videos is written, and were refused as a name on another
+   app. Only what plainly goes on as an instruction is let through: "tiktok: budi99"
+   and "line: budi99" are still what they look like. */
+const LESSON_GOES_ON = '(?=(?:use|set|make|keep|start|stop|never|always|do|don.?t|say|show|write|put|cut|post|upload|export|record|film|choose|pick|add (?:a|an|the|some|text|music)|the|a|an|vertical|square|short|max|ratio|size|videos?|hashtags?|captions?|pakai|pake|gunakan|rasio|ukuran|rekam|buat|bikin|tulis|taruh|potong|pilih|jangan|selalu|mulai|datang|unggah|tampilkan|maksimal|durasi|video|format|resolusi) \\S|\\d+ ?(?:[:x\u00d7] ?\\d+|fps|p|px|s|sec|seconds?|detik|menit|minutes?|huruf|kata|words?|characters?|karakter)\\b)';
+const LESSON_APP = new RegExp('\\b(?:tik ?tok|instagram|insta|ig|youtube|yt|shorts|reels|twitter|snapchat|snap|discord|facebook|fb|whats ?app|telegram) ?[:=] ?' + LESSON_GOES_ON, 'gi');
+const LESSON_LINE = /\b(?:first|second|third|last|opening|closing|punch|hook|story|key|top|bottom|next|every|one|each|title|baris|judul|pertama|kedua|terakhir) ?line ?[:=] ?(?=[\p{L}'\u2019]+[ ,!?.]|[\p{L}'\u2019]+$)/giu;
+const LESSON_TEXT = new RegExp('\\btext me ?: ?' + LESSON_GOES_ON, 'gi');
+const headings = (t) => t.replace(LESSON_APP, 'clip ').replace(LESSON_LINE, 'clip ').replace(LESSON_TEXT, 'clip ');
+/* WHICH WORDS, for the one who wrote six thousand letters: the shortest run of words that
+   is refused by itself, and what follows it. */
+function contactWords(text, checkDigits) {
+  const line = String(text || '').split(/\n+/).find((l) => contactIn(l, checkDigits)) || '';
+  let w = (checkDigits === undefined ? line : headings(line)).split(/\s+/).filter(Boolean).slice(0, 400);
+  let hi = 1; while (hi < w.length && !contactIn(w.slice(0, hi).join(' '), checkDigits)) hi++;
+  const next = w.slice(hi, hi + 2);          /* and the two after it, or "line" is all it says */
+  w = w.slice(0, hi);
+  while (w.length > 1 && contactIn(w.slice(1).join(' '), checkDigits)) w = w.slice(1);
+  w = w.concat(next);
+  return cleanLine(w.join(' '), 80);
+}
 function contactIn(text, checkDigits) {
-  const t = String(text || '');
+  /* a lesson says which (true or false); a profile does not, and has no headings */
+  const t = checkDigits === undefined ? String(text || '') : headings(String(text || ''));
   if (!t) return '';
   if (checkDigits !== false) return screen(t).kind === 'contact' ? 'a way to be reached outside NovaClip' : '';
   if (phoneInProse(t)) return 'a phone number';
@@ -3054,7 +3076,7 @@ async function kidRefresh(env, sessionId, parentSeen) {
 async function kidFor(env, code) {
   const sid = await env.DB.get('kid:a:' + code);
   if (!sid) return null;
-  return (await env.DB.get('kid:s:' + sid, 'json')) || null;
+  return (await env.DB.get('kid:s:' + sid, 'json')) || { withdrawn: true };
 }
 /* IS A PARENT CONNECTED TO THIS ACCOUNT? k-ID answers "off" for anything
    that needs a grown-up's yes whether or not there is a grown-up to give it,
@@ -3199,7 +3221,10 @@ async function handle(request, env, ctx, tally) {
       const data = (ev && ev.data) || {};
       const sid = kidId(data.sessionId);
       if (sid && await env.DB.get('kid:s:' + sid)) {
-        if (type === 'Session.Delete') await env.DB.delete('kid:s:' + sid);
+        /* TAKEN BACK IS NOT "NEVER ASKED". What k-ID said is deleted, and a mark stays, or
+           the child would have the AI back the moment a parent withdrew everything. */
+        if (type === 'Session.Delete') await env.DB.put('kid:s:' + sid, JSON.stringify({ withdrawn: true, at: Date.now() }), { expirationTtl: KID_TTL });
+        else if (((await env.DB.get('kid:s:' + sid, 'json')) || {}).withdrawn) return json({ ok: true });
         /* An approval that names an approver is a grown-up connecting. The
            address itself is not kept. */
         else await kidRefresh(env, sid, type === 'Challenge.StateChange' && data.status === 'PASS' && !!data.approverEmail);
@@ -3354,7 +3379,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/kid/session' && request.method === 'POST') {
       if (!kidReady(env)) return json({ error: 'the k-ID server step is not switched on' }, 503);
       const sid = kidId(body.sessionId);
-      if (!sid || !(await env.DB.get('kid:s:' + sid))) return json({ error: 'not a session this server knows' }, 404);
+      if (!sid || ((await env.DB.get('kid:s:' + sid, 'json')) || { withdrawn: true }).withdrawn) return json({ error: 'not a session this server knows' }, 404);
       const fresh = (await rateLimited(env, 'kidsess:' + sid, 8000)) ? null : await kidRefresh(env, sid);
       const rec = fresh || (await env.DB.get('kid:s:' + sid, 'json'));
       return json({ ok: true, sessionId: sid, sessionStatus: rec.status, ageStatus: rec.ageStatus,
@@ -3897,7 +3922,8 @@ async function handle(request, env, ctx, tally) {
       const code = await proves(env, body);
       const pro = code ? await env.DB.get('pro:' + code, 'json') : null;
       const plan = tier.split(' ')[0].toLowerCase();
-      if (!had && livePlans(pro).indexOf(plan) < 0) {
+      /* One that was taken back with its course is not to be had again under another name. */
+      if (livePlans(pro).indexOf(plan) < 0 && (!had || ((await env.DB.get('cert:' + had.serial, 'json')) || {}).off)) {
         return json({ error: 'this account is not enrolled for that certificate' }, 402);
       }
       const missing = certMissing(credited(row), tier);
@@ -4037,7 +4063,7 @@ async function handle(request, env, ctx, tally) {
       for (const field of [[title, true], [blurb, true], [desc, true], [content, false]]) {
         const c = contactIn(field[0], field[1]);
         if (c) {
-          return json({ error: 'a lesson cannot carry ' + c,
+          return json({ error: 'a lesson cannot carry ' + c, found: contactWords(field[0], field[1]),
             detail: 'there is no messaging in the Academy on purpose. What is sold here is the lesson '
                   + 'itself, delivered when it is bought, and nothing that sends a buyer somewhere '
                   + 'else to be contacted can go on the shelf' }, 400);
@@ -4377,6 +4403,13 @@ async function handle(request, env, ctx, tally) {
         if (by && COURSES.includes(by)) return json({ error: 'you already have that course', detail: 'it was paid for once and stays on this account, so nothing was charged', have: by }, 409);
         if (by) return json({ error: by === plan ? 'you already have that plan' : 'you already pay for part of that', detail: 'it renews by itself on this account, so nothing was charged. Buying it again would charge you twice every month', have: by }, 409);
       }
+      /* PAID UP TO A DAY ALREADY, and now a card. A card plan starts today and charges
+         every month from today, for time that was paid for with a wallet (which adds its
+         days instead). Said once; `anyway` is the buyer who has read it. */
+      if (body.how === 'card' && !body.anyway) for (const plan of (Array.isArray(body.plans) ? body.plans : []).slice(0, 20).map(String)) {
+        const till = prepaidTo(pro0, plan);
+        if (till) return json({ error: 'prepaid', detail: 'this is already paid until ' + new Date(till).toISOString().slice(0, 10) + '. A card plan starts today and is charged from today', have: plan, until: till }, 409);
+      }
       /* SIGNED, so the pay worker can tell a ticket this worker made from 32
          random characters without asking. It refuses to open a checkout
          without one: that is what stops a script opening thousands of them on
@@ -4429,7 +4462,7 @@ async function handle(request, env, ctx, tally) {
       let m; try { m = JSON.parse(p); } catch (e) { return json({ error: 'bad json' }, 400); }
       if (Math.abs(Date.now() - Number(m.ts)) > GRANT_SKEW) return json({ error: 'stale' }, 400);
       const event = cleanLine(m.event, 90), at = Number(m.at) || 0;
-      if (!event || !['paid', 'prepaid', 'end', 'link'].includes(m.kind)) return json({ error: 'incomplete' }, 400);
+      if (!event || !['paid', 'prepaid', 'end', 'link', 'back'].includes(m.kind)) return json({ error: 'incomplete' }, 400);
       if (await env.DB.get('gsess:' + event)) return json({ ok: true, already: true });
       const done = () => env.DB.put('gsess:' + event, '1', { expirationTtl: 60 * 60 * 24 * 90 });
 
@@ -4491,6 +4524,15 @@ async function handle(request, env, ctx, tally) {
 
       const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], updated: 0 };
       pro.until = pro.until || {}; pro.src = pro.src || {}; pro.by = pro.by || {}; pro.at = pro.at || {};
+      /* ONE OLD MONTH GIVEN BACK is not the end of the month that was paid after it. The
+         payment's own record says up to when it paid (four days for a guessed end). */
+      if (m.kind === 'end' && !sub && known && known.until && plans.length && plans.every((x) => ((pro.by[x] || {})[main] || 0) > known.until + 4 * 86400000)) {
+        await done();
+        return json({ ok: true, applied: false, reason: 'that was an older period' });
+      }
+      /* A DISPUTE THAT WAS WON: what it took away comes back, with the end it had. */
+      const took = m.kind === 'back' ? (pro.took || {})[pi] : null;
+      if (m.kind === 'back' && !took) { await done(); return json({ ok: true, applied: false, reason: 'nothing was taken away for it' }); }
       if (at && Math.max(pro.at[main] || 0, (known && known.at) || 0) > at) return json({ ok: true, applied: false, reason: 'older than what is already known' });
 
       /* COINS are counted, not held. */
@@ -4502,21 +4544,26 @@ async function handle(request, env, ctx, tally) {
         await change(env, 'wal:' + code, (w) => {
           if (has(w)) return undefined;
           w = w || { ...EMPTY_WALLET };
-          if (m.kind === 'end') { w.bal = Math.max(0, w.bal - n); w.bought = Math.max(0, w.bought - n); }
-          else { w.bal += n; w.bought += n; }
+          if (m.kind === 'end') {
+            if (pi) w.back = { [pi]: Math.min(w.bal, n), ...Object.fromEntries(Object.entries(w.back || {}).slice(0, 4)) };
+            w.bal = Math.max(0, w.bal - n); w.bought = Math.max(0, w.bought - n);
+          } else { w.bal += m.kind === 'back' ? (w.back || {})[pi] || 0 : n; w.bought += n; if (m.kind === 'back' && w.back) delete w.back[pi]; }
           w.ev = [event, ...(w.ev || [])].slice(0, EV_KEPT);
           return w;
         }, has);
       }
 
+      if (m.kind === 'end' && !sub && pi) pro.took = { [pi]: { ...Object.fromEntries(plans.filter((x) => main in (pro.by[x] || {})).map((x) => [x, pro.by[x][main]])) }, ...Object.fromEntries(Object.entries(pro.took || {}).filter(([k]) => k !== pi).slice(0, 4)) };
       for (const plan of plans) {
         const had = pro.plans.includes(plan), was = pro.until[plan] || 0;
         if (m.kind === 'end') payer(pro, plan, main, null);
+        else if (m.kind === 'back') { const now = (pro.by[plan] || {})[main]; if (plan in took && now !== 0 && (!took[plan] || took[plan] > Math.max(Date.now(), now || 0))) payer(pro, plan, main, took[plan]); }
         else if (m.kind === 'prepaid') {
           /* one payment, one period, also when Xendit has to tell us twice */
           if (!(had && !was) && !((pro.by[plan] || {})[main] > 0)) payer(pro, plan, main, Math.max(Date.now(), was) + Math.max(1, Math.min(400, parseInt(m.days, 10) || 30)) * 86400000);
         } else payer(pro, plan, main, Number(m.until) > 0 ? Number(m.until) : 0);
       }
+      if (took) { delete pro.took[pi]; if (!Object.keys(pro.took).length) delete pro.took; }
       pro.at[main] = at || Date.now();
       /* Cancelled, but paid up to a day: may be bought again. */
       if (m.kind === 'end' || 'stops' in m) pro.stops = (pro.stops || []).filter((x) => x !== main);
@@ -4546,7 +4593,10 @@ async function handle(request, env, ctx, tally) {
         }
       }
       const all = plans.concat(packs.map((c) => c.id)), rec = JSON.stringify({ code, plans: all, main });
-      for (const x of [sub, pi, inv]) if (x && !(known && known.main === main && (await env.DB.get('src:' + x)) === rec)) await env.DB.put('src:' + x, rec, x === sub ? {} : { expirationTtl: 400 * 86400 });
+      /* the payment and its invoice also say up to when they paid */
+      const upTo = m.kind === 'paid' && sub && Number(m.until) > 0 ? Number(m.until) : (known && known.main === main && known.until) || 0;
+      const recOf = (x) => x === sub || !upTo ? rec : JSON.stringify({ code, plans: all, main, until: upTo });
+      for (const x of [sub, pi, inv]) if (x && !(known && known.main === main && (await env.DB.get('src:' + x)) === recOf(x))) await env.DB.put('src:' + x, recOf(x), x === sub ? {} : { expirationTtl: 400 * 86400 });
       if (cus) {
         const c = await src(cus);
         if (!c) await env.DB.put('src:' + cus, rec);
@@ -4607,6 +4657,10 @@ async function handle(request, env, ctx, tally) {
          not "no". */
       if (kidReady(env)) {
         const kid = await kidFor(env, code);
+        if (kid && kid.withdrawn) {
+          return json({ error: 'the AI tools are switched off for this account',
+            detail: 'the permission was taken back. Do the age check again to switch them on', kid: 'withdrawn' }, 403);
+        }
         if (kid && kid.permissions && kid.permissions['ai-chat'] === false && await kidParent(env, code, kid)) {
           return json({ error: 'the AI tools are switched off for this account',
             detail: 'a parent or guardian can turn them on from the Permissions screen', kid: 'ai-chat' }, 403);
@@ -6186,6 +6240,13 @@ function renewing(pro, plan) {
     for (const [who, until] of Object.entries((pro.by || {})[p] || {})) if (/^sub_/.test(who) && on(who) && until > old) return p;
   }
   return '';
+}
+/* Until when this plan is paid for without a card that renews, when that is more than
+   three days away. */
+function prepaidTo(pro, plan) {
+  if (!pro || !SUB_PLANS.includes(plan)) return 0;
+  const till = Math.max(0, ...[plan, 'bundle'].flatMap((p) => Object.values((pro.by || {})[p] || {}).concat((pro.until || {})[p] || 0)));
+  return till > Date.now() + 3 * 86400000 ? till : 0;
 }
 function livePlans(pro) {
   const plans = (pro && Array.isArray(pro.plans)) ? pro.plans : [];

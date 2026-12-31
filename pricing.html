@@ -1590,10 +1590,21 @@ function payRefusal(out) {
   if (payLang() !== 'id') return out.message || 'The payment service refused the request. Nothing was charged.';
   return id || 'Layanan pembayaran menolak permintaan ini. Tidak ada yang ditagih.' + (out.message ? ' (' + out.message + ')' : '');
 }
-async function payTicket(plans) {
+async function payTicket(plans, how, anyway) {
   const a = await window.ncNeedAccount(true);
-  const t = await window.ncApi('/entitlement/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: a.code, key: a.key, pass: pinPassed, plans: plans }) });
+  let t;
+  try {
+    t = await window.ncApi('/entitlement/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: a.code, key: a.key, pass: pinPassed, plans: plans, how: how, anyway: anyway || undefined }) });
+  } catch (e) {
+    /* Paid for already, up to a day: a card plan would charge for the same time again. */
+    if (!e.body || e.body.error !== 'prepaid') throw e;
+    const day = new Date(e.body.until).toLocaleDateString(payLang() === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    if (!confirm(L('This plan is already paid until ' + day + '. A card plan starts today and is charged every month from today, so you would pay twice for that time. It is better to wait until ' + day + '. Buy it now anyway?',
+      'Paket ini sudah dibayar sampai ' + day + '. Paket dengan kartu mulai hari ini dan ditagih tiap bulan mulai hari ini, jadi kamu membayar dua kali untuk waktu itu. Lebih baik tunggu sampai ' + day + '. Tetap beli sekarang?')))
+      throw Object.assign(new Error(L('Nothing was charged. Your plan is paid until ' + day + '.', 'Tidak ada yang ditagih. Paketmu sudah dibayar sampai ' + day + '.')), { plain: true });
+    return payTicket(plans, how, true);
+  }
   if (!t || !t.ticket) throw new Error('no ticket');
   return t.ticket;
 }
@@ -1658,7 +1669,7 @@ async function openStripeCheckout() {
     /* A TICKET SAYS WHICH ACCOUNT THIS IS FOR. The payment worker will not
        open a checkout without one: a purchase with nowhere to go is money
        taken for nothing. It is not the account's code; it opens nothing. */
-    const ticket = await payTicket(CART.length ? cartPlans() : [plan]);
+    const ticket = await payTicket(CART.length ? cartPlans() : [plan], 'card');
 
     const res = await fetch(NC_PAY.replace(/\/$/, '') + '/checkout', {
       method: 'POST',
