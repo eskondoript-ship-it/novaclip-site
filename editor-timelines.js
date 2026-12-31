@@ -38,12 +38,13 @@
  *
  * IT SITS INSIDE THE PROJECT'S OWN SAVE
  *
- * The editor autosaves tracks/clips/markers every eight seconds, and the
- * projects layer snapshots the same. Both of those see the ACTIVE timeline,
- * which is exactly right: the project's current state is the timeline you are
- * looking at. The others live under nc_timelines, keyed by project, and the
- * active one is re-read from the store on boot so a restore always wins over
- * this file's copy.
+ * The projects layer (editor.html) keeps the list and saves it with the
+ * project: window.__ncLines() reads it, __ncLines(next) replaces it. The open
+ * timeline has only its id and name there, because its lanes and clips are the
+ * ones on the screen. This file used to keep them all under a key of its own,
+ * nc_timelines, which stayed on one device and was put over the project when
+ * it opened, also when the project was the newer one. That key is only read
+ * now, for projects saved before.
  *
  * REACT OWNS THE PANEL THIS BAR LIVES IN
  *
@@ -57,31 +58,20 @@
   'use strict';
   if (window.NC_TIMELINES) return;
 
-  var KEY = 'nc_timelines';
   var BAR = 'nc-tl-bar';
 
   function store() { return window.__ncStore; }
-  /* THE PROJECT THIS TAB HAS OPEN, which is not always the one storage names.
-     novaclip_project_current is shared by every tab, so with the editor open
-     twice on two projects this file read the OTHER tab's project out of it:
-     two seconds later it filed this tab's timeline under that project, and
-     that project's next reload was handed this tab's clips. The projects
-     layer keeps each tab's own answer now and this asks it. */
-  function proj() {
-    try {
-      if (typeof window.__ncProjectId === 'function') return window.__ncProjectId() || 'default';
-      return localStorage.getItem('novaclip_project_current') || 'default';
-    } catch (e) { return 'default'; }
-  }
+  /* the project this tab has open: storage names the last one opened in any tab */
+  function proj() { return (window.__ncProjectId && window.__ncProjectId()) || 'default'; }
   function uid() { return 'tl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-  function readAll() {
-    try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; }
-    catch (e) { return {}; }
-  }
-  function writeAll(all) {
-    try { localStorage.setItem(KEY, JSON.stringify(all)); return true; }
-    catch (e) { return false; }      /* a full drawer must not take the editor down */
+  function book() { return window.__ncLines(); }
+  /* A new list, never a change in place: see __ncLines. */
+  function put(list, active) { window.__ncLines({ active: active, list: list.map(function (t) { return t.id === active ? { id: t.id, name: t.name } : t; }) }); }
+  function entry(b, id) { for (var i = 0; i < b.list.length; i++) if (b.list[i].id === id) return b.list[i]; return null; }
+  /* The list with the open timeline's contents filled in. */
+  function whole(b) {
+    return b.list.map(function (t) { if (t.id !== b.active) return t; var now = capture(); now.id = t.id; now.name = t.name; return now; });
   }
   /* NOT KEPT IS NOT LEFT. Switching puts the timeline on the screen away and
      brings another one in. With storage full the putting away failed and the
@@ -120,62 +110,6 @@
 
   var hist = {};          /* id -> { past, future }, memory only. See the header. */
 
-  /* THE PROJECT ID DOES NOT EXIST YET WHEN THE EDITOR OPENS.
-     novaclip_project_current is written by the projects layer the first time
-     it saves, which is several seconds in — so everything before that belongs
-     to the key 'default', and everything after belongs to a real id. Without
-     this, a timeline made in the first few seconds was filed under 'default',
-     the id appeared, and the next lookup found nothing and helpfully built a
-     brand-new empty Timeline 1 over the top. Measured: two timelines in
-     storage, a third in memory, and switching between the two that existed
-     did nothing at all.
-
-     It is the same edit either way, so the shelf gets carried across the one
-     time the name changes. */
-  function migrate(all, p) {
-    if (p === 'default' || all[p] || !all['default']) return false;
-    all[p] = all['default'];
-    delete all['default'];
-    return true;
-  }
-
-  function book() {
-    var all = readAll(), p = proj();
-    var moved = migrate(all, p);
-    if (!all[p] || !all[p].list || !all[p].list.length) {
-      /* An entry with nothing in it: see saveActive() for why a lone
-         timeline's clips are not kept here as well. */
-      var first = { tracks: [], clips: [], markers: [] };
-      first.id = uid();
-      first.name = 'Timeline 1';
-      all[p] = { active: first.id, list: [first] };
-      moved = true;
-    }
-    if (moved) writeAll(all);
-    return all[p];
-  }
-
-  /* WRITES INTO THE CALLER'S OWN COPY, AND DOES NOT TOUCH STORAGE.
-     The first version of this read storage, updated it and wrote it back —
-     and every caller had already read its own copy a few lines earlier, so
-     the caller's writeAll() put the pre-update version straight back. Adding
-     a timeline and switching to it lost the one you came from: two functions
-     both doing read-modify-write on the same key, each undoing the other.
-
-     One rule now: whoever holds `all` does the writing, exactly once, and
-     this only fills in the fields. */
-  function stash(b) {
-    if (!store() || !b) return;
-    var now = capture();
-    for (var i = 0; i < b.list.length; i++) {
-      if (b.list[i].id !== b.active) continue;
-      b.list[i].tracks = now.tracks;
-      b.list[i].clips = now.clips;
-      b.list[i].markers = now.markers;
-      return;
-    }
-  }
-
   /* The project is still being read: the screen is empty and is not its timeline. */
   function reading() { try { return typeof window.__ncLoading === 'function' && window.__ncLoading(); } catch (e) { return false; } }
   /* Without the clips whose file this browser no longer has: the project keeps
@@ -185,64 +119,13 @@
     return typeof window.__ncLiveClips === 'function' ? window.__ncLiveClips(clips, t.tracks || []) : clips;
   }
 
-  /* The standalone form, for the interval and for pagehide. */
-  function saveActive() {
-    if (!store() || reading()) return;
-    var all = readAll(), p = proj();
-    migrate(all, p);
-    var b = all[p];
-    if (!b) return;
-    /* A PROJECT WITH ONE TIMELINE WAS BEING STORED TWICE. The project's own
-       save holds the timeline you are looking at; this wrote the same clips
-       into nc_timelines again, every two seconds, for every project there
-       has ever been. Measured on a 360-clip edit: 632 KB in the project, 632
-       KB here (and a third copy from the bundle's old autosave), in a drawer
-       that holds five megabytes for the whole site. Three big projects and
-       saving started to fail.
-
-       With a single timeline there is nothing here the project does not
-       already have, so only its name is kept. On the next start the project
-       is restored first and settle() adopts what it brought back.
-
-       With two or more, the one being looked at is still written here. It
-       has to be: after a switch the project's save can be a few seconds
-       behind, and this copy is what says which clips belong to which tab. */
-    if (b.list.length === 1) {
-      var only = b.list[0];
-      if (!(only.clips && only.clips.length) && !(only.tracks && only.tracks.length) &&
-          !(only.markers && only.markers.length)) return;          /* already slim */
-      only.clips = []; only.tracks = []; only.markers = [];
-      writeAll(all);
-      return;
-    }
-    stash(b);
-    writeAll(all);
-  }
-
-  function switchTo(id) {
-    if (reading()) return;
-    var all = readAll(), p = proj();
-    migrate(all, p);
-    var b = all[p];
-    if (!b || id === b.active) return;
-    var target = null;
-    for (var i = 0; i < b.list.length; i++) if (b.list[i].id === id) target = b.list[i];
-    if (!target) return;
-
-    var st = store().getState();
-    /* the outgoing one, contents and undo stack both */
-    var was = b.active;
-    hist[was] = { past: st.past || [], future: st.future || [] };
-    stash(b);
-
-    b.active = id;
-    if (!writeAll(all)) { delete hist[was]; stay(); return false; }
-
-    var back = hist[id] || { past: [], future: [] };
+  /* Puts timeline `t` on the screen. */
+  function show(t) {
+    var back = hist[t.id] || { past: [], future: [] };
     store().setState({
-      tracks: target.tracks || freshTracks(),
-      clips: living(target),
-      markers: target.markers || [],
+      tracks: t.tracks && t.tracks.length ? t.tracks : freshTracks(),
+      clips: living(t),
+      markers: t.markers || [],
       selectedClipId: null,
       selectedTrackId: null,
       playhead: 0,
@@ -250,74 +133,68 @@
       past: back.past,
       future: back.future
     });
+    window.__ncKeep();
     paint();
+  }
+
+  function switchTo(id) {
+    if (reading()) return;
+    var b = book(), target = entry(b, id);
+    if (!target || id === b.active) return;
+    if (!window.__ncKeep()) { stay(); return false; }
+
+    var st = store().getState();
+    b = book();
+    /* the outgoing one, contents and undo stack both */
+    hist[b.active] = { past: st.past || [], future: st.future || [] };
+    put(whole(b), id);
+    show(target);
   }
 
   function create() {
     if (reading()) return;
-    book();                                   /* make sure there is a list */
-    var all = readAll(), p = proj();
-    migrate(all, p);
-    var b = all[p];
-    if (!b) return;
-    stash(b);                                 /* keep what is on screen now */
-    var made = { id: uid(), name: 'Timeline ' + (b.list.length + 1),
-                 tracks: freshTracks(), clips: [], markers: [] };
-    b.list.push(made);
-    if (!writeAll(all)) { stay(); return; }
-    switchTo(made.id);
+    if (!window.__ncKeep()) { stay(); return; }
+    var b = book(), st = store().getState();
+    var made = { id: uid(), name: 'Timeline ' + (b.list.length + 1), tracks: freshTracks(), clips: [], markers: [] };
+    hist[b.active] = { past: st.past || [], future: st.future || [] };
+    put(whole(b).concat(made), made.id);
+    show(made);
   }
 
   function rename(id) {
-    var all = readAll(), p = proj();
-    migrate(all, p);
-    var b = all[p];
-    if (!b) return;
-    var t = null;
-    for (var i = 0; i < b.list.length; i++) if (b.list[i].id === id) t = b.list[i];
+    var t = entry(book(), id);
     if (!t) return;
     var name = window.prompt('Name this timeline', t.name);
     if (name == null) return;
     name = String(name).trim().slice(0, 40);
     if (!name) return;
-    t.name = name;
-    writeAll(all);
+    var b = book();
+    put(b.list.map(function (x) { return x.id === id ? Object.assign({}, x, { name: name }) : x; }), b.active);
+    window.__ncKeep();
     paint();
   }
 
   function remove(id) {
-    var all = readAll(), p = proj();
-    migrate(all, p);
-    var b = all[p];
-    if (!b || b.list.length < 2) return;      /* never the last one */
-    var t = null, at = -1;
-    for (var i = 0; i < b.list.length; i++) if (b.list[i].id === id) { t = b.list[i]; at = i; }
-    if (!t) return;
-    var many = (t.clips || []).length;
+    if (reading()) return;
+    var b = book(), t = entry(b, id), on = b.active === id;
+    if (!t || b.list.length < 2) return;      /* never the last one */
+    var many = ((on ? store().getState().clips : t.clips) || []).length;
     var msg = 'Delete "' + t.name + '"?' +
       (many ? ' It has ' + many + ' clip' + (many > 1 ? 's' : '') + ' on it.' : '') +
       ' Your uploaded media is not touched.';
     if (!window.confirm(msg)) return;
 
-    var wasActive = b.active === id;
-    b.list.splice(at, 1);
+    var at = b.list.indexOf(t), rest = b.list.filter(function (x) { return x !== t; });
     delete hist[id];
-    if (wasActive) {
-      /* Point at a neighbour BEFORE writing, so a reload in between cannot
-         land on a timeline that is no longer in the list. */
-      b.active = b.list[Math.max(0, at - 1)].id;
-      writeAll(all);
-      var next = b.list[Math.max(0, at - 1)];
-      var back = hist[next.id] || { past: [], future: [] };
-      store().setState({
-        tracks: next.tracks || freshTracks(), clips: living(next), markers: next.markers || [],
-        selectedClipId: null, selectedTrackId: null, playhead: 0, isPlaying: false,
-        past: back.past, future: back.future
-      });
+    if (on) {
+      var next = rest[Math.max(0, at - 1)];
+      put(rest, next.id);
+      show(next);
     } else {
-      writeAll(all);
+      put(rest, b.active);
+      window.__ncKeep();
+      paint();
     }
-    paint();
   }
 
   /* ==========================================================================
@@ -433,55 +310,7 @@
   /* ==========================================================================
      BOOT
      ========================================================================== */
-  /* WHO IS THE TRUTH ON BOOT, AND WHY IT IS THIS FILE
-
-     The first version stashed the live store into the active timeline as soon
-     as the store existed. That is several seconds before the project finishes
-     restoring from IndexedDB, so what it stashed was the empty state the
-     editor starts with — and both timelines came back from a reload with
-     nothing on them. It saved over the work with a blank page.
-
-     So the order is the other way round. nc_timelines is written every two
-     seconds and again on pagehide; the editor's own autosave runs every
-     eight. This copy is therefore never staler than the project's, and on
-     boot it is applied to the store rather than read from it.
-
-     With one exception, for the first run on a project that already existed
-     before timelines did: if this file has nothing and the restore brought
-     something back, the restore is obviously right, and it is adopted as
-     Timeline 1 instead of being wiped. */
-  var ready = false, lastProj = proj();
-
-  function same(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; } }
-  function settle() {
-    var b = book(), act = null, others = {};
-    for (var i = 0; i < b.list.length; i++) if (b.list[i].id === b.active) act = b.list[i];
-    if (!act) { ready = true; paint(); return; }
-
-    var st = store().getState();
-    var mine = (act.clips || []).length, live = (st.clips || []).length;
-
-    /* AN EMPTY TIMELINE IS EMPTY. The clips the project brought back are
-       adopted when nothing here says otherwise. With a second, empty timeline
-       open they can be the FIRST one's, from a save made just before it was
-       added: those belong to that tab, and this one stays as it is. */
-    b.list.forEach(function (t) { if (t !== act) (t.clips || []).forEach(function (c) { others[c.id] = 1; }); });
-    var theirs = b.list.length > 1 && live > 0 && st.clips.every(function (c) { return others[c.id]; });
-    if (mine === 0 && live > 0 && !theirs) {
-      saveActive();                      /* adopt what the project restored */
-    } else if (mine > 0 || theirs) {
-      var tracks = act.tracks && act.tracks.length ? act.tracks : st.tracks, clips = living({ clips: act.clips, tracks: tracks }), marks = act.markers || [];
-      if (!same([tracks, clips, marks], [st.tracks, st.clips, st.markers])) store().setState({
-        tracks: tracks,
-        clips: clips,
-        markers: marks,
-        selectedClipId: null,
-        selectedTrackId: null
-      });
-    }
-    ready = true;
-    paint();
-  }
+  var lastProj = proj();
 
   var tries = 0;
   (function wait() {
@@ -489,16 +318,11 @@
       if (!store()) { if (++tries < 60) wait(); return; }
       paint();                           /* the strip can show immediately */
       listen();
-      /* Once the project has been read, however long that takes, so this is
-         deciding against a finished state rather than a half-loaded one. The
-         projects layer says so itself (opened, below); this is for a project
-         that was in before this file was. */
-      (function when() { if (ready) return; if (reading()) { setTimeout(when, 200); return; } settle(); })();
     }, 150);
   })();
 
   /* A project has just been opened, or a new one started. */
-  function opened() { if (!store()) return; lastProj = proj(); settle(); }
+  function opened() { if (!store()) return; lastProj = proj(); paint(); }
 
   /* A FILE BELONGS TO EVERY TIMELINE. Removing one from the library took its
      clips off the timeline on the screen and left the ones on the others, black
@@ -509,14 +333,13 @@
     var st = store().getState(), orig = st.removeAsset;
     if (typeof orig !== 'function' || orig.__ncTl) return;
     var fn = function (id) {
-      var all = readAll(), p = proj(); migrate(all, p);
-      var b = all[p], s = store().getState(), here = (s.clips || []).filter(function (c) { return c.assetId === id; }).length, more = 0, on = [], out = [];
-      if (b) b.list.forEach(function (t) {
-        if (t.id === b.active) return;
+      var b = book(), s = store().getState(), here = (s.clips || []).filter(function (c) { return c.assetId === id; }).length, more = 0, on = [], out = [];
+      var left = b.list.map(function (t) {
+        if (t.id === b.active) return t;
         var mine = (t.clips || []).filter(function (c) { return c.assetId === id; });
-        if (!mine.length) return;
+        if (!mine.length) return t;
         more += mine.length; on.push(t.name); out.push({ tl: t.id, clips: mine });
-        t.clips = t.clips.filter(function (c) { return c.assetId !== id; });
+        return Object.assign({}, t, { clips: t.clips.filter(function (c) { return c.assetId !== id; }) });
       });
       if (here || more) {
         var a = (s.assets || []).filter(function (x) { return x.id === id; })[0], n = here + more, name = '"' + String((a && a.name) || '').slice(0, 60) + '"', where = on.join(', '), indo = false;
@@ -525,7 +348,7 @@
           ? name + ' dipakai oleh ' + n + ' klip' + (where ? ', juga di ' + where : '') + '. Hapus file ini beserta klipnya?'
           : name + ' is used by ' + n + ' clip' + (n > 1 ? 's' : '') + (where ? ', also on ' + where : '') + '. Remove the file and ' + (n > 1 ? 'those clips?' : 'that clip?'))) return;
       }
-      if (out.length) { taken[id] = out; writeAll(all); }
+      if (out.length) { taken[id] = out; put(left, b.active); }
       return orig.apply(this, arguments);
     };
     fn.__ncTl = true; if (orig.__ncCore) fn.__ncCore = true;
@@ -534,15 +357,12 @@
   function giveBack(id) {
     var out = taken[id]; if (!out) return;
     delete taken[id];
-    var all = readAll(), b = all[proj()], live = null;
-    if (!b) return;
+    var b = book(), live = null, list = b.list;
     out.forEach(function (o) {
-      b.list.forEach(function (t) {
-        if (t.id !== o.tl) return;
-        if (t.id === b.active) live = o.clips; else t.clips = (t.clips || []).concat(o.clips);
-      });
+      if (o.tl === b.active) { live = o.clips; return; }
+      list = list.map(function (t) { return t.id === o.tl ? Object.assign({}, t, { clips: (t.clips || []).concat(o.clips) }) : t; });
     });
-    writeAll(all);
+    put(list, b.active);
     if (live) store().setState({ clips: store().getState().clips.concat(live) });
   }
   function listen() {
@@ -564,25 +384,9 @@
     }).observe(document.body, { childList: true, subtree: true });
   } catch (e) {}
 
-  /* A safety net for the active timeline's contents, and it keeps the clip
-     counts on the other tabs honest. Five seconds, which is under the
-     editor's own eight-second autosave so the two never disagree for long. */
-  setInterval(function () {
-    if (!store()) return;
-    var now = proj();
-    if (now !== lastProj) {
-      if (reading()) return;
-      /* A different project is open — its timelines, not the last one's. */
-      lastProj = now;
-      paint();
-      return;
-    }
-    if (ready && !reading()) saveActive();          /* never before settle() has decided */
-  }, 2000);
-  window.addEventListener('pagehide', function () {
-    try { if (ready) saveActive(); } catch (e) {}
-  });
+  /* A different project on this tab (a second tab's copy, one just deleted). */
+  setInterval(function () { if (store() && proj() !== lastProj) opened(); }, 2000);
 
   window.NC_TIMELINES = { opened: opened, switchTo: switchTo, create: create, rename: rename,
-                          remove: remove, list: function () { return book().list; } };
+                          remove: remove, list: function () { return whole(book()); } };
 })();

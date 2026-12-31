@@ -5956,7 +5956,8 @@ function ncMergeProjects(remote) {
     if (tl[id] && !snapOf(id)) { delete tl[id]; put('nc_timelines', JSON.stringify(tl)); }
   }
   for (const id in theirs) {
-    const row = theirs[id], raw = remote[NC_SNAP + id], snap = raw ? parse(raw) : null, mine = parse(snapOf(id) || 'null');
+    let raw = remote[NC_SNAP + id];
+    const row = theirs[id], snap = raw ? parse(raw) : null, mine = parse(snapOf(id) || 'null');
     if (dead(id, snap ? snap.at : row.at)) continue;
     const face = (r) => Object.assign({}, r, rows[id] && rows[id].thumb ? { thumb: rows[id].thumb } : {});
     if (!snap) {                                    /* only its name came */
@@ -5964,6 +5965,8 @@ function ncMergeProjects(remote) {
       continue;
     }
     if (!mine) { if (put(NC_SNAP + id, raw)) { rows[id] = face(row); delete rows[id].away; sent[id] = +snap.at || 0; n++; } continue; }
+    /* Saved by a page from before the timelines were in the project: it holds the open one only. */
+    if (mine.timelines && !snap.timelines) { snap.timelines = mine.timelines; raw = JSON.stringify(snap); }
     const a = +mine.at || 0, b = +snap.at || 0;
     if (b === a) { sent[id] = a; continue; }
     if (b < a) continue;

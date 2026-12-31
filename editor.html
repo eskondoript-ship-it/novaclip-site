@@ -1256,14 +1256,57 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       var tabId = null, seenAt = 0, baseBody = null, viewDirty = false, watching = false;
       function bodyOf(s) {
         try {
+          var l = s.timelines || lines;
           return JSON.stringify([s.tracks, s.clips, s.markers, s.settings,
-                                 (s.assets || []).map(function (a) { return a && a.id; })]);
+                                 (s.assets || []).map(function (a) { return a && a.id; }),
+                                 !l ? 'Timeline 1' : l.list.length < 2 ? l.list[0].name : l]);
         } catch (e) { return ''; }
       }
       function isDirty() {
         var st = window.__ncStore;
         if (!st || baseBody === null) return true;      /* unknown counts as edited */
         return bodyOf(st.getState()) !== baseBody;
+      }
+      /* ---- THE PROJECT'S OTHER TIMELINES ----------------------------------
+         { active, list: [{ id, name, tracks, clips, markers }] }, shown and
+         changed by editor-timelines.js. The open one has only its id and name
+         in the list: its contents are what is on the screen. They are saved in
+         the project itself, so they go where it goes: to the other device, into
+         the copy a second tab makes, and away with it. They had a key of their
+         own on this device (nc_timelines), written by every open tab, which was
+         put over a newer project whenever one was opened. Never changed in
+         place: a new object is how the autosave sees that something changed. */
+      var lines = null;
+      function goodLines(l) { return !!l && Array.isArray(l.list) && l.list.some(function (t) { return t && t.id === l.active; }); }
+      window.__ncLines = function (next) {
+        if (next) lines = next;
+        if (!lines) { var one = 'tl' + uid(); lines = { active: one, list: [{ id: one, name: 'Timeline 1' }] }; }
+        return lines;
+      };
+      function openEntry(t) { return { id: t.id, name: t.name }; }
+      function otherWork() { return !!lines && lines.list.some(function (t) { return t.clips && t.clips.length; }); }
+      /* A project saved before that: its other timelines are on the old shelf.
+         What the project holds is the open timeline and is never the older of
+         the two, unless the page closed just after a switch: then its lanes are
+         those of another timeline on the shelf, which has them already. */
+      function shelfLines(id, snap) {
+        var all = {}, b, own = null, act;
+        try { all = JSON.parse(localStorage.getItem('nc_timelines') || '{}') || {}; } catch (e) {}
+        function whose(b) { return b.list.filter(function (t) { return (t.tracks || []).some(function (x) { return (snap.tracks || []).some(function (y) { return x.id === y.id; }); }); })[0]; }
+        b = all[id];
+        /* 'default' is where they were kept until the project had an id */
+        if (!goodLines(b)) { b = all['default']; if (!goodLines(b) || !whose(b)) return; try { all[id] = b; delete all['default']; localStorage.setItem('nc_timelines', JSON.stringify(all)); } catch (e) {} }
+        own = whose(b); act = b.list.filter(function (t) { return t.id === b.active; })[0];
+        if (b.list.length > 1 && (act.tracks || []).length && ((own && own !== act) || (!(snap.clips || []).length && !snap.lost))) {
+          snap.tracks = act.tracks; snap.clips = act.clips || []; snap.markers = act.markers || [];
+        }
+        snap.timelines = { active: b.active, list: b.list.map(function (t) { return t === act ? openEntry(t) : t; }) };
+      }
+      function offShelf(id) {
+        try {
+          var all = JSON.parse(localStorage.getItem('nc_timelines') || '{}');
+          if (all && all[id]) { delete all[id]; localStorage.setItem('nc_timelines', JSON.stringify(all)); }
+        } catch (e) {}
       }
       function currentId() {
         if (tabId !== null) return tabId;
@@ -1432,6 +1475,8 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           })();
         });
       };
+      /* For editor-timelines.js: keep what is on the screen; false when it was not. */
+      window.__ncKeep = function () { return save(); };
       function snapKey(id) { return PRE + id; }
       function readSnap(id) {
         try { return JSON.parse(localStorage.getItem(snapKey(id)) || 'null'); } catch (e) { return null; }
@@ -1577,6 +1622,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         if (!s) return null;
         return {
           tracks: s.tracks, clips: s.clips, markers: s.markers, settings: s.settings,
+          timelines: window.__ncLines(),
           assets: (s.assets || []).map(function (a) {
             var c = {}; for (var k in a) if (k !== 'url' && k !== 'file') c[k] = a[k];
             c.__ncid = assetId(a);
@@ -1645,7 +1691,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       function save() {
         var snap = snapshot(), kept = true;
         if (!snap) return true;
-        var hasWork = !!((snap.clips && snap.clips.length) || (snap.assets && snap.assets.length));
+        var hasWork = !!((snap.clips && snap.clips.length) || (snap.assets && snap.assets.length) || otherWork());
         if (window.__ncLoading()) {
           if (!hasWork) return true;     /* the project is still being read: nothing to keep yet */
           leaveUnopened(); snap.lost = undefined;
@@ -1712,6 +1758,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             var auto = autoName(snap);
             if (auto) patch.name = auto;
             touchIndex(id, patch);
+            offShelf(id);
           }
           /* Deliberately NOT deleting an emptied project here. Clearing the
              timeline is something people do on the way to rebuilding it, and
@@ -1816,7 +1863,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         function run() {
           try {
             var st = store(); if (!st) return;
-            var s = st.getState(), now = [s.tracks, s.clips, s.markers, s.settings, s.assets];
+            var s = st.getState(), now = [s.tracks, s.clips, s.markers, s.settings, s.assets, lines];
             if (now.every(function (x, i) { return x === seen[i]; })) return;
             if (save()) seen = now;
           } catch (e) {}
@@ -1919,6 +1966,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
             settled();
             return;
           }
+          if (goodLines(snap.timelines)) lines = snap.timelines; else { lines = null; shelfLines(id, snap); if (snap.timelines) lines = snap.timelines; }
           var live = list.filter(Boolean);
           var ok = {};
           live.forEach(function (a) { ok[String(a.id)] = true; });
@@ -1966,7 +2014,8 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           /* Loading a project is not editing it. The short wait covers the
              add-ons that tidy a timeline just after it arrives. */
           baseBody = bodyOf(st.getState()); viewDirty = false;
-          setTimeout(function () { if (currentId() === id) { baseBody = bodyOf(st.getState()); viewDirty = false; } }, 600);
+          var undo = st.getState().past;
+          setTimeout(function () { if (currentId() === id && st.getState().past === undo) { baseBody = bodyOf(st.getState()); viewDirty = false; } }, 600);
 
           settled();
           if (lost && lost.clips.length) tellLost(0);
@@ -2089,6 +2138,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
          muted. The frame size is kept on purpose: somebody making vertical
          videos wants the next one vertical too. */
       function ncFresh() {
+        lines = null;
         var n = Date.now().toString(36), k = 0;
         function lane(kind, name, h) { return { id: 'track_' + n + '_' + (++k), kind: kind, name: name, locked: false, hidden: false, muted: false, height: h }; }
         return { clips: [], assets: [], markers: [], selectedClipId: null, selectedTrackId: null, playhead: 0, past: [], future: [],
@@ -2171,7 +2221,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         writeList(readList().filter(function (p) { return p.id !== id; }));
         try { localStorage.removeItem(snapKey(id)); } catch (e) {}
         /* its timelines hold the same clips and titles */
-        try { var tl = JSON.parse(localStorage.getItem('nc_timelines') || '{}'); if (tl && tl[id]) { delete tl[id]; localStorage.setItem('nc_timelines', JSON.stringify(tl)); } } catch (e) {}
+        offShelf(id);
         /* or the next device that still has it brings it back */
         try { if (window.ncProjectGone) window.ncProjectGone(id); } catch (e) {}
         if (currentId() === id) {
