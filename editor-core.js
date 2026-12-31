@@ -256,7 +256,9 @@
   var recent = {}, stats = { steps: 0, merged: 0, edits: 0, last: [] };
   function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
 
-  var quiet = false;                       /* an action whose step would undo nothing */
+  /* An action whose step would undo nothing. Counted, not switched: a tool that
+     works inside another one's single step must not end it for the outer one. */
+  var quiet = 0;
   function push() {
     if (quiet) return;
     if (pushCtx) {
@@ -551,10 +553,10 @@
   window.__ncOneStep = function (fn) {
     var st0 = state(), n0 = st0.past.length, future0 = st0.future;
     try { st0.pushHistory(); } catch (e) {}
-    quiet = true; window.__ncNoTidy = true;      /* editor-tidy.js: do not slide the lane between the cuts */
+    quiet++; window.__ncNoTidy = true;      /* editor-tidy.js: do not slide the lane between the cuts */
     try { return fn(); }
     finally {
-      quiet = false; window.__ncNoTidy = false;
+      quiet--; window.__ncNoTidy = false;
       /* a tool that found nothing to do has not earned an Undo step (nor
          the right to throw away what Redo was holding) */
       try {
@@ -1123,7 +1125,13 @@
       var ends = media && !frozen && a.duration > 0 && isFinite(a.duration);
       var oldEnd = c.start + c.duration, newSrc = src;
       var left = Math.abs((start + dur) - oldEnd) < 1e-6 && Math.abs(start - c.start) > 1e-9;
-      if (left && media && !frozen) {
+      /* Reverse is on and its copy is still being made (editor-moves.js): the front of
+         the clip is the END of the stretch, so the two edges change places. */
+      var back = !!(media && !frozen && c.speed && c.speed.reverse && !c.ncRev);
+      if (back) {
+        if (left) { if (ends && dur > (a.duration - src) / rate) { dur = (a.duration - src) / rate; start = oldEnd - dur; } }
+        else { newSrc = src + (c.duration - dur) * rate; if (newSrc < 0) { dur += newSrc / rate; newSrc = 0; } }
+      } else if (left && media && !frozen) {
         newSrc = src + (start - c.start) * rate;
         if (newSrc < 0) {                                  /* pulled out further than the file goes back */
           start = Math.max(0, c.start - src / rate); newSrc = Math.max(0, src - (c.start - start) * rate); dur = oldEnd - start;
@@ -1135,7 +1143,8 @@
       }
       pushCtx = 'resize:' + id;
       try { orig.call(this, id, start, dur); } finally { pushCtx = ''; }
-      if (Math.abs(newSrc - src) > 1e-9) {
+      var moved = Math.abs(newSrc - src) > 1e-9 || (back && left);
+      if (moved) {
         var s2 = state(), by = start - c.start;
         store().setState({ clips: s2.clips.map(function (x) {
           if (x.id !== id) return x;
@@ -1157,7 +1166,8 @@
           }
           return y;
         }) });
-      } else closing(id, c.duration);
+      }
+      if (!moved || (back && !left)) closing(id, c.duration);
     }; });
 
     wrap('splitClip', function (orig) { return function (id, at) {
@@ -1280,8 +1290,8 @@
     wrap('addAssets', function (orig) { return function (list) {
       /* The library is not part of what Undo keeps, so the step the bundle
          records here undid nothing: one wasted press after every import. */
-      var r; quiet = true;
-      try { r = orig.apply(this, arguments); } finally { quiet = false; }
+      var r; quiet++;
+      try { r = orig.apply(this, arguments); } finally { quiet--; }
       try { (Array.isArray(list) ? list : []).forEach(verify); } catch (e) {}
       return r;
     }; });
@@ -1339,13 +1349,13 @@
       if (to) return orig.call(this, to.id, start, content);
       var self = this, r;
       try { state().pushHistory(); } catch (e) {}
-      quiet = true;
+      quiet++;
       try {
         state().addTrack('text');
         ts = state().tracks;
         for (i = ts.length - 1; i >= 0; i--) if (ts[i].kind === 'text' && !ts[i].locked && freeAt(ts[i].id, at, 4)) { to = ts[i]; break; }
         r = orig.call(self, to ? to.id : trackId, start, content);
-      } finally { quiet = false; }
+      } finally { quiet--; }
       if (to) say('That spot already had a title, so this one is on its own lane (' + to.name + ').');
       return r;
     }; });

@@ -60,7 +60,12 @@
   /* The two clips to pair. The selected one leads, and its nearest neighbour
      follows — which is almost always the two you just dropped in. */
   function pair(st) {
-    var clips = (st.clips || []).filter(function (c) { return c.kind !== 'audio'; });
+    /* videos and pictures: a title or a caption is not a half */
+    var kind = {}; (st.assets || []).forEach(function (a) { kind[a.id] = a; });
+    var clips = (st.clips || []).filter(function (c) { var a = kind[c.assetId]; return c.kind !== 'audio' && a && (a.kind === 'video' || a.kind === 'image'); });
+    /* and a sticker (stickers.js makes them .svg) only when there is nothing else */
+    var real = clips.filter(function (c) { return !/\.svg$/i.test(kind[c.assetId].name || ''); });
+    if (real.length > 1) clips = real;
     if (clips.length < 2) return null;
     var sel = null;
     for (var i = 0; i < clips.length; i++) {
