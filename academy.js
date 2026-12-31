@@ -493,6 +493,7 @@
   var KEPT = 'nc_studio_drafts';
   function keep() {
     var v = form();
+    tooLong();
     try {
       var all = JSON.parse(localStorage.getItem(KEPT) || '{}') || {};
       if (editing || v.title || v.blurb || v.desc || v.content) all.academy = { now: v, id: editing, name: editName, aside: aside }; else delete all.academy;
@@ -526,8 +527,22 @@
   function send(v, id) {
     return api('/academy/publish', Object.assign({}, v, { price: parseFloat(v.price) || 0, coins: parseInt(v.coins, 10) || 0 }, id ? { id: id } : {}));
   }
+  /* No maxlength: that cut the end off a pasted lesson without a word, and the one
+     who found out was the buyer. Counted instead, and not put up while it is over. */
+  function tooLong() {
+    var over = '', num = function (n) { try { return n.toLocaleString(localStorage.getItem('nc_lang') || 'en'); } catch (e) { return String(n); } };
+    ['desc', 'body'].forEach(function (k) {
+      var t = $('t-' + k), n = $('n-' + k), most = +t.getAttribute('data-most'), len = t.value.length;
+      if (!n) return;
+      var say = num(len) + ' / ' + num(most);
+      n.textContent = say; n.style.color = len > most ? '#D93052' : ''; n.style.opacity = len > most ? '1' : '';
+      if (len > most) over = say;
+    });
+    return over;
+  }
   function publish() {
-    var out = $('t-out'), id = editing;
+    var out = $('t-out'), id = editing, over = tooLong();
+    if (over) { out.innerHTML = '<p class="muted" role="alert"><span>This is too long, and the end would be lost. Make it shorter, or make two lessons of it.</span> ' + esc(over) + '</p>'; return; }
     out.textContent = id ? 'Saving…' : 'Putting it up…';
     send(form(), id).then(function (r) {
       out.innerHTML = '<p class="muted"><span>' + (id ? 'Changed. Its stars and the people who have it stay.' : 'Up on the shelf.') + '</span>' + (r.note ? ' ' + esc(r.note) + '.' : '') + '</p>';
@@ -785,7 +800,7 @@
     };
     balance();
     $('publish').onclick = publish;
-    putBack();
+    putBack(); tooLong();
     $('makecard').addEventListener('input', keep); $('makecard').addEventListener('change', keep);
     acCats();
     /* The phrase layer rewrites the <option> text after load, so the list is
