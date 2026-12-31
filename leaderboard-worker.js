@@ -3221,7 +3221,7 @@ async function handle(request, env, ctx, tally) {
       if (kid) await drop('kid:s:' + kid);
       for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
       for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'got:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
-        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'code:']) await drop(k + code);
+        'rules:', 'kidtz:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'code:']) await drop(k + code);
       /* so that another device that was signed in can say what happened */
       await env.DB.put('gone:' + (await sha256Hex('nc-gone|' + key)), '1', { expirationTtl: 180 * 86400 }).catch(() => {});
       return json({ ok: true, deleted: true, paying });
@@ -4119,13 +4119,26 @@ async function handle(request, env, ctx, tally) {
          barred account, a parent's rules and a paid plan still have to arrive.
          This line and the trial's are the only two here that write. */
       if (!(await env.DB.get('k2c:' + key))) await env.DB.put('k2c:' + key, code).catch(() => {});
+      /* THE CHILD'S CLOCK. Quiet hours were kept on the clock of the phone the
+         parent saved them on, which may be in another country. The child's own
+         pages say theirs (the dashboard does not), it is kept only where a parent
+         has a PIN, and it only fills in the form: the clock the rules run on is
+         the one a parent saved, because a device's zone can be changed by hand. */
+      const hasPin = !!(await env.DB.get('rpin:' + code));
+      let zone = '';
+      if (hasPin && minor && minor.age >= MIN_AGE && minor.age < ADULT_AGE) {
+        zone = (await env.DB.get('kidtz:' + code)) || '';
+        const said = body.tz ? cleanZone(body.tz) : '';
+        if (said && said !== zone && !(await rateLimited(env, 'kidtz:' + code, 3600000))) { await env.DB.put('kidtz:' + code, said).catch(() => {}); zone = said; }
+      }
       return json({
         rotate: await mustRotate(env, code),
         now: Date.now(),                   /* quiet hours do not go by the device's clock */
         blocked: !!(minor && minor.blocked),
         age: minor ? minor.age : 0,
         rules: rules || null,
-        hasPin: !!(await env.DB.get('rpin:' + code)),
+        hasPin,
+        zone,
         /* WHAT THEY PAID FOR, ON WHATEVER DEVICE THEY SIGN IN FROM. This is
            the half of the webhook that the buyer actually feels: the grant is
            written against the account, and this is where any device picks it

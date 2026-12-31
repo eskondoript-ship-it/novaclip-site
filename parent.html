@@ -617,7 +617,12 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         </div>
       </div>
       <p class='sthint' style='margin-top:0'>Quiet hours may cross midnight — 22 to 7 is the usual one.
-         Fill in both, or leave both empty for none. They follow the time zone of the device you save them on.</p>
+         Fill in both, or leave both empty for none.</p>
+      <div class='field'>
+        <label for='ruleZone' id='ruleZoneLabel'>Quiet hours go by the clock in</label>
+        <select id='ruleZone' translate='no' style='width:100%'></select>
+        <p class='sthint' id='ruleZoneNow' style='margin:6px 0 0'></p>
+      </div>
 
       <div class='field'>
         <label>Switch parts of NovaClip off</label>
@@ -2419,7 +2424,7 @@ function fShieldNote() {
   function say(t) { var o = $('rulesOut'); if (o) o.textContent = t; }
   /* The time of the rules this form was filled with, and what it said then. */
   var seen = 0, asRead = '', readAt = 0;
-  function shows() { return JSON.stringify([].map.call(document.querySelectorAll('#rulescard input'), function (e) { return e.type === 'checkbox' ? e.checked : e.value; })); }
+  function shows() { return JSON.stringify([].map.call(document.querySelectorAll('#rulescard input, #ruleZone'), function (e) { return e.type === 'checkbox' ? e.checked : e.value; })); }
   function fill(r) {
     window.pdRules = r || {}; seen = (r && r.at) || 0;
     if (typeof renderScreenTime === 'function') renderScreenTime();
@@ -2445,7 +2450,7 @@ function fShieldNote() {
     window.ncApi('/account/state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(w) }).then(function (st) {
         if (!st.rules) { asRead = shows(); readAt = Date.now(); }
-        fill(st.rules); lock(false); say('');
+        fill(st.rules); zones(st); lock(false); say('');
         var name = window.NC_NAME_SAFE || localStorage.getItem('nc_username') || '', age = st.age || 0;
         $('rulesWho').textContent = 'These rules go to the account signed in on this device' + (name ? ': ' + name : '') +
           (age ? ', age ' + age : '') + '. ' + (age >= 13 && age < 19 ? '' : 'That does not look like your child\u2019s account.');
@@ -2454,6 +2459,28 @@ function fShieldNote() {
         var b = document.createElement('button'); b.type = 'button'; b.id = 'rulesAgain'; b.className = 'btn'; b.style.width = 'auto'; b.textContent = 'Try again';
         b.onclick = load; $('rulesOut').appendChild(b);
       });
+  }
+  /* WHOSE CLOCK? The one the rules were saved with; for new ones the clock of the
+     child's own device, and this device's when the server does not know it. */
+  function here() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } }
+  function town(z) { return z.split('/').pop().replace(/_/g, ' '); }
+  var kid = '';
+  function zones(st) {
+    kid = st.zone || '';
+    var box = $('ruleZone'), r = st.rules || {}, quiet = r.quietFrom !== null && r.quietFrom !== undefined;
+    var first = [quiet && r.tz, kid, here(), 'Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'], all = [];
+    try { all = Intl.supportedValuesOf('timeZone'); } catch (e) {}
+    box.textContent = '';
+    first.concat(all).filter(function (z, i, l) { return z && l.indexOf(z) === i; }).forEach(function (z) {
+      var o = document.createElement('option'); o.value = z; o.textContent = town(z) + ' (' + z + ')'; box.appendChild(o);
+    });
+    box.selectedIndex = 0; asRead = shows(); clock();
+  }
+  function clock() {
+    var z = $('ruleZone').value, h = '';
+    try { h = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: z }).format(Date.now()); } catch (e) {}
+    $('ruleZoneNow').textContent = !h ? '' : 'It is ' + h + ' there now.' + (!kid ? ' Choose the place where your child is.'
+      : kid === z ? ' Your child\u2019s device uses this clock.' : ' Your child\u2019s device uses the clock in ' + town(kid) + '.');
   }
   function hours() {
     var a = $('ruleFrom').value.trim(), b = $('ruleTo').value.trim();
@@ -2472,6 +2499,7 @@ function fShieldNote() {
   function at(t) { t = new Date(t); return (Date.now() - t < 72e6 ? '' : t.toLocaleDateString() + ' ') + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2); }
   document.addEventListener('DOMContentLoaded', function () {
     if (!$('rulesSave')) return;
+    $('ruleZone').addEventListener('change', clock); zones({});
     lock(true);                      /* read once the PIN is right: see unlock() */
     $('rulesSave').onclick = async function () {
       var w = who(), q = hours();
@@ -2480,7 +2508,7 @@ function fShieldNote() {
       if (q.bad) return say(q.bad);
       var rules = {
         dailyMinutes: parseInt($('ruleMins').value, 10) || 0, quietFrom: q.from, quietTo: q.to,
-        tz: (function () { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })(),
+        tz: $('ruleZone').value || here(),
         locks: {
           ai: $('lockAi').checked, academy: $('lockAcademy').checked, games: $('lockGames').checked,
           community: $('lockCommunity').checked, editor: $('lockEditor').checked
@@ -2497,7 +2525,7 @@ function fShieldNote() {
         say('Saved to the account. It applies on every device they sign in on, next time a page opens.');
       } catch (e) {
         if (e.body && e.body.error === 'rules_changed') {
-          fill(e.body.rules);
+          fill(e.body.rules); zones({ rules: e.body.rules, zone: kid });
           return say('The rules were changed on another device at ' + at(e.body.rules.at) + ', so nothing was saved. This form shows them now. Look at them, make your change again, then save.');
         }
         if (!(e.body && e.body.error === 'not_child')) return say(e.message);

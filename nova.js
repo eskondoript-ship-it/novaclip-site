@@ -10154,7 +10154,10 @@ window.addEventListener('DOMContentLoaded', () => {
         .catch(() => {});
     }
 
-    post('/account/state', { trial: (window.ncOldTrial && ncOldTrial()) || undefined }).then((st) => {
+    /* The clock of the one who uses the site, for the parent's quiet hours. Not
+       from the pages a parent is on. */
+    let tz; try { if (!NC_AGE_EXEMPT.test(ncPagePath())) tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+    post('/account/state', { tz, trial: (window.ncOldTrial && ncOldTrial()) || undefined }).then((st) => {
       if (st.rotate) ncRotateKey(key);
       if (st.now) { try { localStorage.setItem('nc_clock_off', String(Math.abs(st.now - Date.now()) > 60000 ? st.now - Date.now() : 0)); } catch (e) {} }
       if (st.blocked) {

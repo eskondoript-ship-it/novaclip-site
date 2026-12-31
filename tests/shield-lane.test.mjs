@@ -81,3 +81,18 @@ test('SRV-22 an older rules form gets the newer rules back and wipes nothing', a
   assert.equal((await s.call('/parent/rules', { ...u, pass, rules: mum, seen: c.j.rules.at })).status, 200);
   assert.equal((await s.call('/parent/rules', { ...u, pass, rules: mum })).status, 200, 'a page from before this still saves');
 });
+test('SRV-28 the child\'s clock is kept for the form, and the rules run on the one a parent saved', async () => {
+  const s = await setup(), u = await s.user('Budi'), k = 'kidtz:' + s.bare(u.code), st = async (o) => (await s.call('/account/state', { ...u, ...o })).j;
+  await st({ tz: 'Asia/Jakarta' }); assert.equal(s.map.has(k), false, 'nothing is kept where there is no parent');
+  const pass = await parent(s, u); assert.equal((await st({})).zone, '');
+  assert.equal((await st({ tz: 'Asia/Jakarta' })).zone, 'Asia/Jakarta'); assert.equal((await st({})).zone, 'Asia/Jakarta', 'the dashboard sends none and reads the child\'s');
+  const puts = s.io.puts; for (let i = 0; i < 5; i++) await st({ tz: 'Asia/Jakarta' }); assert.equal(s.io.puts, puts, 'the same again writes nothing');
+  await st({ tz: 'nowhere' }); assert.equal(s.map.get(k), 'Asia/Jakarta');
+  await s.call('/parent/rules', { ...u, pass, rules: { quietFrom: 21, quietTo: 6, tz: 'Asia/Jakarta', locks: {} } });
+  await st({ tz: 'Asia/Riyadh' }); assert.equal((await st({})).rules.tz, 'Asia/Jakarta', 'a device\'s zone does not move the rules');
+  /* open at 08:00 and shut at 22:30 where the child is, whoever saved it */
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', hourCycle: 'h23' }).format(Date.now() + 9e5));
+  const put = (a, b) => s.call('/parent/rules', { ...u, pass, rules: { quietFrom: (a + 24) % 24, quietTo: (b + 24) % 24, tz: 'Asia/Jakarta', locks: {} } });
+  await put(h - 2, h + 3); assert.equal((await s.call('/post', { ...u, text: 'hello all' })).status, 403); await put(h + 4, h + 6); assert.equal((await s.call('/post', { ...u, text: 'hello all' })).status, 200);
+  const grown = await s.user('Ana', 25); await parent(s, grown); await s.call('/account/state', { ...grown, tz: 'Asia/Riyadh' }); assert.equal(s.map.has('kidtz:' + s.bare(grown.code)), false);
+});
