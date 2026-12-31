@@ -892,7 +892,22 @@
 
   /* One tap, one post: the button waits for the answer, or a second tap while the
      first is on its way sends it again. */
-  function emptyPost() { ['tvPostTitle', 'tvPostText', 'tvPostTags'].forEach(function (id) { $(id).value = ''; }); }
+  var POST_BOXES = ['tvPostTitle', 'tvPostText', 'tvPostTags'];
+  function emptyPost() { POST_BOXES.forEach(function (id) { $(id).value = ''; }); keepPost(); }
+  /* A phone drops a tab it needs the room of, and the form came back empty. Kept for
+     this tab only, and only for the account that was typing. */
+  function keepPost() {
+    try {
+      var v = POST_BOXES.map(function (id) { return $(id).value; });
+      if (v.join('')) sessionStorage.setItem('nc_tv_draft', JSON.stringify({ of: myCode(), v: v })); else sessionStorage.removeItem('nc_tv_draft');
+    } catch (e) {}
+  }
+  function backPost() {
+    try {
+      var d = JSON.parse(sessionStorage.getItem('nc_tv_draft') || 'null');
+      if (d && d.of === myCode()) POST_BOXES.forEach(function (id, i) { if (!$(id).value) $(id).value = d.v[i] || ''; });
+    } catch (e) {}
+  }
   function submitPost() {
     var btn = $('tvPostGo');
     if (btn.disabled) return;
@@ -1275,6 +1290,7 @@
       [].forEach.call(document.querySelectorAll('.tv-modal'), function (m) { m.hidden = true; });
       var d = $('tvNotifs'); if (d) d.hidden = true;
     });
+    if (!boot.on) { backPost(); POST_BOXES.forEach(function (id) { $(id).addEventListener('input', keepPost); }); }
     $('tvPostGo').onclick = submitPost;
     $('tvPSave').onclick = function () {
       var v = ($('tvPName').value || '').trim().slice(0, 24);
