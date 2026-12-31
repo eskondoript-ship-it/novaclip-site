@@ -287,21 +287,36 @@
       var STEP = 0.25, SENS = 26, MIN_GAP = 1;
       var cuts = [], prev = null, last = -Infinity;
 
+      var look = async function (at) {
+        await seek(v, at);
+        g.drawImage(v, 0, 0, W, H);
+        try { return g.getImageData(0, 0, W, H).data; }
+        catch (e) { throw new Error('The video is from another site, so its frames cannot be read here.'); }
+      };
+      var apart = function (a, b) {
+        var sum = 0;
+        for (var i = 0; i < a.length; i += 4) {
+          sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) +
+                 Math.abs(a[i + 2] - b[i + 2]);
+        }
+        return sum / (a.length / 4 * 3);
+      };
+      /* WHERE THE CHANGE IS, not where it was noticed: up to a quarter of a second
+         later, so each piece ended with a flash of the next scene. The stretch is
+         halved until under a thousandth is left, and the cut goes just before the
+         first frame of the new scene. */
+      var exact = async function (lo, hi, a, b) {
+        while (hi - lo > 0.0008 && !cancelled) {
+          var mid = (lo + hi) / 2, m = await look(mid);
+          if (apart(m, a) > apart(m, b)) hi = mid; else lo = mid;
+        }
+        return lo;
+      };
+
       for (var t = from; t < to; t += STEP) {
         if (cancelled) break;
-        await seek(v, t);
-        g.drawImage(v, 0, 0, W, H);
-        var d;
-        try { d = g.getImageData(0, 0, W, H).data; }
-        catch (e) { throw new Error('The video is from another site, so its frames cannot be read here.'); }
-        if (prev) {
-          var sum = 0;
-          for (var i = 0; i < d.length; i += 4) {
-            sum += Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) +
-                   Math.abs(d[i + 2] - prev[i + 2]);
-          }
-          if (sum / (d.length / 4 * 3) > SENS && t - last >= MIN_GAP) { cuts.push(t); last = t; }
-        }
+        var d = await look(t);
+        if (prev && apart(d, prev) > SENS && t - last >= MIN_GAP) { cuts.push(await exact(t - STEP, t, prev, d)); last = t; }
         prev = new Uint8ClampedArray(d);
         ui.at(span ? (t - from) / span : 0);
       }
