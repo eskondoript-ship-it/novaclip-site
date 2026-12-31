@@ -733,7 +733,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       r.cut ? 'The AI did not finish' : 'Unreadable answer',
       r.cut ? 'It stopped part-way through even with the budget widened. Press the button again, or write them yourself.'
             : 'Try again.');
-    addTag();
+    takeTags();
     const now = () => ({ title: $('title').value, desc: $('desc').value, tags: tags.join(',') });
     const put = w => { $('title').value = w.title; $('desc').value = w.desc; tags = w.tags.split(',').filter(Boolean); drawTags(); };
     const mine = now(), ai = { title: String(j.title || mine.title).slice(0, 100), desc: String(j.description || mine.desc).slice(0, 5000),

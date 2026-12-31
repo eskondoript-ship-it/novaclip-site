@@ -953,7 +953,8 @@
     sel.value = channel || (S_.tab === 'advice' ? 'advice' : S_.tab === 'showcase' ? 'creative' : S_.tab === 'feed' && S_.channel !== 'all' ? S_.channel : 'general');
     /* What was typed stays in the boxes until it is posted: closing this by
        accident used to throw it away. submitPost() empties them. */
-    setTimeout(function () { $('tvPostTitle').focus(); }, 30);
+    /* At once: a moment later it could take the cursor from the box somebody already writes in. */
+    $('tvPostTitle').focus();
   }
   function openSafety() { $('tvSafetyModal').hidden = false; }
   function openProfile() {
