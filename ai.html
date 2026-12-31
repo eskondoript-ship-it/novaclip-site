@@ -722,12 +722,16 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       (searches.length
         ? '<dl style="margin-top:13px"><dt>People would search</dt><dd>' +
           searches.map(esc).join(' · ') + '</dd></dl>' : '') +
-      '<div class="row"><button class="alt" id="seoCopy">Copy the description</button></div></div>';
-    $('seoCopy').onclick = () => {
-      navigator.clipboard.writeText((j.description || '') + '\n\n' + tags.join(', '));
-      $('seoCopy').textContent = 'Copied';
-      setTimeout(() => { $('seoCopy').textContent = 'Copy the description'; }, 1600);
+      '<div class="row"><button class="alt" id="seoCopy">Copy the description</button>' +
+      '<button class="alt" id="seoTags">Copy the tags</button></div></div>';
+    /* Two buttons, because YouTube has a box for each: a row of tags in the
+       description is something it takes videos down for. */
+    const copy = (b, text) => {
+      const was = b.dataset.was || (b.dataset.was = b.textContent), done = t => { b.textContent = t; setTimeout(() => { b.textContent = was; }, 1600); };
+      Promise.resolve().then(() => navigator.clipboard.writeText(text)).then(() => done('Copied'), () => done('Copy it by hand'));
     };
+    $('seoCopy').onclick = () => copy($('seoCopy'), String(j.description || ''));
+    $('seoTags').onclick = () => copy($('seoTags'), tags.join(', '));
     reward(5);
   };
 
