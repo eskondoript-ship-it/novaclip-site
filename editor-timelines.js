@@ -155,7 +155,7 @@
     if (reading()) return;
     if (!window.__ncKeep()) { stay(); return; }
     var b = book(), st = store().getState();
-    var made = { id: uid(), name: 'Timeline ' + (b.list.length + 1), tracks: freshTracks(), clips: [], markers: [] };
+    var made = { id: uid(), name: 'Timeline ' + (b.list.reduce(function (n, x) { var m = /^Timeline (\d+)$/.exec(x.name || ''); return m ? Math.max(n, +m[1]) : n; }, Math.min(1, b.list.length)) + 1), tracks: freshTracks(), clips: [], markers: [] };
     hist[b.active] = { past: st.past || [], future: st.future || [] };
     put(whole(b).concat(made), made.id);
     show(made);
