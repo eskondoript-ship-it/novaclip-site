@@ -731,7 +731,7 @@
         return { ext: 'gradient', x0: p.x, y0: p.y };
       },
       up: function (p, e, drag) {
-        var l = active(); if (!l) return;
+        var l = P.ownLayer(); if (!l) return;
         var doc = P.doc(), cx = ctxOf(l), r = region();
         var col = P.brush().color, rgb = hex2rgb(col);
         var gr;
@@ -959,7 +959,7 @@
           var t = ($('fxWmT').value || '').trim();
           if (!t) { toast('Type the words first'); return; }
           var l = active(); if (!l) return;
-          push();
+          push(); var was = l; l = P.ownLayer();
           var doc = P.doc(), cx = ctxOf(l);
           var size = Math.max(12, Math.round(Math.min(doc.w, doc.h) * 0.045));
           cx.save();
@@ -974,7 +974,7 @@
           cx.fillStyle = '#fff';
           cx.fillText(t, doc.w - size * 0.6, doc.h - size * 0.5);
           cx.restore();
-          touch(l); render();
+          touch(l); render(); if (l !== was) P.repaint();
         };
         if ($('fxBg')) $('fxBg').onclick = function () {
           var l = active(); if (!l) return;

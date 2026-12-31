@@ -278,6 +278,7 @@
  "Black bars top and bottom. Drawn over, so the framing underneath is untouched.": "Bar hitam di atas dan bawah. Digambar di atasnya, jadi framing di bawahnya tidak berubah.",
  "Blacks down, whites up, nothing left in the middle.": "Hitam diturunkan, putih dinaikkan, tidak ada yang tersisa di tengah.",
  "Blemish": "Noda",
+ "This went on a new layer, so the look of your photo does not change its colour.": "Ini masuk ke layer baru, jadi tampilan fotomu tidak mengubah warnanya.",
  "Blinds": "Tirai",
  "Block slide": "Geser blok",
  "Blocking somebody is not rude and you do not owe anyone an explanation for it.": "Memblokir seseorang tidak kasar dan kamu tidak perlu menjelaskan alasannya ke siapa pun.",

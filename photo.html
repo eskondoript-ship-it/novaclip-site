@@ -1130,11 +1130,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       return;
     }
     if (tool === 'shape') { push(); drag = { mode: 'shape', x0: p.x, y0: p.y }; return; }
-    if (tool === 'text') { push(); stampText(p); render(); return; }
+    if (tool === 'text') { push(); stampText(p); render(); paintDock(); return; }
     if (tool === 'fill') {
       var a = region();
       if (p.x < a.x || p.y < a.y || p.x >= a.x + a.w || p.y >= a.y + a.h) { if (sel) toast('Tap inside the selection to fill it'); return; }
-      push(); bucket(p); render(); return;
+      push(); bucket(p); render(); paintDock(); return;
     }
     if (tool === 'move') { push(); drag = { mode: 'move', x0: p.x, y0: p.y, snap: snapLayer(l), mask: snapMask(l) }; return; }
     if (tool === 'clone') {
@@ -1147,7 +1147,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     }
     if (tool === 'brush' || tool === 'eraser') {
       if (!l || l.locked) { toast('That layer is locked'); return; }
-      push();
+      push(); if (tool === 'brush') ownLayer();
       drag = { mode: 'paint', last: p };
       renderPart(strokeTo(p, p));
       return;
@@ -1259,6 +1259,19 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     return cloneCanvas(l.mask);
   }
 
+  /* PAINT KEEPS ITS COLOUR. The sliders of a layer go over everything that is on
+     it, so pink words on a photo that was made Mono came out grey. What is painted,
+     written or drawn on such a layer goes on a new one above it. Call it after
+     push(): Undo takes both away. */
+  function ownLayer() {
+    var l = active();
+    if (!l || l.locked || isNeutral(l.adj) || (maskTarget === l.id && l.mask)) return l;
+    var nl = newLayer('Paint');
+    doc.layers.splice(doc.active + 1, 0, nl); doc.active++;
+    toast('This went on a new layer, so the look of your photo does not change its colour.');
+    return nl;
+  }
+
   /* ---- brush / eraser ----
      ONE STROKE IS ONE THING. It used to be a line per mouse movement, each laid
      over the last: at half strength every joint was twice as dark, a soft brush
@@ -1266,8 +1279,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
      nothing at all. The stroke is collected on a sheet of its own now, and that
      sheet is laid over the picture as it was when the stroke began. */
   function startInk() {
-    var l = active(), onMask = maskTarget === l.id && l.mask, was = undoStack[undoStack.length - 1].layers[doc.active];
-    return { ink: makeCanvas(doc.w, doc.h), base: onMask ? was.mask : was.canvas, onMask: !!onMask };
+    var l = active(), onMask = maskTarget === l.id && l.mask, was = undoStack[undoStack.length - 1].layers.filter(function (o) { return o.id === l.id; })[0];
+    return { ink: makeCanvas(doc.w, doc.h), base: !was ? makeCanvas(doc.w, doc.h) : onMask ? was.mask : was.canvas, onMask: !!onMask };
   }
   function layInk(l, d, a, b) {
     var r = brush.size / 2 + 2, x = Math.max(0, Math.floor(Math.min(a.x, b.x) - r)), y = Math.max(0, Math.floor(Math.min(a.y, b.y) - r));
@@ -1348,7 +1361,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
   /* ---- bucket fill: flood by colour distance ---- */
   function bucket(p) {
-    var l = active(); if (!l || l.locked) return;
+    var from = active(); if (!from || from.locked) return;
+    var l = ownLayer();
     var x0 = sel ? sel.x : 0, y0 = sel ? sel.y : 0, x1 = sel ? sel.x + sel.w : doc.w, y1 = sel ? sel.y + sel.h : doc.h;
     if (maskTarget === l.id && l.mask) {
       /* armed mask: fill reveals it across the region instead of flood-filling */
@@ -1362,13 +1376,15 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       return;
     }
     var cx = ctxOf(l);
-    var img = cx.getImageData(0, 0, doc.w, doc.h);
-    var d = img.data, W = doc.w, H = doc.h;
+    /* what is seen decides where it goes; on a new layer only the paint is put down */
+    var img = (l === from ? cx : maskedSurface(from).getContext('2d')).getImageData(0, 0, doc.w, doc.h);
+    var out = l === from ? img : cx.createImageData(doc.w, doc.h);
+    var d = img.data, o = out.data, W = doc.w, H = doc.h;
     var i0 = (p.y * W + p.x) * 4;
     var t0 = d[i0], t1 = d[i0 + 1], t2 = d[i0 + 2], t3 = d[i0 + 3];
     var fill = hexToRgb(shapeOpt.fill);
     var tol = fillTolerance * fillTolerance * 4;
-    if (near([t0, t1, t2, t3], [fill.r, fill.g, fill.b, 255], 0)) return;   // already that colour
+    if (l === from && near([t0, t1, t2, t3], [fill.r, fill.g, fill.b, 255], 0)) return;   // already that colour
 
     /* A pixel is only ever put on the list when it lies inside the selection:
        they were painted first and tested after, so the fill leaked one pixel
@@ -1379,14 +1395,14 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       var idx = stack.pop(), i = idx * 4;
       var dr = d[i] - t0, dg = d[i + 1] - t1, db = d[i + 2] - t2, da = d[i + 3] - t3;
       if (dr * dr + dg * dg + db * db + da * da > tol) continue;
-      d[i] = fill.r; d[i + 1] = fill.g; d[i + 2] = fill.b; d[i + 3] = 255;
+      o[i] = fill.r; o[i + 1] = fill.g; o[i + 2] = fill.b; o[i + 3] = 255;
       var x = idx % W, y = (idx - x) / W;
       if (x > x0 && !seen[idx - 1]) { seen[idx - 1] = 1; stack.push(idx - 1); }
       if (x < x1 - 1 && !seen[idx + 1]) { seen[idx + 1] = 1; stack.push(idx + 1); }
       if (y > y0 && !seen[idx - W]) { seen[idx - W] = 1; stack.push(idx - W); }
       if (y < y1 - 1 && !seen[idx + W]) { seen[idx + W] = 1; stack.push(idx + W); }
     }
-    cx.putImageData(img, 0, 0);
+    cx.putImageData(out, 0, 0);
     touch(l);
   }
   var fillTolerance = 32;
@@ -1412,7 +1428,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
   /* ---- shapes ---- */
   function drawShape(s) {
-    var l = active(); if (!l || l.locked) return;
+    var l = ownLayer(); if (!l || l.locked) return;
     var cx = ctxOf(l);
     cx.save();
     clipToSelection(cx);
@@ -1435,7 +1451,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
   /* ---- text ---- */
   function stampText(p) {
-    var l = active(); if (!l || l.locked) return;
+    var l = ownLayer(); if (!l || l.locked) return;
     var cx = ctxOf(l);
     cx.save();
     clipToSelection(cx);
@@ -2570,6 +2586,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     setSel: function (s) { sel = s; drawOverlay(); },
     makeCanvas: makeCanvas,
     push: push,
+    ownLayer: ownLayer,
     touch: touch,
     render: render,
     /* A new layer holding the given canvas, made active. Used by the effects
