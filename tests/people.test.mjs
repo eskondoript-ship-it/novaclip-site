@@ -56,7 +56,11 @@ both('GROUP-03 somebody who turns out to be an adult is out of the groups and ca
   await s.call('/friends/add', { ...b, friend: ha }); await s.call('/friends/accept', { ...a, friend: hb });
   await s.call('/post', { ...a, room: 'g-' + g, text: 'only us' });
   await s.call('/account/age', { ...b, age: 18 }); assert.equal((await s.call('/feed', { ...b, room: 'g-' + g })).j.posts.length, 1, '18 stays');
-  await s.call('/account/age', { ...b, age: 34 });
+  /* another browser's answer does not change an account (SRV-15); the years do */
+  await s.call('/account/age', { ...b, age: 34 }); assert.equal((await s.call('/groups', a)).j.groups[0].members, 2);
+  const row = 'minor:' + s.bare(b.code), rec = JSON.parse(s.map.get(row)); s.map.set(row, JSON.stringify({ ...rec, at: rec.at - 2.1 * 31557600000 }));
+  assert.equal((await s.call('/feed', { ...b, room: 'g-' + g })).status, 403, 'from the day itself, before anything is tidied');
+  await s.call('/account/state', b);
   assert.equal((await s.call('/feed', { ...b, room: 'g-' + g })).status, 403); assert.equal((await s.call('/groups', b)).j.error, 'adult'); assert.equal((await s.call('/friends', b)).j.error, 'adult');
   assert.equal((await s.call('/groups', a)).j.groups[0].members, 1); assert.equal((await s.call('/friends', a)).j.friends.length, 0);
 });

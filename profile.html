@@ -499,14 +499,13 @@ a { color:var(--pt-text); }
     $('whoCode').innerHTML = 'Recovery code: <button type="button" id="recGo" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">make a new one</button>';
     $('recGo').onclick = async function () {
       if (!confirm('Make a new recovery code?\n\nIt is shown once, here. Any recovery code you had before stops working.')) return;
-      $('recGo').disabled = true;
-      try {
-        var r = await ncNewRecovery();
-        $('whoCode').innerHTML = 'Your new recovery code <code>' + esc(r) + '</code><br>Write it down now. It is not shown again, and whoever has it can open your account.';
-      } catch (e) {
-        $('recGo').disabled = false;
-        say('inSay', 'no', 'That did not work', e && e.message ? e.message : String(e));
+      $('recGo').disabled = true; clear('inSay');
+      try { await ncMakeCode(); }
+      catch (e) {
+        if (e && e.unreachable) say('inSay', 'no', 'We do not know whether that arrived', 'The connection was lost. Try again in a minute; until a new code has been shown here, the one you have goes on working.');
+        else say('inSay', 'no', 'That did not work', e && e.message ? e.message : String(e));
       }
+      $('recGo').disabled = false;
     };
   }
 
@@ -542,7 +541,7 @@ a { color:var(--pt-text); }
     try {
       await fn();
     } catch (e) {
-      say(sayId, 'no', 'That did not work', e && e.message ? e.message : String(e));
+      say(sayId, 'no', e && e.unsure ? 'We do not know whether that arrived' : 'That did not work', e && e.message ? e.message : String(e));
     } finally {
       btn.disabled = false;
       btn.textContent = was;
@@ -557,13 +556,12 @@ a { color:var(--pt-text); }
     working($('newGo'), 'newSay', 'Creating…', async function () {
       var out = await NC_ACCOUNT.register(u, p);
       NC_AVATAR.save();
-      var rec = '';
-      try { rec = await ncNewRecovery(); } catch (e) {}
-      say('newSay', 'yes', 'Done — you are signed in', rec
-        ? 'Your recovery code is ' + rec + '. Write it down now and do not share it: it is the only way back if you forget the password.'
-        : 'Now make a recovery code below and write it down: it is the only way back if you forget the password.');
-      /* Left up until they move on: this is the only time it is on screen. */
-      if (!rec) setTimeout(paint, 1400);
+      /* The form is finished with: pressed again it made a second username and wiped the code.
+         The code is in its own card, which stays until "I wrote it down". */
+      $('nPass').value = ''; clear('newSay'); paint();
+      say('inSay', 'yes', 'Done — you are signed in', '');
+      try { await ncMakeCode(); }
+      catch (e) { say('inSay', 'yes', 'Done — you are signed in', 'Now make a recovery code above and write it down: it is the only way back if you forget the password.'); }
     });
   };
 
@@ -640,15 +638,19 @@ a { color:var(--pt-text); }
 
   $('delBtn').onclick = async function () {
     if (!confirm('Delete your NovaClip account?\n\nYour account, points, posts, friends, groups, lessons and certificates are removed from our server for good. ' +
-                 'It cannot be undone. Projects and videos in this browser stay here until you delete them.')) return;
+                 'It cannot be undone. You are asked about the projects in this browser next.')) return;
     try {
       let out;
-      try { out = await NC_ACCOUNT.remove(); }
+      const id = typeof lang === 'function' && lang() === 'id';
+      let has = 0; try { has = (JSON.parse(localStorage.getItem('novaclip_projects') || '[]') || []).length; } catch (e) {}
+      const keep = !has || !confirm(id ? 'Hapus juga ' + has + ' proyek di browser ini?\n\nOK: proyek ikut dihapus. Batal: proyek tetap ada di perangkat ini saja dan tidak dikirim ke akun mana pun.'
+        : 'Delete the ' + has + (has === 1 ? ' project' : ' projects') + ' in this browser too?\n\nOK: they are deleted as well. Cancel: they stay on this device only, and are not sent to any account.');
+      try { out = await NC_ACCOUNT.remove('', keep); }
       catch (e) {
         if (!(e.body && e.body.needpin)) throw e;
         const pin = prompt('A parent set rules on this account, so a parent has to agree. Family Dashboard PIN:');
         if (!pin) return;
-        out = await NC_ACCOUNT.remove(pin.trim());
+        out = await NC_ACCOUNT.remove(pin.trim(), keep);
       }
       try { if (typeof window.NC_GOOGLE_OUT === 'function') window.NC_GOOGLE_OUT(); } catch (e) {}
       alert('Your account is deleted.' + (out.paying ? '\n\nThere was a paid plan on it. If it renews by card, cancel it from the Prices page or write to novacliptools@gmail.com, so you are not charged again.' : ''));
@@ -674,6 +676,8 @@ a { color:var(--pt-text); }
   };
 
   paint();
+  if (window.__ncNoStorage) { var ns = typeof lang === 'function' && lang() === 'id';
+    say('newSay', 'no', ns ? 'Izinkan cookie dulu' : 'Allow cookies first', ns ? 'Browsermu memblokir penyimpanan, jadi akun yang dibuat sekarang langsung hilang dari perangkat ini.' : 'Your browser blocks storage, so an account made now is lost to this device at once.'); }
   window.addEventListener('nc-signed-out', paint);
 })();
 </script>

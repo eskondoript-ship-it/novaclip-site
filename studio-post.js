@@ -256,6 +256,11 @@
     Object.keys(p).forEach(function (k) { if (k.charAt(0) !== '_') delete p[k]; });
     Object.assign(p, row);
   }
+  /* WHOSE. The store is one for the whole browser, so every post carries the tag of the account
+     it was made in (nova.js moves the tag when an account gets a name). Nobody sees, sends or
+     removes somebody else's. */
+  function me() { return window.ncMyTag ? window.ncMyTag() : ''; }
+  function ours(row) { return !!row && (row.of || '') === me(); }
   /* ONE POST, SEVERAL TABS. The store is what is true: another tab may have
      finished the upload, or ticked TikTok, since this one last looked. So a
      change is made to the stored post and not to the copy on the screen, inside
@@ -263,7 +268,7 @@
      given. A post that another tab removed stays removed, unless `make`.
      Answers whether it is really in the store. */
   function change(p, f, make) {
-    function edit(row) { f(row); trim(row); return row; }
+    function edit(row) { f(row); trim(row); if (!row.of && me()) row.of = me(); return row; }
     return db().then(function (d) {
       return new Promise(function (ok, no) {
         var tx = d.transaction('posts', 'readwrite'), s = tx.objectStore('posts'), q = s.get(p.id), row = null;
@@ -291,6 +296,7 @@
       var id = String(e.data || '');
       run('readonly', function (s) { return s.get(id); }).then(function (row) {
         var p = POSTS.filter(function (q) { return q.id === id; })[0];
+        if (row && !ours(row)) return;
         if (!row) POSTS = POSTS.filter(function (q) { return q.id !== id; });
         else if (p) absorb(p, row);
         else if (good(row)) POSTS.push(row);
@@ -302,8 +308,8 @@
   function good(p) { return !!(p && p.id && p.st && Array.isArray(p.sites)); }
   var loadedOnce = null;
   function load() {
-    if (!loadedOnce) loadedOnce = run('readonly', function (s) { return s.getAll(); }).then(function (all) {
-      POSTS = POSTS.concat((all || []).filter(good));
+    if (!loadedOnce) loadedOnce = Promise.resolve(window.ncOwned && window.ncOwned()).then(function () { return run('readonly', function (s) { return s.getAll(); }); }).then(function (all) {
+      POSTS = POSTS.concat((all || []).filter(good).filter(ours));
       POSTS.forEach(function (p) { if (p.st.yt && p.st.yt.s === 'up') stale(p); });
     }, function () {});
     return loadedOnce;

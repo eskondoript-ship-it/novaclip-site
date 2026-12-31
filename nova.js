@@ -31,6 +31,19 @@
       window.__ncNoStorage = true;
     } catch (e) {}
   });
+  /* Every page has a stand-in of its own, further up, which came first and did not say so. */
+  try { if (!(window.localStorage instanceof Storage)) window.__ncNoStorage = true; } catch (e) {}
+  if (!window.__ncNoStorage || window !== window.top) return;
+  var say = function () {
+    if (!document.body || document.getElementById('ncnostore')) return;
+    var id = typeof lang === 'function' && lang() === 'id', el = document.createElement('p');
+    el.id = 'ncnostore'; el.setAttribute('role', 'status');
+    el.style.cssText = 'position:relative;z-index:2147483647;margin:0;padding:10px 16px;background:#FFE9A8;color:#2A1D00;font:600 14px/1.5 system-ui,sans-serif;text-align:center';
+    el.textContent = id ? 'Browsermu memblokir penyimpanan untuk situs ini, jadi NovaClip lupa kamu di setiap halaman. Izinkan cookie untuk novaclip.org.'
+      : 'Your browser blocks storage for this site, so NovaClip forgets you on every page. Allow cookies for novaclip.org.';
+    document.body.insertBefore(el, document.body.firstChild);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', say); else setTimeout(say, 0);
 })();
 
 /* ============================================================================
@@ -1273,8 +1286,8 @@ const UI_T = {
   ui_su_in: { en:"Sign in", zh:"登录", hi:"साइन इन", es:"Iniciar sesión", ar:"تسجيل الدخول", fr:"Se connecter", bn:"সাইন ইন", pt:"Entrar", ru:"Вход", ur:"سائن اِن", id:"Masuk", de:"Anmelden", ja:"サインイン", tr:"Giriş yap", ko:"로그인", fa:"ورود", uk:"Увійти", it:"Accedi", pl:"Zaloguj się", vi:"Đăng nhập" },
   ui_su_have: { en:"I already have one", zh:"我已经有了", hi:"मेरे पास पहले से है", es:"Ya tengo uno", ar:"لديّ واحد بالفعل", fr:"J'en ai déjà un", bn:"আমার আগে থেকেই আছে", pt:"Já tenho um", ru:"У меня уже есть", ur:"میرے پاس پہلے سے ہے", id:"Saya sudah punya", de:"Ich habe schon eins", ja:"すでに持っています", tr:"Zaten var", ko:"이미 있습니다", fa:"از قبل دارم", uk:"У мене вже є", it:"Ne ho già uno", pl:"Już mam", vi:"Tôi đã có rồi" },
   ui_su_new: { en:"I need to make one", zh:"我需要创建一个", hi:"मुझे बनाना है", es:"Necesito crear uno", ar:"أحتاج إنشاء واحد", fr:"Je dois en créer un", bn:"আমাকে একটা বানাতে হবে", pt:"Preciso de criar um", ru:"Мне нужно создать", ur:"مجھے بنانا ہے", id:"Saya perlu membuatnya", de:"Ich brauche eins", ja:"新しく作ります", tr:"Yeni oluşturmam gerek", ko:"새로 만들어야 합니다", fa:"باید یکی بسازم", uk:"Мені треба створити", it:"Devo crearne uno", pl:"Muszę założyć", vi:"Tôi cần tạo một cái" },
-  ui_su_later: { en:"Not right now", pt:"Agora não" },
-  ui_su_must: { en:"An account keeps your projects — on this device and any other.", pt:"Uma conta guarda os teus projetos — neste aparelho e noutros." },
+  ui_su_later: { en:"Not right now", id:"Nanti saja", pt:"Agora não" },
+  ui_su_must: { en:"An account keeps your projects — on this device and any other.", id:"Akun menyimpan proyekmu, di perangkat ini dan di perangkat lain.", pt:"Uma conta guarda os teus projetos — neste aparelho e noutros." },
   ui_su_skip: { en:"Have a look round first", zh:"先四处看看", hi:"पहले थोड़ा देख लूँ", es:"Primero echar un vistazo", ar:"أتجوّل أولًا", fr:"Je regarde d'abord", bn:"আগে একটু ঘুরে দেখি", pt:"Ver primeiro", ru:"Сначала осмотрюсь", ur:"پہلے دیکھ لوں", id:"Lihat-lihat dulu", de:"Erst mal umsehen", ja:"まず見てみる", tr:"Önce bir bakayım", ko:"먼저 둘러보기", fa:"اول یک نگاهی می‌اندازم", uk:"Спершу роззирнуся", it:"Prima do un'occhiata", pl:"Najpierw się rozejrzę", vi:"Xem quanh trước đã" },
   ui_su_both: { en:"Both boxes, please.", zh:"两个都要填。", hi:"दोनों भरें।", es:"Rellena las dos casillas.", ar:"املأ الحقلين من فضلك.", fr:"Les deux champs, s'il te plaît.", bn:"দুটো ঘরই পূরণ করো।", pt:"Preenche os dois campos.", ru:"Заполни оба поля.", ur:"دونوں خانے بھریں۔", id:"Isi kedua kolomnya.", de:"Bitte beide Felder.", ja:"両方の欄を入力してください。", tr:"Lütfen iki alanı da doldur.", ko:"두 칸 모두 입력해 주세요.", fa:"لطفاً هر دو کادر را پر کن.", uk:"Заповни обидва поля.", it:"Compila entrambi i campi.", pl:"Wypełnij oba pola.", vi:"Vui lòng điền cả hai ô." },
   ui_su_wait: { en:"One moment…", zh:"请稍候…", hi:"एक पल…", es:"Un momento…", ar:"لحظة…", fr:"Un instant…", bn:"এক মুহূর্ত…", pt:"Um momento…", ru:"Минутку…", ur:"ایک لمحہ…", id:"Sebentar…", de:"Einen Moment…", ja:"少々お待ちください…", tr:"Bir saniye…", ko:"잠시만요…", fa:"یک لحظه…", uk:"Хвилинку…", it:"Un attimo…", pl:"Chwileczkę…", vi:"Chờ một chút…" },
@@ -2159,7 +2172,9 @@ window.ncCategoryPhoto = ncCategoryPhoto;
    paused outright when the reader has asked for reduced motion.
    ========================================================================== */
 (function () {
-  var DB = 'novaclip', STORE = 'bg', KEY = 'video';
+  var DB = 'novaclip', STORE = 'bg';
+  /* under its owner: somebody's video of themselves was behind every page of the next person */
+  function key() { var t = window.ncMyTag ? window.ncMyTag() : ''; return 'video' + (t ? ':' + t : ''); }
   var MAX = 60 * 1024 * 1024;
 
   function open() {
@@ -2187,16 +2202,16 @@ window.ncCategoryPhoto = ncCategoryPhoto;
     put: function (file) {
       if (!file) return Promise.reject(new Error('no file'));
       if (file.size > MAX) return Promise.reject(new Error('too big'));
-      return tx('readwrite', function (st) { return st.put(file, KEY); });
+      return tx('readwrite', function (st) { return st.put(file, key()); });
     },
-    get: function () { return tx('readonly', function (st) { return st.get(KEY); }); },
-    clear: function () { return tx('readwrite', function (st) { return st.delete(KEY); }); }
+    get: function () { return tx('readonly', function (st) { return st.get(key()); }); },
+    clear: function () { return tx('readwrite', function (st) { return st.delete(key()); }); }
   };
 
   var url = null;
   window.ncPaintBgVideo = function () {
     var root = document.documentElement;
-    return window.ncBgVideo.get().then(function (blob) {
+    return (window.ncOwned ? window.ncOwned() : Promise.resolve()).then(window.ncBgVideo.get).then(function (blob) {
       var el = document.getElementById('ncbgvid');
       if (!blob) {
         if (el) el.remove();
@@ -3218,7 +3233,7 @@ function ncPhoneItems() {
   /* Mapped in the order written above, not the order of the rail — this is a
      shortlist with its own priorities, and Profile belongs at the end of it
      rather than buried in the middle where NC_NAV keeps it. */
-  return NC_PHONE_NAV
+  return (ncIsParent() ? ['parent.html'].concat(NC_PHONE_NAV.filter((h) => h !== 'parent.html')) : NC_PHONE_NAV)
     .map(href => flat.find(i => i[0] === href))
     .filter(Boolean);
 }
@@ -5382,7 +5397,7 @@ const NC_SYNC_KEYS = ['nc_username', 'nc_avatar_color', 'nc_avatar_emblem',
      are never sent to it. See ncProFromAccount. */
   /* New game bests, so they follow the code like the flap score does. */
   'nc_reaction_best', 'nc_aim_best',
-                      'nc_proj_gone', 'nc_ideas', 'nc_unlocked', 'nc_lb', 'nc_name',
+                      'nc_proj_gone', 'nc_ideas', 'nc_ideas_gone', 'nc_avatar', 'nc_unlocked', 'nc_lb', 'nc_name',
                       'nc_flap_best', 'nc_lang',
                       'nc_life_state', 'nc_life_time', 'nc_life_name', 'nc_life_ledger',
                       'nc_life_savings', 'nc_life_goal', 'nc_life_earn', 'nc_life_owned'];
@@ -5588,9 +5603,10 @@ window.ncCodeOf = ncCodeOf;
    sign in again. A new, empty account is not made for them meanwhile: they
    would take it for their own, with everything gone. */
 function ncWasSignedOut() { try { return !!localStorage.getItem('nc_signed_out'); } catch (e) { return false; } }
-function ncStartFresh() { try { localStorage.removeItem('nc_signed_out'); localStorage.removeItem('nc_username'); } catch (e) {} return ncNeedAccount(true); }
+function ncStartFresh() { try { localStorage.removeItem('nc_signed_out'); localStorage.removeItem('nc_username'); } catch (e) {} return ncNeedAccount(true, 'fresh'); }
 window.ncWasSignedOut = ncWasSignedOut; window.ncStartFresh = ncStartFresh;
-function ncNeedAccount(asked) {
+function ncNeedAccount(asked, whose) {
+  if (ncForeign()) return Promise.reject(new Error(lang() === 'id' ? 'Akun di browser ini sudah berganti. Muat ulang halaman ini.' : 'The account in this browser has changed. Reload this page.'));
   if (!ncSyncOn()) return Promise.reject(new Error('No community server configured.'));
   if (ncKey() && ncCode()) return Promise.resolve({ key: ncKey(), code: ncCode() });
   if (!asked && !ncMayTalk()) return Promise.reject(new Error('Answer the age question first.'));
@@ -5611,7 +5627,7 @@ function ncNeedAccount(asked) {
         localStorage.setItem('nc_key', out.key);
       }
       localStorage.setItem('nc_code', out.code);
-      ncSwitchTo(out.code);
+      ncSwitchTo(out.code, whose);
       /* The free trial starts with the account, and the server is who says so. */
       setTimeout(function () { try { window.ncGuardSync(); } catch (e) {} }, 0);
       return out;
@@ -5700,45 +5716,461 @@ window.ncParentSet = function () {
 };
 
 /* WHOSE WORK IS IN THIS BROWSER.
-   Signing out used to drop the key and leave everything else, so the next
-   person to sign in on a shared laptop had the last one's points, name and
-   projects uploaded into their own account. Now what belongs to an account is
-   put aside under its name when somebody else takes over, and brought back
-   when they return: put aside and not deleted, because the footage of a
-   project exists nowhere but here. */
+   One design for a computer that more than one person uses.
+
+   What a person leaves here is EVERYTHING this site stores, apart from a short
+   list that belongs to the device (NC_DEVICE). Turned round on purpose: a list of
+   personal things forgot the queue, the drafts and the schedule, and a key added
+   next year is safe by itself.
+
+   Signing out puts all of it aside under its owner (nc_was:<tag>:<key>) and
+   signing in brings it back. Put aside and not deleted, because the footage of a
+   project exists nowhere but here. What lives in IndexedDB (photos, queued posts,
+   built pages, the background video) carries its owner's tag instead of moving.
+
+   nc_data_of  the tag of the account whose things are out; none = nobody's name
+   nc_person   changes when the PERSON does. Getting an account does not change
+               it, signing out does. Every open tab remembers the one it started
+               with, and stops being able to write into anybody else's things.
+   nc_guest    accounts this browser made by itself, with their keys, so work done
+               without signing in can always be opened again */
 function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
-const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|courses|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|studio_drafts|draft_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|days|earn_log|points|pts_by|name|avatar_url|proj_)/;
-function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
-function ncSwitchTo(code) {
+const NC_DEVICE = /^nc_(key|code|login|signed_out|key_next|data_of|person|guest|named|asked|moves|share_v|dead|was:.*|user_age|age_at|age_here|theme|skin|skin_bg|skin_bg_l|consent|currency|billcycle|pay_mode|editor_layout|editor_mode|text_style|webgl_verdict|fx_wide|fx_flip|fx_settings|fx_bars_until|fx_bars_taken|rail_off|float_geom|float_last|looks_fav|keys_seen|help_.*|export_safe|local_.*|ai_provider|mod_ai|server|dev|clock_off|owner|owner_tok|owner_ses|shield_id|kid_gate|st_lock|beacon_at|big_told|full_told|use_ms|used_ms|signup_.*|probe|scroll_at)$/;
+/* Sent along with the person AND left where it is: how the page looks to whoever is here. */
+const NC_STAYS = /^nc_(lang|lang_auto|genz|category|role)$/;
+/* A sign-in to somewhere else is ended, not kept; and what is only looked up again. */
+const NC_ENDS = /^nc_(yt|yt_at|google|ai_tok|push_sig|pro|parent_.*|day)$/;
+function ncTheirs(k) { return NC_PROJECT_KEY.test(k) || (/^nc_/.test(k) && !NC_DEVICE.test(k)); }
+
+/* THE STORE ITSELF, for the few functions below. Everybody else's reads and writes go
+   past ncForeign first: see ncWatchProjectSaves. */
+let ncRawOn = 0;
+function ncRaw(fn) { ncRawOn++; try { return fn(); } finally { ncRawOn--; } }
+const ncGet = (k) => ncRaw(() => localStorage.getItem(k)), ncDel = (k) => ncRaw(() => localStorage.removeItem(k));
+const ncPut = (k, v) => ncRaw(() => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } });
+const ncKeys = () => ncRaw(() => { const o = []; for (let i = 0; i < localStorage.length; i++) o.push(localStorage.key(i)); return o; });
+const ncRead = (k, d) => { try { return JSON.parse(ncGet(k) || 'null') || d; } catch (e) { return d; } };
+
+/* A FULL BROWSER. What is put aside can be written in half the room: two letters in the
+   place of one. Used only when it does not fit the ordinary way. */
+const NC_PACK = '\u4100nc';
+function ncPack(v) {
+  let s = '', out = NC_PACK;
+  for (let i = 0; i < v.length; i++) { const c = v.charCodeAt(i); s += c < 127 ? v[i] : '\x7f' + c.toString(16).padStart(4, '0'); }
+  if (s.length % 2) out += '1'; else out += '0';
+  for (let i = 0; i < s.length; i += 2) out += String.fromCharCode(0x100 + s.charCodeAt(i) * 128 + (i + 1 < s.length ? s.charCodeAt(i + 1) : 0));
+  return out;
+}
+function ncUnpack(v) {
+  if (typeof v !== 'string' || v.indexOf(NC_PACK) !== 0) return v;
+  const odd = v[NC_PACK.length] === '1', part = [];
+  for (let i = NC_PACK.length + 1; i < v.length; i++) { const c = v.charCodeAt(i) - 0x100; part.push(String.fromCharCode(c >> 7, c & 127)); }
+  let s = part.join(''); if (odd) s = s.slice(0, -1);
+  return s.replace(/\x7f([0-9a-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+}
+/* Makes room out of what is put aside, whoever's it is. Nothing is lost by it. */
+function ncMakeRoom() {
+  ncKeys().filter((k) => k.indexOf('nc_was:') === 0).map((k) => [k, ncGet(k)]).filter((x) => x[1] && x[1].length > 60 && x[1].indexOf(NC_PACK) !== 0)
+    .sort((a, b) => b[1].length - a[1].length).forEach((x) => { const p = ncPack(x[1]); if (p.length < x[1].length) ncPut(x[0], p); });
+}
+window.ncMakeRoom = ncMakeRoom;
+
+/* No room even for a sign-in. */
+window.ncNoRoom = function () {
+  const some = 'x'.repeat(1500); let ok = ncPut('nc_probe', some); if (!ok) { ncMakeRoom(); ok = ncPut('nc_probe', some); } ncDel('nc_probe');
+  return ok ? '' : lang() === 'id' ? 'Penyimpanan browser ini penuh, jadi kamu belum bisa masuk di sini. Hapus proyek lama di editor, lalu coba lagi.'
+    : 'This browser\u2019s storage is full, so you cannot sign in here yet. Delete an old project in the editor, then try again.';
+};
+/* What is put aside for `tag`, from what is out now. */
+function ncPutAside(tag) {
+  const late = [];
+  ncKeys().filter(ncTheirs).forEach((k) => {
+    const v = ncGet(k), to = 'nc_was:' + tag + ':' + k;
+    if (v === null) return;
+    if (!NC_STAYS.test(k)) ncDel(k);
+    if (NC_ENDS.test(k)) return;
+    const had = ncUnpack(ncGet(to)), put = had === null ? v : ncJoinVal(k, v, had, false);
+    if (!ncPut(to, put)) late.push([to, put]);
+  });
+  if (!late.length) return;
+  /* never back in the open, where the next person would get it */
+  ncMakeRoom();
+  late.sort((a, b) => a[1].length - b[1].length).forEach((x) => { const p = ncPack(x[1]); if (!ncPut(x[0], p.length < x[1].length ? p : x[1])) console.warn('no room to put aside', x[0]); });
+}
+/* Two copies of one thing. `theirs` says which one is right where only one can be. */
+function ncJoinVal(k, mine, old, theirs) {
+  const no = (v) => v === null || v === undefined || /^\s*(|\[\]|\{\}|null|0|"")\s*$/.test(String(v));
+  if (no(mine)) return old; if (no(old) || mine === old) return mine;
+  const win = theirs ? old : mine, lose = theirs ? mine : old;
+  if (/^nc_(flap_best|aim_best|st_used|st_seen|typing_best|typing_fair|focus_done|news_seen)$/.test(k) && +mine >= 0 && +old >= 0) return String(Math.max(+mine, +old));
+  if (k === 'nc_reaction_best') return String(Math.min(+mine || 1e9, +old || 1e9));
+  let a, b; try { a = JSON.parse(win); b = JSON.parse(lose); } catch (e) { return win; }
+  const both = (x, y) => x && y && typeof x === 'object' && typeof y === 'object' && Array.isArray(x) === Array.isArray(y);
+  if (!both(a, b)) return win;
+  if (k.indexOf('novaclip_project:') === 0) return (+b.at || 0) > (+a.at || 0) ? lose : win;
+  if (k === 'novaclip_projects') {
+    const by = {}; b.concat(a).forEach((r) => { if (r && r.id && !(by[r.id] && !by[r.id].away && r.away) && (!by[r.id] || by[r.id].away || (+r.at || 0) >= (+by[r.id].at || 0))) by[r.id] = r; });
+    return JSON.stringify(Object.values(by).sort((x, y) => (+y.at || 0) - (+x.at || 0)));
+  }
+  if (k === 'nc_history') {
+    for (const s in b) { const has = new Set((a[s] || []).map((x) => JSON.stringify(x))); a[s] = (a[s] || []).concat((b[s] || []).filter((x) => !has.has(JSON.stringify(x)))).sort((x, y) => (x[2] || 0) - (y[2] || 0)); }
+    return JSON.stringify(a);
+  }
+  if (k === 'nc_st_log') { for (const d in b) a[d] = a[d] ? { ms: (a[d].ms || 0) + (b[d].ms || 0), breaks: (a[d].breaks || 0) + (b[d].breaks || 0) } : b[d]; return JSON.stringify(a); }
+  if (k === 'nc_streak') return JSON.stringify(Object.assign({}, a, { best: Math.max(+a.best || 0, +b.best || 0), paid: String(a.paid || '') > String(b.paid || '') ? a.paid : b.paid || '' }));
+  if (Array.isArray(a)) return ncMergeSet(k, win, lose) || win;
+  /* maps of separate things; a draft or a setting is one thing and is not mixed */
+  if (/^nc_(xpost|video_marks|proj_gone|proj_sent|timelines|key_at|unlocked|earn_log|media_credits|life_owned|tv_up|studio_drafts)$/.test(k)) return JSON.stringify(Object.assign({}, b, a));
+  return win;
+}
+/* What is being typed, one box to a key: { v, of, at }. `of` is whose it is, and moves along. */
+const NC_TYPED = /^nc_draft_/;
+function ncTypedOf(v, from, to) { try { const d = JSON.parse(v); if (d && (d.of || '') === from) { d.of = to; return JSON.stringify(d); } } catch (e) {} return v; }
+const NC_AGE = /^nc_(user_age|age_at)$/;
+const NC_PTS = ['nc_points', 'nc_points_lifetime', 'nc_points_spent', 'nc_skills', 'nc_pts_by'];
+function ncPtsLines(get, d) {
+  let by = {}, sk = {}; try { by = JSON.parse(get('nc_pts_by') || '{}') || {}; } catch (e) {} try { sk = JSON.parse(get('nc_skills') || '{}') || {}; } catch (e) {}
+  const p = ncInt(get('nc_points')), life = Math.max(ncInt(get('nc_points_lifetime')), p), s = get('nc_points_spent');
+  ncByLift(by, Object.keys(by).length ? d : '0', { e: life, s: s === null || s === undefined ? life - p : ncInt(s), k: sk });
+  return by;
+}
+/* Brings `tag`'s things out again. What is here already is kept, joined to it. `apart`:
+   the points here were earned by the same person in another account, so they are added. */
+function ncBringBack(tag, theirs, apart) {
+  const pre = 'nc_was:' + tag + ':', keys = ncKeys().filter((k) => k.indexOf(pre) === 0 && !NC_AGE.test(k.slice(pre.length))), was = {};
+  let left = 0; const newer = [];
+  keys.forEach((k) => { was[k.slice(pre.length)] = ncUnpack(ncGet(k)); });
+  const mine = NC_PTS.some((k) => k !== 'nc_skills' ? ncInt(ncGet(k)) || (k === 'nc_pts_by' && ncGet(k)) : Object.keys(ncRead(k, {})).length);
+  if (apart && mine) {
+    const t = ncBySum(ncPtsLines(ncGet, 'x')), by = {};
+    ncByLift(by, 'g' + Math.random().toString(36).slice(2, 9), t);
+    ncPut('nc_pts_by', ncByText(by)); ncPut('nc_pts_apart', '1');
+  }
+  if (NC_PTS.some((k) => was[k] !== undefined)) {
+    const dev = ncDev(), by = mine ? ncPtsLines(ncGet, dev) : {}, theirBy = ncPtsLines((k) => was[k] === undefined ? null : was[k], dev);
+    for (const d in theirBy) { const a = by[d] || { e: 0, s: 0, k: {} }, b = theirBy[d], k = Object.assign({}, a.k); for (const id in b.k || {}) k[id] = Math.max(ncInt(k[id]), ncInt(b.k[id])); by[d] = { e: Math.max(ncInt(a.e), ncInt(b.e)), s: Math.max(ncInt(a.s), ncInt(b.s)), k: k }; }
+    const t = ncBySum(by), s = Math.min(t.e, t.s), put = { nc_pts_by: ncByText(by), nc_points_lifetime: t.e, nc_points_spent: s, nc_points: t.e - s, nc_skills: JSON.stringify(t.k) };
+    if (NC_PTS.every((k) => ncPut(k, String(put[k])))) NC_PTS.forEach((k) => { if (was[k] !== undefined) { ncDel(pre + k); delete was[k]; } }); else NC_PTS.forEach((k) => delete was[k]);
+  } else if (apart && mine) { const t = ncBySum(ncRead('nc_pts_by', {})); ncPut('nc_points_lifetime', String(t.e)); ncPut('nc_points_spent', String(Math.min(t.e, t.s))); ncPut('nc_points', String(Math.max(0, t.e - t.s))); }
+  /* the small things first, so one big project does not keep the rest out */
+  Object.keys(was).sort((a, b) => was[a].length - was[b].length).forEach((k) => {
+    const packed = ncGet(pre + k); let out = NC_STAYS.test(k) && theirs ? was[k] : ncJoinVal(k, ncGet(k), was[k], theirs);
+    if (NC_TYPED.test(k)) out = ncTypedOf(out, tag, ncGet('nc_data_of') || '');
+    ncDel(pre + k);
+    /* put together out of two: neither copy on another device is as new */
+    if (out !== was[k] && NC_SYNC_KEYS.indexOf(k) >= 0) newer.push(k);
+    if (ncPut(k, out)) return;
+    ncMakeRoom();
+    if (!ncPut(k, out)) { ncPut(pre + k, packed); left++; }                 /* no room: it waits, and is tried again on the next page */
+  });
+  if (newer.length) { const at = ncRead('nc_key_at', {}); newer.forEach((k) => { at[k] = Math.max(Date.now(), (+at[k] || 0) + 1); }); ncPut('nc_key_at', JSON.stringify(at)); }
+  if (left) ncFullSay(left);
+  return keys.length;
+}
+function ncFullSay(n) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (ncGet('nc_full_told') === day) return; ncPut('nc_full_told', day);
+  setTimeout(function () { try { toast(lang() === 'id' ? 'Penyimpanan browser ini penuh. ' + n + ' hal milikmu belum bisa ditampilkan di perangkat ini. Tidak ada yang hilang: hapus proyek lama, lalu muat ulang.'
+    : 'This browser\u2019s storage is full. ' + n + (n === 1 ? ' thing' : ' things') + ' of yours could not be copied to this device. Nothing is lost: delete an old project, then reload.'); } catch (e) {} }, 1200);
+}
+
+/* WHOSE TAB IS THIS. */
+let ncMe = null, ncToldOther = false;
+function ncNewPerson() { const p = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); ncPut('nc_person', p); return p; }
+function ncTabStart() {
+  let p = ncGet('nc_person'); if (!p) p = ncNewPerson();
+  ncMe = { person: p, of: ncGet('nc_data_of') || '' };
+  /* A tab that slept while somebody else signed in: what was in it is not theirs. */
+  try { const s = sessionStorage.getItem('nc_ses_of'); if (s && s !== p) ncEndPasses(); sessionStorage.setItem('nc_ses_of', p); } catch (e) {}
+}
+/* True when the browser is somebody else's now than when this page opened. */
+function ncForeign() {
+  if (!ncMe || ncRawOn) return false;
+  const p = ncGet('nc_person'), of = ncGet('nc_data_of') || '';
+  if (!p) { ncPut('nc_person', ncMe.person); return false; }                  /* the site's data was wiped; the work goes on */
+  if (p === ncMe.person) { ncMe.of = of; return false; }
+  return !(of && of === ncMe.of);
+}
+window.ncForeign = ncForeign;
+/* The name on whatever this page keeps in IndexedDB. */
+window.ncMyTag = function () { return ncForeign() ? ncMe.of || 'guest' : ncGet('nc_data_of') || ''; };
+/* Where a write from this tab goes. '' = nowhere: that account was deleted. */
+function ncWhere(k) {
+  if (!ncForeign() || !ncTheirs(k)) return k;
+  if (ncRead('nc_dead', []).indexOf(ncMe.person) >= 0) return '';
+  return 'nc_was:' + (ncMe.of || 'guest') + ':' + k;
+}
+/* THE PASSES OF THIS TAB. A sign-in to YouTube, and words on their way from one page to the next. */
+const NC_SES = ['nc_yt_up', 'nc_yt_t', 'nc_yt_ask', 'nc_yt_way', 'nc_publish_about', 'nc_publish_script', 'nc_trend_seed', 'nc_trend_niche', 'nc_seed_for', 'nc_shape_seed', 'nc_thumb_text', 'nc_gate_ok', 'nc_after_signin', 'nc_paid_here', 'nc_pulled_at', 'ncphoto_tab', 'nc_tv_draft'];
+function ncEndPasses() {
   try {
-    const next = code ? ncOwnTag(code) : '', was = localStorage.getItem('nc_data_of') || '';
-    if (next && (!was || was === next)) { localStorage.setItem('nc_data_of', next); return; }
-    /* Nobody's name is on it, so there is nobody to put it aside for: it stays. */
-    if (!was) return;
+    ['nc_yt_up', 'nc_yt_t'].forEach((k) => { let v = null; try { v = JSON.parse(sessionStorage.getItem(k) || 'null'); } catch (e) {} if (v && v.t) ncYtRevoke(v.t); });
+    if (window.ncDraftDone) window.ncDraftDone();                             /* and the boxes stop writing */
+    Object.keys(sessionStorage).forEach((k) => { if (NC_SES.indexOf(k) >= 0 || NC_TYPED.test(k)) sessionStorage.removeItem(k); });
+  } catch (e) {}
+}
+window.ncEndPasses = ncEndPasses;
+/* Another tab signed out, or somebody in. This page saves what it has (it goes to its own
+   owner) and closes. */
+function ncOther() {
+  if (ncToldOther || !ncForeign()) return;
+  ncToldOther = true;
+  ncEndPasses(); try { sessionStorage.removeItem('nc_ses_of'); } catch (e) {}
+  try { window.dispatchEvent(new Event('nc-other-person')); } catch (e) {}
+  if (window !== window.top || !document.body) return;                       /* the page around it says so */
+  const id = lang() === 'id', el = document.createElement('div');
+  el.id = 'ncother'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ncothert');
+  el.style.cssText = 'position:fixed;inset:0;z-index:2147483190;display:flex;overflow:auto;padding:20px;background:rgba(4,8,16,.9);color:#EAF2FF;font:15px/1.55 system-ui,sans-serif';
+  el.innerHTML = '<div style="margin:auto;max-width:400px;background:#11151f;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:22px">' +
+    '<h2 id="ncothert" style="margin:0 0 8px;font-size:1.2rem;color:#EAF2FF">' + (id ? 'Akun di browser ini sudah berganti' : 'The account in this browser has changed') + '</h2>' +
+    '<p style="margin:0 0 14px;color:#C5D0E6">' + (id ? 'Ada yang keluar atau masuk di tab lain. Yang kamu buat di halaman ini disimpan bersama akunmu dan kembali saat kamu masuk lagi.'
+      : 'Somebody signed out or signed in in another tab. What you made on this page is kept with your account and comes back when you sign in again.') + '</p>' +
+    '<button type="button" id="ncotherok" style="width:100%;min-height:44px;border:0;border-radius:12px;background:#00F0FF;color:#04121a;font:700 15px system-ui;cursor:pointer">' + (id ? 'Muat ulang halaman ini' : 'Reload this page') + '</button></div>';
+  document.body.appendChild(el);
+  const ok = document.getElementById('ncotherok'); ok.onclick = function () { location.reload(); }; ok.focus();
+}
+window.addEventListener('storage', function (e) { if (e.key === 'nc_person' || e.key === 'nc_data_of' || e.key === null) ncOther(); });
+window.addEventListener('pageshow', function (e) { if (e.persisted) ncOther(); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden) ncOther(); });
+
+/* WHAT LIVES IN INDEXEDDB CHANGES ITS NAME TAG. Written down first and done after, so a
+   page that closes half way is finished by the next one. */
+function ncOwnMove(from, to) {
+  if (from === to) return;
+  const m = ncRead('nc_moves', []); m.push([from, to]); ncPut('nc_moves', JSON.stringify(m.slice(-20))); ncOwnRun();
+  if (to === null) return;
+  ncKeys().filter((k) => NC_TYPED.test(k)).forEach((k) => ncPut(k, ncTypedOf(ncGet(k), from, to)));
+  try { Object.keys(sessionStorage).filter((k) => NC_TYPED.test(k)).forEach((k) => sessionStorage.setItem(k, ncTypedOf(sessionStorage.getItem(k), from, to))); } catch (e) {}
+}
+function ncBase(name, store, mode, fn) {
+  return new Promise(function (ok) {
+    let r; try { r = indexedDB.open(name); } catch (e) { return ok(null); }
+    r.onupgradeneeded = function () { r.transaction.abort(); };                /* it was never there: do not make it */
+    r.onerror = r.onblocked = function () { ok(null); };
+    r.onsuccess = function () {
+      const db = r.result;
+      if (!db.objectStoreNames.contains(store)) { db.close(); return ok(null); }
+      try { const t = db.transaction(store, mode), out = fn(t.objectStore(store)); t.oncomplete = function () { db.close(); ok(out || true); }; t.onerror = t.onabort = function () { db.close(); ok(null); }; } catch (e) { db.close(); ok(null); }
+    };
+  });
+}
+/* Every row of one store: fn(row, key, cursor, store). */
+const ncEach = (s, fn) => { s.openCursor().onsuccess = function (e) { const c = e.target.result; if (!c) return; fn(c.value, c.key, c, s); c.continue(); }; };
+/* to === null: gone for good */
+function ncOwnOne(from, to) {
+  const rows = (v, k, c) => { if (v && (v.of || '') === from) { if (to === null) c.delete(); else { v.of = to; c.update(v); } } };
+  return Promise.all([
+    ncBase('ncphoto', 'docs', 'readwrite', (s) => ncEach(s, (v, k, c) => { const pre = 'doc:' + from; if (k !== pre && String(k).indexOf(pre + '|') !== 0) return; if (to !== null) s.put(v, 'doc:' + to + String(k).slice(pre.length)); c.delete(); })),
+    ncBase('nc_post', 'posts', 'readwrite', (s) => ncEach(s, rows)),
+    ncBase('nc_coder', 'pages', 'readwrite', (s) => ncEach(s, rows)),
+    ncBase('novaclip', 'bg', 'readwrite', (s) => { const at = (t) => 'video' + (t ? ':' + t : ''); s.get(at(from)).onsuccess = function (e) { const v = e.target.result; if (!v) return; if (to !== null) s.put(v, at(to)); s.delete(at(from)); }; })
+  ]);
+}
+let ncOwning = Promise.resolve();
+function ncOwnRun() {
+  ncOwning = ncOneAtATime('nc-moves', async function () {
+    for (let n = 0; n < 40; n++) {
+      const m = ncRead('nc_moves', [])[0]; if (!m) return;
+      await ncOwnOne(m[0], m[1]);
+      ncPut('nc_moves', JSON.stringify(ncRead('nc_moves', []).slice(1)));
+    }
+  }).catch(function () {});
+  return ncOwning;
+}
+/* For the pages that keep things there: answers when every row has its right name on it. */
+window.ncOwned = function () { return ncOwning; };
+/* On their way between two pages: not anybody's any more. */
+function ncDropHandoffs() { ['clip', 'tray'].forEach((s) => ncBase('novaclip-handoff', s, 'readwrite', (x) => { x.clear(); })); }
+
+/* THE AGE IS THE ACCOUNT'S, or this browser's while nobody is signed in. Under 13 stays
+   on the browser whoever signs in or out. */
+function ncAgeAside(was) {
+  const a = ncGet('nc_user_age'), at = ncGet('nc_age_at'), kid = a !== null && ncInt(a) < 13;
+  if (kid || a === null) return;
+  if (was) { ncPut('nc_was:' + was + ':nc_user_age', a); if (at) ncPut('nc_was:' + was + ':nc_age_at', at); }
+  else { ncPut('nc_age_here', JSON.stringify([a, at || ''])); }
+}
+function ncAgeBack(next) {
+  const now = ncGet('nc_user_age'); if (now !== null && ncInt(now) < 13) return;
+  const own = next ? 'nc_was:' + next + ':' : '', a = own ? ncGet(own + 'nc_user_age') : null;
+  const set = (v, at) => { ncPut('nc_user_age', String(v)); if (at) ncPut('nc_age_at', String(at)); else ncDel('nc_age_at'); };
+  if (a !== null) { set(a, ncGet(own + 'nc_age_at')); ncDel(own + 'nc_user_age'); ncDel(own + 'nc_age_at'); }
+  else { const h = ncRead('nc_age_here', null); if (h && ncInt(h[0])) set(h[0], h[1]); }
+}
+
+/* DOES THE ACCOUNT THAT IS HERE HAVE A WAY BACK IN: a username, or a recovery code that was
+   shown or used here. One without is an account this browser made by itself, and the person
+   who worked in it may be anybody. */
+function ncHasName(tag) {
+  if (!tag) return false;
+  if (ncRead('nc_named', []).indexOf(tag) >= 0) return true;
+  return tag === (ncGet('nc_data_of') || '') && !!(ncGet('nc_login') || ncGet('nc_username'));
+}
+function ncNamed(tag) { if (!tag) return; const l = ncRead('nc_named', []); if (l.indexOf(tag) < 0) { l.push(tag); ncPut('nc_named', JSON.stringify(l.slice(-40))); } }
+
+/* `whose`: what the person said about work here that is in no named account.
+   'join' it is theirs, 'aside' it is not. Without an answer nothing is given away,
+   except to an account made here and now, by whoever is here ('new'). */
+function ncSwitchTo(code, whose) {
+  try {
+    const next = code ? ncOwnTag(code) : '', was = ncGet('nc_data_of') || '';
+    if (next && next === was) return;
     ncStamping = false;
-    const keys = [];
-    for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
-    keys.forEach(function (k) {
-      if (!ncTheirs(k)) return;
-      const v = localStorage.getItem(k);
-      localStorage.removeItem(k);
-      /* A sign-in to somewhere else is ended, not kept. */
-      if (!/^nc_(yt|google|ai_tok|push_sig|pro|parent_)/.test(k)) { try { localStorage.setItem('nc_was:' + was + ':' + k, v); } catch (e) { localStorage.setItem(k, v); } }
-    });
-    if (next) {
-      const pre = 'nc_was:' + next + ':';
-      keys.forEach(function (k) {
-        if (k.indexOf(pre) !== 0) return;
-        const v = localStorage.getItem(k); localStorage.removeItem(k);
-        localStorage.setItem(k.slice(pre.length), v);
-      });
-      localStorage.setItem('nc_data_of', next);
-    } else localStorage.removeItem('nc_data_of');
+    const key = ncGet('nc_key'), oldCode = ncGet('nc_code'), loose = !ncHasName(was), guests = ncRead('nc_guest', []);
+    if (was && !loose) ncNamed(was);
+    const same = next && loose && (whose === 'join' || (!was && whose !== 'aside'));
+    if (same) {
+      /* the same person: nothing moves, only the name on it */
+      if (!was) ncAgeAside('');
+      if (was && key && ncOwnTag(oldCode) === was) { guests.push({ of: was, key: key, code: oldCode, joined: 1 }); ncPut('nc_guest', JSON.stringify(guests.slice(-12))); }
+      if (was) { ncDel('nc_merged_of'); ncDel('nc_push_sig'); ncDel('nc_ai_tok'); ncDel('nc_pro'); }
+      ncPut('nc_data_of', next); if (ncMe) ncMe.of = next;
+      ncOwnMove(was, next);
+      ncBringBack(next, true, whose === 'join');
+      ncAgeBack(next);
+    } else if (whose === 'fresh' && was) {
+      /* Locked out of the old account: the projects come along, everything else waits for it. */
+      const take = ncKeys().filter((k) => NC_PROJECT_KEY.test(k) || k === 'nc_timelines').map((k) => [k, ncGet(k)]);
+      ncAgeAside(was); ncPutAside(was);
+      take.forEach((x) => { if (!ncPut(x[0], x[1])) { ncMakeRoom(); ncPut(x[0], x[1]); } });
+      ncPut('nc_data_of', next); if (ncMe) ncMe.of = next;
+      ncBringBack(next, true);
+    } else {
+      const aside = was || 'guest', any = was || ncKeys().some(ncTheirs);
+      if (any) { ncAgeAside(was); ncPutAside(aside); }
+      if (!was) ncOwnMove('', 'guest');
+      if (loose && any && (next || was)) { const held = was && ncOwnTag(oldCode) === was; guests.push(was ? { of: was, key: held && key || '', code: held && oldCode || '' } : { of: 'guest' }); ncPut('nc_guest', JSON.stringify(guests.slice(-12))); }
+      ncEndPasses(); ncDropHandoffs();
+      const p = ncNewPerson(); if (ncMe) ncMe.person = p; try { sessionStorage.setItem('nc_ses_of', p); } catch (e) {}
+      if (next) { ncPut('nc_data_of', next); if (ncMe) ncMe.of = next; ncBringBack(next, true); ncAgeBack(next); }
+      else { ncDel('nc_data_of'); if (ncMe) ncMe.of = ''; ncAgeBack(''); }
+    }
     try { sessionStorage.removeItem('nc_pulled_at'); } catch (e) {}
-    if (window.ncDraftDone) window.ncDraftDone();
-  } catch (e) {} finally { ncStamping = true; }
+    try { window.ncPaintBgVideo(); } catch (e) {}
+  } catch (e) { console.warn('changing accounts:', e); } finally { ncStamping = true; }
 }
 window.ncSwitchTo = ncSwitchTo;
+/* After "Sign out": whoever worked here without signing in has their things back. */
+function ncGuestBack(left) {
+  try {
+    const all = ncRead('nc_guest', []), i = all.map((g) => !g.joined && (!left || g.of !== left)).lastIndexOf(true), g = all[i];
+    if (!g || ncGet('nc_data_of') || ncGet('nc_key')) return false;
+    all.splice(i, 1); ncPut('nc_guest', JSON.stringify(all));
+    ncStamping = false;
+    if (g.key) { ncPut('nc_key', g.key); ncPut('nc_code', g.code || ''); ncPut('nc_data_of', g.of); if (ncMe) ncMe.of = g.of; }
+    else ncOwnMove(g.of, '');
+    ncBringBack(g.of, true); ncAgeBack(g.of);
+    return true;
+  } catch (e) { return false; } finally { ncStamping = true; }
+}
+window.ncGuestBack = ncGuestBack;
+
+/* WHAT IS HERE THAT IS IN NO NAMED ACCOUNT. */
+async function ncWork(tag) {
+  const get = (k) => tag === null ? ncGet(k) : ncUnpack(ncGet('nc_was:' + tag + ':' + k));
+  const n = (k) => { try { const v = JSON.parse(get(k) || 'null'); return Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.values(v).reduce((s, x) => s + (Array.isArray(x) ? x.length : 1), 0) : 0; } catch (e) { return 0; } };
+  const said = (x) => typeof x === 'string' ? !!x.trim() : !!x && typeof x === 'object' && Object.values(x).some(said);
+  const pre = tag === null ? '' : 'nc_was:' + tag + ':';
+  const typed = ncKeys().filter((k) => k.indexOf(pre) === 0 && NC_TYPED.test(k.slice(pre.length))).filter((k) => { try { return said(JSON.parse(ncUnpack(ncGet(k))).v); } catch (e) { return false; } }).length;
+  let half = 0; try { half = Object.values(JSON.parse(get('nc_studio_drafts') || '{}') || {}).filter(said).length; } catch (e) {}
+  const w = { projects: n('novaclip_projects'), points: ncInt(get('nc_points')), ideas: n('nc_ideas'), chats: n('nc_history'), notes: n('nc_study_goals') + half + typed + n('nc_queue'), photos: 0, posts: 0 };
+  const own = tag === null ? ncGet('nc_data_of') || '' : tag;
+  await ncOwning;
+  await Promise.all([ncBase('ncphoto', 'docs', 'readonly', (s) => ncEach(s, (v, k) => { if ((k === 'doc:' + own || String(k).indexOf('doc:' + own + '|') === 0) && v && v.layers) w.photos++; })),
+    ncBase('nc_post', 'posts', 'readonly', (s) => ncEach(s, (v) => { if ((v.of || '') === own) w.posts++; }))]);
+  const id = lang() === 'id', one = { projects: ['project', 'projects', 'proyek'], points: ['point', 'points', 'poin'], ideas: ['idea', 'ideas', 'ide'], chats: ['question to the AI', 'questions to the AI', 'pertanyaan ke AI'], notes: ['note', 'notes', 'catatan'], photos: ['photo', 'photos', 'foto'], posts: ['queued post', 'queued posts', 'postingan antre'] };
+  w.text = Object.keys(one).filter((k) => w[k]).map((k) => w[k] + ' ' + (id ? one[k][2] : one[k][w[k] === 1 ? 0 : 1])).join(', ');
+  return w;
+}
+function ncAskYes(o) {
+  return new Promise(function (done) {
+    if (!document.body) return done(false);
+    const el = document.createElement('div');
+    el.id = 'ncwhose'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ncwhoset');
+    el.style.cssText = 'position:fixed;inset:0;z-index:2147483100;display:flex;overflow:auto;padding:20px;background:rgba(4,8,16,.82);color:#EAF2FF;font:15px/1.55 system-ui,sans-serif';
+    el.innerHTML = '<div style="margin:auto;width:100%;max-width:420px;background:#11151f;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:22px">' +
+      '<h2 id="ncwhoset" style="margin:0 0 8px;font-size:1.2rem;color:#EAF2FF"></h2><p style="margin:0 0 16px;color:#C5D0E6"></p>' +
+      '<button type="button" data-a="1" style="width:100%;min-height:44px;border:0;border-radius:12px;background:#00F0FF;color:#04121a;font:700 15px system-ui;cursor:pointer"></button>' +
+      '<button type="button" data-a="0" style="width:100%;min-height:44px;margin-top:10px;border:1px solid rgba(255,255,255,.3);border-radius:12px;background:transparent;color:#EAF2FF;font:600 15px system-ui;cursor:pointer"></button></div>';
+    const b = el.querySelectorAll('button'); el.querySelector('h2').textContent = o.t; el.querySelector('p').textContent = o.p; b[0].textContent = o.yes; b[1].textContent = o.no;
+    b.forEach((x) => { x.onclick = function () { el.remove(); done(x.dataset.a === '1'); }; });
+    el.addEventListener('keydown', function (e) { if (e.key !== 'Tab') return; e.preventDefault(); (document.activeElement === b[0] ? b[1] : b[0]).focus(); });
+    document.body.appendChild(el); b[0].focus();
+  });
+}
+/* ASKED ONCE, WHEN SOMEBODY SIGNS IN: the page cannot know whether whoever worked here
+   without an account is the one signing in. '' when there is nothing to ask. */
+window.ncWhoseWork = async function (code) {
+  const was = ncGet('nc_data_of') || '';
+  if ((code && ncOwnTag(code) === was) || ncHasName(was)) return '';
+  const w = await ncWork(null);
+  if (!w.text) return was ? 'aside' : '';
+  const id = lang() === 'id';
+  return (await ncAskYes(id
+    ? { t: 'Ada pekerjaan di perangkat ini yang belum masuk akun mana pun', p: w.text + '. Apakah ini milikmu? Kalau ya, semuanya digabungkan ke akunmu. Kalau bukan, semuanya disimpan terpisah untuk pemiliknya.', yes: 'Ya, ini milikku', no: 'Bukan punyaku' }
+    : { t: 'There is work on this device that is not in an account', p: w.text + '. Is it yours? If it is, it joins your account. If not, it is put aside for whoever made it.', yes: 'Yes, it is mine', no: 'No, not mine' })) ? 'join' : 'aside';
+};
+/* WHERE IT ALREADY WENT WRONG. Until this was written, work done before signing in was put
+   aside under an account nobody can open. Offered once. */
+async function ncOldWork() {
+  if (!ncGet('nc_login') || !ncGet('nc_data_of') || ncForeign() || document.getElementById('ncwhose') || (window.ncWalled && ncWalled())) return;
+  const own = ncGet('nc_data_of'), asked = ncRead('nc_asked', []), guests = ncRead('nc_guest', []).map((g) => g.of), sets = {};
+  ncKeys().forEach((k) => { const m = /^nc_was:([^:]+):(.+)$/.exec(k); if (m) (sets[m[1]] = sets[m[1]] || {})[m[2]] = 1; });
+  for (const tag in sets) {
+    if (tag === own || tag === 'guest' || asked.indexOf(tag) >= 0 || guests.indexOf(tag) >= 0 || ncHasName(tag) || sets[tag].nc_username) continue;
+    const w = await ncWork(tag); if (!w.text) continue;
+    const id = lang() === 'id', yes = await ncAskYes(id
+      ? { t: 'Ada pekerjaan di perangkat ini dari sebelum kamu masuk', p: w.text + '. Mau dikembalikan? Kalau ini bukan milikmu, semuanya tetap disimpan terpisah.', yes: 'Ya, kembalikan', no: 'Bukan punyaku' }
+      : { t: 'There is work on this device from before you signed in', p: w.text + '. Bring it back? If it is not yours, it stays put aside.', yes: 'Yes, bring it back', no: 'No, not mine' });
+    asked.push(tag); ncPut('nc_asked', JSON.stringify(asked.slice(-40)));
+    if (yes) { ncStamping = false; try { ncOwnMove(tag, own); ncBringBackApart(tag); } finally { ncStamping = true; } location.reload(); return; }
+    const g = ncRead('nc_guest', []); g.unshift({ of: tag }); ncPut('nc_guest', JSON.stringify(g.slice(-12)));
+  }
+}
+/* The set put aside under `tag` was earned apart from what is here: its points are added. */
+function ncBringBackApart(tag) {
+  const pre = 'nc_was:' + tag + ':', get = (k) => ncUnpack(ncGet(pre + k)), t = ncBySum(ncPtsLines(get, 'x')), by = {};
+  if (t.e || t.s || Object.keys(t.k).length) ncByLift(by, 'g' + Math.random().toString(36).slice(2, 9), t);
+  NC_PTS.forEach((k) => ncDel(pre + k));
+  if (Object.keys(by).length) { const sum = ncBySum(by); ncPut(pre + 'nc_pts_by', ncByText(by)); ncPut(pre + 'nc_points_lifetime', String(sum.e)); ncPut(pre + 'nc_points_spent', String(sum.s)); ncPut(pre + 'nc_points', String(Math.max(0, sum.e - sum.s))); ncPut(pre + 'nc_skills', JSON.stringify(sum.k)); }
+  ['nc_merged_of', 'nc_key_at', 'nc_rules', 'nc_person', 'nc_push_sig'].forEach((k) => ncDel(pre + k));
+  ncBringBack(tag, false);
+}
+/* At the start of every page: this tab's owner, and whatever still waits for them. */
+function ncShareBoot() {
+  try {
+    ncTabStart();
+    const own = ncGet('nc_data_of') || '';
+    if (!ncGet('nc_share_v')) {                                                   /* once, for what was kept before there were owners */
+      if (ncPut('nc_share_v', '1') && own) { const others = ncKeys().some((k) => k.indexOf('nc_was:') === 0 && k.indexOf('nc_was:' + own + ':') !== 0); ncOwnMove('', others ? 'guest' : own); if (others) ncOwnMove('guest', own); }
+    } else if (ncRead('nc_moves', []).length) ncOwnRun();
+    if (own && ncKeys().some((k) => k.indexOf('nc_was:' + own + ':') === 0)) { ncStamping = false; try { ncBringBack(own, false); } finally { ncStamping = true; } }
+  } catch (e) { console.warn('start of a shared browser:', e); }
+}
+/* Everything of the account that is here, for good. `keep`: the projects stay, on this device only. */
+window.ncForgetAccount = function (keep) {
+  const own = ncGet('nc_data_of') || '', person = ncGet('nc_person');
+  ncStamping = false;
+  try {
+    const dead = ncRead('nc_dead', []); if (person) { dead.push(person); ncPut('nc_dead', JSON.stringify(dead.slice(-10))); }
+    const mine = keep ? ncRead('novaclip_projects', []).map((p) => p && p.id).filter(Boolean) : [];
+    ncEndPasses(); ncDropHandoffs();
+    ncKeys().forEach((k) => {
+      if (k.indexOf('nc_was:' + own + ':') === 0 && own) return ncDel(k);
+      if (!ncTheirs(k) || NC_STAYS.test(k) || (keep && (NC_PROJECT_KEY.test(k) || k === 'nc_timelines'))) return;
+      ncDel(k);
+    });
+    if (mine.length) ncPut('nc_no_sync', JSON.stringify(mine));
+    ['nc_key', 'nc_code', 'nc_login', 'nc_signed_out', 'nc_key_next', 'nc_data_of'].forEach(ncDel);
+    const p = ncNewPerson(); if (ncMe) { ncMe.person = p; ncMe.of = ''; }
+    return ncOneAtATime('nc-moves', function () { return ncOwnOne(own, null); }).catch(function () {});
+  } finally { ncStamping = true; }
+};
+/* The files of every project there is, whoever's: null when one cannot be read. */
+window.ncAllProjects = function () {
+  const out = [];
+  try { ncKeys().forEach((k) => { if (/(^|:)novaclip_project(:[^:]+)?$/.test(k)) { const v = JSON.parse(ncUnpack(ncGet(k)) || 'null'); if (v) out.push(v); } }); return out; } catch (e) { return null; }
+};
 
 /* THE PARENT'S RULES DO NOT LEAVE WITH THE SIGN OUT BUTTON. They belong to the
    account, so signing out took the locks, the daily limit and the quiet hours
@@ -5769,7 +6201,8 @@ async function ncSignIn(recovery) {
   const out = await ncApi('/account/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ recovery: String(recovery || '') }) });
   if (out.code && !(await ncMayLeave(out.code))) throw new Error('A parent has to agree first, so nothing was changed.');
-  if (out.code) ncSwitchTo(out.code);
+  const whose = out.code ? await ncWhoseWork(out.code) : '';
+  if (out.code) { ncSwitchTo(out.code, whose); ncNamed(ncOwnTag(out.code)); }
   localStorage.setItem('nc_key', out.key);
   if (out.code) localStorage.setItem('nc_code', out.code);
   try { ['nc_push_sig', 'nc_ai_tok', 'nc_signed_out', 'nc_key_next', 'nc_login'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
@@ -5778,11 +6211,14 @@ async function ncSignIn(recovery) {
 
 /* A new recovery code. The server keeps only its hash, so it can be shown
    once and never looked up again; asking for another ends this one. */
+/* Whether the server kept the code before. One from before this did not, and to it a second
+   call is a wish for yet another code. */
+let ncCodeHeld = false;
 function ncNewRecovery() {
   return ncNeedAccount().then(function (a) {
     return ncApi('/account/recovery', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: a.code, key: a.key }) });
-  }).then(function (r) { return r.recovery; });
+      body: JSON.stringify({ code: a.code, key: a.key, hold: true }) });
+  }).then(function (r) { ncNamed(ncGet('nc_data_of')); ncCodeHeld = r.held === true; return r.recovery; });
 }
 window.ncNewRecovery = ncNewRecovery;
 
@@ -5826,17 +6262,24 @@ function ncRotateKey(told) {
     ncRecoveryCard(out.recovery, out.names);
   }).catch(function () {});
 }
-function ncRecoveryCard(code, names) {
-  if (!code || !document.body || document.getElementById('ncreccard')) return;
+/* THE RECOVERY CODE, in one card for every place that makes one. `made`: an ordinary new
+   code, and not the new lock. It stays until "I wrote it down"; answers then. */
+function ncRecoveryCard(code, names, made) {
+  return new Promise(function (closed) {
+  if (!code || !document.body || document.getElementById('ncreccard')) return closed(false);
+  ncNamed(ncGet('nc_data_of')); ncPut('nc_has_code', '1');
   const el = document.createElement('div');
   el.id = 'ncreccard';
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ncrect');
-  el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(4,8,16,.72)';
-  el.innerHTML = '<div style="max-width:420px;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:22px;font:15px/1.55 system-ui,sans-serif">' +
-    '<h2 id="ncrect" style="margin:0 0 8px;font-size:1.15rem">We gave your account a new lock</h2>' +
-    '<p style="margin:0 0 12px">Your old NovaClip code could be seen by other people, so it does not open your account any more. Nothing you made is lost. ' +
-    'This is your new recovery code. Write it down and do not share it: it is how you get back in on another device.</p>' +
-    '<code id="ncreccode" style="display:block;font-size:1.05rem;letter-spacing:.04em;padding:12px;border-radius:10px;background:#05070E;text-align:center;user-select:all"></code>' +
+  el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;overflow:auto;padding:20px;background:rgba(4,8,16,.72)';
+  const side = 'flex:1 1 130px;min-height:44px;border:1px solid rgba(255,255,255,.3);border-radius:12px;background:transparent;color:#EAF2FF;font:600 14px system-ui;cursor:pointer';
+  el.innerHTML = '<div style="margin:auto;box-sizing:border-box;width:100%;max-width:420px;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:22px;font:15px/1.55 system-ui,sans-serif">' +
+    '<h2 id="ncrect" style="margin:0 0 8px;font-size:1.15rem;color:#EAF2FF">' + (made ? 'This is your recovery code' : 'We gave your account a new lock') + '</h2>' +
+    '<p style="margin:0 0 12px">' + (made ? 'It is the only way back in if you forget your password. It is shown once, here. Write it down and do not share it: whoever has it can open your account.'
+      : 'Your old NovaClip code could be seen by other people, so it does not open your account any more. Nothing you made is lost. ' +
+    'This is your new recovery code. Write it down and do not share it: it is how you get back in on another device.') + '</p>' +
+    '<code id="ncreccode" translate="no" style="display:block;font-size:1.05rem;letter-spacing:.04em;padding:12px;border-radius:10px;background:#05070E;color:#EAF2FF;text-align:center;user-select:all"></code>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button type="button" id="ncreccopy" style="' + side + '">Copy</button><button type="button" id="ncrecpic" style="' + side + '">Save as a picture</button></div>' +
     '<button type="button" id="ncrecok" style="margin-top:14px;width:100%;min-height:44px;border:0;border-radius:12px;background:#00F0FF;color:#04121a;font:700 15px system-ui;cursor:pointer">I wrote it down</button></div>';
   document.body.appendChild(el);
   document.getElementById('ncreccode').textContent = code;
@@ -5860,8 +6303,46 @@ function ncRecoveryCard(code, names) {
     document.getElementById('ncrecok').before(row);
   });
   const ok = document.getElementById('ncrecok');
-  ok.onclick = function () { el.remove(); };
+  ok.onclick = function () { el.remove(); const line = document.getElementById('ncnocode'); if (line) line.remove(); closed(true); };
   ok.focus();
+  document.getElementById('ncreccopy').onclick = function () {
+    const b = this, sel = function () { const g = getSelection(), a = document.createRange(); a.selectNodeContents(document.getElementById('ncreccode')); g.removeAllRanges(); g.addRange(a); };
+    Promise.resolve().then(function () { return navigator.clipboard.writeText(code); }).then(function () { b.textContent = 'Copied'; }, function () { sel(); });
+  };
+  document.getElementById('ncrecpic').onclick = function () {
+    const k = document.createElement('canvas'), g = k.getContext('2d'); k.width = 900; k.height = 420;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 420); g.fillStyle = '#111'; g.textAlign = 'center';
+    g.font = '700 40px system-ui,sans-serif'; g.fillText('NovaClip', 450, 100);
+    g.font = '28px system-ui,sans-serif'; g.fillText('@' + ncLoginName(), 450, 160);
+    g.font = '700 42px monospace'; g.fillText(code, 450, 260);
+    g.font = '24px system-ui,sans-serif'; g.fillText(lang() === 'id' ? 'Kode pemulihan. Jangan dibagikan.' : 'Recovery code. Do not share it.', 450, 340);
+    const a = document.createElement('a'); a.href = k.toDataURL('image/png'); a.download = 'novaclip-recovery-code.png'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  });
+}
+/* Makes one and shows it. The code before it goes on working until this one is on the
+   screen. Answers whether the card was shown. */
+window.ncMakeCode = async function () {
+  const code = await ncNewRecovery(), card = ncRecoveryCard(code, null, true);
+  const seen = (n) => ncApi('/account/recovery', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: ncCode(), key: ncKey(), seen: true }) })
+    .catch(function () { if (n < 3) setTimeout(function () { seen(n + 1); }, 6000); });
+  if (ncCodeHeld && document.getElementById('ncreccard')) seen(0);
+  return card;
+};
+/* A quiet line on Home and Profile for an account that never made one: without it a
+   forgotten password closes the account for good. */
+function ncNoCodeLine() {
+  if (!/(^|\/)(index\.html|profile\.html)?$/.test(location.pathname) || document.getElementById('ncnocode') || !ncLoginName() || !ncKey()) return;
+  const at = document.querySelector('#inBox') || document.querySelector('.hero');
+  if (!at) return;
+  const el = document.createElement('p'); el.id = 'ncnocode';
+  el.style.cssText = (at.id === 'inBox' ? 'margin:0 0 14px' : 'margin:12px 16px 0') + ';padding:4px 14px;border:1px solid rgba(128,128,128,.5);border-radius:12px;font-size:.9rem;line-height:1.5';
+  const t = document.createElement('span'), b = document.createElement('button');
+  t.textContent = 'You do not have a recovery code yet.'; b.type = 'button'; b.textContent = 'Make one now';
+  b.style.cssText = 'background:none;border:0;min-height:44px;padding:0 6px;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer';
+  b.onclick = function () { b.disabled = true; ncMakeCode().catch(function (e) { t.textContent = e.message; }).then(function () { b.disabled = false; }); };
+  el.appendChild(t); el.appendChild(b);
+  if (at.id === 'inBox') at.insertBefore(el, at.firstChild); else at.parentNode.insertBefore(el, at);
 }
 /* The key a request was made with. */
 function ncKeyIn(opts) {
@@ -5977,14 +6458,26 @@ function ncStripFrames(raw) {
    says what was deleted, and when; only something saved after that survives it. */
 function ncJson(k, d) { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } }
 const NC_SNAP = 'novaclip_project:';
+/* WHAT IS IN A PROJECT, as a short fingerprint: the film without the time it was saved and
+   without where somebody was looking. "Changed here since the last sync?" is asked of this
+   and not of the clock: a phone set ten minutes ahead made every edit on the laptop look
+   older than the copy that came in, and it was thrown away. (A number is what older copies
+   of this page wrote: the time.) */
+function ncProjSig(raw) {
+  try { const o = JSON.parse(ncStripFrames(raw)); delete o.at; delete o.view; return 's' + ncSig(JSON.stringify(o)); } catch (e) { return ''; }
+}
+/* Projects of the account that did not fit in this browser. They are sent back as they came:
+   a save replaces the whole of the last one, and leaving them out took them off the account. */
+let ncHeld = {};
 function ncSentNote(data) {
   const sent = ncJson('nc_proj_sent', {});
-  for (const k in data) if (k.indexOf(NC_SNAP) === 0) { try { sent[k.slice(NC_SNAP.length)] = +JSON.parse(data[k]).at || 0; } catch (e) {} }
+  for (const k in data) if (k.indexOf(NC_SNAP) === 0 && !ncHeld[k]) sent[k.slice(NC_SNAP.length)] = ncProjSig(data[k]);
   try { localStorage.setItem('nc_proj_sent', JSON.stringify(sent)); } catch (e) {}
 }
 /* For the editor, when a project is deleted. */
-window.ncProjectGone = function (id) {
-  const gone = ncJson('nc_proj_gone', {}); gone[id] = Date.now();
+window.ncProjectGone = function (id, at) {
+  /* its last save may carry the time of a device whose clock is ahead */
+  const gone = ncJson('nc_proj_gone', {}); gone[id] = Math.max(Date.now(), +at || 0);
   const keep = Object.keys(gone).sort((a, b) => gone[b] - gone[a]).slice(0, 120), out = {};
   keep.forEach((k) => { out[k] = gone[k]; });
   try { localStorage.setItem('nc_proj_gone', JSON.stringify(out)); } catch (e) {}
@@ -6008,6 +6501,8 @@ function ncMergeProjects(remote) {
     const tl = ncJson('nc_timelines', {});                    /* its other timelines go with it */
     if (tl[id] && !snapOf(id)) { delete tl[id]; put('nc_timelines', JSON.stringify(tl)); }
   }
+  ncHeld = {}; let full = 0;
+  const hold = (id, raw) => { ncHeld[NC_SNAP + id] = raw; full++; };
   for (const id in theirs) {
     let raw = remote[NC_SNAP + id];
     const row = theirs[id], snap = raw ? parse(raw) : null, mine = parse(snapOf(id) || 'null');
@@ -6017,24 +6512,30 @@ function ncMergeProjects(remote) {
       if (!mine && !rows[id]) rows[id] = Object.assign({}, row, { away: true });
       continue;
     }
-    if (!mine) { if (put(NC_SNAP + id, raw)) { rows[id] = face(row); delete rows[id].away; sent[id] = +snap.at || 0; n++; } continue; }
+    if (!mine) {
+      if (put(NC_SNAP + id, raw)) { rows[id] = face(row); delete rows[id].away; delete rows[id].full; sent[id] = ncProjSig(raw); n++; }
+      else { rows[id] = Object.assign({}, row, { away: true, full: true }); hold(id, raw); }
+      continue;
+    }
     /* Saved by a page from before the timelines were in the project: it holds the open one only. */
     if (mine.timelines && !snap.timelines) { snap.timelines = mine.timelines; raw = JSON.stringify(snap); }
-    const a = +mine.at || 0, b = +snap.at || 0;
-    if (b === a) { sent[id] = a; continue; }
-    if (b < a) continue;
-    if (a <= (+sent[id] || 0)) { if (put(NC_SNAP + id, raw)) { rows[id] = face(row); sent[id] = b; n++; } continue; }
+    const a = +mine.at || 0, b = +snap.at || 0, last = sent[id], ms = ncProjSig(snapOf(id)), ts = ncProjSig(raw);
+    if (ms === ts) { sent[id] = ms; continue; }
+    const byTime = typeof last !== 'string', mineNew = byTime ? a > (+last || 0) : ms !== last, theirNew = byTime ? b > a : ts !== last;
+    if (!theirNew || (!mineNew && b < a)) continue;                                       /* ours is the newer one: it goes up */
+    if (!mineNew) { if (put(NC_SNAP + id, raw)) { rows[id] = face(row); sent[id] = ts; n++; } continue; }
     /* both changed */
     const copy = 'p' + b.toString(36) + ncSig(id).slice(0, 6);
     if (!snapOf(copy) && !gone[copy] && !put(NC_SNAP + copy, raw)) continue;           /* no room: touch neither */
     rows[copy] = Object.assign({}, row, { id: copy, name: String(row.name || 'Untitled Project').slice(0, 44) + ' (other device)', at: b });
-    mine.at = b + 1; put(NC_SNAP + id, JSON.stringify(mine));
-    rows[id] = Object.assign({}, rows[id] || row, { at: b + 1 }); n++;
+    mine.at = Math.max(a, b) + 1; put(NC_SNAP + id, JSON.stringify(mine)); sent[id] = ts; sent[copy] = ts;
+    rows[id] = Object.assign({}, rows[id] || row, { at: mine.at }); n++;
   }
   if (JSON.stringify(rows) !== before) { put('novaclip_projects', JSON.stringify(Object.values(rows).sort((x, y) => (+y.at || 0) - (+x.at || 0)))); n++; }
   const cur = remote.novaclip_project_current;
   if (cur && localStorage.getItem('novaclip_project_current') === null && snapOf(cur)) put('novaclip_project_current', cur);
   put('nc_proj_sent', JSON.stringify(sent));
+  if (full) ncFullSay(full);
   if (Object.keys(theirGone).length) put('nc_proj_gone', JSON.stringify(gone));
   return n;
 }
@@ -6084,7 +6585,7 @@ function ncMergePts(remote, first) {
   if (remote.nc_points === undefined && remote.nc_points_lifetime === undefined && !their && !Object.keys(sk).length) return 0;
   let by = ncPtsBy();
   /* Meeting this account for the first time: one line, so the larger total wins. */
-  if (first) { const t = ncBySum(by); by = {}; ncByLift(by, '0', t); }
+  if (first && localStorage.getItem('nc_pts_apart') !== '1') { const t = ncBySum(by); by = {}; ncByLift(by, '0', t); }
   if (their && typeof their === 'object') Object.keys(their).slice(0, 60).forEach((d) => {
     if (!/^[a-z0-9]{1,12}$/.test(d) || !their[d]) return;
     const a = by[d] || { e: 0, s: 0, k: {} }, b = their[d], k = Object.assign({}, a.k);
@@ -6126,7 +6627,7 @@ function ncStamps() { try { return JSON.parse(localStorage.getItem('nc_key_at') 
 let ncStamping = true;
 function ncStamp(k) {
   if (!ncStamping || NC_SYNC_KEYS.indexOf(k) < 0) return;
-  const at = ncStamps(); at[k] = Date.now();
+  const at = ncStamps(); at[k] = Math.max(Date.now(), (+at[k] || 0) + 1);      /* later than a copy from a device whose clock is ahead */
   ncStamping = false;
   try { localStorage.setItem('nc_key_at', JSON.stringify(at)); } catch (e) {} finally { ncStamping = true; }
 }
@@ -6149,8 +6650,11 @@ function ncCollect() {
   NC_SYNC_KEYS.forEach(k => {
     /* A language this device guessed is not a setting to send — see ncAutoLang. */
     if (k === 'nc_lang' && localStorage.getItem('nc_lang_auto') === '1') return;
-    const v = localStorage.getItem(k); if (v !== null) data[k] = v;
+    const v = localStorage.getItem(k); if (v !== null && (k !== 'nc_avatar' || ncAvatarTravels(v))) data[k] = v;
   });
+  /* Projects somebody kept here when they deleted their account: not sent anywhere until they
+     make a new one themselves. */
+  const stay = ncJson('nc_no_sync', []);
   try { data.nc_pts_by = ncByText(ncPtsBy()); const d = ncDaysText(); if (d) data.nc_days = d; } catch (e) {}
   /* The projects, by shape rather than by name, with the frames taken out.
 
@@ -6179,7 +6683,7 @@ function ncCollect() {
     const keys = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && NC_PROJECT_KEY.test(k) && data[k] === undefined) keys.push(k);
+      if (k && NC_PROJECT_KEY.test(k) && data[k] === undefined && !(stay.length && stay.indexOf(k.replace(/^novaclip_project:/, '')) >= 0)) keys.push(k);
     }
     /* newest first: the list knows when each was last touched */
     const when = {};
@@ -6194,12 +6698,13 @@ function ncCollect() {
       const id = k.replace(/^novaclip_project:?/, '');
       return when[id] || 0;
     };
+    for (const k in ncHeld) if (keys.indexOf(k) < 0) keys.push(k);
     keys.sort(function (a, b) { return rank(b) - rank(a); });
     let used = size();
     keys.forEach(function (k) {
-      const v = localStorage.getItem(k);
+      const v = ncHeld[k] || localStorage.getItem(k);
       if (v === null) return;
-      const lean = ncStripFrames(v);
+      const lean = ncHeld[k] || ncStripFrames(v);
       const cost = JSON.stringify(k).length + JSON.stringify(lean).length + 2;
       if (used + cost > BUDGET) return;
       data[k] = lean; used += cost;
@@ -6207,8 +6712,8 @@ function ncCollect() {
     /* A line whose project did not fit says so, or the other device opens an
        empty one. */
     if (data.novaclip_projects) {
-      data.novaclip_projects = JSON.stringify(JSON.parse(data.novaclip_projects).map((r) => {
-        const x = Object.assign({}, r); delete x.away;
+      data.novaclip_projects = JSON.stringify(JSON.parse(data.novaclip_projects).filter((r) => stay.indexOf(r.id) < 0).map((r) => {
+        const x = Object.assign({}, r); delete x.away; delete x.full;
         if (!data[NC_SNAP + r.id]) x.away = true;
         return x;
       }));
@@ -6244,6 +6749,34 @@ function ncMergeSet(k, mine, theirs) {
   } catch (e) {}
   return null;
 }
+/* SAVED IDEAS, ONE BY ONE. The newest list won, so an idea saved on the phone and another on
+   the laptop before they met left one of the two. Now both lists are put together, and what
+   was deleted is remembered by title, so the other device does not bring it back. */
+const ncIdeaOf = (x) => String(x && (x.title || x.t) || JSON.stringify(x));
+function ncIdeasGone(was, now) {
+  try {
+    const a = JSON.parse(was || '[]') || [], b = new Set((JSON.parse(now || '[]') || []).map(ncIdeaOf)), gone = ncJson('nc_ideas_gone', {}), had = JSON.stringify(gone);
+    if (b.size < 60) a.forEach((x) => { if (!b.has(ncIdeaOf(x))) gone[ncIdeaOf(x).slice(0, 200)] = Math.max(Date.now(), +x.at || 0); });
+    b.forEach((t) => { delete gone[t.slice(0, 200)]; });
+    const out = {}; Object.keys(gone).sort((x, y) => gone[y] - gone[x]).slice(0, 60).forEach((t) => { out[t] = gone[t]; });
+    if (JSON.stringify(out) !== had) localStorage.setItem('nc_ideas_gone', JSON.stringify(out));
+  } catch (e) {}
+}
+function ncMergeIdeas(remote) {
+  if (remote.nc_ideas === undefined && remote.nc_ideas_gone === undefined) return 0;
+  try {
+    const a = ncJson('nc_ideas', []), b = JSON.parse(remote.nc_ideas || '[]') || [], g = ncJson('nc_ideas_gone', {}), tg = JSON.parse(remote.nc_ideas_gone || '{}') || {}, by = {};
+    if (!Array.isArray(a) || !Array.isArray(b)) return 0;
+    for (const t in tg) g[t] = Math.max(+g[t] || 0, +tg[t] || 0);
+    b.concat(a).forEach((x) => { const t = ncIdeaOf(x); if (!(g[t.slice(0, 200)] >= (+x.at || 0))) by[t] = x; });
+    const out = Object.values(by).sort((x, y) => (+y.at || 0) - (+x.at || 0)).slice(0, 60);
+    if (Object.keys(g).length) localStorage.setItem('nc_ideas_gone', JSON.stringify(g));
+    if (JSON.stringify(out) === JSON.stringify(a)) return 0;
+    localStorage.setItem('nc_ideas', JSON.stringify(out)); return 1;
+  } catch (e) { return 0; }
+}
+/* The face somebody wears goes along; a picture of their own stays on this device. */
+function ncAvatarTravels(v) { return NC_AVATARS.indexOf(v) >= 0 || NC_AVATAR_SHOP.some((x) => x.m === v); }
 function ncMergeNow(remote) {
   let changed = 0;
   let theirAt = {};
@@ -6261,7 +6794,7 @@ function ncMergeNow(remote) {
      another device. */
   const numeric = { nc_flap_best: 1, nc_aim_best: 1, nc_reaction_best: -1 };
   changed += ncMergePts(remote, first) + ncMergeDays(remote.nc_days);
-  changed += ncMergeProjects(remote);
+  changed += ncMergeProjects(remote) + ncMergeIdeas(remote);
   for (const k in remote) {
     if (!ncIsSyncable(k) || /^nc_points|^nc_skills$|^nc_proj_/.test(k) || NC_PROJECT_KEY.test(k)) continue;
     const mine = localStorage.getItem(k), theirs = remote[k];
@@ -6281,6 +6814,10 @@ function ncMergeNow(remote) {
       /* The account carries a language its owner chose; this device only
          guessed. The choice wins, and stops being a guess here too. */
       if (LANGS[theirs]) { localStorage.setItem(k, theirs); ncLangChosen(); changed++; }
+    } else if (k === 'nc_ideas' || k === 'nc_ideas_gone') {
+      continue;                                                       /* ncMergeIdeas */
+    } else if (k === 'nc_avatar' && !ncAvatarTravels(theirs)) {
+      continue;
     } else if (mine !== null && /^nc_(skills|unlocked|avatars|certs)$/.test(k)) {
       const both = ncMergeSet(k, mine, theirs);
       if (both !== null && both !== mine) { localStorage.setItem(k, both); changed++; }
@@ -6296,12 +6833,13 @@ function ncMergeNow(remote) {
     }
   }
   if (first && ncCode()) localStorage.setItem('nc_merged_of', tag);
+  if (localStorage.getItem('nc_pts_apart')) localStorage.removeItem('nc_pts_apart');
   if (JSON.stringify(at) !== JSON.stringify(myAt)) localStorage.setItem('nc_key_at', JSON.stringify(at));
   return changed;
 }
 
 async function ncPull() {
-  if (!ncSyncOn() || !ncKey()) return 0;
+  if (!ncSyncOn() || !ncKey() || ncForeign()) return 0;
   /* In a header: an address ends up in histories and logs. */
   const out = await ncApi('/save', { headers: { 'X-NC-Key': ncKey() }, cache: 'no-store' });
   const n = ncMerge(out.data);
@@ -6372,13 +6910,16 @@ window.ncOnceADay = ncOnceADay;
   } catch (e) { try { localStorage.removeItem('nc_day'); } catch (e2) {} }
 })();
 
+/* A project is waiting for room and this page has not fetched it: a save now would lose it. */
+function ncUnheld() { return ncJson('novaclip_projects', []).some((r) => r && r.full && !ncHeld[NC_SNAP + r.id] && ncGet(NC_SNAP + r.id) === null); }
 async function ncPush() {
-  if (!ncSyncOn() || !ncKey()) return false;
+  if (!ncSyncOn() || !ncKey() || ncForeign()) return false;
   if (!ncPending()) return false;
   /* LOOK BEFORE WRITING. A save replaces the whole of the last one, so a device
      that had been open for an hour put back an hour-old account and took off
      whatever another one had added since. Reading is free; writing is not. */
   try { await ncPull(); } catch (e) {}
+  if (ncUnheld()) return false;
   const p = ncPending();
   if (!p) return false;
   await ncApi('/save', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -6390,7 +6931,7 @@ async function ncPush() {
 }
 let ncPushTimer = null;
 function ncSyncSoon() {
-  if (!ncSyncOn() || !ncMayTalk()) return;
+  if (!ncSyncOn() || !ncMayTalk() || ncForeign()) return;
   if (ncPushTimer) return;                             /* one is already on its way */
   /* Half a minute after the first change, then at most every five minutes, and
      once more when the page is left. It was every half minute for as long as
@@ -6414,13 +6955,23 @@ function ncSyncSoon() {
 (function ncWatchProjectSaves() {
   try {
     const set = Storage.prototype.setItem;
+    /* In a tab that was opened by somebody else, what belongs to a person goes to THAT
+       person's things and not to whoever is signed in now. */
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (k) {
+      if (ncMe && !ncRawOn && this === window.localStorage) { const to = ncWhere(String(k)); if (to !== k) return to ? ncUnpack(get.call(this, to)) : null; }
+      return get.apply(this, arguments);
+    };
     Storage.prototype.setItem = function (k, v) {
+      if (ncMe && !ncRawOn && this === window.localStorage) { const to = ncWhere(String(k)); if (to !== String(k)) { if (to) set.call(this, to, v); return; } }
       /* Writing down what is there already is not a change. Every page does that with
          the language, and it made this the newest device of all. */
       const mine = this === window.localStorage && typeof k === 'string', same = mine && NC_SYNC_KEYS.indexOf(k) >= 0 && this.getItem(k) === String(v);
+      const ideas = mine && k === 'nc_ideas' && ncStamping && !ncRawOn && !same ? get.call(this, k) : null;
       const out = set.apply(this, arguments);
       try {
         if (mine) {
+          if (ideas !== null) ncIdeasGone(ideas, String(v));
           if (NC_PROJECT_KEY.test(k)) ncSyncSoon(); else if (!same) ncStamp(k);
         }
       } catch (e) {}
@@ -6428,6 +6979,7 @@ function ncSyncSoon() {
     };
     const del = Storage.prototype.removeItem;
     Storage.prototype.removeItem = function (k) {
+      if (ncMe && !ncRawOn && this === window.localStorage) { const to = ncWhere(String(k)); if (to !== String(k)) { if (to) del.call(this, to); return; } }
       const had = this === window.localStorage && typeof k === 'string' && NC_SYNC_KEYS.indexOf(k) >= 0 && this.getItem(k) !== null;
       const out = del.apply(this, arguments);
       try { if (had) ncStamp(k); } catch (e) {}
@@ -6435,13 +6987,16 @@ function ncSyncSoon() {
     };
   } catch (e) {}
 })();
+ncShareBoot();
 async function ncSyncBoot() {
   if (!ncSyncOn()) return;
   if (ncCode() && !localStorage.getItem('nc_data_of')) ncSwitchTo(ncCode());
+  setTimeout(function () { ncOldWork().catch(function () {}); }, 2500);
   window.addEventListener('pagehide', () => {
-    if (!ncPushTimer || !ncKey() || !navigator.sendBeacon) return;
+    if (!ncPushTimer || !ncKey() || !navigator.sendBeacon || ncForeign()) return;
     /* Once a minute is enough for somebody going from page to page. */
     if (Date.now() - (Number(localStorage.getItem('nc_beacon_at')) || 0) < 60000) return;
+    if (ncUnheld()) return;
     const p = ncPending();
     if (!p) return;
     /* SENT IS NOT SAVED. Nobody hears the answer to this one, so nothing is written
@@ -6884,6 +7439,13 @@ function ncScreenTime() {
   const FREE = /(^|\/)(parent|shield|report|privacy|terms|privacy-id|privacy-pt|terms-id|pricing|verify|offline|404)\.html$/i.test(ncPagePath());
 
   let last = Date.now();
+  /* THE SAME SECOND IS COUNTED ONCE. Two windows side by side each added their own, and an
+     hour's limit was over in half an hour. nc_st_last is up to when any window has counted. */
+  function fresh(now) {
+    const by = get('nc_st_last', 0), from = by > last && by <= now ? by : last;
+    last = now; set('nc_st_last', now);
+    return Math.max(0, Math.min(now - from, 10000));             // a sleeping laptop must not bill hours
+  }
   function tick() {
     const now = Date.now();
 
@@ -6911,14 +7473,16 @@ function ncScreenTime() {
       unlockScreen();
       badge.style.display = 'none';
       const on = !document.hidden && ((now - lastTouch) < NC_ST_IDLE || ncMediaPlaying());
-      const d = Math.min(now - last, 10000);
-      last = now;
-      if (on) { ncStLog(d, 0); try { ncStreakCheck(); } catch (e) {} }
+      if (!on) last = now;
+      if (on) { ncStLog(fresh(now), 0); try { ncStreakCheck(); } catch (e) {} }
       set('nc_st_used', 0);
       return;
     }
 
-    const lockUntil = get('nc_st_lock', 0);
+    let lockUntil = get('nc_st_lock', 0);
+    /* A break is fifteen minutes. One that ends later than that was written while this
+       device's clock was wrong, and stood there for days. */
+    if (lockUntil - now > NC_ST_BREAK) { lockUntil = now + NC_ST_BREAK; set('nc_st_lock', lockUntil); }
 
     if (now < lockUntil) {
       lockScreen(lockUntil);
@@ -6940,9 +7504,8 @@ function ncScreenTime() {
        watching video on the site is using the site. */
     const active = !document.hidden &&
       ((now - lastTouch) < NC_ST_IDLE || ncMediaPlaying());
-    const delta = Math.min(now - last, 10000);   // a sleeping laptop must not bill hours
-    last = now;
-    if (!active) { badge.style.display = 'none'; return; }
+    if (!active) { last = now; badge.style.display = 'none'; return; }
+    const delta = fresh(now);
 
     /* A REST ALREADY TAKEN COUNTS. Eighty minutes in the morning and ten in the
        evening used to be a forced break. As long away as the break is, and it starts
@@ -7607,6 +8170,28 @@ function ncIcon(name) {
          'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
 }
 
+/* "THIS ONLY DECIDES WHAT YOU ARE SHOWN FIRST", says the first question of the welcome, and
+   nothing did. For a parent the Family Dashboard is the first row and the first card. */
+function ncIsParent() { try { return localStorage.getItem('nc_role') === 'parent'; } catch (e) { return false; } }
+function ncParentRow() {
+  if (!ncIsParent() || NC_NAV[0].parent) return;
+  for (const g of NC_NAV) {
+    const i = (g.items || []).findIndex((x) => x[0] === 'parent.html');
+    if (i >= 0) { const row = g.items.splice(i, 1)[0]; NC_NAV.unshift({ parent: true, items: [row] }); return; }
+  }
+}
+function ncParentCard() {
+  const at = document.querySelector('.hero');
+  if (!at || !/(^|\/)(index\.html)?$/.test(location.pathname) || !ncIsParent() || document.getElementById('ncparcard')) return;
+  const a = document.createElement('a'), b = document.createElement('b'), s = document.createElement('span');
+  a.id = 'ncparcard'; a.href = 'parent.html';
+  a.style.cssText = 'display:block;margin:16px;padding:16px 18px;border:1px solid var(--nc-line2,rgba(128,128,128,.5));border-radius:16px;background:var(--nc-card,rgba(127,140,255,.12));color:inherit;text-decoration:none;line-height:1.5';
+  b.style.cssText = 'display:block;font-size:1.1rem'; s.style.cssText = 'display:block;font-size:.92rem';
+  b.setAttribute('data-t', 'ui_fam_dash'); b.textContent = tr('ui_fam_dash'); s.setAttribute('data-t', 'wel_role_ps'); s.textContent = tr('wel_role_ps');
+  a.appendChild(b); a.appendChild(s); at.parentNode.insertBefore(a, at);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ncParentCard); else setTimeout(ncParentCard, 0);
+
 function ncNav() {
   const bar = document.querySelector('.sidebar');
   if (!bar || document.getElementById('ncnav')) return;
@@ -8002,6 +8587,7 @@ function ncNav() {
      it" actually asks for. The groups still collapse when somebody clicks a
      header — that is theirs to choose, and the fit runs again after it. */
 
+  ncParentRow();
   NC_NAV.forEach(group => {
     const g = document.createElement('div');
     /* Every group is built open. Which one you are in is shown by the active
@@ -9788,7 +10374,11 @@ window.addEventListener('DOMContentLoaded', () => {
     return !!(document.getElementById('ncAgeGate') || document.getElementById('ncRuleWall') || document.getElementById('ncstlock'));
   };
 
-  window.ncAge = function () { return parseInt(localStorage.getItem('nc_user_age') || '0'); };
+  /* The answer is given once; the whole years since then are added. */
+  window.ncAge = function () {
+    const a = parseInt(localStorage.getItem('nc_user_age') || '0', 10) || 0, at = Number(localStorage.getItem('nc_age_at')) || 0;
+    return a >= 13 && at ? a + Math.max(0, Math.floor((Date.now() - at) / 31557600000)) : a;
+  };
   /* FROM SIXTEEN, THE QUESTIONS ARE THEIRS. The age screen tells a sixteen-year-old
      so, and for a long time nothing did it: this function was here, no page
      called it, and the Family Dashboard went on printing the questions.
@@ -9797,8 +10387,9 @@ window.addEventListener('DOMContentLoaded', () => {
      are added to it. */
   window.ncControlsRelaxed = function () {
     let kid = 0, at = 0;
-    try { kid = parseInt(localStorage.getItem('nc_kid_age') || '0', 10) || 0; at = (JSON.parse(localStorage.getItem('nc_parent_profile') || 'null') || {}).at || 0; } catch (e) {}
-    if (!kid) return ncAge() >= 16;
+    try { kid = parseInt(localStorage.getItem('nc_kid_age') || '0', 10) || 0; at = Number(localStorage.getItem('nc_kid_at')) || (JSON.parse(localStorage.getItem('nc_parent_profile') || 'null') || {}).at || 0; } catch (e) {}
+    /* A parent is connected and their answer is not here (yet): then it is not known. */
+    if (!kid) return ncAge() >= 16 && !(window.ncParentSet && window.ncParentSet());
     return kid + (at ? Math.max(0, Math.floor((Date.now() - at) / 31557600000)) : 0) >= 16;
   };
   window.ncAgeAllowed = function () { const a = ncAge(); return a >= NC_MIN_AGE; };
@@ -9840,15 +10431,17 @@ window.addEventListener('DOMContentLoaded', () => {
      Nothing here is dismissable and nothing writes a flag that would let the
      next load skip it. The only way out is a different answer, which means
      going back through the question. */
+  /* These three layers scroll: with a phone on its side the card is higher than the screen,
+     and centred without scrolling its top and its links could not be reached. */
   function ncAgeBlocked() {
     if (document.getElementById('ncAgeGate')) return;
     const o = document.createElement('div');
     o.id = 'ncAgeGate';
     o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
     o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.98);color:#EAF2FF;' +
-      'display:flex;align-items:center;justify-content:center;padding:24px;' +
+      'display:flex;overflow-y:auto;padding:24px;' +
       'font-family:Segoe UI,system-ui,sans-serif;backdrop-filter:blur(8px);';
-    o.innerHTML = '<div style="width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
+    o.innerHTML = '<div style="margin:auto;width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
       'border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
       '<h2 style="margin-bottom:10px;font-size:1.4rem">' + tr('ui_age_u_t') + '</h2>' +
       '<p style="color:#7E8AA6;font-size:0.94rem;line-height:1.7">' + tr('ui_age_u_b') + '</p>' +
@@ -9911,8 +10504,8 @@ window.addEventListener('DOMContentLoaded', () => {
     const o = document.createElement('div');
     o.id = 'ncAgeGate';
     o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-labelledby', 'ncAgeQ');
-    o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.96);color:#EAF2FF;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Segoe UI,sans-serif;backdrop-filter:blur(8px);';
-    o.innerHTML = '<div style="width:100%;max-width:360px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
+    o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.96);color:#EAF2FF;display:flex;overflow-y:auto;padding:24px;font-family:Segoe UI,sans-serif;backdrop-filter:blur(8px);';
+    o.innerHTML = '<div style="margin:auto;width:100%;max-width:360px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
       '<h2 id="ncAgeQ" style="margin-bottom:14px;font-size:1.5rem;color:#EAF2FF">' + tr('ui_age_q') + '</h2>' +
       '<div id="ncWheelWrap" style="position:relative">' +
         '<div id="ncWheelBand"></div>' +
@@ -10031,7 +10624,7 @@ window.addEventListener('DOMContentLoaded', () => {
     /* One screen, one outcome. It replaces the card rather than sitting under
        it, so there is no box left to change your mind in. */
     function outcome(title, body, cta) {
-      o.innerHTML = '<div style="width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
+      o.innerHTML = '<div style="margin:auto;width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
         '<h2 style="margin-bottom:10px;font-size:1.4rem">' + title + '</h2>' +
         '<p style="color:#7E8AA6;font-size:0.94rem;line-height:1.7">' + body + '</p>' +
         (cta || '') + '</div>';
@@ -10065,7 +10658,7 @@ window.addEventListener('DOMContentLoaded', () => {
         document.getElementById('ncAgeYes').focus();
         return;
       }
-      localStorage.setItem('nc_user_age', String(a));
+      localStorage.setItem('nc_user_age', String(a)); localStorage.setItem('nc_age_at', String(Date.now()));
 
       if (a < NC_MIN_AGE) {
         /* The same screen the next page load will show, rather than a
@@ -10162,9 +10755,9 @@ window.addEventListener('DOMContentLoaded', () => {
     o.dataset.why = why || '';
     o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
     o.style.cssText = 'position:fixed;inset:0;z-index:' + NC_WALL_Z + ';background:rgba(5,6,10,0.97);color:#EAF2FF;' +
-      'display:flex;align-items:center;justify-content:center;padding:24px;' +
+      'display:flex;overflow-y:auto;padding:24px;' +
       'font-family:Segoe UI,system-ui,sans-serif;backdrop-filter:blur(8px)';
-    o.innerHTML = '<div style="width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
+    o.innerHTML = '<div style="margin:auto;width:100%;max-width:420px;text-align:center;background:rgba(255,255,255,0.04);' +
       'border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px 26px">' +
       '<h2 style="margin-bottom:10px;font-size:1.35rem">' + title + '</h2>' +
       '<p style="color:#7E8AA6;font-size:0.94rem;line-height:1.7">' + body + '</p>' +
@@ -10192,7 +10785,13 @@ window.addEventListener('DOMContentLoaded', () => {
   function ncAdult() { const a = ncAge(); return !!a && a >= NC_ADULT_AGE; }
   window.ncAdult = ncAdult;
   function ncAdultApply() {
-    if (!ncAdult()) return;
+    if (!ncAdult()) {
+      /* the account that is here now is a teenager's */
+      document.documentElement.classList.remove('nc-adult');
+      const up = document.getElementById('ncRuleWall');
+      if (up && up.dataset.why === 'adult') { up.remove(); try { document.body.style.overflow = ''; } catch (e) {} }
+      return;
+    }
     document.documentElement.classList.add('nc-adult');
     if (!document.getElementById('ncadultcss')) {
       const st = document.createElement('style'); st.id = 'ncadultcss';
@@ -10202,7 +10801,7 @@ window.addEventListener('DOMContentLoaded', () => {
       (document.head || document.documentElement).appendChild(st);
     }
     if (NC_TEEN_ONLY.test(ncPagePath())) {
-      ncRuleWall(tr('ui_adult_wall_t'), tr('ui_adult_wall_b'));
+      ncRuleWall(tr('ui_adult_wall_t'), tr('ui_adult_wall_b'), 'adult');
     }
   }
 
@@ -10280,21 +10879,27 @@ window.addEventListener('DOMContentLoaded', () => {
       body: JSON.stringify(Object.assign({ key, code }, extra))
     });
 
-    /* The age answer follows the account, once. */
+    /* THE AGE BELONGS TO THE ACCOUNT. This browser's answer is sent when the account has
+       none, and an answer under 13 always; otherwise the account's own is taken, further
+       down. It used to be sent to whatever account was signed in, so a parent signing in on
+       their phone made their child an adult. */
     const age = ncAge();
     /* Per account: a second one in the same browser never told the server, and
        was then kept out of everything that needs an age. */
     const told = age + ':' + ncOwnTag(code);
-    if (age && localStorage.getItem('nc_age_sent') !== told) {
+    const tell = () => {
+      if (!age || localStorage.getItem('nc_age_sent') === told) return;
       post('/account/age', { age })
         .then(() => localStorage.setItem('nc_age_sent', told))
         .catch(() => {});
-    }
+    };
+    if (age && age < NC_MIN_AGE) tell();
 
     /* The clock of the one who uses the site, for the parent's quiet hours. Not
        from the pages a parent is on. */
     let tz; try { if (!NC_AGE_EXEMPT.test(ncPagePath())) tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
-    post('/account/state', { tz, trial: (window.ncOldTrial && ncOldTrial()) || undefined }).then((st) => {
+    post('/account/state', { tz, trial: (window.ncOldTrial && ncOldTrial()) || undefined, rec: ncGet('nc_login') && ncGet('nc_has_code') !== '1' ? 1 : undefined }).then((st) => {
+      if (st.hasCode === true) ncPut('nc_has_code', '1'); else if (st.hasCode === false) ncNoCodeLine();
       if (st.rotate) ncRotateKey(key);
       if (st.now) { try { localStorage.setItem('nc_clock_off', String(Math.abs(st.now - Date.now()) > 60000 ? st.now - Date.now() : 0)); } catch (e) {} }
       if (st.blocked) {
@@ -10307,10 +10912,14 @@ window.addEventListener('DOMContentLoaded', () => {
       /* An account that has said 19 or over stays an adult account in every
          browser it signs in on — answering 15 in a fresh browser does not
          open the teen spaces. */
-      if (st.age >= NC_ADULT_AGE && (ncAge() || 0) < st.age) {
-        try { localStorage.setItem('nc_user_age', String(st.age)); } catch (e) {}
+      if (ncForeign()) return;
+      if (!st.age) tell();
+      else if (!(age && age < NC_MIN_AGE) && ncAge() !== st.age && localStorage.getItem('nc_user_age') !== String(st.age)) {
+        try { localStorage.setItem('nc_user_age', String(st.age)); localStorage.setItem('nc_age_at', String(Date.now())); } catch (e) {}
         ncAdultApply();
-      }
+      } else if (age >= NC_MIN_AGE && !localStorage.getItem('nc_age_at')) { try { localStorage.setItem('nc_age_at', String(Date.now())); } catch (e) {} }
+      /* What the parent said, on every device of the child. */
+      if (st.kidAge && st.kidAge !== parseInt(localStorage.getItem('nc_kid_age') || '0', 10)) { try { localStorage.setItem('nc_kid_age', String(st.kidAge)); localStorage.setItem('nc_kid_at', String(Date.now())); } catch (e) {} }
       if (st.rules) {
         try { localStorage.setItem('nc_rules', JSON.stringify(st.rules)); } catch (e) {}
       } else {
@@ -10801,7 +11410,8 @@ window.addEventListener('DOMContentLoaded', () => {
             '<div class="nccg-row">' +
               '<button class="nccg-save" id="ncParentGo" data-t="wel_par_go">' + tr('wel_par_go') + '</button>' +
             '</div>' +
-            '<button class="nccg-skip" id="ncParentSkip" data-t="wel_par_skip">' + tr('wel_par_skip') + '</button>' +
+            '<button class="nccg-skip" id="ncParentSkip" data-t="wel_par_skip">' + tr('wel_par_skip') + '</button> ' +
+            '<button class="nccg-skip" id="ncParentBack" style="margin-left:16px">' + (lang() === 'id' ? 'Kembali' : 'Back') + '</button>' +
           '</div>' +
 
           /* STEP TWO */
@@ -10981,7 +11591,12 @@ window.addEventListener('DOMContentLoaded', () => {
       done();
       location.href = 'parent.html';
     };
-    document.getElementById('ncParentSkip').onclick = done;
+    document.getElementById('ncParentSkip').onclick = function () { done(); ncParentCard(); };
+    document.getElementById('ncParentBack').onclick = function () {
+      window.ncSetRole('');
+      stepP.hidden = true; step0.hidden = false;
+      try { document.getElementById('ncRoleParent').focus({ preventScroll: true }); } catch (e) {}
+    };
 
     /* Already have one — from an account, or a previous visit that set it
        before this dialog existed. Asking again for something we know is the
@@ -11000,7 +11615,9 @@ window.addEventListener('DOMContentLoaded', () => {
         h2.textContent = tr('wel_cat_hi').replace('{n}', n);
         h2.removeAttribute('data-t');
       }
-      try { document.getElementById('ncCatOwn').focus({ preventScroll: true }); } catch (e) {}
+      /* The heading and not the box under the ten choices: there a phone puts its keyboard
+         over the choices. */
+      try { var hh = document.getElementById('ncCatH2'); hh.tabIndex = -1; hh.style.outline = 'none'; hh.focus({ preventScroll: true }); } catch (e) {}
     }
 
     function saveName() {
@@ -11270,6 +11887,8 @@ window.addEventListener('DOMContentLoaded', () => {
         await (mode === 'new' ? NC_ACCOUNT.register(u, p) : NC_ACCOUNT.login(u, p));
         if (typeof ncPull === 'function') { try { await ncPull(); } catch (e) {} }
         done();
+        /* The same card as on the Profile page. "No email" means this is the only other way in. */
+        if (mode === 'new') await ncMakeCode().catch(function () {});
       } catch (e) {
         var m = (e && e.message) || String(e);
         /* A worker that cannot be reached must not hold the door shut. */
@@ -12745,6 +13364,8 @@ window.ncSlang = function () {
     try {
       if (name) { clearTimeout(wait[name]); sessionStorage.removeItem(NAME + name); localStorage.removeItem(NAME + name); return; }
       off = true;
+      /* and what was typed in the last moment does not go down as the next person's */
+      Object.keys(wait).forEach(function (n) { clearTimeout(wait[n]); });
       Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf(NAME) === 0) sessionStorage.removeItem(k); });
     } catch (e) {}
   };
