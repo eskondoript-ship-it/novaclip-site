@@ -5922,7 +5922,7 @@ function ncAgeBack(next) {
   const own = next ? 'nc_was:' + next + ':' : '', a = own ? ncGet(own + 'nc_user_age') : null;
   const set = (v, at) => { ncPut('nc_user_age', String(v)); if (at) ncPut('nc_age_at', String(at)); else ncDel('nc_age_at'); };
   if (a !== null) { set(a, ncGet(own + 'nc_age_at')); ncDel(own + 'nc_user_age'); ncDel(own + 'nc_age_at'); }
-  else if (!next) { const h = ncRead('nc_age_here', null); if (h && ncInt(h[0])) set(h[0], h[1]); }
+  else { const h = ncRead('nc_age_here', null); if (h && ncInt(h[0])) set(h[0], h[1]); }
 }
 
 /* DOES THE ACCOUNT THAT IS HERE HAVE A WAY BACK IN: a username, or a recovery code that was
@@ -10143,7 +10143,11 @@ window.addEventListener('DOMContentLoaded', () => {
     return !!(document.getElementById('ncAgeGate') || document.getElementById('ncRuleWall') || document.getElementById('ncstlock'));
   };
 
-  window.ncAge = function () { return parseInt(localStorage.getItem('nc_user_age') || '0'); };
+  /* The answer is given once; the whole years since then are added. */
+  window.ncAge = function () {
+    const a = parseInt(localStorage.getItem('nc_user_age') || '0', 10) || 0, at = Number(localStorage.getItem('nc_age_at')) || 0;
+    return a >= 13 && at ? a + Math.max(0, Math.floor((Date.now() - at) / 31557600000)) : a;
+  };
   /* FROM SIXTEEN, THE QUESTIONS ARE THEIRS. The age screen tells a sixteen-year-old
      so, and for a long time nothing did it: this function was here, no page
      called it, and the Family Dashboard went on printing the questions.
@@ -10152,8 +10156,9 @@ window.addEventListener('DOMContentLoaded', () => {
      are added to it. */
   window.ncControlsRelaxed = function () {
     let kid = 0, at = 0;
-    try { kid = parseInt(localStorage.getItem('nc_kid_age') || '0', 10) || 0; at = (JSON.parse(localStorage.getItem('nc_parent_profile') || 'null') || {}).at || 0; } catch (e) {}
-    if (!kid) return ncAge() >= 16;
+    try { kid = parseInt(localStorage.getItem('nc_kid_age') || '0', 10) || 0; at = Number(localStorage.getItem('nc_kid_at')) || (JSON.parse(localStorage.getItem('nc_parent_profile') || 'null') || {}).at || 0; } catch (e) {}
+    /* A parent is connected and their answer is not here (yet): then it is not known. */
+    if (!kid) return ncAge() >= 16 && !(window.ncParentSet && window.ncParentSet());
     return kid + (at ? Math.max(0, Math.floor((Date.now() - at) / 31557600000)) : 0) >= 16;
   };
   window.ncAgeAllowed = function () { const a = ncAge(); return a >= NC_MIN_AGE; };
@@ -10420,7 +10425,7 @@ window.addEventListener('DOMContentLoaded', () => {
         document.getElementById('ncAgeYes').focus();
         return;
       }
-      localStorage.setItem('nc_user_age', String(a));
+      localStorage.setItem('nc_user_age', String(a)); localStorage.setItem('nc_age_at', String(Date.now()));
 
       if (a < NC_MIN_AGE) {
         /* The same screen the next page load will show, rather than a
@@ -10547,7 +10552,13 @@ window.addEventListener('DOMContentLoaded', () => {
   function ncAdult() { const a = ncAge(); return !!a && a >= NC_ADULT_AGE; }
   window.ncAdult = ncAdult;
   function ncAdultApply() {
-    if (!ncAdult()) return;
+    if (!ncAdult()) {
+      /* the account that is here now is a teenager's */
+      document.documentElement.classList.remove('nc-adult');
+      const up = document.getElementById('ncRuleWall');
+      if (up && up.dataset.why === 'adult') { up.remove(); try { document.body.style.overflow = ''; } catch (e) {} }
+      return;
+    }
     document.documentElement.classList.add('nc-adult');
     if (!document.getElementById('ncadultcss')) {
       const st = document.createElement('style'); st.id = 'ncadultcss';
@@ -10557,7 +10568,7 @@ window.addEventListener('DOMContentLoaded', () => {
       (document.head || document.documentElement).appendChild(st);
     }
     if (NC_TEEN_ONLY.test(ncPagePath())) {
-      ncRuleWall(tr('ui_adult_wall_t'), tr('ui_adult_wall_b'));
+      ncRuleWall(tr('ui_adult_wall_t'), tr('ui_adult_wall_b'), 'adult');
     }
   }
 
@@ -10627,16 +10638,21 @@ window.addEventListener('DOMContentLoaded', () => {
       body: JSON.stringify(Object.assign({ key, code }, extra))
     });
 
-    /* The age answer follows the account, once. */
+    /* THE AGE BELONGS TO THE ACCOUNT. This browser's answer is sent when the account has
+       none, and an answer under 13 always; otherwise the account's own is taken, further
+       down. It used to be sent to whatever account was signed in, so a parent signing in on
+       their phone made their child an adult. */
     const age = ncAge();
     /* Per account: a second one in the same browser never told the server, and
        was then kept out of everything that needs an age. */
     const told = age + ':' + ncOwnTag(code);
-    if (age && localStorage.getItem('nc_age_sent') !== told) {
+    const tell = () => {
+      if (!age || localStorage.getItem('nc_age_sent') === told) return;
       post('/account/age', { age })
         .then(() => localStorage.setItem('nc_age_sent', told))
         .catch(() => {});
-    }
+    };
+    if (age && age < NC_MIN_AGE) tell();
 
     post('/account/state', { trial: (window.ncOldTrial && ncOldTrial()) || undefined }).then((st) => {
       if (st.rotate) ncRotateKey(key);
@@ -10651,10 +10667,14 @@ window.addEventListener('DOMContentLoaded', () => {
       /* An account that has said 19 or over stays an adult account in every
          browser it signs in on — answering 15 in a fresh browser does not
          open the teen spaces. */
-      if (st.age >= NC_ADULT_AGE && (ncAge() || 0) < st.age) {
-        try { localStorage.setItem('nc_user_age', String(st.age)); } catch (e) {}
+      if (ncForeign()) return;
+      if (!st.age) tell();
+      else if (!(age && age < NC_MIN_AGE) && ncAge() !== st.age && localStorage.getItem('nc_user_age') !== String(st.age)) {
+        try { localStorage.setItem('nc_user_age', String(st.age)); localStorage.setItem('nc_age_at', String(Date.now())); } catch (e) {}
         ncAdultApply();
-      }
+      } else if (age >= NC_MIN_AGE && !localStorage.getItem('nc_age_at')) { try { localStorage.setItem('nc_age_at', String(Date.now())); } catch (e) {} }
+      /* What the parent said, on every device of the child. */
+      if (st.kidAge && st.kidAge !== parseInt(localStorage.getItem('nc_kid_age') || '0', 10)) { try { localStorage.setItem('nc_kid_age', String(st.kidAge)); localStorage.setItem('nc_kid_at', String(Date.now())); } catch (e) {} }
       if (st.rules) {
         try { localStorage.setItem('nc_rules', JSON.stringify(st.rules)); } catch (e) {}
       } else {

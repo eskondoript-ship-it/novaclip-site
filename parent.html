@@ -601,6 +601,12 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         child's account, so they apply in every browser where they are signed in.</small></h3>
 
       <p class='sthint' id='rulesWho' style='margin-top:0'></p>
+      <div class='field' id='kidAgeRow' hidden>
+        <label for='kidAgeNow'>Your child's age, if this is not right</label>
+        <div style='display:flex;gap:8px;flex-wrap:wrap'><input type='number' id='kidAgeNow' min='13' max='18' inputmode='numeric' style='flex:1;min-width:90px;width:auto'>
+        <button type='button' class='btn' id='kidAgeSave' style='width:auto'>Save this age</button></div>
+        <p class='sthint' id='kidAgeOut' role='status' aria-live='polite'></p>
+      </div>
       <div class='field'>
         <label for='ruleMins'>Daily limit, in minutes — 0 for no limit</label>
         <input type='number' id='ruleMins' min='0' max='600' step='15' placeholder='90'>
@@ -1165,7 +1171,9 @@ document.getElementById('pinbtn').onclick = async () => {
     try { PASS = (await ncParentApi('/parent/pin/set', { pin: v, pass: PASS })).pass; }
     catch (e) { msg.innerHTML = sayErr(e); return; }
     ncForgetOldPin();
-    localStorage.setItem('nc_kid_age', String(age));
+    localStorage.setItem('nc_kid_age', String(age)); localStorage.setItem('nc_kid_at', String(Date.now()));
+    /* and with the account, so it counts on the child's other devices (a server that does not know this yet: here only) */
+    ncParentApi('/parent/kid-age', { age: age, pass: PASS }).catch(function () {});
     clearPending();   // setup is done; the one-time code has no further use
     msg.textContent = '';
     unlock();
@@ -2439,7 +2447,8 @@ function fShieldNote() {
     window.ncApi('/account/state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(w) }).then(function (st) {
         fill(st.rules); lock(false); say('');
-        var name = window.NC_NAME_SAFE || localStorage.getItem('nc_username') || '', age = st.age || 0;
+        var name = window.NC_NAME_SAFE || localStorage.getItem('nc_username') || '', age = st.kidAge || st.age || 0;
+        kidAge(st);
         $('rulesWho').textContent = 'These rules go to the account signed in on this device' + (name ? ': ' + name : '') +
           (age ? ', age ' + age : '') + '. ' + (age >= 13 && age < 19 ? '' : 'That does not look like your child\u2019s account.');
       }).catch(function () {
@@ -2447,6 +2456,19 @@ function fShieldNote() {
         var b = document.createElement('button'); b.type = 'button'; b.id = 'rulesAgain'; b.className = 'btn'; b.style.width = 'auto'; b.textContent = 'Try again';
         b.onclick = load; $('rulesOut').appendChild(b);
       });
+  }
+  /* The parent's own answer. One typed in this browser before the account kept it goes up once. */
+  function kidAge(st) {
+    if (st.kidAge === undefined) return;                       /* a server from before this */
+    $('kidAgeRow').hidden = !st.hasPin || !!st.blocked;
+    $('kidAgeNow').value = st.kidAge || (st.age >= 13 && st.age < 19 ? st.age : '');
+    var here = parseInt(localStorage.getItem('nc_kid_age') || '', 10) || 0;
+    if (st.hasPin && !st.kidAge && here >= 13 && PASS) sendAge(here, false).catch(function () {});
+  }
+  function sendAge(age, fix) {
+    return withPass(function (pass) {
+      return window.ncApi('/parent/kid-age', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, who(), { pass: pass, age: age, fix: fix || undefined })) });
+    });
   }
   function hours() {
     var a = $('ruleFrom').value.trim(), b = $('ruleTo').value.trim();
@@ -2459,6 +2481,15 @@ function fShieldNote() {
   }
   document.addEventListener('DOMContentLoaded', function () {
     if (!$('rulesSave')) return;
+    $('kidAgeSave').onclick = async function () {
+      var age = Number($('kidAgeNow').value), out = $('kidAgeOut');
+      if (!(age >= 13 && age <= 18 && age % 1 === 0)) { out.textContent = 'The age has to be from 13 to 18.'; return; }
+      try {
+        await sendAge(age, true);
+        localStorage.setItem('nc_kid_age', String(age)); localStorage.setItem('nc_kid_at', String(Date.now()));
+        out.textContent = 'Saved. It counts on every device they sign in on.'; load();
+      } catch (e) { out.textContent = e.message; }
+    };
     lock(true);                      /* read once the PIN is right: see unlock() */
     $('rulesSave').onclick = async function () {
       var w = who(), q = hours();

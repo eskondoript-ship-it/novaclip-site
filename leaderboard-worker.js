@@ -1885,6 +1885,13 @@ const MIN_AGE = 13;
    groups, and the Academy, where teenagers sell lessons to teenagers. The
    page hides those; this is what holds when the page is edited. */
 const ADULT_AGE = 19;
+/* HOW OLD NOW. The answer is given once, so the whole years since then are added when it is
+   read: somebody who joined at 18 is 19 a year later. An answer under 13 does not grow out
+   of the bar by itself; that takes a person (see /age/pass). */
+function yearsOn(age, at) { return age >= MIN_AGE && at > 0 ? age + Math.max(0, Math.floor((Date.now() - at) / 31557600000)) : age || 0; }
+function ageNow(rec) { return !rec ? 0 : rec.blocked ? rec.age || 0 : yearsOn(rec.age, rec.at); }
+/* and as the parent gave it, with the PIN: kept in the same record */
+function kidNow(rec) { return rec && rec.kid ? yearsOn(rec.kid.age, rec.kid.at) : 0; }
 const TEEN_ONLY = new Set(['/post', '/post/reply', '/friends/add', '/friends/accept', '/groups/create', '/groups/join',
   '/academy/publish', '/academy/buy', '/academy/free', '/academy/rate', '/academy/profile/save', '/academy/consent']);
 const LOCKABLE = ['ai', 'academy', 'games', 'community', 'editor'];
@@ -2081,7 +2088,7 @@ async function teachStanding(env, code, key) {
   let consent = await env.DB.get('teach:' + code, 'json');
   if (consent && consent.by !== 'pin') consent = null;     /* given before it needed a parent */
   const cert = validKey(key) ? await env.DB.get('certof:' + key, 'json') : null;
-  const age = consent ? cleanAge(consent.age) : 0;
+  const age = consent ? Math.min(19, yearsOn(cleanAge(consent.age), consent.at)) : 0;
   const proof = await ageProof(env, code);
   const stats = await teacherStats(env, code);
   /* A PARENT SAYING SIXTEEN IS NOT PROOF OF SIXTEEN. It is enough to publish
@@ -2736,7 +2743,7 @@ async function handle(request, env, ctx, tally) {
         if (TEEN_ONLY.has(path) && !(rec && rec.age)) {
           return json({ error: 'age_needed', detail: 'Answer the age question on NovaClip first, then try again.' }, 403);
         }
-        if (TEEN_ONLY.has(path) && rec.age >= ADULT_AGE) {
+        if (TEEN_ONLY.has(path) && ageNow(rec) >= ADULT_AGE) {
           return json({ error: 'adult', why: 'Community, groups, friends and the Academy are for teen creators (13-18). '
                         + 'The editor and the AI tools are all yours.' }, 403);
         }
@@ -2780,7 +2787,9 @@ async function handle(request, env, ctx, tally) {
       const key = String(body.key || '');
       if (code && key) {
         const owner = await env.DB.get('code:' + code);
-        if (owner && owner === key) { await env.DB.delete('minor:' + code); await setBarred(env, code, false); account = true; }
+        if (owner && owner === key) {
+          const was = await env.DB.get('minor:' + code, 'json');      /* what the parent said stays */
+          if (was && was.kid) await env.DB.put('minor:' + code, JSON.stringify({ kid: was.kid })); else await env.DB.delete('minor:' + code); await setBarred(env, code, false); account = true; }
       }
       return json({ ok: true, account: account });
     }
@@ -3782,20 +3791,15 @@ async function handle(request, env, ctx, tally) {
          answer does not lift it: that would be the retry button the age gate
          deliberately does not have, moved to where nobody can see it. */
       if (had && had.blocked) return json({ ok: true, blocked: true, locked: true });
-      /* NOR CAN AN ADULT ACCOUNT ARGUE ITSELF YOUNGER. The same rule the other
-         way round: once an account has said 19 or over, saying 15 later does
-         not open the teen spaces. A real mistake is fixed the way a wrong
-         under-13 is — a report, and a one-time pass from a person. */
-      if (had && had.age === age) return json({ ok: true, blocked: false, adult: age >= ADULT_AGE, same: true });
-      if (had && had.age >= ADULT_AGE && age < had.age) return json({ ok: true, blocked: false, adult: true, locked: true });
-      /* TWO SECOND THOUGHTS, THEN ONE A MONTH. Nobody's age changes more often, and
-         14, 15, 14, 15 from a script was a write each time. An answer that bars or
-         that says adult is never made to wait. */
-      const again = had ? (had.n || 0) + 1 : 0;
-      if (again > 2 && age >= MIN_AGE && age < ADULT_AGE && Date.now() - (had.at || 0) < 30 * 86400000)
-        return json({ ok: true, blocked: false, adult: had.age >= ADULT_AGE, locked: true });
+      /* AN ACCOUNT THAT HAS AN AGE KEEPS IT. What arrives here is the answer of a browser,
+         and that browser may be a parent's or a brother's: signing in on it made a child of
+         14 an adult for good. It works both ways, so an adult does not get younger either. A
+         real mistake is put right by a parent with the PIN (/parent/kid-age) or by a report
+         and a one-time pass. An answer under 13 always counts. */
+      const have = ageNow(had);
+      if (have && age >= MIN_AGE) return json({ ok: true, blocked: false, adult: have >= ADULT_AGE, age: have, same: age === have });
       await env.DB.put('minor:' + code, JSON.stringify({
-        age, blocked: age < MIN_AGE, at: Date.now(), n: again
+        age, blocked: age < MIN_AGE, at: Date.now(), kid: (had && had.kid) || undefined
       }));
       if (age < MIN_AGE) await setBarred(env, code, true);
       return json({ ok: true, blocked: age < MIN_AGE, adult: age >= ADULT_AGE });
@@ -4123,7 +4127,8 @@ async function handle(request, env, ctx, tally) {
         rotate: await mustRotate(env, code),
         now: Date.now(),                   /* quiet hours do not go by the device's clock */
         blocked: !!(minor && minor.blocked),
-        age: minor ? minor.age : 0,
+        age: ageNow(minor),
+        kidAge: kidNow(minor),
         rules: rules || null,
         hasPin: !!(await env.DB.get('rpin:' + code)),
         /* WHAT THEY PAID FOR, ON WHATEVER DEVICE THEY SIGN IN FROM. This is
@@ -4288,12 +4293,33 @@ async function handle(request, env, ctx, tally) {
       /* WHOSE ACCOUNT IS THIS? A parent on their own phone was making rules for
          themselves and being told it had worked. A child's account has said an
          age from 13 to 18. */
-      const age = ((await env.DB.get('minor:' + g.code, 'json')) || {}).age || 0;
+      const rec = await env.DB.get('minor:' + g.code, 'json'), age = kidNow(rec) || ageNow(rec);
       if (!(age >= 13 && age < 19) && body.sure !== true) {
         return json({ error: 'not_child', age, detail: age ? 'this account belongs to somebody of ' + age : 'nobody has used this account as a child yet' }, 409);
       }
       await env.DB.put('rules:' + g.code, JSON.stringify(rules));
       return json({ ok: true, rules });
+    }
+
+    /* HOW OLD THE CHILD IS, FROM THE PARENT. It was kept in the one browser it was typed in,
+       so on the child's phone the child's own answer decided. `fix` also corrects the
+       account's age, for when a wrong one got onto it. The PIN needs a confirmed address, and
+       an account barred for being under 13 stays barred. */
+    if (path === '/parent/kid-age' && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      const no = await parentOnly(env, g.code, body);
+      if (no) return no;
+      const age = parseInt(body.age, 10), fix = body.fix === true;
+      if (!(age >= MIN_AGE && age <= (fix ? 18 : 99))) return json({ error: 'the age has to be 13 or over' }, 400);
+      const rec = (await env.DB.get('minor:' + g.code, 'json')) || {};
+      if (kidNow(rec) !== age || (fix && ageNow(rec) !== age)) {
+        if (await rateLimited(env, 'kidage:' + g.code, 3000)) return json({ error: 'slow down' }, 429);
+        if (kidNow(rec) !== age) rec.kid = { age, at: Date.now() };
+        if (fix) { rec.age = age; rec.at = Date.now(); rec.blocked = false; }
+        await env.DB.put('minor:' + g.code, JSON.stringify(rec));
+      }
+      return json({ ok: true, kidAge: age, age: ageNow(rec) });
     }
 
     /* ---------- a gift is one gift ----------
