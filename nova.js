@@ -6460,8 +6460,8 @@ function ncRenderHist(el) {
       '<div class="nc-hist-row">' +
         '<div class="nc-hist-meta">' + ncEscape(r.where) +
           (r.at ? ' <span>' + ncEscape(ncAgo(r.at)) + '</span>' : '') + '</div>' +
-        '<div class="nc-hist-q">' + ncEscape(r.q) + '</div>' +
-        (r.a ? '<div class="nc-hist-a">' + ncEscape(r.a) + '</div>' : '') +
+        '<div class="nc-hist-q" translate="no">' + ncEscape(r.q) + '</div>' +
+        (r.a ? '<div class="nc-hist-a" translate="no">' + ncEscape(r.a) + '</div>' : '') +
       '</div>').join('');
   const clear = el.querySelector('.nc-hist-clear');
   if (clear) clear.addEventListener('click', function () {

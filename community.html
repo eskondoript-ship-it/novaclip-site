@@ -481,7 +481,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         : '<button class="mini" type="button" data-rrep="' + esc(r.id) + '" data-in="' + id + '">Report</button>') + '</div>').join('')
       : '<p>' + L('No replies yet. Say something kind or useful.', 'Belum ada balasan. Tulis sesuatu yang baik atau berguna.') + '</p>') + '</div>' +
       (list.length >= REPLIES_MAX ? '<p>' + L('This post has ' + REPLIES_MAX + ' replies, which is as many as one post can hold.', 'Postingan ini sudah punya ' + REPLIES_MAX + ' balasan, dan itu batasnya.') + '</p>'
-        : '<textarea rows="2" maxlength="' + REPLY_MAX + '" data-to="' + id + '" aria-label="' + L('Write a reply', 'Tulis balasan') + '" placeholder="' + L('Write a reply', 'Tulis balasan') + '">' + esc(d) + '</textarea>' +
+        : '<textarea translate="no" rows="2" maxlength="' + REPLY_MAX + '" data-to="' + id + '" aria-label="' + L('Write a reply', 'Tulis balasan') + '" placeholder="' + L('Write a reply', 'Tulis balasan') + '">' + esc(d) + '</textarea>' +
           '<div class="row"><button class="go" type="button" data-rsend="' + id + '">' + L('Send reply', 'Kirim balasan') + '</button><span class="left">' + left(d.length) + '</span></div>') + '</div>';
   }
   /* Drawn again with what is being typed still in the boxes, and the keyboard where it was. */
@@ -588,6 +588,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     room = opt ? id : 'main';
     $('room').value = room;
     $('feedTitle').textContent = opt ? opt.textContent : 'Everyone';
+    $('feedTitle').translate = room === 'main';
     $('feedSub').textContent = room === 'main'
       ? 'Anyone on NovaClip can read this.'
       : 'Only people in this group can read or post here.';
@@ -607,7 +608,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 
       $('reqs').innerHTML = out.requests.length ? out.requests.map(f =>
         '<div class="fr"><span class="face">' + faceOf(f.face) + '</span>' +
-        '<span class="nm">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
+        '<span class="nm" translate="no">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
         '<button class="mini" data-ok="' + esc(f.id) + '">Accept</button>' +
         '<button class="mini bad" data-no="' + esc(f.id) + '">Ignore</button>' +
         '<button class="mini" data-rq="' + esc(f.id) + '">Report</button></div>').join('')
@@ -615,7 +616,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 
       $('friends').innerHTML = out.friends.length ? out.friends.map(f =>
         '<div class="fr"><span class="face">' + faceOf(f.face) + '</span>' +
-        '<span class="nm">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
+        '<span class="nm" translate="no">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
         '<button class="mini bad" data-rm="' + esc(f.id) + '">Remove</button></div>').join('')
         : '<div class="empty">Nobody yet. Swap friend codes with someone you know.</div>';
 
@@ -759,7 +760,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       /* The room picker is rebuilt from the groups you are actually in, so it
          can never offer a feed the server would refuse you. */
       $('room').innerHTML = '<option value="main">Everyone</option>' +
-        out.groups.map(g => '<option value="g-' + esc(g.id) + '">' + esc(g.name) + '</option>').join('');
+        out.groups.map(g => '<option value="g-' + esc(g.id) + '" translate="no">' + esc(g.name) + '</option>').join('');
       /* The open group may be gone: left on another device, closed, or somebody was taken out. */
       if (out.groups.some(g => 'g-' + g.id === room) || room === 'main') $('room').value = room;
       else { setRoom('main'); say('postSay', 'wait', 'You are not in that group any more.', ' This is the feed everybody can read.'); }

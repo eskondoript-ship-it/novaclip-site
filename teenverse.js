@@ -120,6 +120,8 @@
 
   /* ---- helpers ----------------------------------------------------------- */
   function esc(t) { return window.ncEscape(t); }
+  /* What a person wrote is not one of our labels: "Rain" stays Rain in every language. */
+  function own(t) { return "<span translate='no'>" + esc(t) + '</span>'; }
   function ls(k, d) { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } }
   function set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function server() { try { return typeof ncServer === 'function' ? ncServer() : ''; } catch (e) { return ''; } }
@@ -356,10 +358,10 @@
     return (
       "<div class='tv-thread' data-th='" + esc(p.id) + "'>" +
         (list.length ? list.map(function (r) {
-          return "<div class='tv-reply'><div class='rh'><b>" + esc(r.name || L('Someone', 'Seseorang')) + '</b>' +
+          return "<div class='tv-reply'><div class='rh'><b translate='no'>" + esc(r.name || L('Someone', 'Seseorang')) + '</b>' +
             (r.mine ? "<span class='tv-chip'>" + L('YOU', 'KAMU') + '</span>' : r.op ? "<span class='tv-chip'>" + L('WROTE THE POST', 'PENULIS POSTINGAN') + '</span>' : '') +
             "<span class='when'>" + ago(r.at) + '</span></div>' +
-            "<p>" + esc(r.text || '') + '</p>' +
+            "<p translate='no'>" + esc(r.text || '') + '</p>' +
             "<div class='ra'>" +
               (r.mine ? "<button type='button' data-rdel='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>" + L('Delete', 'Hapus') + '</button>' : '') +
               "<button type='button' data-rflag='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>" + L('Report', 'Laporkan') + '</button>' +
@@ -370,7 +372,7 @@
                                    'Postingan ini sudah punya ' + REPLIES_MAX + ' balasan, dan itu batasnya. Buat postingan baru untuk melanjutkan.') + '</p>'
           : "<div class='tv-replybox'>" +
               "<label class='tv-sr' for='tvR" + esc(p.id) + "'>" + L('Write a reply', 'Tulis balasan') + '</label>' +
-              "<textarea id='tvR" + esc(p.id) + "' rows='2' maxlength='" + REPLY_MAX + "' data-rt='" + esc(p.id) +
+              "<textarea translate='no' id='tvR" + esc(p.id) + "' rows='2' maxlength='" + REPLY_MAX + "' data-rt='" + esc(p.id) +
                 "' placeholder='" + L('Write a reply', 'Tulis balasan') + "'>" + esc(draft) + '</textarea>' +
               "<div class='row'><span class='left' data-rc='" + esc(p.id) + "'>" + left(draft.length) + '</span>' +
               "<button class='tv-btn tv-btn-mag' type='button' data-rs='" + esc(p.id) + "'>" + L('Send reply', 'Kirim balasan') + '</button></div>' +
@@ -391,19 +393,19 @@
         "<div class='body'>" +
           "<div class='top'><div class='who'>" +
             "<span class='av'>" + avatarOf(p) + '</span>' +
-            "<div><div class='nm'><b>" + esc(p.name || 'Someone') + '</b>' +
+            "<div><div class='nm'><b translate='no'>" + esc(p.name || L('Someone', 'Seseorang')) + '</b>' +
               (mine ? "<span class='tv-chip'>YOU</span>" : '') + '</div>' +
               "<div class='meta'><span>" + ago(p.at) + '</span>' +
-              (p.club ? "<span>•</span><span style='color:var(--tv-magenta);font-weight:700'>" +
+              (p.club ? "<span>•</span><span style='color:var(--tv-magenta);font-weight:700' translate='no'>" +
                         esc(p.club) + '</span>' : '') + '</div>' +
             '</div></div>' +
             "<span class='tv-chip grey'>" + esc(p.channel || 'general') + '</span>' +
           '</div>' +
-          (p.title ? '<h3>' + esc(p.title) + '</h3>' : '') +
-          "<p class='txt'>" + esc(p.text || '') + '</p>' +
+          (p.title ? "<h3 translate='no'>" + esc(p.title) + '</h3>' : '') +
+          "<p class='txt' translate='no'>" + esc(p.text || '') + '</p>' +
           ((p.tags || []).length
             ? "<div class='tags'>" + p.tags.map(function (t) {
-                return "<button type='button' data-tag='" + esc(t) + "'>#" + esc(t) + '</button>';
+                return "<button type='button' translate='no' data-tag='" + esc(t) + "'>#" + esc(t) + '</button>';
               }).join('') + '</div>'
             : '') +
           "<div class='bar'><div class='l'>" +
@@ -506,7 +508,7 @@
               "cursor:pointer;padding:8px 0;text-align:left;color:inherit'>" +
               "<span style='font-size:22px;padding:4px;background:#000;border-radius:8px;" +
               "border:1px solid var(--tv-n800)'>" + (c.icon || '🎯') + '</span>' +
-              "<span><b style='display:block;font-size:13px;color:var(--tv-ink)'>" + esc(c.name) + '</b>' +
+              "<span><b style='display:block;font-size:13px;color:var(--tv-ink)' translate='no'>" + esc(c.name) + '</b>' +
               "<span class='tv-mono'>" + people(c) + '</span></span></button>';
           }).join('')
         : "<p class='none'>No clubs yet. Start one from the Clubs tab.</p>") + '</div></div>';
@@ -545,7 +547,7 @@
     return "<div class='tv-widget'><div class='hd'>" + I.flame + '<h3>Trending tags</h3></div>' +
       "<div class='in'>" + (top.length
         ? "<div style='display:flex;flex-wrap:wrap;gap:6px'>" + top.map(function (t) {
-            return "<button class='tv-chip grey' type='button' data-tag='" + esc(t) + "' " +
+            return "<button class='tv-chip grey' type='button' translate='no' data-tag='" + esc(t) + "' " +
                    "style='cursor:pointer'>#" + esc(t) + ' ' + counts[t] + '</button>';
           }).join('') + '</div>'
         : "<p class='none'>Tags show up here once posts start using them.</p>") + '</div></div>';
@@ -574,7 +576,7 @@
               "<div style='display:flex;align-items:center;gap:12px;margin-bottom:10px'>" +
               "<span style='font-size:30px'>" + (c.icon || '🎯') + '</span>' +
               "<div><h3 style='font-family:var(--tv-head);font-weight:900;text-transform:uppercase;" +
-              "font-size:15px;color:var(--tv-ink)'>" + esc(c.name) + '</h3>' +
+              "font-size:15px;color:var(--tv-ink)' translate='no'>" + esc(c.name) + '</h3>' +
               "<span class='tv-mono'>" + people(c) + '</span></div></div>' +
               /* The code is the only way in, and this page never showed it. */
               "<p style='font-size:13px;color:var(--tv-n300);line-height:1.6;margin:0 0 14px'>" +
@@ -718,7 +720,7 @@
         "background:" + (g.done ? 'var(--tv-green)' : 'transparent') + ";color:#000;font-weight:900;" +
         "font-size:12px;line-height:1'>" + (g.done ? '✓' : '') + '</button>' +
         "<span style='flex:1;min-width:0;font-size:13px;color:" +
-        (g.done ? 'var(--tv-n500);text-decoration:line-through' : 'var(--tv-ink)') + "'>" + esc(g.t) + '</span>' +
+        (g.done ? 'var(--tv-n500);text-decoration:line-through' : 'var(--tv-ink)') + "' translate='no'>" + esc(g.t) + '</span>' +
         "<button type='button' data-del='" + i + "' style='background:none;border:0;cursor:pointer;" +
         "color:var(--tv-n500);font-size:16px'>×</button></div>";
     }).join('');
@@ -805,7 +807,7 @@
      words of the post (`reText`) come from a newer server. */
   function whereOf(r) {
     var out = [];
-    if (r.re) out.push(r.reText ? L('Reply to:', 'Balasan untuk:') + ' \u201C' + esc(r.reText) + '\u201D' : L('This is a reply under a post.', 'Ini balasan di bawah sebuah postingan.'));
+    if (r.re) out.push(r.reText ? L('Reply to:', 'Balasan untuk:') + ' \u201C' + own(r.reText) + '\u201D' : L('This is a reply under a post.', 'Ini balasan di bawah sebuah postingan.'));
     if (/^g-/.test(r.room || '')) out.push(L('Written in a group.', 'Ditulis di dalam grup.'));
     return out.map(function (x) { return "<p style='white-space:pre-wrap'>" + x + '</p>'; }).join('');
   }
@@ -824,9 +826,9 @@
                   (r.state !== 'open' ? ' done' : '') + "'>" +
                   "<div class='l'><b>" + esc(KINDS[r.kind] ? KINDS[r.kind] + ' \u00b7 ' : '') + (r.kind === 'danger' ? L('Somebody may be in danger', 'Seseorang mungkin dalam bahaya') : esc(r.reason)) +
                     (r.count > 1 ? " <span class='tv-count'>×" + r.count + '</span>' : '') + '</b>' +
-                    (r.note ? '<p>' + esc(r.note) + '</p>' : '') +
+                    (r.note ? "<p translate='no'>" + esc(r.note) + '</p>' : '') +
                     whereOf(r) +
-                    (r.text ? "<p style='white-space:pre-wrap'>\u201C" + esc(r.text) + '\u201D' + (r.name ? ' \u2014 ' + esc(r.name) : '') + '</p>' : '') +
+                    (r.text ? "<p style='white-space:pre-wrap'>\u201C" + own(r.text) + '\u201D' + (r.name ? ' \u2014 ' + own(r.name) : '') + '</p>' : '') +
                     (r.seen ? "<p class='none' style='white-space:pre-wrap'>" + L('Stopped because of how it reads after what they wrote before:', 'Ditahan karena terbaca begini setelah pesan mereka sebelumnya:') + ' \u201C' + esc(r.seen) + '\u201D</p>' : '') +
                     (r.kind === 'danger' && r.state === 'open' ? "<p class='none'>" + L('It was not posted. They saw the numbers to call and were told a moderator reads this. If it is serious, call the child helpline or the police and say what is written here.', 'Ini tidak diposting. Penulisnya melihat nomor bantuan dan diberi tahu bahwa moderator membaca ini. Kalau serius, telepon SAPA 129 atau polisi dan sampaikan apa yang tertulis di sini.') + '</p>' : '') +
                     (r.paused ? "<p class='none'>" + L('This was the third time, so posting is paused for them.', 'Ini yang ketiga kali, jadi mereka tidak bisa posting untuk sementara.') + '</p>' : '') +
