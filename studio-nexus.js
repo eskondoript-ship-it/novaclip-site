@@ -22,7 +22,7 @@
   'use strict';
   if (window.NX) return;
 
-  var D = { uploads: [], upErr: '', days: 28, yta: null };
+  var D = { uploads: [], upErr: '', days: 28, yta: null, more: null };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return window.ncEscape(s); }
@@ -120,7 +120,11 @@
   function videosDraw() {
     var grid = $('nxoGrid');
     if (!grid) return;
-    var ups = D.uploads || [];
+    var ups = D.uploads || [], foot = $('nxoNote'), m = D.more;
+    /* how much of the channel is in this list, when it is not all of it */
+    if (foot) foot.textContent = !m || !ups.length ? '' : m.busy ? 'Loading the older videos…'
+      : m.stopped === 'error' ? 'The older videos did not load. These are the newest ' + ups.length + ' of ' + m.all + '.'
+      : 'These are the newest ' + ups.length + ' of ' + m.all + ' videos.';
     if (!ups.length) {
       grid.innerHTML = '<p class="nxo-empty">' + noVideos() + '</p>';
       return;
@@ -281,6 +285,7 @@
         retainFor = null;
         if (open('nxVideos')) videosBoot();
         if (open('nxRetainBox')) retentionBoot();
+      } else if (ctx && ctx.more !== undefined) { if (open('nxVideos')) videosDraw();
       } else if (wasDays !== D.days && pick && pick.value && open('nxRetainBox')) retention(pick.value);
     },
     select: select

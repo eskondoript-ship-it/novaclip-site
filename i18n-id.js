@@ -1719,6 +1719,7 @@
  "🚗 Vehicles": "🚗 Kendaraan",
  "Lessons you have": "Pelajaran yang kamu punya",
  "Put it back": "Pasang lagi",
+ "Loading the older videos…": "Memuat video yang lebih lama…",
  "Ask the AI to repair it": "Minta AI memperbaikinya",
  "It has a mistake in it": "Ada kesalahan di dalamnya",
  "In line": "Di baris",
@@ -2605,6 +2606,8 @@
     { re: new RegExp("^Too many wrong tries\\. Try again in (\\d+) minutes\\. A parent does not have to wait: .*$"), id: "Terlalu banyak percobaan salah. Coba lagi dalam $1 menit. Orang tua tidak perlu menunggu: “Lupa PIN?” di Dasbor Keluarga mengirim kode lewat email yang membukanya sekarang." },
     { re: new RegExp("^(\\d{4}-\\d\\d-\\d\\d) \u2014 (\\d+) min$"), id: "$1 — $2 mnt" },
     /* Studio's numbers */
+    { re: new RegExp("^The older videos did not load\\. These are the newest (\\d+) of (\\d+)\\.$"), id: "Video yang lebih lama tidak bisa dimuat. Ini $1 yang terbaru dari $2." },
+    { re: new RegExp("^These are the newest (\\d+) of (\\d+) videos\\.$"), id: "Ini $1 video terbaru dari $2." },
     { re: new RegExp("^last (\\d+) days$"), id: "$1 hari terakhir" },
     { re: new RegExp("^Straight from your channel, for the (\\d+) days ending yesterday\\. Today is left out because it is still counting\\.$"), id: "Langsung dari channel-mu, untuk $1 hari sampai kemarin. Hari ini tidak dihitung karena masih berjalan." },
     { re: new RegExp("^No views in the last (\\d+) days, so there is nothing to chart yet\\. Upload something and come back\\.$"), id: "Tidak ada tayangan dalam $1 hari terakhir, jadi belum ada grafiknya. Unggah sesuatu lalu kembali." },
