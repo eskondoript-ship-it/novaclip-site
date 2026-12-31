@@ -1471,6 +1471,11 @@ function pdScanSave(n, checked) {
   } catch (e) {}
   pdScanBadge();
 }
+/* Said under a scan that read nothing, so that an old warning is not lost sight of. */
+function pdScanLast() {
+  let r = null; try { r = JSON.parse(localStorage.getItem('nc_scan_last') || 'null'); } catch (e) {}
+  return r && r.checked ? '<div class="notice"><span>The last scan that worked was on ' + new Date(r.at).toLocaleDateString() + ': ' + r.n + ' of ' + r.checked + ' flagged.</span></div>' : '';
+}
 function pdScanBadge() {
   let n = 0;
   try {
@@ -1948,10 +1953,19 @@ function ncEsc(t) { return window.ncEscape(t); }
 function tokenOK() { try { const s = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null'); if (s && s.exp > Date.now()) return s.t; } catch (e) {} return null; }
 /* Throws with YouTube's own reason attached, so a failure can be reported as
    the thing that happened rather than as a shrug. */
+/* YouTube that does not answer left the scan on "Scanning…" for ever. A request
+   gets fifteen seconds; after one that got nothing the rest are not sent. */
+let ytSilent = false;
 async function yt(url, tok) {
-  const r = await fetch('https://www.googleapis.com/youtube/v3/' + url, { headers: { Authorization: 'Bearer ' + tok } });
-  let d = {};
-  try { d = await r.json(); } catch (e) {}
+  const quiet = () => Object.assign(new Error('YouTube did not answer'), { silent: true });
+  if (ytSilent) throw quiet();
+  const stop = new AbortController(), t = setTimeout(() => { ytSilent = true; stop.abort(); }, window.NC_YT_WAIT || 15000);
+  let r, d = {};
+  try {
+    r = await fetch('https://www.googleapis.com/youtube/v3/' + url, { headers: { Authorization: 'Bearer ' + tok }, signal: stop.signal });
+    d = await r.json().catch(e => { if (ytSilent) throw e; return {}; });
+  } catch (e) { throw ytSilent ? quiet() : e; }
+  finally { clearTimeout(t); }
   if (!r.ok || d.error) {
     const first = (d.error && d.error.errors && d.error.errors[0]) || {};
     const e = new Error(first.reason || (d.error && d.error.message) || ('HTTP ' + r.status));
@@ -2005,7 +2019,7 @@ async function ncScan() {
   const out = document.getElementById('scanout');
   const tok = tokenOK();
   if (!tok) { out.innerHTML = '<div class="flag">No active YouTube connection in this tab. <a href="analytics.html?allow=comments">Connect YouTube and allow reading comments</a>, then come back here in the same tab. The connection lasts under an hour.</div>'; return; }
-  out.innerHTML = 'Scanning…';
+  out.innerHTML = 'Scanning…'; ytSilent = false;
 
   const notes = [];                 // what went wrong, named rather than swallowed
   const seen = Object.create(null); // the same comment arrives from more than one queue
@@ -2016,8 +2030,12 @@ async function ncScan() {
      amber lines that matter. They are shown when the scan came up empty, which
      is when "a queue went unchecked" is the answer rather than noise. */
   const queueNotes = [];
+  /* YouTube sends only a few of a comment's replies along with it. */
+  const more = Object.create(null);
 
   function take(thread, held) {
+    const has = ((thread.replies && thread.replies.comments) || []).length, of = (thread.snippet && thread.snippet.totalReplyCount) || 0;
+    if (thread.id && of > has) more[thread.id] = { left: of - has, vid: thread.snippet.videoId || '' };
     const parts = [thread.snippet && thread.snippet.topLevelComment]
       .concat((thread.replies && thread.replies.comments) || []).filter(Boolean);
     for (const c of parts) {
@@ -2087,9 +2105,34 @@ async function ncScan() {
         noUploads = true;
       }
     }
+
+    /* The rest of the replies, four hundred at the most: a pile-on happens under
+       one comment, and its first five replies said nothing about the others. */
+    let room = 400, skipped = 0, why = '';
+    for (const id of Object.keys(more)) {
+      const m = more[id], before = read; let page = '';
+      while (room > 0 && !why) {
+        try {
+          const d = await yt('comments?part=snippet&maxResults=100&parentId=' + encodeURIComponent(id) + (page ? '&pageToken=' + encodeURIComponent(page) : ''), tok);
+          room -= Math.max(1, (d.items || []).length);
+          (d.items || []).forEach(c => { if (c.snippet && !c.snippet.videoId) c.snippet.videoId = m.vid; });
+          take({ replies: { comments: d.items || [] } }, false);
+          page = d.nextPageToken || '';
+          if (!page) { m.left = 0; break; }
+        } catch (e) { why = ncWhy(e); }
+      }
+      if (m.left) skipped += Math.max(0, m.left - (read - before));
+    }
+    if (skipped) notes.push(skipped + ' repl' + (skipped === 1 ? 'y was' : 'ies were') + ' not read' + (why ? ' (' + why + ')' : '') + '. Have a look at the longest conversations yourself.');
+    if (ytSilent && !read) throw Object.assign(new Error('YouTube did not answer'), { silent: true });
   } catch (e) {
+    if (e.silent) {
+      out.innerHTML = '<div class="flag"><b>YouTube did not answer, so nothing has been checked.</b> <br><button type="button" class="btn" id="scanAgain" style="width:auto;margin-top:12px">Try again</button></div>' + pdScanLast();
+      document.getElementById('scanAgain').onclick = () => document.getElementById('scanBtn').onclick();
+      return;
+    }
     out.innerHTML = '<div class="flag"><b>Scan failed.</b> ' + ncEsc(ncWhy(e)) +
-      '. <a href="analytics.html?allow=comments">Connect YouTube again</a></div>';
+      '. <a href="analytics.html?allow=comments">Connect YouTube again</a></div>' + pdScanLast();
     return;
   }
 
@@ -2097,7 +2140,8 @@ async function ncScan() {
      number; keeping the harassment itself in local storage would mean the
      child's abuse sitting on the family computer indefinitely, readable by
      anyone who opens the console, for no gain the parent asked for. */
-  pdScanSave(flags.length, read);
+  /* A scan that read nothing knows nothing: it does not wipe an earlier warning. */
+  if (read) pdScanSave(flags.length, read);
   const shown = notes.concat(read ? [] : queueNotes);
   const strange = unread ? '<div class="notice">Comments in an alphabet this scan cannot read: ' + unread + '. Have a look at those yourself.</div>' : '';
   const noteHtml = strange + (shown.length
@@ -2106,6 +2150,7 @@ async function ncScan() {
 
   /* NOT an all-clear. Nothing was read, so nothing is known. */
   if (!read) {
+    const lastly = pdScanLast();
     if (noUploads && !notes.length) {
       out.innerHTML = '<span class="ok">No uploads found — nothing to scan.</span>' + noteHtml;
       return;
@@ -2117,14 +2162,14 @@ async function ncScan() {
     if (scope) {
       out.innerHTML = '<div class="flag"><b>Nothing has been checked yet.</b> The scanner needs your permission to read the comments. ' +
         'Press the button, allow it on Google\'s screen, and you come back here to scan. NovaClip gives the permission back after the scan.' +
-        '<br><a class="btn pink" id="scanAllow" href="analytics.html?allow=comments" style="display:inline-block;margin-top:12px;text-decoration:none">Allow reading comments</a></div>';
+        '<br><a class="btn pink" id="scanAllow" href="analytics.html?allow=comments" style="display:inline-block;margin-top:12px;text-decoration:none">Allow reading comments</a></div>' + lastly;
       return;
     }
     out.innerHTML = '<div class="flag"><b>No comments could be read, so nothing has been checked.</b> ' +
       'That is not the same as finding nothing. ' +
       'Usually it means the videos have no comments yet, or comments are turned off on them. ' +
       '<a href="analytics.html?allow=comments">Connect YouTube again</a>' +
-      '</div>' + noteHtml;
+      '</div>' + lastly + noteHtml;
     return;
   }
   if (!flags.length) {

@@ -16,7 +16,7 @@ const CLOCK = () => { const real = Date.now; window.__ahead = 0; Date.now = () =
 (async () => {
   const r = await rig(), M = r.DB.map, errs = [];
   const base = { nc_consent: 'no', nc_tour_done: '1', nc_category_asked: '1', nc_category: 'gaming', nc_user_age: '15' };
-  const ctx = async (o = {}) => { const c = await r.newCtx({ ip: '1.1.1.' + (1 + Math.floor(Math.random() * 250)), viewport: o.view || { width: 1280, height: 850 }, timezoneId: o.tz || 'Asia/Jakarta' }); await c.addInitScript(CLOCK); if (o.shield) await c.addInitScript(SHIELD, { id: ID, v: VER, settings: RULES }); const p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await seed(p, { ...base, nc_lang: o.lang || 'en', ...(o.ls || {}) }); return [c, p]; };
+  const ctx = async (o = {}) => { const c = await r.newCtx({ ip: '1.1.1.' + (1 + Math.floor(Math.random() * 250)), viewport: o.view || { width: 1280, height: 850 }, timezoneId: o.tz || 'Asia/Makassar' }); await c.addInitScript(CLOCK); if (o.shield) await c.addInitScript(SHIELD, { id: ID, v: VER, settings: RULES }); const p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await seed(p, { ...base, nc_lang: o.lang || 'en', ...(o.ls || {}) }); return [c, p]; };
   const shot = async (p, n) => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/' + n + '.png', fullPage: true }); };
   const text = (p, id) => p.evaluate((id) => (document.getElementById(id) || {}).textContent || '', id);
   let pin = '24680', asked = 0; const pins = (p) => p.on('dialog', (d) => { if (d.type() === 'prompt') { asked++; return d.accept(pin); } return d.accept(); });
@@ -67,7 +67,7 @@ const CLOCK = () => { const real = Date.now; window.__ahead = 0; Date.now = () =
 
     /* EXT-16 */
     const st = () => p.evaluate(() => [getComputedStyle(dash).display !== 'none', getComputedStyle(gate).display !== 'none', PASS, fPin, !!document.getElementById('fShieldPin')]);
-    await p.bringToFront(); await p.evaluate(() => { window.__ahead += 9 * 60000; }); await p.mouse.click(4, 4); const s0 = await st(); check('EXT-16 nine quiet minutes: still open (control)', s0[0] && !s0[1], s0);
+    await p.bringToFront(); await p.mouse.click(4, 4); await p.evaluate(() => { window.__ahead += 9 * 60000; }); await p.mouse.click(4, 4); const s0 = await st(); check('EXT-16 nine quiet minutes: still open (control)', s0[0] && !s0[1], s0);
     await p.evaluate(() => { pdShow('webfilter'); window.__ahead += 11 * 60000; window.__n = window.__got.length; document.querySelector('[data-cat=scams]').checked = false; }); await p.evaluate(() => document.getElementById('fSave').click()); await p.waitForTimeout(500);
     const s1 = await st(); check('EXT-16 after eleven, a press on Save finds a closed door and sends nothing', !s1[0] && s1[1] && !s1[2] && !s1[3] && !(await p.evaluate(() => window.__got.slice(window.__n).some((m) => m.type === 'ncfs-settings'))), s1);
     await open(p); await save(); check('EXT-16 and after the PIN the shield\'s own is asked again', (await st())[4], await text(p, 'shieldState'));
@@ -76,7 +76,7 @@ const CLOCK = () => { const real = Date.now; window.__ahead = 0; Date.now = () =
     await p.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => window.__hid, configurable: true }); window.__hid = true; document.dispatchEvent(new Event('visibilitychange')); window.__ahead += 6 * 60000; window.__hid = false; document.dispatchEvent(new Event('visibilitychange')); }); check('EXT-16 a tab hidden for six minutes is closed', !(await st())[0]);
     await c.close();
 
-    /* SRV-28: child in Jakarta, parent in Riyadh, the same account */
+    /* SRV-28: child in Makassar, parent in Riyadh, the same account */
     M.delete('rules:' + k); const login = { nc_key: u.key, nc_code: u.code };
     const [ck, kid] = await ctx({ ls: login, tz: 'Asia/Makassar' }); await kid.goto(A + 'tools.html'); await kid.waitForTimeout(1200);
     const [cp, par] = await ctx({ ls: login, tz: 'Asia/Riyadh' }); pins(par); await load(par);

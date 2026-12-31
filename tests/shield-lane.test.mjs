@@ -125,3 +125,13 @@ test('NEW-11 the page a parent connects YouTube on is called by the name in the 
   assert.doesNotMatch(read('app.html').replace(/<!--[\s\S]*?-->/g, ''), /Studio/);
   assert.doesNotMatch(PARENT.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''), /in Studio/);
 });
+test('LANG-04 a button named in a sentence has the name that is on the button', () => {
+  const w = { NC_PHRASES: {}, NC_PATTERNS: [] }; w.window = w; vm.runInNewContext(read('i18n-ui.js'), w); vm.runInNewContext(read('i18n-id.js'), w);
+  const all = w.NC_PHRASES, by = new Map(Object.values(all).map((p) => [p.en, p])), wrong = []; let seen = 0;
+  for (const l of ['id', 'pt']) for (const p of by.values()) if (p[l]) for (const m of p.en.matchAll(/["“]([A-Z][^"“”]{2,40})["”]/g)) {
+    const b = by.get(m[1].trim()); if (!b || !b[l]) continue; seen++;
+    if (!p[l].toLowerCase().includes(b[l].toLowerCase())) wrong.push([l, m[1], b[l], p[l].slice(0, 160)]);
+  }
+  assert.deepEqual(wrong, []); assert.ok(seen > 5, 'found ' + seen);
+  assert.equal(by.get('Email me this').pt, 'Enviar-me isto por email');
+});
