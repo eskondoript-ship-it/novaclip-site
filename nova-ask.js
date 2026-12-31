@@ -196,6 +196,7 @@
 
   /* --------------------------------------------------------------------- */
   var el = null, input = null, said = null, busy = false;
+  var asked = 0;   // the question being waited for; closing the card calls it off
 
   function css() {
     if (document.getElementById('nca-css')) return;
@@ -266,6 +267,7 @@
   }
 
   function close() {
+    asked++; busy = false;
     if (!el) return;
     el.classList.remove('on');
     var g = el;
@@ -312,6 +314,7 @@
      send anybody to a page that does not exist. */
   function free() { busy = false; var b = document.getElementById('ncaGo'); if (b) b.disabled = false; }
   function askAI(text) {
+    var mine = ++asked;
     if (typeof window.ncAsk !== 'function') {
       free();
       say('I do not know how to do that one, and the AI is not loaded to ask. Try the rail on the left.', true);
@@ -328,6 +331,9 @@
       'what they asked for, answer exactly: no';
     /* Inside a promise, so that a failure of any kind gives the box back. */
     Promise.resolve().then(function () { return window.ncAsk(prompt, { maxTokens: 12, temperature: 0 }); }).catch(function () { return null; }).then(function (r) {
+      /* The card was closed while this was on its way: whoever closed it is
+         doing something else now, and must not be taken away from it. */
+      if (mine !== asked || !el) return;
       free();
       if (r && r.care) { say(r.err); return; }
       if (!r || r.err) {
