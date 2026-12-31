@@ -175,7 +175,7 @@ a.back { margin-bottom:0; }
           selfie studio and the voice changer all work inside the page. Two things send something, and only when
           you turn them on or press them: asking the AI to look at a clip sends <strong>four still pictures</strong> from it, and
           posting to YouTube sends your video.</li>
-      <li>Almost everything you make is stored <strong>in your own browser</strong>, not on a server.</li>
+      <li>Almost everything you make is stored <strong>in your own browser</strong>, not on a server. If you have an account, the edit itself (cuts, texts, effects) is saved with it.</li>
       <li>We <strong>do not sell anything to anybody</strong>, because we do not hold anything worth selling.</li>
     </ul>
   </div>
@@ -243,8 +243,9 @@ a.back { margin-bottom:0; }
      server, so you never have to hand a key to a web page — and a version of
      this site that asked you to has had that box removed.</p>
   <p>Clearing your browser data deletes all of it from this device. What your account keeps on our
-     server stays there until you delete the account. We have no copy of your videos and projects
-     to restore it from, which is the trade for not holding your information.</p>
+     server stays there until you delete the account. We have no copy of your videos.
+     If you have an account, the edit itself (cuts, texts, effects) is saved with it so that you can
+     open it on another device.</p>
 
   <h2>Accounts, and why they have no name on them</h2>
   <p>An account is made the first time there is something to keep, and not before you have
@@ -379,7 +380,7 @@ a.back { margin-bottom:0; }
     <tr><td>Press <b>“Ask the AI to write the words”</b> in Hype Lab</td><td>Four still frames from that clip, at 512px. Not the video, not the sound, not the filename</td><td>The same worker, and on to Gemini. Nothing is sent unless you press it — measuring the clip, adding the effects and making the music all happen on your device</td></tr>
     <tr><td>Press <b>“Read it”</b> in Text to speech</td><td>Only the words you typed. No audio, no project, no account name</td><td>The same worker, and on to Google’s speech model, which reads them back as a sound file. The worker does not keep the text. Nothing is sent until you press the button — and the Audio editor, where you trim the result, still sends nothing at all</td></tr>
     <tr><td>Check a message with the safety tools</td><td>The text you pasted</td><td>The same worker; card numbers and codes are stripped out before it is sent</td></tr>
-    <tr><td>Your progress is saved</td><td>Your progress and your account's key</td><td>Our Cloudflare Worker (Cloudflare KV storage)</td></tr>
+    <tr><td>Your progress is saved</td><td>Your progress, your edits (cuts, texts, effects and the names of the clips, not the videos) and your account's key</td><td>Our Cloudflare Worker (Cloudflare KV storage)</td></tr>
     <tr><td>Earn a certificate</td><td>The name that goes on it — your connected channel's name, or your display name if you have no channel — together with which certificate it is and the date</td><td>Our Cloudflare Worker, which signs the certificate and keeps that record so the number on it can be checked later. It is the only way a certificate can be told apart from a document somebody typed themselves</td></tr>
     <tr><td>Answering the age question while signed in</td><td>The age you chose on the wheel</td><td>Our Cloudflare Worker, stored against your account. Under 13 the account is closed to NovaClip wherever it signs in — not just in this browser, which is the point: clearing a browser used to clear the answer. A second, older answer does not reopen it</td></tr>
     <tr><td>A parent saves rules, or approves a purchase, with the Family Dashboard PIN</td><td>The daily limit, the quiet hours and your time zone, which parts of NovaClip are switched off, and the <b>PIN</b>, so our server can check it</td><td>The same worker, so the rules apply on every device the account signs in on. It keeps the PIN only as a scramble made with a secret key, and counts wrong guesses: five close it for a while. The PIN is not kept in the browser</td></tr>
