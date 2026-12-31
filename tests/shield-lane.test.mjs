@@ -45,3 +45,26 @@ test('EXT-02 with a right clock the wait holds, and setting the clock back an ho
   s.clock.now -= 3600e3; const w = await save('80513'); assert.ok(w.ok || w.minutes <= 15, JSON.stringify(w));
   s.clock.now += 3600e3 + 61e3; assert.equal((await save('80513')).ok, true);
 });
+
+/* The rules form as the page builds it, on elements that only remember. */
+function form(settings) {
+  const el = {}, get = (id) => el[id] = el[id] || { value: '', checked: false, innerHTML: '', textContent: '', options: [], children: [1], appendChild(o) { this.options.push(o); }, addEventListener(t, f) { (this.on = this.on || {})[t] = f; }, set onclick(f) { this.click = f; } };
+  let plats = [], cats = [];
+  const boxes = (html, k) => [...html.matchAll(new RegExp('data-' + k + "='(\\w+)' (checked)?", 'g'))].map((m) => ({ dataset: { [k]: m[1] }, checked: !!m[2] }));
+  const doc = { getElementById: get, createElement: () => ({}), querySelectorAll: (q) => {
+    if (q === '[data-plat]') { if (get('fPlatforms').seen !== get('fPlatforms').innerHTML) { plats = boxes(get('fPlatforms').seen = get('fPlatforms').innerHTML, 'plat'); } return plats; }
+    if (get('fCats').seen !== get('fCats').innerHTML) cats = boxes(get('fCats').seen = get('fCats').innerHTML, 'cat'); return cats; } };
+  const ctx = { document: doc, NCFilter: F, localStorage: { getItem: () => null, setItem() {} }, SHIELD: { here: false }, pdShieldState: async () => {}, fShieldNote() {}, fFromShield() {}, fSaveShield() {}, console };
+  const at = PARENT.indexOf('function fLoad()');
+  vm.runInNewContext("var FKEY='k', fSettings=null, fShown='', fAsked=null;" + ['fLoad', 'fRender', 'fPlain', 'fCollect', 'fTest', 'fInit'].map((n) => cut(PARENT, n)).join('\n') + (PARENT.includes('function fPresetPick') ? cut(PARENT, 'fPresetPick') + cut(PARENT, 'fPresetTell') : ''), ctx); assert.ok(at > 0);
+  ctx.fSettings = JSON.parse(JSON.stringify(settings)); ctx.fInit();
+  return { ctx, get, set: (id, v) => { get(id).value = v; if (get(id).on && get(id).on.change) get(id).on.change(); }, apply: () => get('fApplyPreset').click(), now: () => JSON.parse(JSON.stringify(ctx.fCollect())), cat: (id, v) => { doc.querySelectorAll('[data-cat]').find((b) => b.dataset.cat === id).checked = v; } };
+}
+const MINE = { ...F.defaults('tween'), enabled: false, block: ['Nasty Channel', 'Bad Guy'], allow: ['Kok Bisa'], platforms: { youtube: true, tiktok: false, instagram: true, twitch: false } };
+test('EXT-12 a preset changes the categories and nothing else', () => {
+  for (const p of ['young', 'tween', 'teen']) for (const s of ['strict', 'normal', 'relaxed']) {
+    const f = form(MINE); f.set('fProfile', p); f.set('fStrict', s); f.apply(); const v = f.now();
+    assert.deepEqual([v.block, v.allow, v.platforms, v.enabled], [MINE.block, MINE.allow, MINE.platforms, false], p + ' ' + s);
+    assert.deepEqual(v.categories, F.presetFor(p, s)); assert.equal(v.profile, p);
+  }
+});

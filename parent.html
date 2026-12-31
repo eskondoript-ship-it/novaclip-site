@@ -2327,8 +2327,10 @@ function fInit() {
   document.getElementById('fCats').addEventListener('change', fTest);
   document.getElementById('fPlatforms').addEventListener('change', fTest);
   document.getElementById('fApplyPreset').onclick = function () {
-    fSettings = NCFilter.defaults(document.getElementById('fProfile').value,
-                                 document.getElementById('fStrict').value);
+    /* The categories and nothing else: the lists, the sites and the switch are the
+       parent's own, and a preset used to empty them without a word. */
+    var s = fCollect();
+    s.categories = NCFilter.presetFor(s.profile, s.strictness);
     fRender();
   };
 
