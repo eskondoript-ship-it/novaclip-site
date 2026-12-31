@@ -1719,6 +1719,7 @@
  "🚗 Vehicles": "🚗 Kendaraan",
  "Lessons you have": "Pelajaran yang kamu punya",
  "Put it back": "Pasang lagi",
+ "The AI is too slow right now, try again in a few minutes. This one was not counted.": "AI-nya sedang terlalu lambat, coba lagi beberapa menit lagi. Yang ini tidak dihitung.",
  "How long people watch is not public, so it is not here. Connect your channel under Analytics to see it.": "Berapa lama orang menonton tidak bersifat publik, jadi tidak ada di sini. Hubungkan channel-mu di Analitik untuk melihatnya.",
  "Open Analytics": "Buka Analitik",
  "This channel has no public videos yet.": "Channel ini belum punya video publik.",
