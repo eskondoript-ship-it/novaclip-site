@@ -637,6 +637,10 @@
     s.id = STYLE_ID;
     s.textContent = [
       '.ncx{padding:28px 30px 70px;max-width:940px}',
+      /* The bars are spans, and a span has no width to fill. */
+      '.nc-bar-fill{display:block}',
+      /* Over the site's own top bar, and the badge clear of the ×. */
+      '.nc-modal-backdrop{z-index:1200}.nc-modal-head{padding-right:48px}',
       '.ncx:not(.ncx-wide) h1{font-size:1.7rem;font-weight:800;letter-spacing:-.02em;margin:0 0 6px}',
 
       /* ------------------------------------------------------------------
