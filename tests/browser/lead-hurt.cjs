@@ -18,6 +18,8 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
   await p.evaluate(() => (document.getElementById('tvEmptyPost') || document.getElementById('tvHeroPost')).click()); await p.fill('#tvPostText', 'my dad hits me every night');
   await p.evaluate(() => document.getElementById('tvPostGo').click()); await p.waitForSelector('#nccare');
   let k = await card(p); await shot(p, 'hurt-en');
+  const gap = await p.evaluate(() => [...document.querySelectorAll('#nccare a')].map((x) => { const r = document.createRange(); r.selectNodeContents(x); const t = r.getBoundingClientRect(), b = x.getBoundingClientRect(); return Math.round(Math.min(t.left - b.left, b.right - t.right)); }));
+  say(Math.min(...gap) >= 8, 'the words stay clear of the edge of every button', gap);
   say(k.h === 'You deserve to be safe' && /not your fault/.test(k.t) && k.a[0] === 'tel:129' && k.a[1] === 'tel:116111', 'Socials: the card, with numbers that ring', JSON.stringify(k));
   say(k.fits && k.shut && k.wide && k.on === 'tel:129', 'it fits a small phone and the keyboard starts on it', JSON.stringify(k));
   const round = []; for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); round.push(await p.evaluate(() => !!document.activeElement.closest('#nccare'))); }

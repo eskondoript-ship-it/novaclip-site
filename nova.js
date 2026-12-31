@@ -9244,7 +9244,7 @@ function ncCareShow(said, text, about) {
     if (hurt) { w[0] = hurt[0]; w[1] = hurt[2]; w[2] = hurt[3]; }
     el.innerHTML = '<div style="max-width:440px;max-height:calc(100dvh - 40px);overflow:auto;box-sizing:border-box;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:24px;font:16px/1.6 system-ui,sans-serif">' +
       '<h2 id="nccaret" style="margin:0 0 10px;font-size:1.2rem"></h2><p style="margin:0 0 16px"></p>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap"><a target="_blank" rel="noopener" href="https://findahelpline.com" style="flex:1 1 170px;min-height:44px;display:grid;place-items:center;border-radius:12px;background:#00F0FF;color:#04121a;font-weight:700;text-decoration:none"></a>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><a target="_blank" rel="noopener" href="https://findahelpline.com" style="flex:1 1 170px;min-height:44px;box-sizing:border-box;padding:6px 12px;text-align:center;line-height:1.3;display:grid;place-items:center;border-radius:12px;background:#00F0FF;color:#04121a;font-weight:700;text-decoration:none"></a>' +
       '<button type="button" style="flex:1 1 90px;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer"></button></div></div>';
     el.querySelector('h2').textContent = w[0]; el.querySelector('p').textContent = text;
     el.querySelector('a').textContent = w[1]; el.querySelector('button').textContent = w[2];
