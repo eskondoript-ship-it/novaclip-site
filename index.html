@@ -409,6 +409,9 @@ h1 .n,h1 .m{background-size:200% auto}
   html[data-theme="light"] #stars{background:rgba(245,247,251,.82)}
 }
 
+/* On a phone nothing here moves by itself but the typing line, its cursor and the
+   loading dot: thirty small animations together cost more than the page. */
+@media (max-width:760px),(hover:none) and (pointer:coarse){html body *:not(.cursor):not(.bootdot),html body *::before,html body *::after{animation:none!important}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal,.slideL,.slideR{opacity:1;transform:none}#scrollbar,#mouseglow{display:none}}
 
 /* ===== EXTRA 3D + MOTION ===== */
@@ -834,7 +837,10 @@ for (let i = 0; i < 28; i++) {   // 70 stars was 70 animated nodes for decoratio
   s.style.animationDelay = (Math.random()*3)+'s';
   sf.appendChild(s);
 }
-addEventListener('scroll',()=>{ sf.style.transform='translateY('+(scrollY*-0.25)+'px)'; });
+/* Not on a phone: moving a whole layer of stars and three glows for every step
+   of a finger is what made the page stutter. */
+const calm = matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches;
+if (!calm) addEventListener('scroll',()=>{ sf.style.transform='translateY('+(scrollY*-0.25)+'px)'; });
 
 // TYPING CONSOLE (language aware)
 const linesByLang = {
@@ -870,6 +876,7 @@ document.querySelectorAll('.reveal,.slideL,.slideR,.split,.section').forEach(x=>
 
 // SCROLL PROGRESS BAR
 addEventListener('scroll',()=>{
+  if (calm) return;
   const sc = document.documentElement.scrollTop || document.body.scrollTop;
   const h = (document.documentElement.scrollHeight - document.documentElement.clientHeight);
   document.getElementById('scrollbar').style.width = (h>0? (sc/h*100):0) + '%';
@@ -891,7 +898,7 @@ document.querySelectorAll('.card, .tool').forEach(c => {
 });
 
 // PARALLAX on the floating orbs
-addEventListener('scroll', () => {
+if (!calm) addEventListener('scroll', () => {
   const y = window.scrollY;
   const a = document.querySelector('.orb3d.a'), b = document.querySelector('.orb3d.b');
   if (a) a.style.marginTop = (y * 0.12) + 'px';
@@ -927,11 +934,11 @@ const xio = new IntersectionObserver(es=>{es.forEach(e=>{
 xio.observe(document.getElementById('play'));
 
 // ORB PARALLAX
-addEventListener('scroll',()=>{ document.querySelectorAll('.orb').forEach((o,i)=>{ o.style.transform='translateY('+(scrollY*(0.04+i*0.03))+'px)'; }); });
+if (!calm) addEventListener('scroll',()=>{ document.querySelectorAll('.orb').forEach((o,i)=>{ o.style.transform='translateY('+(scrollY*(0.04+i*0.03))+'px)'; }); });
 
 // RISING NEON PARTICLES
 const pcolors=['#00F0FF','#FF2E97','#B6FF3C'];
-for(let i=0;i<18;i++){
+if(!calm)for(let i=0;i<18;i++){
   const p=document.createElement('div');
   p.className='particle';
   const sz=Math.random()*4+2;

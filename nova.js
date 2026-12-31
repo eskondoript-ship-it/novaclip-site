@@ -127,6 +127,42 @@
   (document.head || document.documentElement).appendChild(st);
 })();
 
+/* ============================================================================
+   A PHONE SCROLLS, IT DOES NOT ADMIRE THE WALLPAPER
+   Reported from a phone: "the scrolling is very very laggy everywhere". Measured
+   with a processor six times slower: the home page and Studio drew 8 pictures a
+   second. All of it went into decoration behind the words: glows blurred again
+   for every picture because they move, a grid and a field of stars that never
+   stop, buttons that breathe, and bars that blur whatever passes under them.
+
+   So on a phone the same colours are there and hold still. A glow is a round
+   fade (a mask, drawn once) instead of a live blur. Bars are solid. Nothing here
+   reaches a computer. tests/browser/phone-scroll.cjs keeps it so.
+   ============================================================================ */
+(function () {
+  var st = document.createElement('style');
+  st.id = 'ncPhoneCalm';
+  var glow = 'html body #orbs .orb,html body .nc-orb.nc-orb,html body .tv-hero .g1,html body .tv-hero .g2,html body #nclogo3d .halo';
+  st.textContent = '@media (max-width:760px),(hover:none) and (pointer:coarse){' +
+    glow + '{filter:none !important;animation:none !important;-webkit-mask-image:radial-gradient(closest-side,#000,transparent);mask-image:radial-gradient(closest-side,#000,transparent)}' +
+    'html body.nova .nc-atmosphere.nc-atmosphere::before,html body .nc-atmosphere.nc-atmosphere::before{filter:none !important;animation:none !important}' +
+    'html body .nc-atmosphere.nc-atmosphere::after,html body .nc-hero-title.nc-hero-title,html body::before,' +
+    'html body .grid-floor::before,html body .gridfloor,html body #stars .star,html body .scanline,html body .hero::after,' +
+    'html body h1 .n,html body h1 .m,html body .final .g,html body .stats > div,html body .sec-label .bar,html body .xp-fill::after,' +
+    'html body .btn-primary,html body .btn-primary::before,html body .btn-primary::after{animation:none !important}' +
+    /* the robot moves when it is working, not all day */
+    'html body .ncm:not(.scanning) *{animation:none !important}' +
+    'html body #stars .star{opacity:.5}html body .particle{display:none !important}' +
+    'html body .hero::after{filter:none !important}html body .btn-primary::before{display:none !important}' +
+    'html body #ncbar,html body .nc-topbar.nc-topbar,html body .nc-card.nc-card,html body .card,html body .xpcard,html body .tv-nav,html body #cartbtn{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}' +
+    /* its own layer, and still what the things inside it are placed against */
+    'html body #ncbar{transform:translateZ(0);background:linear-gradient(var(--nc-bar-bg,rgba(10,13,24,.72)),var(--nc-bar-bg,rgba(10,13,24,.72))),#0A0D18}' +
+    'html[data-theme="light"] body #ncbar{background:linear-gradient(var(--nc-bar-bg,#fff),var(--nc-bar-bg,#fff)),#fff}' +
+    'html body .nc-topbar.nc-topbar{background:var(--nc-bg)}' +
+  '}';
+  (document.head || document.documentElement).appendChild(st);
+})();
+
 const THEMES = { 'Dark':['#0E1117','#1E2130','#FAFAFA'], 'Light':['#FFFFFF','#F0F2F6','#111111'], 'Blue':['#0A1A3F','#14295E','#D6E4FF'], 'Red':['#2B0A0A','#4A1414','#FFD6D6'], 'Green':['#0A2B14','#14472A','#D6FFE0'], 'Rainbow':['#1A0A2B','#2B1450','#FFFFFF'], 'Rainy Window':['#0B1016','#161E28','#D8E4F0'] };
 const LANGS = { en:'English', zh:'中文', hi:'हिन्दी', es:'Español', ar:'العربية', fr:'Français', bn:'বাংলা', pt:'Português', ru:'Русский', ur:'اردو', id:'Bahasa Indonesia', de:'Deutsch', ja:'日本語', tr:'Türkçe', ko:'한국어', fa:'فارسی', uk:'Українська', it:'Italiano', pl:'Polski', vi:'Tiếng Việt' };
 const RTL = ["ar", "fa", "ur"];

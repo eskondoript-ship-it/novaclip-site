@@ -192,7 +192,7 @@
   function resize() {
     if (!cv) return;
     var r = cv.getBoundingClientRect();
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    DPR = Math.min(window.devicePixelRatio || 1, few > 1 ? 1 : 2);     /* a faint mark behind the words needs no more */
     W = Math.max(1, r.width); H = Math.max(1, r.height);
     cv.width = Math.round(W * DPR);
     cv.height = Math.round(H * DPR);
@@ -361,17 +361,32 @@
     }
   }
 
+  /* A phone draws twenty pictures a second and turns three times as far in each:
+     the same speed for a third of the work. Between them it asks for nothing,
+     and while a finger scrolls it stops altogether, because the page comes
+     first; half a second after the last step it goes on. */
+  var few = window.matchMedia && matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches ? 3 : 1, later = 0, moving = 0;
+  if (few > 1) window.addEventListener('scroll', function () {
+    if (!moving) stop();
+    clearTimeout(moving);
+    moving = setTimeout(function () { moving = 0; start(); }, 500);
+  }, { passive: true });
+  function next() {
+    if (few === 1) { raf = requestAnimationFrame(frame); return; }
+    clearTimeout(later);
+    later = setTimeout(function () { if (!raf && !moving) raf = requestAnimationFrame(frame); }, 34);
+  }
   function frame() {
     raf = 0;
     if (!visible || resting) return;
     if (drag === null) {
-      rotY += spin + vel;
+      rotY += (spin + vel) * few;
       vel *= 0.94;
       /* A slow nod, so it is not a turntable. */
       rotX = -0.25 + Math.sin(Date.now() / 4200) * 0.13;
     }
     draw();
-    raf = requestAnimationFrame(frame);
+    next();
   }
 
   /* NOBODY IS WATCHING A PAGE THEY HAVE NOT TOUCHED FOR A WHILE. The mark, the
@@ -395,15 +410,15 @@
     wake();
   })();
 
-  function start() { if (!raf && !reduced) raf = requestAnimationFrame(frame); }
-  function stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+  function start() { if (!raf && !reduced && !moving) raf = requestAnimationFrame(frame); }
+  function stop() { clearTimeout(later); if (raf) { cancelAnimationFrame(raf); raf = 0; } }
 
   /* ---------------------------------------------------------------- pointers
      On the window, not on the layer: #nclogo3d is pointer-events:none so the
      hero's buttons keep working, which means it never receives an event of its
      own. Exactly the arrangement the globe used, and for the same reason. */
   function onDown(e) {
-    if (!cv) return;
+    if (!cv || (few > 1 && e.pointerType === 'touch')) return;     /* that finger scrolls */
     var r = cv.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
     drag = { x: e.clientX, y: e.clientY, ry: rotY, rx: rotX };
