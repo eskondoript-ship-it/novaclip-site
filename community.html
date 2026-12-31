@@ -356,6 +356,9 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     s.innerHTML = '<b>' + esc(title) + '</b>' + esc(body || '');
   }
 
+  /* `why` is a sentence, but for the day's limit it is one word and the sentence is in `detail`. */
+  const whyOf = e => (e && ((/\s/.test(e.why || '') && e.why) || e.detail || e.why || (e.error !== 'not_sent' && e.error))) || '';
+
   /* A pause, or somebody who is not all right, gets a card of its own. */
   function handleSuspension(e) { return !!(window.ncNotPosted && ncNotPosted(e)); }
 
@@ -400,7 +403,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     $('posts').querySelectorAll('.del').forEach(b => b.onclick = async () => {
       const here = room;
       try { const left = (await api('/post/delete', { room: here, id: b.dataset.id })).posts; if (here === room) drawPosts(left); }
-      catch (e) { if (!handleSuspension(e)) say('postSay', 'no', 'Could not delete', e.error || ''); }
+      catch (e) { if (!handleSuspension(e)) say('postSay', 'no', 'Could not delete', whyOf(e)); }
     });
     /* A group is where bullying happens out of sight, and it had no way to tell
        anybody. The room goes with the report, so a group post can be found. */
@@ -409,7 +412,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       if (why === null) return;
       b.disabled = true;
       try { await api('/report', { postId: b.dataset.id, room: room, reason: why || 'Not specified' }); b.textContent = 'Reported'; }
-      catch (e) { b.disabled = false; if (!handleSuspension(e)) say('postSay', 'no', 'Could not report it', e.error || ''); }
+      catch (e) { b.disabled = false; if (!handleSuspension(e)) say('postSay', 'no', 'Could not report it', whyOf(e)); }
     });
   }
 
@@ -441,7 +444,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       if (window.logSkill) logSkill('community');
     } catch (e) {
       if (e && e.about === 'hurt') { $('say').value = ''; $('say').oninput(); }
-      if (!handleSuspension(e)) say('postSay', 'no', 'Not posted', e.why || e.detail || e.error || 'The server refused it.');
+      if (!handleSuspension(e)) say('postSay', 'no', 'Not posted', whyOf(e) || 'The server refused it.');
       else say('postSay', 'no', 'Not posted', '');
     }
     $('postBtn').disabled = false;
@@ -464,7 +467,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 
   /* ---- friends ----------------------------------------------------------- */
   /* A list that did not come is not an empty list. */
-  const notNow = e => '<div class="empty">Could not load this. ' + esc((e && (e.why || e.detail || e.error)) || 'Check your connection and open this page again.') + '</div>';
+  const notNow = e => '<div class="empty">Could not load this. ' + esc(whyOf(e) || 'Check your connection and open this page again.') + '</div>';
   async function loadFriends() {
     try {
       const out = await api('/friends', {});
@@ -489,7 +492,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       const wire = (attr, fn) => document.querySelectorAll('[' + attr + ']').forEach(b =>
         b.onclick = async () => {
           try { await fn(b.getAttribute(attr)); loadFriends(); }
-          catch (e) { if (!handleSuspension(e)) say('frSay', 'no', 'Did not work', e.error || ''); }
+          catch (e) { if (!handleSuspension(e)) say('frSay', 'no', 'Did not work', whyOf(e)); }
         });
       wire('data-ok', c => api('/friends/accept', { friend: c }));
       wire('data-no', c => api('/friends/remove', { friend: c }));
@@ -513,7 +516,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         'They will see it next time they open this page. Nothing happens until they accept.');
       loadFriends();
     } catch (e) {
-      if (!handleSuspension(e)) say('frSay', 'no', 'Could not send it', e.error || '');
+      if (!handleSuspension(e)) say('frSay', 'no', 'Could not send it', whyOf(e));
     }
   };
 
@@ -553,7 +556,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
           await api('/groups/leave', { group: b.getAttribute('data-leave') });
           if (room === 'g-' + b.getAttribute('data-leave')) setRoom('main');
           loadGroups();
-        } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not leave', e.error || ''); }
+        } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not leave', whyOf(e)); }
       });
     } catch (e) { if (!handleSuspension(e)) $('groups').innerHTML = notNow(e); }
   }
@@ -570,7 +573,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       say('grSay', 'yes', 'Created — the code is ' + out.id,
         'Give that code to the people you want in it. Up to 40.');
       loadGroups();
-    } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not create it', e.error || ''); }
+    } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not create it', whyOf(e)); }
   };
 
   $('grJoinBtn').onclick = async () => {
@@ -581,7 +584,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       $('grJoin').value = '';
       say('grSay', 'yes', 'Joined', 'Its feed is in the dropdown on the Comments tab.');
       loadGroups();
-    } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not join', e.error || ''); }
+    } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not join', whyOf(e)); }
   };
 
   /* ---- go ---------------------------------------------------------------- */

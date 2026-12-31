@@ -676,6 +676,8 @@
  "Hex iris": "Iris heksagon",
  "Hide": "Sembunyikan",
  "Dismiss": "Abaikan",
+ "That name looks like it belongs to NovaClip or a moderator. Pick another one for the group.": "Nama itu terlihat seperti milik NovaClip atau moderator. Pilih nama lain untuk grupnya.",
+ "That name cannot be used for a group. Pick another.": "Nama itu tidak bisa dipakai untuk grup. Pilih yang lain.",
  "You are not in that group any more.": "Kamu sudah tidak ada di grup itu.",
  "This is the feed everybody can read.": "Ini feed yang bisa dibaca semua orang.",
  "Pause the author": "Jeda penulisnya",

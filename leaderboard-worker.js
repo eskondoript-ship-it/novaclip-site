@@ -1549,6 +1549,9 @@ async function mayRead(env, room, code) {
    this group only. The marks of those who were taken out stay on it (`out`), which
    keeps them from coming back with the same code. */
 const memberMark = async (env, id, code) => (await sha256Hex([env.PEPPER || env.GRANT_SECRET || 'novaclip-unpeppered', 'member', id, code].join('|'))).slice(0, 16);
+/* A group made before its name was asked about like a person's goes by a plain name
+   if it says it is NovaClip's. What is stored is not changed. */
+const groupName = (id, grp) => !grp.staff && staffName(grp.name) ? 'Group ' + id.slice(0, 4) : grp.name;
 /* The code people type is the group's own id until its maker asks for a new one. */
 async function groupByCode(env, v) {
   const typed = String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
@@ -5515,7 +5518,7 @@ async function handle(request, env, ctx, tally) {
       const out = [];
       for (const id of ids) {
         const grp = await env.DB.get('grp:' + id, 'json');
-        if (grp && grp.members.includes(g.code)) out.push({ id, code: grp.code || id, name: grp.name, members: grp.members.length, owner: grp.owner === g.code });
+        if (grp && grp.members.includes(g.code)) out.push({ id, code: grp.code || id, name: groupName(id, grp), members: grp.members.length, owner: grp.owner === g.code });
       }
       return json({ ok: true, groups: out });
     }
@@ -5526,6 +5529,9 @@ async function handle(request, env, ctx, tally) {
       const name = cleanName(body.groupName).slice(0, 24);
       if (!name) return json({ error: 'give it a name' }, 400);
       if (!screen(name).ok) return json({ error: 'not_sent', kind: 'name', why: 'That name cannot be used for a group. Pick another.' }, 400);
+      /* "Joined NovaClip Official" is what the next person would read. */
+      const staff = staffName(name);
+      if (staff && !(await isMod(body))) return json({ error: 'not_sent', kind: 'name', why: 'That name looks like it belongs to NovaClip or a moderator. Pick another one for the group.' }, 400);
       if (await rateLimited(env, 'grp:' + g.code, 5000)) return json({ error: 'slow down a moment' }, 429);
       /* The list keeps thirty, and a thirty-first pushed the oldest off it: that
          group went on existing with nobody able to see it. */
@@ -5536,7 +5542,7 @@ async function handle(request, env, ctx, tally) {
       if (made >= 10) return json({ error: 'you have made 10 groups, which is the most. Leave one of yours first.' }, 400);
       const id = randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 8);
       const as = cleanName(body.name);
-      await env.DB.put('grp:' + id, JSON.stringify({ name, owner: g.code, members: [g.code], ...(await nameStop(body, as) ? {} : { names: { [g.code]: as } }), at: Date.now() }));
+      await env.DB.put('grp:' + id, JSON.stringify({ name, ...(staff ? { staff } : {}), owner: g.code, members: [g.code], ...(await nameStop(body, as) ? {} : { names: { [g.code]: as } }), at: Date.now() }));
       mine.push(id);
       await env.DB.put('mygrp:' + g.code, JSON.stringify(mine));
       return json({ ok: true, id, name });
@@ -5562,7 +5568,7 @@ async function handle(request, env, ctx, tally) {
         await env.DB.put('grp:' + id, JSON.stringify(grp));
       }
       if (!mine.includes(id)) { mine.push(id); await env.DB.put('mygrp:' + g.code, JSON.stringify(mine)); }
-      return json({ ok: true, id, code: grp.code || id, name: grp.name });
+      return json({ ok: true, id, code: grp.code || id, name: groupName(id, grp) });
     }
 
     /* WHO IS READING ALONG. Every member may see the names; only the maker is sent
@@ -5578,7 +5584,7 @@ async function handle(request, env, ctx, tally) {
       for (const p of seen(await env.DB.get('feed:g-' + id, 'json'), await goneNow(env))) { wrote(p); (p.replies || []).forEach((r) => r && !r.hidden && wrote(r)); }
       const members = [];
       for (const m of grp.members) members.push({ name: names[m] || '', ...(m === g.code ? { you: true } : {}), ...(m === grp.owner ? { owner: true } : {}), ...(mine ? { id: await memberMark(env, id, m) } : {}) });
-      return json({ ok: true, name: grp.name, code: grp.code || id, members });
+      return json({ ok: true, name: groupName(id, grp), code: grp.code || id, members });
     }
 
     /* A CODE GOES ROUND. The maker could see a number and do nothing about it: not
