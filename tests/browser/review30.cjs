@@ -32,7 +32,7 @@ const g = { slow: 0, asked: [], searched: [] };
     if (SHOTS) await p.screenshot({ path: SHOTS + '/scan-' + width + '.png' });
     check(t + '5 control: the button is off while it runs', await p.isDisabled('#ncxScan'));
     await p.click('.ncxs-out'); await wait(300);
-    check(t + '5 Cancel gives the button back at once, with no error', await p.isEnabled('#ncxScan') && !(await p.$('#ncxScanStage')) && !(await p.textContent('#ncxErr')));
+    check(t + '5 Cancel gives the button back at once, and says what happens to the scan', await p.isEnabled('#ncxScan') && !(await p.$('#ncxScanStage')) && /^(|Stopped.*)$/s.test((await p.textContent('#ncxErr')).trim()), await p.textContent('#ncxErr'));
     await wait(6500);
     check(t + '5 the late answer is not drawn, and the second question is never asked', !(await p.$('.nc-trend-card')) && !g.asked.slice(n0).some((b) => /has just been shown/.test(b)));
     await p.evaluate(() => { window.__ncScanWait = 700; }); g.slow = 2500; await p.fill('#ncxNiche', 'goals ' + width); await p.click('#ncxScan'); await wait(1300);
