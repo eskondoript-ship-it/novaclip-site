@@ -1272,8 +1272,19 @@
         if (r.about === 'hurt') { S_.drafts[id] = ''; render(); }
         if (window.ncNotPosted && ncNotPosted(r)) return;
         /* The post went while the reply was being written: show what is there now. */
-        if (r.error) { toast(whyOf(r), 'error'); if (/not there/.test(r.error)) load(); return; }
-        S_.drafts[id] = '';
+        if (r.error && /not there/.test(r.error)) {
+          /* Their words are not lost with it: they can be a post of their own. */
+          var t = $('tvPostText'), keep = S_.drafts[id] || text;
+          S_.drafts[id] = '';
+          openCreate();
+          t.value = t.value.trim() ? t.value + '\n\n' + keep : keep;
+          keepPost();
+          toast(L('That post is not there any more. Your reply is here: post it by itself, or copy it.', 'Postingan itu sudah tidak ada. Balasanmu ada di sini: posting sendiri, atau salin.'), 'error');
+          return load();
+        }
+        if (r.error) return toast(whyOf(r), 'error');
+        /* Only what was sent: something may have been typed while it was on its way. */
+        if ((S_.drafts[id] || '').trim() === text) S_.drafts[id] = '';
         takeReplies(r);
         toast(L('Reply sent.', 'Balasan terkirim.'), 'success');
         render();
