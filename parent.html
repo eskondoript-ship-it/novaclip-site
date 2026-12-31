@@ -566,7 +566,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
     <div class='card'>
       <h3><span data-t='par_activity'>Activity overview</span> <small data-t='par_activity_s'>Live from this device's NovaClip usage.</small></h3>
       <div class='stat'><b id='s_pts'>0</b><span data-t='par_pts'>NovaCoins earned</span></div>
-      <div class='stat'><b id='s_chats'>0</b><span data-t='par_chats'>AI chats</span></div>
+      <div class='stat'><b id='s_chats'>0</b><span data-t='par_chats'>AI chats</span> <small>last 30 days</small></div>
       <div class='stat'><b id='s_unlocks'>0</b><span data-t='par_unlocks'>rewards unlocked</span></div>
       <h3 style='margin-top:14px' data-t='par_recent_ai'>Recent AI activity</h3>
       <div class='log' id='actlog'>—</div>
@@ -1297,6 +1297,15 @@ document.addEventListener('visibilitychange', function () {
 });
 setInterval(lockIfLeft, 15000);
 document.getElementById('pdLock').onclick = lockDash;
+/* Questions to the AI in the last thirty days: the count kept for each day, or
+   what is still in the list where that is more (from before there was a count). */
+function aiAsked(hist) {
+  const from = new Date(); from.setDate(from.getDate() - 29); from.setHours(0, 0, 0, 0);
+  let n = 0, kept = 0;
+  try { const d = JSON.parse(localStorage.getItem('nc_ai_days') || '{}'); for (const k in d) if (k >= ncStDay(from)) n += d[k] || 0; } catch (e) {}
+  for (const s in hist) kept += hist[s].filter(x => !x[2] || x[2] >= from.getTime()).length;
+  return Math.max(n, kept);
+}
 function unlock() {
   touchedAt = Date.now(); hiddenAt = 0;
   gate.style.display = 'none'; dash.style.display = 'block';
@@ -1329,15 +1338,15 @@ function unlock() {
   document.querySelectorAll('.wrap > h1, .wrap > .sub').forEach(el => el.style.display = 'none');
   document.getElementById('s_pts').textContent = localStorage.getItem('nc_points') || '0';
   const hist = JSON.parse(localStorage.getItem('nc_history') || '{}');
-  let chats = 0, lines = [];
+  let lines = [];
   /* Replacing "<" alone stops a tag, which is most of it — but this is the
      page a parent reads about someone else's activity, so it uses the same
      full escape as everywhere else rather than a near-miss of one. */
   const esc = t => window.ncEscape(t);
   /* From sixteen: how many, and not a word of what. See ncControlsRelaxed(). */
   const quiet = window.ncControlsRelaxed();
-  for (const s in hist) { chats += hist[s].length; if (!quiet) hist[s].slice(-4).forEach(x => lines.push('<b>' + esc(s) + ':</b> ' + esc(x[0]))); }
-  document.getElementById('s_chats').textContent = chats;
+  for (const s in hist) { if (!quiet) hist[s].slice(-4).forEach(x => lines.push('<b>' + esc(s) + ':</b> ' + esc(x[0]))); }
+  document.getElementById('s_chats').textContent = aiAsked(hist);
   document.getElementById('s_unlocks').textContent = (JSON.parse(localStorage.getItem('nc_unlocked') || '[]')).length;
   document.getElementById('actlog').innerHTML = quiet ? '<span data-t="par_chat16">' + esc(tr('par_chat16')) + '</span>' : lines.length ? lines.join('<br>') : 'No AI chats yet on this device.';
   renderPlans();

@@ -5258,6 +5258,12 @@ function saveHist(subject, q, a) {
     h[key].push([text.slice(0, 300), String(a == null ? '' : a).slice(0, 400), Date.now()]);
     if (h[key].length > 30) h[key] = h[key].slice(-30);
     localStorage.setItem('nc_history', JSON.stringify(h));
+    /* HOW MANY, apart from what. The list above keeps thirty a subject, and the
+       dashboard gave its length as the number asked. Days and numbers only. */
+    const n = JSON.parse(localStorage.getItem('nc_ai_days') || '{}'), today = ncStDay();
+    n[today] = (n[today] || 0) + 1;
+    const days = Object.keys(n).sort(); while (days.length > 40) delete n[days.shift()];
+    localStorage.setItem('nc_ai_days', JSON.stringify(n));
   } catch (e) { /* a full quota is not worth losing the answer over */ }
   refreshPanels();
 }

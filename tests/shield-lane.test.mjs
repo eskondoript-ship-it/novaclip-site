@@ -111,3 +111,12 @@ test('EXT-13 another age ticks its boxes, unless a parent ticked their own', () 
   f.cat('gambling', false); f.set('fProfile', 'young'); assert.equal(f.now().categories.length, 7); assert.match(f.get('fPresetSay').textContent, /have not changed/);
   f.apply(); assert.deepEqual(f.now().categories, F.presetFor('young', 'normal'));
 });
+test('NEW-06 the parent sees how many questions were asked, not how many are kept', () => {
+  const kept = {}, ls = { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = String(v); }, removeItem: (k) => { delete kept[k]; } }, nova = read('nova.js');
+  const ctx = { localStorage: ls, refreshPanels() {} }; vm.runInNewContext(cut(nova, 'ncStDay') + cut(nova, 'saveHist') + cut(PARENT, 'aiAsked'), ctx);
+  const n = () => ctx.aiAsked(JSON.parse(kept.nc_history || '{}'));
+  for (let i = 0; i < 80; i++) ctx.saveHist('Maths', 'q' + i, 'a'); assert.equal(n(), 80);
+  delete kept.nc_history; assert.equal(n(), 80, 'clearing the list does not bring it to 0');
+  kept.nc_ai_days = JSON.stringify({ '2020-01-01': 500 }); assert.equal(n(), 0, 'an old day is not in the last thirty');
+  kept.nc_history = JSON.stringify({ A: [['q', 'a'], ['q', 'a', Date.now()], ['q', 'a', 5]] }); assert.equal(n(), 2, 'the list from before there was a count');
+});
