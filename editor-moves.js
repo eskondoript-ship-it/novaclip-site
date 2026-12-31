@@ -566,6 +566,7 @@
   var REV_MAX = 60;                       /* seconds of source, per clip */
   var SONG_MAX = 600;                     /* the same for a sound clip */
   var revCache = {};                      /* key -> reversed asset id */
+  var revGone = {};                       /* original|from -> how often its copy went, and when */
   var revBusy = {};                       /* clip id -> true */
   var revJobs = {};                       /* key -> promise of asset id */
   var lastEncoder = '';                   /* which encoder made the last reversed copy */
@@ -797,6 +798,10 @@
     if (to - from < .03) return undoFlag('There is nothing there to reverse.');
     var fps = Math.max(24, Math.min(60, Math.round((st.settings && st.settings.fps) || 30)));
     var key = revKey(a.id, from, to, fps);
+    /* Its copy can have been removed from Media since: then it is made again. This
+       used to hand out the file that was gone, watch() below put the original
+       back, and that asked for the same reverse, for ever: the page froze. */
+    if (revCache[key] && !(st.assets || []).some(function (x) { return x.id === revCache[key]; })) delete revCache[key];
     revBusy[c.id] = true;
     var job = revCache[key] ? Promise.resolve(revCache[key]) : (revJobs[key] || (revJobs[key] = (song ? reversedSong(a, from, to) : makeReversed(a, from, to, fps, function (p) {
       toast('Reversing… ' + Math.round(p * 100) + '%', 0);
@@ -848,7 +853,13 @@
       } else if (c.ncRev && !assetOf(st, c)) {
         /* The copy is gone (a reload). If the original is here, make it again. */
         var orig = (st.assets || []).filter(function (a) { return a.id === c.ncRev.assetId; })[0];
-        if (orig && !revBusy[c.id]) { put = put || {}; put[c.id] = { assetId: orig.id, sourceStart: c.ncRev.from, again: true }; }
+        if (orig && !revBusy[c.id]) {
+          /* gone a second time within a few seconds: something takes it away, so stop */
+          var k = orig.id + '|' + c.ncRev.from, was = revGone[k], n = was && Date.now() - was.at < 8000 ? was.n + 1 : 1;
+          revGone[k] = { n: n, at: Date.now() };
+          put = put || {}; put[c.id] = { assetId: orig.id, sourceStart: c.ncRev.from, stop: n > 2 };
+          if (n > 2) toast('That clip could not be reversed: its reversed copy keeps disappearing from Media.', 6000);
+        }
       } else if (!c.ncRev && c.speed && c.speed.reverse && !revBusy[c.id] && (isRealVideo(st, c) || isSound(st, c))) {
         reverseClip(c);
       }
@@ -858,6 +869,7 @@
       var next = st.clips.map(function (c) {
         var p = put[c.id]; if (!p) return c;
         var n = clone(c); n.assetId = p.assetId; n.sourceStart = p.sourceStart; delete n.ncRev;
+        if (p.stop) n.speed = Object.assign({}, n.speed, { reverse: false });
         n.id = uid('clip');                       /* a different file: a new id, as above */
         if (sel === c.id) sel = n.id;
         return n;
