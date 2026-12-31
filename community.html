@@ -434,6 +434,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     } catch (e) {
       if (asked !== room) return;
       if (e && (e.__status === 403 || e.__status === 404) && asked !== 'main') loadGroups();
+      if (e && e.error === 'parent_off') { handleSuspension(e); $('posts').innerHTML = '<div class="empty">' + esc(whyOf(e)) + '</div>'; return; }
       $('posts').innerHTML = '<div class="empty">' + (e && e.__status === 403 ? 'Only people in this group can read it.' : 'Could not reach the server.') + '</div>';
     }
   }

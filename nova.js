@@ -9608,6 +9608,8 @@ window.addEventListener('DOMContentLoaded', () => {
     const b = (e && e.body) || e || {};
     if (b.error === 'suspended') { ncPaused(b); return true; }
     if (b.error === 'care') { ncCareShow(b.lang, b.text, b.about); return true; }
+    /* The server knows a rule of the parent's that this page has not heard yet. */
+    if (b.error === 'parent_off') { try { ncGuardSync(true); } catch (x) {} }
     return false;
   };
   try { ['nc_suspended_until', 'nc_suspend_reason', 'nc_strikes', 'nc_mod_log'].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
@@ -10148,16 +10150,24 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
   setInterval(function () { if (!document.hidden) ncRulesApply(); }, 20000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) ncRulesApply(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { ncRulesApply(); ncRulesAsk(30000); } });
+  /* A LOCK SET WHILE THE PAGE IS OPEN. The rules were asked for when a page opened and
+     never again, so a Community left open stayed open. Asked again on coming back to the
+     page, and every five minutes on the pages a parent can switch off. */
+  let ncAsked = Date.now();
+  function ncRulesAsk(ms) { if (!document.hidden && Date.now() - ncAsked > ms) ncGuardSync(true); }
+  setInterval(function () { for (const k in NC_LOCK_PAGES) if (NC_LOCK_PAGES[k].test(ncPagePath())) return ncRulesAsk(300000); }, 60000);
 
   /* Asks the account what it is: barred, and what the parent has set. Runs on
      every page, quietly, and never blocks the paint — a network that is down
      must not be a site that will not open. */
-  function ncGuardSync() {
+  /* `rules` is for asking again while the page is open: only what is allowed, not the plan. */
+  function ncGuardSync(rules) {
     const key = localStorage.getItem('nc_key'), code = localStorage.getItem('nc_code');
     if (key && !code && ncMayTalk()) { ncNeedAccount().catch(function () {}); return; }
     if (!key || !code || !window.ncApi) return;
     if (!ncMayTalk() && !NC_AGE_EXEMPT.test(ncPagePath())) return;
+    ncAsked = Date.now();
     const post = (path, extra) => ncApi(path, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.assign({ key, code }, extra))
@@ -10198,6 +10208,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       if (st.rules && st.rules.locks && st.rules.locks.ai) localStorage.removeItem('nc_ai_tok');
       ncRulesApply();
+      if (rules === true) return;
       /* The k-ID permissions only apply once a parent is connected, and this
          is one of the two ways one can be: tell kid-gate.js to look again. */
       try { window.dispatchEvent(new CustomEvent('nc-kid-parent')); } catch (e) {}

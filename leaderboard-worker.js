@@ -2080,6 +2080,9 @@ function cleanZone(v) {
 const LOCK_OF = {
   '/post': 'community', '/post/reply': 'community', '/friends/add': 'community', '/friends/accept': 'community',
   '/groups/create': 'community', '/groups/join': 'community',
+  /* Reading as well: a page that was open when the parent switched Community off went
+     on showing it. Leaving a group and taking your own words down are not here. */
+  '/feed': 'community', '/friends': 'community', '/groups': 'community', '/groups/members': 'community',
   '/academy/publish': 'academy', '/academy/buy': 'academy', '/academy/free': 'academy',
   '/academy/rate': 'academy', '/academy/profile/save': 'academy', '/scores': 'games', '/ai/token': 'ai'
 };

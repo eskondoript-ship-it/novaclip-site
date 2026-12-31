@@ -973,6 +973,7 @@
       loadHidden()
     ]).then(function (r) {
       var feed = r[0], groups = r[1];
+      if (feed && feed.error === 'parent_off' && window.ncNotPosted) ncNotPosted(feed);
       if (feed && Array.isArray(feed.posts)) {
         S_.posts = feed.posts.map(function (p) {
           var t = String(p.text || '').split('\n\n');
