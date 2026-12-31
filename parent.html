@@ -318,6 +318,8 @@ html[data-theme="dark"]{
   border-color:color-mix(in srgb, var(--pd-clay) 45%, transparent); }
 .pdpill.off i{ background:var(--pd-clay); animation:none; }
 
+.pdlock{ flex:none; min-height:44px; padding:0 18px; border-radius:999px; border:1px solid var(--pd-mute); background:transparent; color:var(--pd-ink); font:inherit; font-weight:650; cursor:pointer; }
+
 /* ---- the tab strip ---- */
 .pdtabs{ display:flex; gap:3px; overflow-x:auto; padding-bottom:1px;
   scrollbar-width:none; }
@@ -554,6 +556,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
             <span class='pdsub' id='pdSub'>Digital wellbeing and protection for this device.</span>
           </div>
         </div>
+        <button class='pdlock' id='pdLock' type='button'>Lock</button>
       </div>
       <nav class='pdtabs' id='pdTabs' role='tablist' aria-label='Dashboard sections'></nav>
     </header>
@@ -1254,7 +1257,47 @@ function pdMail() {
     } catch (e) { say(e.detail || e.message); }
   };
 }
+/* THE DOOR CLOSES BY ITSELF. A tab a parent forgot was open for whoever came
+   next, with the shield's PIN still in it: ten minutes without a touch, or five
+   out of sight, and the PIN is asked again. The Lock button does it at once. */
+const IDLE_MS = 10 * 60000, AWAY_MS = 5 * 60000;
+let touchedAt = 0, hiddenAt = 0;
+function isOpen() { return dash.style.display === 'block'; }
+function lockDash() {
+  dash.style.display = 'none'; gate.style.display = '';
+  PASS = ''; fPin = ''; document.getElementById('pin').value = '';
+  /* a box for the shield's PIN, with half a PIN in it */
+  if (document.getElementById('fShieldPin')) document.getElementById('shieldState').textContent = '';
+  ['setuponly', 'setuponly2', 'recoverbox'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
+  document.getElementById('pinfield').style.display = 'block';
+  ['pinbtn', 'forgotbtn'].forEach(function (id) { document.getElementById(id).style.display = 'inline-block'; });
+  document.getElementById('pinbtn').textContent = 'Unlock'; gsteps(0);
+  document.querySelectorAll('.wrap > h1, .wrap > .sub').forEach(el => el.style.display = '');
+  scrollTo(0, 0);
+}
+function lockIfLeft() {
+  const now = Date.now(), left = isOpen() && (Math.abs(now - touchedAt) > IDLE_MS || (hiddenAt && Math.abs(now - hiddenAt) > AWAY_MS));
+  if (left) lockDash();
+  return left;
+}
+/* Looked at before the press counts: the first one after a long time closes the
+   door and does nothing else. */
+['pointerdown', 'keydown', 'click', 'input'].forEach(function (ev) {
+  document.addEventListener(ev, function (e) {
+    if (isOpen() && lockIfLeft()) { e.preventDefault(); e.stopPropagation(); return; }
+    touchedAt = Date.now();
+  }, true);
+});
+/* Reading is being here too. */
+document.addEventListener('scroll', function () { if (isOpen() && !lockIfLeft()) touchedAt = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  lockIfLeft(); hiddenAt = 0;
+});
+setInterval(lockIfLeft, 15000);
+document.getElementById('pdLock').onclick = lockDash;
 function unlock() {
+  touchedAt = Date.now(); hiddenAt = 0;
   gate.style.display = 'none'; dash.style.display = 'block';
   /* GREET THE PERSON WHO IS ACTUALLY HERE. The header said "Digital wellbeing
      and protection for this device" to everybody, which is true and says

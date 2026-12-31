@@ -58,7 +58,7 @@ function form(settings) {
   const at = PARENT.indexOf('function fLoad()');
   vm.runInNewContext("var FKEY='k', fSettings=null, fShown='', fAsked=null;" + ['fLoad', 'fRender', 'fPlain', 'fCollect', 'fTest', 'fInit'].map((n) => cut(PARENT, n)).join('\n') + (PARENT.includes('function fPresetPick') ? cut(PARENT, 'fPresetPick') + cut(PARENT, 'fPresetTell') : ''), ctx); assert.ok(at > 0);
   ctx.fSettings = JSON.parse(JSON.stringify(settings)); ctx.fInit();
-  return { ctx, get, set: (id, v) => { get(id).value = v; if (get(id).on && get(id).on.change) get(id).on.change(); }, apply: () => get('fApplyPreset').click(), now: () => JSON.parse(JSON.stringify(ctx.fCollect())), cat: (id, v) => { doc.querySelectorAll('[data-cat]').find((b) => b.dataset.cat === id).checked = v; } };
+  return { ctx, get, set: (id, v) => { get(id).value = v; if (get(id).onchange) get(id).onchange(); if (get(id).on && get(id).on.change) get(id).on.change(); }, apply: () => get('fApplyPreset').click(), now: () => JSON.parse(JSON.stringify(ctx.fCollect())), cat: (id, v) => { doc.querySelectorAll('[data-cat]').find((b) => b.dataset.cat === id).checked = v; } };
 }
 const MINE = { ...F.defaults('tween'), enabled: false, block: ['Nasty Channel', 'Bad Guy'], allow: ['Kok Bisa'], platforms: { youtube: true, tiktok: false, instagram: true, twitch: false } };
 test('EXT-12 a preset changes the categories and nothing else', () => {
