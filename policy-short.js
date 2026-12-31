@@ -306,6 +306,7 @@ vi: { h: 'Bản tóm tắt', n: 'Toàn văn ở bên dưới bằng tiếng Anh,
   window.NC_POLICY_SHORT = S;
 
   function draw() {
+    if (/[?&]en=1/.test(location.search)) return;      /* asked for in English */
     var l = document.documentElement.lang || '', d = S[l.toLowerCase().split('-')[0]];
     var old = document.getElementById('ncshort');
     if (old && old.lang === l) return;

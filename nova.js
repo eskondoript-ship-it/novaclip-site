@@ -5301,6 +5301,22 @@ function ncPagePath() {
 }
 window.ncPagePath = ncPagePath;
 
+/* The privacy page and the terms are a whole page for each language they are in.
+   The top of each sends a reader to theirs while it loads; this does the same when
+   the language is changed with the page open. */
+(function () {
+  const m = /^\/(privacy|terms)(-id|-pt)?\.html$/.exec(ncPagePath());
+  if (!m) return;
+  let was = lang();
+  addEventListener('nc-lang', () => {
+    const l = lang();
+    if (l === was) return;
+    was = l;
+    const to = l === 'id' || (l === 'pt' && m[1] === 'privacy') ? '-' + l : '';
+    if (to !== (m[2] || '') || /[?&]en=1/.test(location.search)) location.replace('/' + m[1] + to + '.html' + location.hash);
+  });
+})();
+
 function ncServer() {
   try {
     /* On a developer's own machine only. On the real site this let a child
