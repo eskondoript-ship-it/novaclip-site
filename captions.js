@@ -171,8 +171,25 @@
   }
 
   /* ------------------------------------------------------------- the words */
+  /* Chinese, Japanese, Thai, Lao, Khmer and Burmese put no space between words,
+     so a line of "four words" was the whole script. There the browser says where
+     a word ends. A piece keeps the space that stood before it, so joining the
+     pieces again gives the text as it was written. */
+  var NOSPACE = /[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/, cutter = null;
+  function split(word) {
+    if (!NOSPACE.test(word)) return [word];
+    var out = [], bits;
+    try { cutter = cutter || new Intl.Segmenter(undefined, { granularity: 'word' }); bits = Array.from(cutter.segment(word), function (x) { return x.segment; }); }
+    catch (e) { bits = Array.from(word).reduce(function (a, c, i) { if (i % 2) a[a.length - 1] += c; else a.push(c); return a; }, []); }
+    bits.forEach(function (b) { if (out.length && !/[\p{L}\p{N}]/u.test(b)) out[out.length - 1] += b; else out.push(b); });
+    return out;
+  }
   function words(script) {
-    return String(script || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    var out = [];
+    String(script || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).forEach(function (w) {
+      split(w).forEach(function (x, i) { out.push(i || !out.length ? x : ' ' + x); });
+    });
+    return out;
   }
 
   /* A SENTENCE IS THE UNIT, NOT A WORD.
@@ -192,73 +209,78 @@
     text.split(/\n+/).forEach(function (para) {
       /* A stop ends a sentence only when a space, a closing quote or the end
          comes after it: "Rp10.000", "7.30" and "novaclip.org" have one inside. */
-      var m = para.match(/(?:[^.!?…]|[.!?…](?=[^\s.!?…"'”’)]))+[.!?…]*["'”’)]*/g) || [];
+      /* The stops of Chinese, Japanese, Hindi, Bengali, Urdu and Arabic end one
+         whatever comes after. */
+      var m = para.match(/(?:[^.!?…。！？｡।॥۔؟]|[.!?…](?=[^\s.!?…。！？｡।॥۔؟"'”’)]))+[.!?…。！？｡।॥۔؟]*["'”’)」』）】]*/g) || [];
       m.forEach(function (s) { if (s.trim()) parts.push(s.trim()); });
     });
     return parts.length ? parts : (text.trim() ? [text.trim()] : []);
   }
 
+  /* DEALT BY TIME, NOT BY STRETCH. Every stretch of speech used to take at least
+     one whole sentence, and a breath at a comma makes a new stretch: a script of
+     three sentences was used up in the first five seconds and the other twelve
+     had nothing. Now the script is laid along the speaking time in proportion to
+     its length, and a sentence that ends close to a pause ends at that pause. */
   function plan(script, speech, duration, perLine) {
     var sents = sentences(script);
     if (!sents.length) return [];
-    var spans = speech.length ? speech : [[0, duration]];
-    var spanTime = spans.map(function (s) { return s[1] - s[0]; });
-    var total = spanTime.reduce(function (a, b) { return a + b; }, 0) || duration;
-
-    /* Deal whole sentences to runs: each run should hold about as much of the
-       script as it holds of the speaking time. A run gets at least one
-       sentence while sentences remain, so a short run is never left silent
-       with words still waiting. */
-    var buckets = spans.map(function () { return []; });
-    var quota = spanTime.map(function (t) {
-      return sents.reduce(function (a, s) { return a + s.length; }, 0) * t / total;
-    });
-    var si = 0;
-    for (var i = 0; i < spans.length && si < sents.length; i++) {
-      var filled = 0;
-      var leftRuns = spans.length - i - 1;
-      /* always leave one sentence for each remaining run */
-      var canTake = sents.length - si - leftRuns;
-      while (si < sents.length && buckets[i].length < Math.max(1, canTake) &&
-             (filled < quota[i] || buckets[i].length === 0)) {
-        filled += sents[si].length;
-        buckets[i].push(sents[si]);
-        si++;
-        if (i === spans.length - 1) continue;      /* last run takes the rest */
+    var spans = speech.length ? speech : [[0, duration]], gaps = [], total = 0;
+    spans.forEach(function (s, i) { if (i) gaps.push(total); total += s[1] - s[0]; });
+    if (!(total > 0)) { spans = [[0, duration]]; gaps = []; total = duration; }
+    /* speaking time -> time in the clip; at a pause a line starts after it and ends before it */
+    function real(p, end) {
+      var seen = 0;
+      for (var i = 0; i < spans.length; i++) {
+        var len = spans[i][1] - spans[i][0];
+        if (p < seen + len - 1e-6 || (end && p <= seen + len + 1e-6) || i === spans.length - 1) return spans[i][0] + Math.min(len, Math.max(0, p - seen));
+        seen += len;
       }
     }
-    while (si < sents.length) buckets[buckets.length - 1].push(sents[si++]);
+
+    /* lines, built one sentence at a time so none of them straddles a stop */
+    var sets = sents.map(function (s) {
+      var w = words(s), l = [];
+      for (var k = 0; k < w.length; k += perLine) l.push(w.slice(k, k + perLine).join('').trim());
+      return l;
+    });
+    var count = 0, chars = 0;
+    sets.forEach(function (l) { l.forEach(function (x) { count++; chars += x.length; }); });
+    /* a line of one short word still needs to be seen */
+    var least = Math.min(chars / count, chars * 0.4 / total);
+    function weight(x) { return Math.max(least, x.length); }
+    function sum(l) { return l.reduce(function (a, x) { return a + weight(x); }, 0); }
+    var all = sets.reduce(function (a, l) { return a + sum(l); }, 0), at = 0;
+    var size = sets.map(function (l) { return sum(l) / all * total; });
+    var ends = size.map(function (d) { return (at += d); });
+    /* each pause takes the sentence end nearest to it, when that is near */
+    var pairs = [];
+    ends.slice(0, -1).forEach(function (e, i) {
+      gaps.forEach(function (g, j) { var off = Math.abs(e - g); if (off < 0.45 * Math.min(size[i], size[i + 1])) pairs.push([off, i, j]); });
+    });
+    var taken = {}, used = {};
+    pairs.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (x) {
+      if (taken[x[1]] !== undefined || used[x[2]]) return;
+      taken[x[1]] = gaps[x[2]]; used[x[2]] = 1;
+    });
+    ends = ends.map(function (e, i) { return taken[i] === undefined ? e : taken[i]; });
+    ends[ends.length - 1] = total;
 
     var out = [];
-    buckets.forEach(function (mine, bi) {
-      if (!mine.length) return;
-      var span = spans[bi];
-      /* lines, built one sentence at a time so none of them straddles a stop */
-      var lines = [];
-      mine.forEach(function (s) {
-        var w = words(s);
-        for (var k = 0; k < w.length; k += perLine) lines.push(w.slice(k, k + perLine).join(' '));
-      });
-      var chars = lines.reduce(function (t, l) { return t + l.length; }, 0) || 1;
-      var t0 = span[0], left = span[1] - span[0];
-      lines.forEach(function (text, li) {
-        var share = li === lines.length - 1 ? left : (span[1] - span[0]) * (text.length / chars);
-        share = Math.max(0.4, Math.min(share, Math.max(0.4, left)));
-        out.push({ text: text, start: t0, duration: share });
-        t0 += share; left -= share;
+    sets.forEach(function (lines, i) {
+      var p = i ? ends[i - 1] : 0, d = ends[i] - p, w = sum(lines);
+      lines.forEach(function (text) {
+        var q = p + d * weight(text) / w, a = real(p), b = real(q, true);
+        out.push({ text: text, start: a, duration: Math.max(0.05, b - a) });
+        p = q;
       });
     });
-    /* EVERY LINE INSIDE THE CLIP. More words than the sound has room for ran on
-       after it, which made the video longer with black at the end. */
+    /* Never two at once, and all inside the clip. */
     out.forEach(function (r, i) {
-      var p = out[i - 1]; if (p) r.start = Math.max(r.start, p.start + p.duration);
+      var room = (i < out.length - 1 ? out[i + 1].start : duration) - r.start;
+      r.duration = Math.min(Math.max(r.duration, Math.min(0.4, room)), Math.max(0.01, room));
     });
-    var tail = out[out.length - 1], end = tail ? tail.start + tail.duration : 0;
-    if (end > duration + 0.01) {
-      var k = duration / end;
-      out.forEach(function (r) { r.start *= k; r.duration *= k; });
-      out.tight = true;
-    }
+    if (count * 0.4 > total + 0.01) out.tight = true;
     return out;
   }
 
