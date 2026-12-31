@@ -2279,6 +2279,7 @@
  "You have not blocked anybody.": "Kamu belum memblokir siapa pun.",
  "You can undo it at the bottom of the Friends tab.": "Kamu bisa membatalkannya di bagian bawah tab Teman.",
  "Could not block": "Tidak bisa memblokir",
+ "A moderator read it. The pause stays until then.": "Moderator sudah membacanya. Jedanya tetap berlaku sampai waktu itu.",
  "Show more lessons": "Tampilkan lebih banyak pelajaran",
  "You have no lessons yet.": "Kamu belum punya pelajaran.",
  "First lesson — free, and yours is spent": "Pelajaran pertama — gratis, dan jatahmu sudah terpakai",

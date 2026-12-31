@@ -716,7 +716,7 @@ function countedDB(db, tally, rows) {
    newer one. A write KV refused (its 1,000 a day were used up) is kept in the
    object and brought to KV later.
    --------------------------------------------------------------------------- */
-const SHARED_ROW = /^(?:feed:.+|mod:(?:queue|hidden|log)|inbox|barred|lstidx|(?:lst|buyers|wal|earn|tstats|grp|mygrp|fr|frq|no|news):.+)$/;
+const SHARED_ROW = /^(?:feed:.+|mod:(?:queue|hidden|log|thanks)|inbox|barred|lstidx|(?:lst|buyers|wal|earn|tstats|grp|mygrp|fr|frq|no|news):.+)$/;
 const JUST_GONE = new Map();       /* ids taken away a moment ago: not to be put back by the look afterwards */
 const gone1 = (id) => { JUST_GONE.set(id, Date.now()); if (JUST_GONE.size > 500) for (const [k, t] of JUST_GONE) if (Date.now() - t > 60000 || JUST_GONE.size > 1000) JUST_GONE.delete(k); };
 /* Long enough for KV, which takes one write a second for a key. Without a worker
@@ -2017,6 +2017,14 @@ async function mustRotate(env, code) {
 async function suspendedFor(env, code) {
   const until = parseInt((await env.DB.get('susp:' + code)) || '0', 10);
   return until > Date.now() ? until : 0;
+}
+
+/* An appeal is about ONE pause: the end of that pause is kept with it. After a pause
+   was lifted, the next one could not be appealed, for the old mark was still there.
+   '' not asked, 'yes' asked, 'no' read and the pause stays. */
+async function appealOf(env, code, until) {
+  const v = (await env.DB.get('appeal:' + code)) || '', [end, no] = v.split('|');
+  return !v || (end !== '1' && end !== String(until)) ? '' : no ? 'no' : 'yes';
 }
 
 async function suspend(env, code, reason) {
@@ -5426,7 +5434,7 @@ async function handle(request, env, ctx, tally) {
       const log = (await env.DB.get('mod:log', 'json')) || [];
       const hidden = (await env.DB.get('mod:hidden', 'json')) || [];
       /* Rows from before ids were checked are left out rather than shown. */
-      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).sort(queueOrder).map(({ by, code, ...r }) => ({ ...r, reasons: r.reasons || [r.reason].filter(Boolean) })),
+      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).sort(queueOrder).map(({ by, code, thanked, ...r }) => ({ ...r, reasons: r.reasons || [r.reason].filter(Boolean) })),
                     log: log.slice(0, 50), hidden });
     }
 
@@ -5440,6 +5448,26 @@ async function handle(request, env, ctx, tally) {
       const queue = liveQueue(await freshRow(env, 'mod:queue')), strays = await strayReports(env);
       takeStrays(queue, strays);
       const row = queue.find((r) => r.postId === id);
+
+      /* Out of sight, or back, and whoever wrote it is told. */
+      const hidePost = async (on) => {
+        let what = null;
+        await change(env, 'mod:hidden', (l) => (l || []).includes(id) === on ? undefined : on ? (l || []).concat(id).slice(-500) : l.filter((x) => x !== id), (l) => (l || []).includes(id) === on);
+        /* And on the post itself, which does not run out after five hundred. */
+        const find = (feed) => {
+        /* A reply is looked for under the post its row names, and when there
+           is no row (it fell off the end of the queue) under every post in the
+           room. Without that only the list of ids had it, and that list
+           forgets after five hundred: the reply came back. */
+          const under = row && row.re ? feed.find((x) => x.id === row.re) : null;
+          let it = under ? (under.replies || []).find((x) => x.id === id) : feed.find((x) => x.id === id);
+          if (!it) for (const p of feed) { it = (p.replies || []).find((x) => x.id === id); if (it) break; }
+          return it && !!it.hidden !== on ? it : null;
+        };
+        await change(env, 'feed:' + ((row && row.room) || 'main'), (feed) => { const it = feed && find(feed); if (!it) return undefined; it.hidden = on; what = { code: it.code, text: it.text }; return feed; }, (feed) => !find(feed || []));
+        if (what) await tell(env, what.code, { kind: on ? 'hidden' : 'shown', text: cleanLine(what.text, 80) });
+      };
+      const was = row ? row.state : '';
 
       /* It was written in trust. It is not posted, and its writer is not paused for it. */
       if (row && row.kind === 'danger' && act !== 'dismiss') return json({ error: 'this one can only be marked as dealt with' }, 400);
@@ -5455,26 +5483,19 @@ async function handle(request, env, ctx, tally) {
         } else await onShelf(env, l);
         row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'hide' || act === 'unhide') {
-        const on = act === 'hide';
-        await change(env, 'mod:hidden', (l) => (l || []).includes(id) === on ? undefined : on ? (l || []).concat(id).slice(-500) : l.filter((x) => x !== id), (l) => (l || []).includes(id) === on);
-        /* And on the post itself, which does not run out after five hundred. */
-        const find = (feed) => {
-        /* A reply is looked for under the post its row names, and when there
-           is no row (it fell off the end of the queue) under every post in the
-           room. Without that only the list of ids had it, and that list
-           forgets after five hundred: the reply came back. */
-          const under = row && row.re ? feed.find((x) => x.id === row.re) : null;
-          let it = under ? (under.replies || []).find((x) => x.id === id) : feed.find((x) => x.id === id);
-          if (!it) for (const p of feed) { it = (p.replies || []).find((x) => x.id === id); if (it) break; }
-          return it && !!it.hidden !== on ? it : null;
-        };
-        await change(env, 'feed:' + ((row && row.room) || 'main'), (feed) => { const it = feed && find(feed); if (!it) return undefined; it.hidden = on; return feed; }, (feed) => !find(feed || []));
+        await hidePost(act === 'hide');
         if (row) row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'dismiss') {
         if (row) row.state = 'dismissed';
       } else if (act === 'post') {
         /* A message the model held back, and a person says is fine. */
         if (!row || row.kind !== 'held' || row.state !== 'open' || !row.code) return json({ error: 'that one is not waiting' }, 400);
+        /* WHAT THE DOOR ASKS, ASKED AGAIN. It waited here, and meanwhile a parent may have
+           switched Community off, or the writer been paused. The row stays open. */
+        const [rec, rules, until] = await Promise.all([env.DB.get('minor:' + row.code, 'json'), env.DB.get('rules:' + row.code, 'json'), suspendedFor(env, row.code)]);
+        if ((rec && rec.blocked) || notTeen(rec)) return json({ error: 'the writer is not 13 to 18, so it cannot be posted' }, 409);
+        if (rules && rules.locks && rules.locks[LOCK_OF['/post']]) return json({ error: 'a parent has switched Community off for this account' }, 409);
+        if (until) return json({ error: 'posting is paused for this account' }, 409);
         if (String(row.room).startsWith('g-')) {
           const grp = await env.DB.get('grp:' + String(row.room).slice(2), 'json');
           if (!grp || !grp.members.includes(row.code)) return json({ error: 'they are not in that group any more' }, 400);
@@ -5504,7 +5525,8 @@ async function handle(request, env, ctx, tally) {
       } else if (act === 'lift') {
         const code = (row && row.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend))) || '';
         if (!code) return json({ error: 'which account?' }, 400);
-        for (const k of ['susp:', 'suspwhy:', 'warn:']) await env.DB.delete(k + code);
+        for (const k of ['susp:', 'suspwhy:', 'warn:', 'appeal:']) await env.DB.delete(k + code);
+        await tell(env, code, { kind: 'lifted' });
         if (row) row.state = 'lifted';
       } else if (act === 'suspend') {
         /* By the reported post, or by a friend code. A moderator never needs
@@ -5514,9 +5536,30 @@ async function handle(request, env, ctx, tally) {
         const code = (row && row.code) || (post && post.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend || body.code))) || '';
         if (!code) return json({ error: 'which account? Use the post, or their NC- friend code.' }, 400);
         await suspend(env, code, 'Moderator review: ' + (body.reason || 'community guidelines'));
+        /* `hide`: the page asks whether the message goes too. It used to stay up for
+           everybody with nothing said about it. */
+        if (body.hide && row && !row.kind) await hidePost(true);
         if (row) row.state = 'actioned';
       } else {
         return json({ error: 'unknown action' }, 400);
+      }
+
+      /* WHAT WAS DECIDED IS SAID, to whoever wrote it, to whoever appealed and to whoever
+         reported it: never by whom, and to a reporter not what. */
+      if (row) {
+        const kind = act === 'hide' && was !== 'hidden' && row.lesson ? 'lesson_down' : act === 'unhide' && was === 'hidden' && row.lesson ? 'lesson_up'
+          : act === 'post' ? 'posted' : act === 'dismiss' && row.kind === 'held' && was === 'open' ? 'not_posted' : act === 'dismiss' && row.kind === 'appeal' && was === 'open' ? 'appeal_no' : '';
+        if (kind) await tell(env, row.code, { kind, ...(row.kind === 'appeal' ? {} : { text: cleanLine(row.text, 80) }) });
+        if (kind === 'appeal_no') {
+          const [asked, until] = await Promise.all([env.DB.get('appeal:' + row.code), suspendedFor(env, row.code)]);
+          if (asked && until) await env.DB.put('appeal:' + row.code, until + '|no', { expirationTtl: Math.max(60, Math.ceil((until - Date.now()) / 1000)) });
+        }
+        const by = act === 'unhide' || row.thanked ? [] : row.by || [];
+        if (by.length) {
+          const at = Date.now(), note = { id, by, at };
+          await change(env, 'mod:thanks', (l) => (l || []).some((x) => x.id === id) ? undefined : [note].concat((l || []).filter((x) => at - x.at < 14 * 86400000)).slice(0, 200), (l) => (l || []).some((x) => x.id === id));
+          row.thanked = 1;
+        }
       }
 
       /* Only this row, on the list as it is now: whatever came in while the button
@@ -5526,7 +5569,7 @@ async function handle(request, env, ctx, tally) {
         await changeQueue(env, (q) => {
           takeStrays(q, strays);
           const r = q.find((x) => x.postId === id);
-          if (r) { r.state = state; if (done) r.done = done; else delete r.done; }
+          if (r) { r.state = state; if (row.thanked) r.thanked = 1; if (done) r.done = done; else delete r.done; }
           return q;
         }, (q) => { const r = (q || []).find((x) => x.postId === id); return !r || r.state === state; });
         if (strays.some((r) => r.postId === id)) await env.DB.delete('mq:' + id).catch(() => {});
@@ -5599,10 +5642,11 @@ async function handle(request, env, ctx, tally) {
       if (!code) return wrongKey(env, String(body.key || ''));
       const until = await suspendedFor(env, code);
       if (!until) return json({ error: 'nothing to appeal: this account can post' }, 400);
-      if (await env.DB.get('appeal:' + code)) return json({ ok: true, already: true });
+      const asked = await appealOf(env, code, until);
+      if (asked) return json({ ok: true, already: true });
       const text = cleanText(body.text, 400);
       if (text.length < 5) return json({ error: 'say in a few words what happened' }, 400);
-      await env.DB.put('appeal:' + code, '1', { expirationTtl: Math.max(60, Math.ceil((until - Date.now()) / 1000)) });
+      await env.DB.put('appeal:' + code, String(until), { expirationTtl: Math.max(60, Math.ceil((until - Date.now()) / 1000)) });
       await modRow(env, { kind: 'appeal', room: 'main', reason: 'Appeal: ' + ((await env.DB.get('suspwhy:' + code)) || ''), text, name: cleanName(body.name), code });
       return json({ ok: true });
     }
@@ -5610,10 +5654,16 @@ async function handle(request, env, ctx, tally) {
     // ---------- suspension status ----------
     if (path === '/me' && request.method === 'POST') {
       const code = await proves(env, body);
-      const until = code ? await suspendedFor(env, code) : 0;
+      const until = code ? await suspendedFor(env, code) : 0, asked = until ? await appealOf(env, code, until) : '';
+      let news = [];
+      if (code) {
+        const [own, thanks, h] = await Promise.all([env.DB.get('news:' + code, 'json'), env.DB.get('mod:thanks', 'json'), sha256Hex('rep|' + code)]);
+        news = (own || []).concat((thanks || []).filter((x) => (x.by || []).includes(h.slice(0, 24))).map((x) => ({ id: 't' + x.id, kind: 'thanks', at: x.at })))
+          .filter((x) => Date.now() - x.at < 30 * 86400000).sort((a, b) => b.at - a.at).slice(0, 10);
+      }
       return json({ ok: true, suspended: !!until, until,
                     why: until ? (await env.DB.get('suspwhy:' + code)) || '' : '',
-                    appealed: until ? !!(await env.DB.get('appeal:' + code)) : false });
+                    ...(asked ? { appealed: true, ...(asked === 'no' ? { answer: 'no' } : {}) } : { appealed: false }), news });
     }
 
     // ---------- comments ----------

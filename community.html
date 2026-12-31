@@ -203,6 +203,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   <div id='app' style='display:none'>
     <div class='mycode' id='mycode'></div>
 
+    <div id='news'></div>
     <div class='tabs' id='tabs'>
       <button class='tab on' data-p='feed'>Comments</button>
       <button class='tab' data-p='friends'>Friends <span class='n' id='nFr'></span></button>
@@ -627,7 +628,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       const r = await fetch(SERVER + '/me', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                               body: JSON.stringify({ code: code, key: key }) });
       const out = await r.json();
-      if (out.suspended) handleSuspension({ error: 'suspended', until: out.until, why: out.why, appealed: out.appealed });
+      if (out.suspended) handleSuspension({ error: 'suspended', until: out.until, why: out.why, appealed: out.appealed, answer: out.answer });
+      if (window.ncNews) ncNews($('news'), out.news);
     } catch (e) { /* offline: let the page load and let writes fail honestly */ }
     loadFeed(); loadFriends(); loadGroups();
   })();

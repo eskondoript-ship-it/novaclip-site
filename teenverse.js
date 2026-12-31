@@ -733,7 +733,7 @@
                     "<span class='id'>" + esc(r.postId) + ' · ' + ago(r.at) +
                     (r.state !== 'open' ? ' · ' + esc(r.state) : '') + '</span></div>' +
                   "<div class='acts'>" +
-                    (r.kind === 'appeal' ? "<button class='tv-btn tv-btn-green tv-btn-sm' type='button' data-act='lift' data-id='" + esc(r.postId) + "'><span>Lift the pause</span></button>" : '') +
+                    (r.kind === 'appeal' || r.state === 'actioned' ? "<button class='tv-btn tv-btn-green tv-btn-sm' type='button' data-act='lift' data-id='" + esc(r.postId) + "'><span>Lift the pause</span></button>" : '') +
                     (r.kind === 'held' && r.state === 'open' ? "<button class='tv-btn tv-btn-green tv-btn-sm' type='button' data-act='post' data-id='" + esc(r.postId) + "'><span>Post it</span></button>" : '') +
                     (r.kind && r.kind !== 'lesson' ? '' : "<button class='tv-btn tv-btn-amber tv-btn-sm' type='button' data-act='" +
                       (hidden ? 'unhide' : 'hide') + "' data-id='" + esc(r.postId) + "'>" +
@@ -756,7 +756,8 @@
           "<div class='tv-field'><input id='tvSusCode' placeholder='NC-XXXX-XXXX'></div>" +
           "<div class='tv-field'><input id='tvSusWhy' placeholder='Why'></div>" +
           "<button class='tv-btn tv-btn-danger tv-btn-sm' id='tvSusGo' type='button'>" +
-          '<span>Pause posting for two days</span></button>' +
+          '<span>Pause posting for two days</span></button> ' +
+          "<button class='tv-btn tv-btn-green tv-btn-sm' id='tvSusLift' type='button'><span>Lift the pause</span></button>" +
         '</div></div>' +
 
       "<div class='tv-widget'><div class='hd'>" + I.clock + '<h3>Moderator log</h3></div>' +
@@ -780,7 +781,11 @@
           why = prompt('Pause posting for whoever wrote this, for two days. Why? They will see the reason.');
           if (why === null) return;
         }
-        api('/mod/act', { key: myKey(), code: myCode(), owner: ownerSes(), act: act, postId: b.getAttribute('data-id'), reason: why })
+        /* the message stays where everybody reads it, unless it is taken down too */
+        var row = (out.queue || []).filter(function (r) { return r.postId === b.getAttribute('data-id'); })[0] || {};
+        var hide = act === 'suspend' && !row.kind && (out.hidden || []).indexOf(row.postId) < 0 &&
+          confirm(L('Hide the message as well? If you press Cancel, everybody can still read it.', 'Sembunyikan pesannya juga? Kalau kamu menekan Batal, semua orang masih bisa membacanya.'));
+        api('/mod/act', { key: myKey(), code: myCode(), owner: ownerSes(), act: act, postId: b.getAttribute('data-id'), reason: why, hide: hide || undefined })
           .then(function (r) {
             if (r.error) return toast(r.error, 'error');
             toast('Done.', 'success');
@@ -798,6 +803,16 @@
       api('/mod/act', { key: myKey(), code: myCode(), owner: ownerSes(), act: 'suspend', friend: code, reason: why }).then(function (r) {
         if (r.error) return toast(r.error, 'error');
         toast('Paused.', 'success');
+        paintMod();
+      });
+    };
+    var lift = $('tvSusLift');
+    if (lift) lift.onclick = function () {
+      var code = ($('tvSusCode').value || '').trim();
+      if (!code) return toast('Which account?', 'error');
+      api('/mod/act', { key: myKey(), code: myCode(), owner: ownerSes(), act: 'lift', friend: code }).then(function (r) {
+        if (r.error) return toast(r.error, 'error');
+        toast(L('The pause is lifted.', 'Jedanya sudah dicabut.'), 'success');
         paintMod();
       });
     };
@@ -1132,6 +1147,10 @@
   /* ======================================================================
      BOOT
      ====================================================================== */
+  /* What a moderator decided about something of yours. */
+  function news() {
+    if (server() && myKey() && window.ncNews) api('/me', { key: myKey(), code: myCode() }).then(function (r) { ncNews($('tvNews'), r.news); }).catch(function () {});
+  }
   function boot() {
     root.innerHTML =
       navbar() +
@@ -1226,6 +1245,6 @@
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { boot(); load(); });
-  } else { boot(); load(); }
+    document.addEventListener('DOMContentLoaded', function () { boot(); load(); news(); });
+  } else { boot(); load(); news(); }
 })();
