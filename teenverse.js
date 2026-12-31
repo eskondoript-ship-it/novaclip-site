@@ -754,6 +754,7 @@
                       "data-id='" + esc(r.postId) + "'><span>" + (r.kind === 'danger' ? L('I have dealt with it', 'Sudah saya tangani') : 'Dismiss') + "</span></button>" +
                     (r.kind === 'danger' ? '' : "<button class='tv-btn tv-btn-danger tv-btn-sm' type='button' data-act='suspend' " +
                       "data-id='" + esc(r.postId) + "'><span>Pause the author</span></button>") +
+                    (/^g-/.test(r.room || '') && r.kind !== 'danger' ? "<button class='tv-btn tv-btn-danger tv-btn-sm' type='button' data-shut='" + esc(String(r.room).slice(2)) + "'><span>" + L('Close the group', 'Tutup grupnya') + '</span></button>' : '') +
                   '</div></div>';
               }).join('')
             : "<p class='none'>Nothing reported. That is the good outcome.</p>") +
@@ -799,6 +800,18 @@
             loadHidden();
             paintMod();
           });
+      };
+    });
+    [].forEach.call(zone.querySelectorAll('[data-shut]'), function (b) {
+      b.onclick = function () {
+        var why = prompt(L('Close this group? It is deleted for everybody in it, with everything written there, and that cannot be undone. Why? The reason goes in the log.',
+                           'Tutup grup ini? Grupnya dihapus untuk semua anggotanya, beserta semua yang ditulis di sana, dan tidak bisa dikembalikan. Kenapa? Alasannya masuk ke catatan.'));
+        if (why === null) return;
+        api('/groups/delete', { key: myKey(), code: myCode(), owner: ownerSes(), group: b.getAttribute('data-shut'), reason: why }).then(function (r) {
+          if (r.error) return toast(whyOf(r), 'error');
+          toast(L('The group is closed.', 'Grupnya sudah ditutup.'), 'success');
+          paintMod();
+        }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
       };
     });
     var sus = $('tvSusGo');

@@ -15,7 +15,7 @@ exports.run = (fn) => (async () => {
     p.press = (sel) => p.evaluate((s) => document.querySelector(s).click(), sel);
     p.txt = (sel) => p.evaluate((s) => { const e = document.querySelector(s); return e ? e.innerText : ''; }, sel);
     p.till = (fn2, a, ms) => p.waitForFunction(fn2, a, { timeout: ms || 6000 }).then(() => true, () => false);
-    p.shot = async (n) => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/' + n + '.png' }); };
+    p.shot = async (n, sel) => { if (process.env.SHOTS && sel) await p.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/' + n + '.png' }); };
     p.ctx = c; await p.goto('https://novaclip.org/' + url); return p; };
   const later = (ms) => new Promise((k) => setTimeout(k, ms));
   await fn({ r, call, user, page, say, later, errs });

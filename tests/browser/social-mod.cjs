@@ -17,6 +17,11 @@ require('./social-help.cjs').run(async ({ r, call, user, page, say }) => {
     say(await p.evaluate(() => document.documentElement.scrollWidth <= 360), lang + ': it fits 360');
     say(await p.evaluate(() => [...document.querySelectorAll('.tv-modrow')].every((x) => { const b = x.getBoundingClientRect(), l = x.querySelector('.l').getBoundingClientRect(); return l.width > 200 && [...x.querySelectorAll('button')].every((y) => y.getBoundingClientRect().right <= b.right); })), lang + ': on a phone the words have room and the buttons are inside the row');
     await p.evaluate(() => document.querySelector('.tv-modrow').scrollIntoView()); await p.shot('mod-' + lang);
+    /* and a moderator can close the group itself */
+    const calls = []; await p.route('**/groups/delete', (x) => { calls.push(JSON.parse(x.request().postData())); x.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); });
+    const n = await p.evaluate(() => document.querySelectorAll('[data-shut]').length); say(n === 2, lang + ': rows from a group have a button to close it', n);
+    if (n) { p.answer = false; await p.press('[data-shut]'); say(!calls.length && p.asked.length === 1, lang + ': it asks first'); p.answer = 'Grooming'; await p.press('[data-shut]'); await p.till(() => /./.test(document.getElementById('tvToasts').innerText));
+      say(calls.length === 1 && calls[0].group === 'abcdefgh' && calls[0].reason === 'Grooming', lang + ': the group and the reason are sent', JSON.stringify(calls)); }
     await p.ctx.close();
   }
 });

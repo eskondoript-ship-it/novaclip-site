@@ -10,7 +10,7 @@ require('./social-help.cjs').run(async ({ call, user, page, say, later }) => {
   const main = (x) => x.t === 'Everyone' && /Anyone on NovaClip/.test(x.s) && x.r === 'main' && /hello everybody/.test(x.p);
   await p.selectOption('#room', 'g-' + g[0]); await p.till(() => /only for us/.test(document.getElementById('posts').innerText));
   let x = await at(); say(x.t === 'Sahabat dekat' && /Only people in this group/.test(x.s) && x.r === 'g-' + g[0], 'control: the picker changes title and line', JSON.stringify(x));
-  await p.fill('#say', 'half a message'); await p.press("[data-leave='" + g[0] + "']"); await p.till((n) => document.getElementById('room').options.length === n, 3); await later(300);
+  await p.fill('#say', 'half a message'); await p.press("[data-leave='" + g[0] + "']"); await p.till(() => document.querySelector('.grbox [data-go]')); await p.press('.grbox [data-go=""]'); await p.till((n) => document.getElementById('room').options.length === n, 3); await later(300);
   x = await at(); say(main(x), 'after leaving the open group it is Everyone, and says so', JSON.stringify(x));
   say(await p.inputValue('#say') === 'half a message', 'and what was being typed is still there');
   await p.press("[data-open='" + g[1] + "']"); await later(400); x = await at(); say(x.t === 'Klub dua' && x.r === 'g-' + g[1], 'control: Open feed', JSON.stringify(x));

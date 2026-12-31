@@ -1579,6 +1579,17 @@ async function rememberRoom(env, id, code) {
   const was = (await env.DB.get('wasgrp:' + code, 'json')) || [];
   if (!was.includes(id)) await env.DB.put('wasgrp:' + code, JSON.stringify(was.concat(id).slice(-60)));
 }
+/* Somebody leaves and wants nothing of theirs left in the room. */
+async function takeWordsOut(env, id, code) {
+  const posts = (await env.DB.get('feed:g-' + id, 'json')) || [], left = posts.filter((p) => p.code !== code);
+  let cut = left.length !== posts.length;
+  for (const p of left) {
+    if (!(p.replies || []).some((r) => r.code === code)) continue;
+    p.replies = p.replies.filter((r) => r.code !== code); cut = true;
+    if (!p.replies.length) delete p.replies;
+  }
+  if (cut) await env.DB.put('feed:g-' + id, JSON.stringify(left));
+}
 const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id) && !(gone || []).includes('by:' + p.code));
 const showAll = (posts, gone, me) => seen(posts, gone).map((p) => showPost(p, me, gone));
 
@@ -5650,7 +5661,8 @@ async function handle(request, env, ctx, tally) {
           /* The one who has been in it longest looks after it now. */
           if (grp.owner === g.code) grp.owner = grp.members[0];
           await env.DB.put('grp:' + id, JSON.stringify(grp));
-          await rememberRoom(env, id, g.code);
+          if (body.mine === true) await takeWordsOut(env, id, g.code);
+          else await rememberRoom(env, id, g.code);
         }
       }
       await env.DB.put('mygrp:' + g.code, JSON.stringify(had.filter(x => x !== id)));

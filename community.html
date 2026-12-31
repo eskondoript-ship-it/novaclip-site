@@ -148,6 +148,12 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 .fr .cd{font:600 12px/1 ui-monospace,monospace;color:var(--nc-dim,#5C6883)}
 /* on a phone the buttons go under the name: three of them were off the screen */
 @media(max-width:560px){.fr{flex-wrap:wrap}.fr .nm{flex:1 1 calc(100% - 60px)}.fr .mini{min-height:40px}}
+.grbox{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:-3px 0 12px;font-size:14px}
+.grbox p{margin:0 0 10px;overflow-wrap:anywhere}
+.grbox .who{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--line)}
+.grbox .who .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.grbox .mini{min-height:40px}
+.grbox .row{margin-top:10px}
 .empty{padding:30px 18px;text-align:center;color:var(--dim);font-size:14px;
   border:1px dashed var(--line);border-radius:15px}
 
@@ -297,6 +303,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   'use strict';
   const $ = id => document.getElementById(id);
   const esc = t => window.ncEscape(t);
+  /* For a line with a name or a number in it, which the list of fixed sentences cannot hold. */
+  const L = (en, id) => { try { return localStorage.getItem('nc_lang') === 'id' ? id : en; } catch (e) { return en; } };
 
   const SERVER = (typeof ncServer === 'function') ? ncServer() : '';
   const code = (typeof ncCode === 'function' && ncCode()) || '';
@@ -521,15 +529,92 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   };
 
   /* ---- groups ------------------------------------------------------------ */
+  /* What is asked or shown about one group stands under its row. */
+  function grBox(id, html) {
+    document.querySelectorAll('.grbox').forEach(x => x.remove());
+    const row = document.querySelector('.fr[data-gr="' + id + '"]');
+    if (!row) return null;
+    const d = document.createElement('div');
+    d.className = 'grbox'; d.innerHTML = html; row.after(d);
+    return d;
+  }
+  const called = t => '<b translate="no">' + esc(t) + '</b>';
+  const failed = (id, title) => e => { if (!handleSuspension(e)) { const d = grBox(id, ''); if (d) d.innerHTML = '<p>' + esc(title) + '</p><p>' + esc(whyOf(e) || 'Could not reach the server.') + '</p>'; } };
+
+  /* Who is reading along. The maker can also take somebody out, change a code that has
+     gone round, and delete the group. */
+  async function showMembers(g) {
+    grBox(g.id, '<p>Loading…</p>');
+    try {
+      const out = await api('/groups/members', { group: g.id });
+      const d = grBox(g.id, '<p>Everybody in this list can read what is written in the group.</p>' + out.members.map((m, i) =>
+        '<div class="who"><span class="nm">' + (m.name ? '<span translate="no">' + esc(m.name) + '</span>' : '<i>Has not written anything here yet</i>') + (m.you ? ' <span class="tag">YOU</span>' : '') +
+        (m.owner ? ' <span class="tag">MADE THE GROUP</span>' : '') + '</span>' + (m.id && !m.you ? '<button class="mini bad" data-out="' + i + '">Take out</button>' : '') + '</div>').join('') +
+        (g.owner ? '<div class="row"><button class="mini" data-newcode>New code</button><button class="mini bad" data-close>Delete the group</button></div>' : ''));
+      if (!d) return;
+      d.querySelectorAll('[data-out]').forEach(b => b.onclick = async () => {
+        const m = out.members[+b.dataset.out], n = m.name || L('this person', 'orang ini');
+        if (!confirm(L('Take ' + n + ' out of the group? They cannot read or write in it any more, and the code will not let them back in.',
+                       'Keluarkan ' + n + ' dari grup? Dia tidak bisa membaca atau menulis di sini lagi, dan kodenya tidak bisa dipakai untuk masuk lagi.'))) return;
+        try { await api('/groups/remove', { group: g.id, member: m.id }); await loadGroups(); showMembers(g); } catch (e) { failed(g.id, 'Did not work')(e); }
+      });
+      if (g.owner) {
+        d.querySelector('[data-newcode]').onclick = async () => {
+          if (!confirm(L('Make a new code? The old one stops working. Everybody who is in the group stays in it.', 'Buat kode baru? Kode lama tidak berlaku lagi. Semua yang sudah di grup tetap di dalamnya.'))) return;
+          try { await api('/groups/code', { group: g.id }); await loadGroups(); showMembers(g); } catch (e) { failed(g.id, 'Did not work')(e); }
+        };
+        d.querySelector('[data-close]').onclick = async () => {
+          if (!confirm(L('Delete ' + g.name + '? The group and everything everybody wrote in it is gone for good.', 'Hapus ' + g.name + '? Grup dan semua yang ditulis di dalamnya hilang selamanya.'))) return;
+          try { await api('/groups/delete', { group: g.id }); if (room === 'g-' + g.id) setRoom('main'); loadGroups(); } catch (e) { failed(g.id, 'Did not work')(e); }
+        };
+      }
+    } catch (e) { failed(g.id, 'Could not load this.')(e); }
+  }
+
+  /* LEAVING IS ASKED ABOUT. One tap beside "Open feed" ended it: the last person out
+     deleted the whole group, and anybody else left messages behind in a room they could
+     not see any more. */
+  async function askLeave(g) {
+    const last = g.members < 2;
+    let mine = 0;
+    if (!last) {
+      grBox(g.id, '<p>Loading…</p>');
+      try { (await api('/feed', { room: 'g-' + g.id })).posts.forEach(p => { mine += (p.mine ? 1 : 0) + (p.replies || []).filter(x => x.mine).length; }); } catch (e) {}
+    }
+    const d = grBox(g.id, last
+      ? '<p>' + L('Leave ' + called(g.name) + '? You are the last person in it, so the group and everything in it is deleted.',
+                  'Keluar dari ' + called(g.name) + '? Kamu orang terakhir di sini, jadi grup dan semua isinya akan dihapus.') + '</p>' +
+        '<div class="row"><button class="mini bad" data-go="">Leave and delete it</button><button class="mini" data-stay>Stay</button></div>'
+      : '<p>' + L('Leave ' + called(g.name) + '? The code to come back in is ' + called(g.code || g.id) + '.',
+                  'Keluar dari ' + called(g.name) + '? Kode untuk masuk lagi: ' + called(g.code || g.id) + '.') + '</p>' +
+        (mine ? '<p>' + L('You have ' + mine + (mine === 1 ? ' message' : ' messages') + ' in it. Left there, the others can go on reading ' + (mine === 1 ? 'it' : 'them') + ' under your name.',
+                          'Ada ' + mine + ' pesan darimu di sini. Kalau dibiarkan, yang lain tetap bisa membacanya dengan namamu.') + '</p>' : '') +
+        (g.owner && g.code ? '<p>The person who has been in it longest looks after the group then.</p>' : '') +
+        '<div class="row">' + (mine && g.code ? '<button class="mini bad" data-go="mine">Leave and take my messages down</button>' : '') +
+        '<button class="mini bad" data-go="">Leave</button><button class="mini" data-stay>Stay</button></div>');
+    if (!d) return;
+    d.querySelector('[data-stay]').onclick = () => d.remove();
+    d.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => {
+      d.querySelectorAll('button').forEach(x => { x.disabled = true; });
+      try {
+        await api('/groups/leave', Object.assign({ group: g.id }, b.dataset.go ? { mine: true } : {}));
+        if (room === 'g-' + g.id) setRoom('main');
+        loadGroups();
+      } catch (e) { failed(g.id, 'Could not leave')(e); }
+    });
+  }
+
   async function loadGroups() {
     try {
       const out = await api('/groups', {});
       $('nGr').textContent = out.groups.length ? out.groups.length : '';
       $('groups').innerHTML = out.groups.length ? out.groups.map(g =>
-        '<div class="fr"><span class="face">👥</span><span class="nm">' + esc(g.name) +
+        '<div class="fr" data-gr="' + esc(g.id) + '"><span class="face">👥</span><span class="nm"><span translate="no">' + esc(g.name) + '</span>' +
         (g.owner ? ' <span class="tag" style="font-size:10px">YOURS</span>' : '') + '</span>' +
-        '<span class="cd">' + esc(g.id) + ' · ' + g.members + '</span>' +
+        '<span class="cd" translate="no">' + esc(g.code || g.id) + ' · ' + g.members + '</span>' +
         '<button class="mini" data-open="' + esc(g.id) + '">Open feed</button>' +
+        /* a server from before these does not send the code by itself */
+        (g.code ? '<button class="mini" data-who="' + esc(g.id) + '">Members</button>' : '') +
         '<button class="mini bad" data-leave="' + esc(g.id) + '">Leave</button></div>').join('')
         : '<div class="empty">No groups yet.</div>';
 
@@ -551,13 +636,9 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         setRoom('g-' + b.getAttribute('data-open'));
         $('tabs').querySelector('.tab[data-p="feed"]').click();
       });
-      document.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => {
-        try {
-          await api('/groups/leave', { group: b.getAttribute('data-leave') });
-          if (room === 'g-' + b.getAttribute('data-leave')) setRoom('main');
-          loadGroups();
-        } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not leave', whyOf(e)); }
-      });
+      const which = id => out.groups.find(g => g.id === id);
+      document.querySelectorAll('[data-leave]').forEach(b => b.onclick = () => askLeave(which(b.dataset.leave)));
+      document.querySelectorAll('[data-who]').forEach(b => b.onclick = () => showMembers(which(b.dataset.who)));
     } catch (e) { if (!handleSuspension(e)) $('groups').innerHTML = notNow(e); }
   }
 
