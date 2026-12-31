@@ -426,7 +426,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
   /* Under the account that made them, like the projects: the next person to sign in
      on a shared computer does not get them. One from before there was an account
      goes to the first. */
-  const mine = () => { try { return localStorage.getItem('nc_data_of') || ''; } catch (e) { return ''; } };
+  const mine = () => { try { return window.ncMyTag ? ncMyTag() : localStorage.getItem('nc_data_of') || ''; } catch (e) { return ''; } };
   let bench = null;
   function shelf() {
     return bench || (bench = new Promise((ok, no) => {
@@ -436,8 +436,10 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
     }));
   }
   async function kept() {
+    if (!window.ncOwned && document.readyState === 'loading') await new Promise((go) => document.addEventListener('DOMContentLoaded', go));
+    if (window.ncOwned) await ncOwned();
     const db = await shelf();
-    return new Promise((ok, no) => { const q = db.transaction('pages').objectStore('pages').getAll(); q.onsuccess = () => { const me = mine(); ok(q.result.filter(p => !p.of || p.of === me).reverse()); }; q.onerror = () => no(q.error); });
+    return new Promise((ok, no) => { const q = db.transaction('pages').objectStore('pages').getAll(); q.onsuccess = () => { const me = mine(); ok(q.result.filter(p => (p.of || '') === me).reverse()); }; q.onerror = () => no(q.error); });
   }
   async function keep() {
     try {

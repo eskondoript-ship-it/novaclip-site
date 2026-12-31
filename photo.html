@@ -816,7 +816,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   try { localStorage.removeItem('ncphoto_session'); } catch (e) {}
 
   function mine() {
-    var t = ''; try { t = localStorage.getItem('nc_data_of') || ''; } catch (e) {}
+    var t = ''; try { t = window.ncMyTag ? window.ncMyTag() : localStorage.getItem('nc_data_of') || ''; } catch (e) {}
     return 'doc:' + t;
   }
   var tab = null;                        /* '' is the one from before there were several */
@@ -840,8 +840,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
      that is free. Five are kept. */
   function pick() {
     var was = null; try { was = sessionStorage.getItem('ncphoto_tab'); } catch (e) {}
-    var pre = mine(), keys, all;
-    return store('readonly', function (d) { return d.getAllKeys(); }).then(function (k) {
+    var pre, keys, all;
+    /* A photo from before there was an account goes along with it: nova.js puts the new name
+       on it, and this waits for that. */
+    return new Promise(function (go) { if (window.ncOwned || document.readyState !== 'loading') go(); else document.addEventListener('DOMContentLoaded', go); })
+      .then(function () { return window.ncOwned && window.ncOwned(); }).then(function () { pre = mine(); return store('readonly', function (d) { return d.getAllKeys(); }); }).then(function (k) {
       keys = k; return store('readonly', function (d) { return d.getAll(); });
     }).then(function (v) {
       all = keys.map(function (k, i) { return { k: k, v: v[i] || {} }; }).filter(function (o) { return o.k === pre || String(o.k).indexOf(pre + '|') === 0; });
@@ -955,6 +958,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   function scheduleSave() { saveDoc(); }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && saveTimer) saveNow(); });
   window.addEventListener('pagehide', function () { if (saveTimer) saveNow(); });
+  window.addEventListener('nc-other-person', function () { if (saveTimer) saveNow(); });
 
   /* ==========================================================================
      OPENING

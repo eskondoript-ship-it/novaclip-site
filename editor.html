@@ -1544,15 +1544,19 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
              and nothing said why. Every saved snapshot gets a vote. */
           var live = {};
           assets.forEach(function (a) { live[assetId(a)] = true; });
-          readList().forEach(function (p) {
-            var sn = readSnap(p.id);
+          /* EVERY PROJECT IN THIS BROWSER, not only those of whoever is signed in:
+             somebody who signed out has theirs put aside, and the next person's first
+             save took their files. One that cannot be read may mention anything, so
+             then nothing goes. */
+          var everyone = window.ncAllProjects ? window.ncAllProjects() : readList().map(function (p) { return readSnap(p.id); });
+          (everyone || []).forEach(function (sn) {
             /* and the ones a project is waiting for: not found once is not gone */
             (sn && sn.assets || []).concat(sn && sn.lost && sn.lost.assets || []).forEach(function (a) {
               if (a) live[String(a.__ncid || assetId(a))] = true;
             });
           });
           if (lost) lost.assets.forEach(function (a) { if (a) live[String(a.__ncid || assetId(a))] = true; });
-          have.forEach(function (k) { if (!live[String(k)]) jobs.push(idbDel(k)); });
+          if (everyone) have.forEach(function (k) { if (!live[String(k)]) jobs.push(idbDel(k)); });
           return Promise.all(jobs);
         }).then(function () {
           savingMedia = false;
@@ -1603,7 +1607,8 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
           },
           /* clips waiting for their file to be added again: see `lost` */
           lost: lost && lost.project === currentId() && (lost.clips.length || lost.assets.length) ? { clips: lost.clips, assets: lost.assets } : undefined,
-          at: Date.now()
+          /* later than the copy it is written over, also when that one came from a device whose clock is ahead */
+          at: Math.max(Date.now(), (seenAt || 0) + 1)
         };
       }
 
@@ -1767,6 +1772,8 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
       /* pagehide covers navigation, tab close and the mobile case where a
          backgrounded tab is killed without ever firing unload. */
       addEventListener('pagehide', save);
+      /* Somebody signed out in another tab: what is here goes to its owner now (nova.js). */
+      addEventListener('nc-other-person', save);
       document.addEventListener('visibilitychange', function () { if (document.hidden) save(); });
 
       /* ====================================================================
@@ -2173,7 +2180,7 @@ html[data-theme="light"] #ncAR .ncar-row{background:rgba(255,255,255,.97);
         /* its timelines hold the same clips and titles */
         try { var tl = JSON.parse(localStorage.getItem('nc_timelines') || '{}'); if (tl && tl[id]) { delete tl[id]; localStorage.setItem('nc_timelines', JSON.stringify(tl)); } } catch (e) {}
         /* or the next device that still has it brings it back */
-        try { if (window.ncProjectGone) window.ncProjectGone(id); } catch (e) {}
+        try { if (window.ncProjectGone) window.ncProjectGone(id, row && row.at); } catch (e) {}
         if (currentId() === id) {
           stopLoading(); setCurrent('');
           var st = store();

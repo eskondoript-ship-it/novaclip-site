@@ -71,7 +71,7 @@ test('R4NOVA-06 leaving an account with rules needs the parent', async () => {
   assert.deepEqual(await go({ ...NONE, dailyMinutes: 60 }, null), [false, 1]); assert.deepEqual(await go({ ...NONE, quietFrom: 0, quietTo: 7 }, null), [false, 1]);
   assert.deepEqual(await go(null, null), [true, 0]); assert.deepEqual(await go(NONE, null), [true, 0]);
   assert.deepEqual(await go(R, null, 'NOVA-A'), [true, 0], 'the same account again'); assert.deepEqual(await go(R, null, 'NOVA-B'), [false, 1]);
-  assert.match(read('profile.html'), /ncMayLeave\(\)\)\) return;/); assert.match(read('account.js'), /ncMayLeave\(out\.code\)/); assert.match(cut('ncSignIn'), /ncMayLeave\(out\.code\)[\s\S]*ncSwitchTo\(out\.code\)/);
+  assert.match(read('profile.html'), /ncMayLeave\(\)\)\) return;/); assert.match(read('account.js'), /ncMayLeave\(out\.code\)/); assert.match(cut('ncSignIn'), /ncMayLeave\(out\.code\)[\s\S]*ncSwitchTo\(out\.code/);
 });
 test('R4FAM-34 no page promises an alert that is never sent', () => {
   for (const f of ['parent.html', 'pricing.html', 'pro.html', 'nova.js', 'i18n-id.js', 'i18n-ui.js']) assert.deepEqual(read(f).match(/instant alerts|an alert the moment|and get alerts if harassment|alerts you, with one-tap|dapatkan peringatan jika|peringatan instan|alertas instant/g), null, f);

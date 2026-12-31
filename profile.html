@@ -640,15 +640,19 @@ a { color:var(--pt-text); }
 
   $('delBtn').onclick = async function () {
     if (!confirm('Delete your NovaClip account?\n\nYour account, points, posts, friends, groups, lessons and certificates are removed from our server for good. ' +
-                 'It cannot be undone. Projects and videos in this browser stay here until you delete them.')) return;
+                 'It cannot be undone. You are asked about the projects in this browser next.')) return;
     try {
       let out;
-      try { out = await NC_ACCOUNT.remove(); }
+      const id = typeof lang === 'function' && lang() === 'id';
+      let has = 0; try { has = (JSON.parse(localStorage.getItem('novaclip_projects') || '[]') || []).length; } catch (e) {}
+      const keep = !has || !confirm(id ? 'Hapus juga ' + has + ' proyek di browser ini?\n\nOK: proyek ikut dihapus. Batal: proyek tetap ada di perangkat ini saja dan tidak dikirim ke akun mana pun.'
+        : 'Delete the ' + has + (has === 1 ? ' project' : ' projects') + ' in this browser too?\n\nOK: they are deleted as well. Cancel: they stay on this device only, and are not sent to any account.');
+      try { out = await NC_ACCOUNT.remove('', keep); }
       catch (e) {
         if (!(e.body && e.body.needpin)) throw e;
         const pin = prompt('A parent set rules on this account, so a parent has to agree. Family Dashboard PIN:');
         if (!pin) return;
-        out = await NC_ACCOUNT.remove(pin.trim());
+        out = await NC_ACCOUNT.remove(pin.trim(), keep);
       }
       try { if (typeof window.NC_GOOGLE_OUT === 'function') window.NC_GOOGLE_OUT(); } catch (e) {}
       alert('Your account is deleted.' + (out.paying ? '\n\nThere was a paid plan on it. If it renews by card, cancel it from the Prices page or write to novacliptools@gmail.com, so you are not charged again.' : ''));
