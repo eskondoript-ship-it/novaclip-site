@@ -494,6 +494,9 @@
          thumbnail. The panel draws its own previews, running, from the same
          painters this file would be imitating. */
       if (n.closest && n.closest('.nctr')) continue;
+      /* The editor's own buttons (editor-layout.js): "Rotate" there turns a clip,
+         it is not the transition of that name. */
+      if (n.closest && n.closest('.lk')) continue;
       /* leaf: no descendant carries text of its own */
       var kid = n.querySelector('*');
       if (kid && (kid.textContent || '').trim()) continue;

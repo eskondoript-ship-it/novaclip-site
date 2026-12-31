@@ -85,7 +85,7 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
     say(!!asked && await p.evaluate(() => S().clips.length === 1 && S().assets.length === 1), 'R4CORE-26 removing a file that is in use asks first', asked); say(!o.errs.filter((e) => !/console:/.test(e)).length, 'no errors', o.errs); await o.close();
   }
   if (on('play')) {
-    const o = await open({ seed: { nc_lang: 'en' } }), p = o.p; await p.waitForTimeout(2500); await p.evaluate(() => { addPic('a', 0, 3); });
+    const o = await /* under 1280 wide, where the timelines are tabs */ open({ ctx: { viewport: { width: 1100, height: 800 } },  seed: { nc_lang: 'en' } }), p = o.p; await p.waitForTimeout(2500); await p.evaluate(() => { addPic('a', 0, 3); });
     const st = () => p.evaluate(() => ({ t: S().playhead, on: S().isPlaying }));
     await p.evaluate(() => { S().setPlayhead(3); }); await p.waitForTimeout(200); await p.keyboard.press('Space'); await p.waitForTimeout(700); let s = await st(); say(s.on && s.t > .2 && s.t < 2, 'R4CORE-17 Play at the end starts again and keeps playing', s); await p.waitForTimeout(3200); s = await st(); say(!s.on, 'control: and it still stops at the end', s);
     await p.evaluate(() => { S().updateClip(S().clips[0].id, { duration: 60 }); S().setPlayhead(0); __ncStore.setState({ isPlaying: true }); }); await p.waitForTimeout(300);

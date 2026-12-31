@@ -228,10 +228,17 @@
     }
     /* Past the ends, clamp — dragging off the top of the timeline should mean
        the top lane, not "nothing happened". */
-    var first = drag.rows[0].getBoundingClientRect();
-    var last = drag.rows[drag.rows.length - 1].getBoundingClientRect();
-    if (y < first.top) return 0;
-    if (y > last.bottom) return drag.rows.length - 1;
+    /* The rows are shown words, pictures, sound (editor-layout.js), which is
+       not the order they are in: so the top one and the bottom one are looked
+       for, not taken from the ends of the list. */
+    var top = 0, low = 0;
+    var at = drag.rows.map(function (r) { return r.getBoundingClientRect(); });
+    for (var j = 1; j < at.length; j++) {
+      if (at[j].top < at[top].top) top = j;
+      if (at[j].bottom > at[low].bottom) low = j;
+    }
+    if (y < at[top].top) return top;
+    if (y > at[low].bottom) return low;
     return -1;
   }
 

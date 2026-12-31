@@ -1717,6 +1717,7 @@ function ncThemePref() {
 function ncThemeResolved(pref) {
   const p = pref || ncThemePref();
   if (p === 'light' || p === 'dark') return p;
+  if (window.NC_DARK_PAGE) return 'dark';      // the editor: dark unless light was chosen
   try { return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; } catch (e) { return 'dark'; }
 }
 
