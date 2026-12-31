@@ -39,7 +39,8 @@ const SHOTS = process.env.SHOTS;
   await step('R4PAY-03 till', async () => { const t = await buyErr('basic', 'Basic Certificate'); say(/already has the Basic Certificate/.test(t) && !r.stripe.length, 'R4PAY-03 nor through the till', t); });
   await step('R4PAY-04 till', async () => { const t = await buyErr('bundle', 'Family Bundle'); say(/already pay for Creator Tools/.test(t) && !r.stripe.length, 'R4PAY-04 the Bundle beside a plan that renews is refused, with the way out', t); await shot('held-en'); await p.evaluate(() => { closeCheckout(); localStorage.nc_cart = '[]'; }); });
   await step('R4PAY-01', async () => {
-    await open(); await p.waitForFunction(() => (JSON.parse(localStorage.nc_certs || '[]')[0] || {}).serial, null, { timeout: 9000 }); await p.waitForTimeout(300);
+    await open(); await p.waitForSelector('[data-certname]'); await p.fill('[data-certname]', 'Ana Putri'); await p.click('[data-make]');      /* the name is asked for (REST-05) */
+    await p.waitForFunction(() => (JSON.parse(localStorage.nc_certs || '[]')[0] || {}).serial, null, { timeout: 9000 }); await p.waitForTimeout(300);
     const rec = (await p.evaluate(() => JSON.parse(localStorage.nc_certs)))[0], row = await text('#myTraining'); say(row.includes(rec.serial) && !row.includes(rec.code), 'R4PAY-01 the number shown is the signed one', row);
     await p.click('#myTraining [data-cert]'); say(await p.isVisible('#certMini') && await p.isVisible('text=Print / save PDF') && (await text('#certMini')).includes(rec.serial), 'R4PAY-01 the certificate and its print button can be seen'); await shot('cert-en');
     await p.emulateMedia({ media: 'print' }); say(await p.isVisible('#certMini') && !(await p.isVisible('#myTraining')) && !(await p.isVisible('#coStep2 > .cobtn')), 'and it prints alone'); await shot('cert-print'); await p.emulateMedia({ media: 'screen' });
