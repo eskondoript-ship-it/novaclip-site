@@ -30,3 +30,8 @@ test('R4SITE-20 a server that never answers gives way to the stored copy', async
   const fast = worker({ held: { '/start.html': 'old' }, net: (p, res) => res('new') }); assert.equal(await fast.go('/start.html'), 'new'); assert.equal(fast.store.get('/start.html'), 'new');
   const late = worker({ held: { '/start.html': 'old' }, net: (p, res) => new Promise((ok) => setTimeout(() => ok(res('late')), 40)) }); assert.equal(await late.go('/start.html'), 'old'); await new Promise((ok) => setTimeout(ok, 60)); assert.equal(late.store.get('/start.html'), 'late', 'the answer that came late is there next time');
 });
+test('PHONE-20 an error of the server for a moment gives way to the stored copy, a 404 does not', async () => {
+  const says = (n) => (p, res) => ({ ...res('error ' + n, false), status: n }), held = { '/start.html': 'old', '/nova.js': 'old js' };
+  for (const n of [500, 503, 429]) { const w = worker({ held: { ...held }, net: says(n) }); assert.equal(await w.go('/start.html'), 'old', String(n)); assert.equal(await w.go('/nova.js', 'no-cors'), 'old js'); assert.equal(w.store.get('/start.html'), 'old'); }
+  assert.equal(await worker({ held: { ...held }, net: says(404) }).go('/start.html'), 'error 404'); assert.equal(await worker({ net: says(503) }).go('/start.html'), 'error 503', 'no copy: the error itself');
+});
