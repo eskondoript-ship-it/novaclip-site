@@ -710,6 +710,15 @@
     });
   }
 
+  /* Where it was written. A reply only means something under what it answers, and what
+     goes on in a group is seen by nobody else. `re` and `room` were always sent; the
+     words of the post (`reText`) come from a newer server. */
+  function whereOf(r) {
+    var out = [];
+    if (r.re) out.push(r.reText ? L('Reply to:', 'Balasan untuk:') + ' \u201C' + esc(r.reText) + '\u201D' : L('This is a reply under a post.', 'Ini balasan di bawah sebuah postingan.'));
+    if (/^g-/.test(r.room || '')) out.push(L('Written in a group.', 'Ditulis di dalam grup.'));
+    return out.map(function (x) { return "<p style='white-space:pre-wrap'>" + x + '</p>'; }).join('');
+  }
   var KINDS = { appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED', danger: 'READ THIS FIRST', lesson: 'LESSON', request: 'FRIEND REQUEST' };
   function renderMod(zone, out) {
     var open = (out.queue || []).filter(function (r) { return r.state === 'open'; });
@@ -726,6 +735,7 @@
                   "<div class='l'><b>" + esc(KINDS[r.kind] ? KINDS[r.kind] + ' \u00b7 ' : '') + (r.kind === 'danger' ? L('Somebody may be in danger', 'Seseorang mungkin dalam bahaya') : esc(r.reason)) +
                     (r.count > 1 ? " <span class='tv-count'>×" + r.count + '</span>' : '') + '</b>' +
                     (r.note ? '<p>' + esc(r.note) + '</p>' : '') +
+                    whereOf(r) +
                     (r.text ? "<p style='white-space:pre-wrap'>\u201C" + esc(r.text) + '\u201D' + (r.name ? ' \u2014 ' + esc(r.name) : '') + '</p>' : '') +
                     (r.seen ? "<p class='none' style='white-space:pre-wrap'>" + L('Stopped because of how it reads after what they wrote before:', 'Ditahan karena terbaca begini setelah pesan mereka sebelumnya:') + ' \u201C' + esc(r.seen) + '\u201D</p>' : '') +
                     (r.kind === 'danger' && r.state === 'open' ? "<p class='none'>" + L('It was not posted. They saw the numbers to call and were told a moderator reads this. If it is serious, call the child helpline or the police and say what is written here.', 'Ini tidak diposting. Penulisnya melihat nomor bantuan dan diberi tahu bahwa moderator membaca ini. Kalau serius, telepon SAPA 129 atau polisi dan sampaikan apa yang tertulis di sini.') + '</p>' : '') +
