@@ -491,7 +491,8 @@
     return 'English';
   }
 
-  function ask(p, q, out, go, mode) {
+  /* `had`: the first half of an answer that ran out of room. */
+  function ask(p, q, out, go, mode, had) {
     out.className = '';
     out.textContent = mode === 'explain' ? 'Reading the screen…' : 'Thinking…';
     if (go) go.disabled = true;
@@ -526,6 +527,9 @@
         'instead. If NovaClip cannot do it at all, say so in one sentence and say what it can do ' +
         'instead. Talk to them directly, no greeting, no headings, no markdown.';
 
+    if (had) prompt += '\n\nYou were answering and ran out of room. YOUR ANSWER SO FAR:\n' + had +
+      '\n\nWrite ONLY the rest, starting at the exact character where it stops. Repeat nothing.';
+
     if (typeof window.ncAsk !== 'function') {
       out.className = 'bad';
       out.textContent = 'The AI has not loaded on this page. The steps below still work.';
@@ -542,7 +546,14 @@
         return;
       }
       out.className = '';
-      out.textContent = (r.text || '').trim() || 'Nothing came back that time. Try asking it differently.';
+      out.textContent = (had || '') + (r.text || '').replace(had ? /\s+$/ : /^\s+|\s+$/g, '') || 'Nothing came back that time. Try asking it differently.';
+      if (r.cut && r.text) {
+        var said = out.textContent, more = document.createElement('div');
+        more.innerHTML = '<p style="margin:8px 0 6px;opacity:.8">The answer was cut off here.</p><button type="button" id="nchq-go" style="min-height:40px;padding:0 14px;border-radius:10px;' +
+          'border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font:inherit;cursor:pointer">Go on</button>';
+        out.appendChild(more);
+        more.querySelector('button').onclick = function () { ask(p, q, out, go, mode, said); };
+      }
     }, function () {
       if (go) go.disabled = false;
       out.className = 'bad';

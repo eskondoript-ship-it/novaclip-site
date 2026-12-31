@@ -558,11 +558,31 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
   document.querySelectorAll('#pCoach .chips button').forEach(b =>
     b.onclick = () => { $('askbox').value = b.textContent; $('askbox').focus(); });
 
+  /* HALF AN ANSWER LOOKS LIKE A WHOLE ONE, and what is missing is the end: the one
+     thing to do next. So it says so, and the rest can be asked for. */
+  function cutOff(cut, q) {
+    const old = $('coachMore'); if (old) old.remove();
+    if (!cut) return;
+    $('coachOut').insertAdjacentHTML('afterend', '<div class="row" id="coachMore"><span style="font-size:13px;opacity:.8">The answer was cut off here.</span><button class="alt" id="coachGo">Go on</button></div>');
+    $('coachGo').onclick = async () => {
+      const had = $('coachOut').textContent, b = $('coachGo');
+      b.disabled = true;
+      const r = await ncAsk(persona() + 'Question: ' + q + '\n\nYou were answering and ran out of room. YOUR ANSWER SO FAR:\n' + had +
+        '\n\nWrite ONLY the rest, starting at the exact character where it stops. Repeat nothing. Under 120 words.', { maxTokens: 1200 });
+      if (!b.isConnected) return;
+      b.disabled = false;
+      if (r.err) return say('coachSay', r.care ? 'calm' : 'no', r.care ? r.err : 'Could not reach the AI', r.care ? '' : r.err);
+      busy('coachSay', false);
+      $('coachOut').textContent = had + r.text;
+      cutOff(r.cut, q);
+    };
+  }
+
   /* ---- 1. coach ---------------------------------------------------------- */
   $('askbtn').onclick = async () => {
     const q = $('askbox').value.trim();
     if (!q) return;
-    $('askbtn').disabled = true; $('coachOut').textContent = '';
+    $('askbtn').disabled = true; $('coachOut').textContent = ''; cutOff(false);
     busy('coachSay', true);
     const r = await ncAsk(persona() + 'Keep it under ' + proDepth().words + ' words. Question: ' + q,
                           { maxTokens: 1200 });
@@ -571,6 +591,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     if (r.err) return say('coachSay', 'no', 'Could not reach the AI', r.err);
     busy('coachSay', false);
     $('coachOut').textContent = r.text;
+    cutOff(r.cut, q);
     $('coachCopy').style.display = '';
     $('coachCopy').onclick = () => {
       navigator.clipboard.writeText($('coachOut').textContent);

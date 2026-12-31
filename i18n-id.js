@@ -1719,6 +1719,8 @@
  "🚗 Vehicles": "🚗 Kendaraan",
  "Lessons you have": "Pelajaran yang kamu punya",
  "Put it back": "Pasang lagi",
+ "The answer was cut off here.": "Jawabannya terpotong di sini.",
+ "Go on": "Lanjutkan",
  "Copy the description": "Salin deskripsi",
  "Copy the tags": "Salin tag",
  "Copy it by hand": "Salin dengan tangan",
