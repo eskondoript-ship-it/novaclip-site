@@ -295,6 +295,7 @@
     /* Inside a promise, so that a failure of any kind gives the box back. */
     Promise.resolve().then(function () { return window.ncAsk(prompt, { maxTokens: 12, temperature: 0 }); }).catch(function () { return null; }).then(function (r) {
       free();
+      if (r && r.care) { say(r.err); return; }
       if (!r || r.err) {
         say('I could not reach the AI to work that one out. The rail on the left has everything.', true);
         return;

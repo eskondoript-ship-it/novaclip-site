@@ -530,6 +530,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
 
     const r = await window.ncAsk(prompt, { maxTokens: 1200, temperature: 0.5 });
     $('planBtn').disabled = false;
+    if (r.care) return say('planSay', 'calm', r.err, '');
     if (r.err) return say('planSay', 'no', 'Could not reach the AI', r.err);
 
     const j = window.ncJSON ? window.ncJSON(r.text) : null;
@@ -689,6 +690,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       'Never write a title that promises something the description does not support.',
       { maxTokens: 900, temperature: 0.75 });
     $('metaBtn').disabled = false;
+    if (r.care) return say('metaSay', 'calm', r.err, '');
     if (r.err) return say('metaSay', 'no', 'Could not reach the AI', r.err);
     const j = window.ncJSON ? window.ncJSON(r.text) : null;
     if (!j) return say('metaSay', 'no',
@@ -775,6 +777,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       '. Under 20 characters, upper case, no quotes, no emoji, no full stop. ' +
       'It has to be readable at the size of a postage stamp, so short beats clever. ' +
       'Reply with the words only.', { maxTokens: 60, temperature: 0.9 });
+    if (r.care) return say('thumbSay', 'calm', r.err, '');
     if (r.err) return say('thumbSay', 'no', 'Could not reach the AI', r.err);
     const v = r.text.trim().replace(/^["']|["'.]$/g, '').slice(0, 24);
     $('tText').value = v; thumbChosen = true; drawThumb();
@@ -855,6 +858,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       'Be honest that posting time matters far less than the first five seconds of the video, ' +
       'and say so in one clause. No invented statistics.',
       { maxTokens: 160, temperature: 0.6 });
+    if (r.care) return say('schedSay', 'calm', r.err, '');
     if (r.err) return say('schedSay', 'no', 'Could not reach the AI', r.err);
     say('schedSay', 'yes', 'Suggestion', r.text.trim());
   };

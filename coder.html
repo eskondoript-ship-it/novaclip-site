@@ -506,6 +506,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
 
     $('go').disabled = $('more').disabled = false;
 
+    if (r.care) { show('calm', esc(r.err), ''); return; }
     if (r.err) { show('no', 'Could not ask the AI', r.err); return; }
 
     const got = parse(r.text);

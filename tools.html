@@ -2947,6 +2947,7 @@ function aiTool(t) {
         go.disabled = false;
         if ($('out') !== out) return;                 // another tool was opened meanwhile
         if (r && r.text) setOut(r.text.trim());
+        else if (r && r.care) setOut(r.err);
         else setOut((r && r.err) || 'The assistant could not answer just now. Try again in a minute.', true);
       };
     }

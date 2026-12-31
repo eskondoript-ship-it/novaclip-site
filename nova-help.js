@@ -534,6 +534,7 @@
     }
     window.ncAsk(prompt, { maxTokens: mode === 'explain' ? 500 : 400, temperature: 0.4 }).then(function (r) {
       if (go) go.disabled = false;
+      if (r && r.care) { out.textContent = r.err; return; }
       if (!r || r.err) {
         out.className = 'bad';
         out.textContent = ((r && r.err) || 'The AI could not be reached.') +

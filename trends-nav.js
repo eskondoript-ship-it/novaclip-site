@@ -1676,6 +1676,7 @@
         } catch (e) {}
       } catch (e) {
         if (e === STOPPED) setAi('', 'ts_ai_ready');
+        else if (e && e.calm) { errBox.textContent = e.message; setAi('', 'ts_ai_ready'); }
         else { err((e && e.message) || tr('st_no_reach')); setAi('error', 'ts_ai_error'); }
         radarHint.setAttribute('data-t', 'ts_radar_idle');
         radarHint.textContent = tr('ts_radar_idle');
@@ -1929,7 +1930,7 @@
                        return d.toISOString().slice(0, 10) + 'to' + to;
                      }())
                    : 'pm' });
-      if (raw && raw.err) throw new Error(raw.err);
+      if (raw && raw.err) throw Object.assign(new Error(raw.err), { calm: raw.care });
       var body = (raw && typeof raw === 'object') ? (raw.text || '') : String(raw || '');
       var m = body.match(/\{[\s\S]*\}/);
       if (!m) throw new Error(tr('st_scan_shape'));
@@ -2533,7 +2534,7 @@
            always said "the AI answered in a shape this panel could not read";
            Scripts printed [object Object] into the box. Both had been broken
            since they were written, which is what "they're just text" was. */
-        if (raw && raw.err) throw new Error(raw.err);
+        if (raw && raw.err) throw Object.assign(new Error(raw.err), { calm: raw.care });
         var body = (raw && typeof raw === 'object') ? (raw.text || '') : String(raw || '');
         var m = body.match(/\{[\s\S]*\}/);
         if (!m) throw new Error(tr('st_scan_shape'));
@@ -2648,7 +2649,7 @@
           }
         } catch (e) {}
       } catch (err) {
-        say(sayEl, 'no', esc((err && err.message) || String(err)));
+        say(sayEl, err && err.calm ? '' : 'no', esc((err && err.message) || String(err)));
       }
       btn.disabled = false;
     });
@@ -2844,7 +2845,7 @@
           'no hashtags, no emoji, and do not promise anything the video cannot show.' + langNote(),
           { maxTokens: 1500 });
         /* Same object, same rule — see the note in the ideas panel above. */
-        if (raw && raw.err) throw new Error(raw.err);
+        if (raw && raw.err) throw Object.assign(new Error(raw.err), { calm: raw.care });
         var bodyTxt = (raw && typeof raw === 'object') ? (raw.text || '') : String(raw || '');
         var m = bodyTxt.match(/\{[\s\S]*\}/);
         if (!m) throw new Error(tr('st_scan_shape'));
@@ -2900,7 +2901,7 @@
         say(sayEl, 'ok', tr('st_s_ok'));
         try { if (typeof window.saveHist === 'function') window.saveHist('Scripts', t, out.value); } catch (e) {}
       } catch (err) {
-        say(sayEl, 'no', esc((err && err.message) || String(err)));
+        say(sayEl, err && err.calm ? '' : 'no', esc((err && err.message) || String(err)));
       }
       write.disabled = false;
     });
@@ -3091,7 +3092,7 @@
           'no real person\'s face.\n' +
           'The picture: ' + want,
           { model: 'gemini-2.5-flash-image' });
-        if (r && r.err) { say(sayEl, 'no', esc(r.err)); return; }
+        if (r && r.err) { say(sayEl, r.care ? '' : 'no', esc(r.err)); return; }
         if (!r || !r.image) { say(sayEl, 'no', tr('st_ai_none')); return; }
         var img = new Image();
         img.onload = function () {

@@ -554,6 +554,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     const r = await ncAsk(persona() + 'Keep it under ' + proDepth().words + ' words. Question: ' + q,
                           { maxTokens: 1200 });
     $('askbtn').disabled = false;
+    if (r.care) return say('coachSay', 'calm', r.err);
     if (r.err) return say('coachSay', 'no', 'Could not reach the AI', r.err);
     busy('coachSay', false);
     $('coachOut').textContent = r.text;
@@ -586,6 +587,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       'a dull idea should score low and the title should not promise what the idea cannot pay off.',
       { maxTokens: 1800, temperature: 0.7 });
     $('dirBtn').disabled = false;
+    if (r.care) return say('dirSay', 'calm', r.err);
     if (r.err) return say('dirSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
     if (!j || !j.scenes) return say('dirSay', 'no', 'The answer came back unreadable', 'Try again.');
@@ -624,6 +626,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       'clipping, say so with an empty viralClips array and explain why in summary.',
       { maxTokens: 2200, temperature: 0.6 });
     $('clipBtn').disabled = false;
+    if (r.care) return say('clipSay', 'calm', r.err);
     if (r.err) return say('clipSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
     if (!j) return say('clipSay', 'no', 'The answer came back unreadable', 'Try again.');
@@ -661,6 +664,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       'a title that wins the click and loses the viewer is worse than a dull one.',
       { maxTokens: 1400, temperature: 0.5 });
     $('titleBtn').disabled = false;
+    if (r.care) return say('titleSay', 'calm', r.err);
     if (r.err) return say('titleSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
     if (!j || !j.scores) return say('titleSay', 'no', 'The answer came back unreadable', 'Try again.');
@@ -691,6 +695,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       'buried rather than found.',
       { maxTokens: 1200, temperature: 0.7 });
     $('seoBtn').disabled = false;
+    if (r.care) return say('seoSay', 'calm', r.err);
     if (r.err) return say('seoSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
     if (!j) return say('seoSay', 'no', 'The answer came back unreadable', 'Try again.');
@@ -730,6 +735,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
        something that will still be empty. ai-worker.js has one image model in
        ALLOWED_MODELS and images deliberately never fall back to a text model,
        so when that one says 429 there is nothing else to ask. */
+    if (r.care) return say('thumbSay', 'calm', r.err);
     if (r.err) {
       const quota = /out of free|quota|rate limit|exhausted/i.test(r.err);
       return say('thumbSay', 'no',

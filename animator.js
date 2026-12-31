@@ -374,6 +374,7 @@
       const r = await window.ncAsk(SYS + '\n\nREQUEST: ' + q, { maxTokens: 400, temperature: 0.3 });
       $('ncPaGo').disabled = false;
 
+      if (r.care) return say('calm', r.err, '');
       if (r.err) return say('no', 'Could not reach the AI', r.err + ' The sliders below still work.');
 
       const j = window.ncJSON ? window.ncJSON(r.text) : null;

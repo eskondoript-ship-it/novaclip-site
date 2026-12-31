@@ -8599,6 +8599,12 @@ function ncCareShow(said, text) {
   } catch (e) { return false; }
 }
 window.ncCareCard = ncCareCard; window.ncCareShow = ncCareShow;
+/* What the page behind the card says: nothing went wrong, and nothing has to be
+   asked again. The address stays on the page after the card is closed. */
+const NC_CALM = { en: 'Take a moment. This can wait. Free help, any time: findahelpline.com',
+  id: 'Istirahat sebentar. Ini bisa menunggu. Bantuan gratis, kapan saja: findahelpline.com',
+  pt: 'Faz uma pausa. Isto pode esperar. Ajuda grátis, a qualquer hora: findahelpline.com',
+  es: 'Tómate un momento. Esto puede esperar. Ayuda gratis, a cualquier hora: findahelpline.com' };
 
 async function ncAsk(prompt, opts) {
   opts = opts || {};
@@ -8657,7 +8663,7 @@ async function ncAsk(prompt, opts) {
   const routes = ncRoutes(provider, model, opts);
   const tried = [];
   let data = null, err = '', raw = '';
-  let via = null, answered = '', switchedFrom = '', code = 0, grounding = '';
+  let via = null, answered = '', switchedFrom = '', code = 0, grounding = '', calm = '';
 
   {
     /* WHO THE MONTHLY AI ALLOWANCE IS COUNTED AGAINST is settled by
@@ -8730,7 +8736,7 @@ async function ncAsk(prompt, opts) {
         if (await ncAiToken()) res = await aiFetch();
       }
       const said = await res.text().catch(function () { return ''; });
-      ncCareCard(res, said);
+      if (ncCareCard(res, said)) calm = NC_CALM[res.headers.get('X-NovaClip-Care')] || NC_CALM.en;
       return { res: res, raw: said };
     }
 
@@ -8954,6 +8960,7 @@ async function ncAsk(prompt, opts) {
           ncWorthSwitching((last && last.status) || 0, last && last.reason)) {
         const plain = await ncAsk(prompt, Object.assign({}, opts,
                                   { search: false, __nosearch: true }));
+        if (plain && plain.care) return plain;
         if (plain && !plain.err) {
           plain.searchFailed = true;
           /* Why, so the panel can say "that is your three live scans for this
@@ -8984,6 +8991,10 @@ async function ncAsk(prompt, opts) {
       catch (e) { err = 'The AI service sent something that was not an answer.'; }
     }
   }
+  /* `care`: the help card is up. Not an answer, so there is no text to draw, to keep
+     in the history or to pay coins for; `err` is the one calm line above, for a page
+     that only knows how to show an error. */
+  if (calm) return { text: '', image: '', err: calm, care: true, sources: [], cut: false, finish: '', via: '', switched: '', status: 200 };
   if (err) return { text: '', image: '', err: err, via: '', switched: '', status: code,
                     tried: tried.map(function (t) { return t.key; }) };
 
