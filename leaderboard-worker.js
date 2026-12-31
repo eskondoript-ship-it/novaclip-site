@@ -2058,6 +2058,7 @@ async function outOfGroup(env, id, code) {
     if (!grp || !grp.members.includes(code)) return undefined;
     grp.members = grp.members.filter((m) => m !== code);
     if (!grp.members.length) return null;
+    if (grp.names) delete grp.names[code];
     if (grp.owner === code) grp.owner = grp.members[0];
     return grp;
   }, (grp) => !grp || !grp.members.includes(code));
