@@ -1340,6 +1340,10 @@
     render();
   }
 
+  /* Somebody else signed in in another tab: what is on this page is the first one's. */
+  var ACC = myCode();
+  addEventListener('storage', function (e) { if ((e.key === 'nc_code' || e.key === null) && ACC && myCode() !== ACC) location.reload(); });
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { boot(); load(); });
   } else { boot(); load(); }

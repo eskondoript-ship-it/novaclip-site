@@ -317,7 +317,14 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   const SERVER = (typeof ncServer === 'function') ? ncServer() : '';
   const code = (typeof ncCode === 'function' && ncCode()) || '';
   const key = (typeof ncKey === 'function' && ncKey()) || '';
-  const me = () => ({ code: code, key: key,
+  /* WHO IS SIGNED IN IS ASKED ONCE PER MESSAGE, ALL OF IT. The name was read fresh and the
+     account was the one from when the page opened, so after somebody else signed in in another
+     tab a message went out under their name from the first one's account. A page that
+     belongs to an account that is not the one signed in any more starts again. */
+  const nowCode = () => (typeof ncCode === 'function' && ncCode()) || '';
+  if (code) addEventListener('storage', e => { if ((e.key === 'nc_code' || e.key === null) && nowCode() !== code) location.reload(); });
+  const mine = () => { if (nowCode() === code) return true; location.reload(); return false; };
+  const me = () => ({ code: code, key: (typeof ncKey === 'function' && ncKey()) || key,
                       name: (window.ncName && ncName()) || 'Someone',
                       face: (window.ncAvatar && ncAvatar()) || '⭐' });
 
@@ -358,6 +365,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   }
 
   async function api(path, body) {
+    if (!mine()) throw { error: 'Somebody else is signed in now.', __status: 409 };
     const r = await fetch(SERVER + path, body
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(me(), body)) }
       : undefined);
