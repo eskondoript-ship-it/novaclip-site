@@ -379,7 +379,6 @@
   function frame() {
     raf = 0;
     if (!visible || resting) return;
-    if (drag === null && ++skip % few) { raf = requestAnimationFrame(frame); return; }
     if (drag === null) {
       rotY += (spin + vel) * few;
       vel *= 0.94;
