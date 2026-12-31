@@ -2506,6 +2506,7 @@
     { re: new RegExp("^Saved here, but not sent: too many wrong PINs\\. The shield will listen again in (\\d+) minutes\\.$"), id: "Tersimpan di sini, tapi belum terkirim: terlalu banyak PIN salah. Shield bisa menerima lagi dalam $1 menit." },
     { re: new RegExp("^These rules go to the account signed in on this device: (.+), age (\\d+)\\.$"), id: "Aturan ini untuk akun yang masuk di perangkat ini: $1, umur $2." },
     { re: new RegExp("^These rules go to the account signed in on this device: (.+), age (\\d+)\\. That does not look like your child’s account\\.$"), id: "Aturan ini untuk akun yang masuk di perangkat ini: $1, umur $2. Sepertinya itu bukan akun anakmu." },
+    { re: new RegExp("^The rules were changed on another device at (.+), so nothing was saved\\. This form shows them now\\. Look at them, make your change again, then save\\.$"), id: "Aturannya diubah di perangkat lain pada $1, jadi tidak ada yang disimpan. Formulir ini sekarang menampilkan aturan itu. Periksa dulu, ulangi perubahanmu, lalu simpan." },
     { re: new RegExp("^Wrong PIN\\. (\\d+) tr(?:y|ies) left\\.$"), id: "PIN salah. Sisa $1 percobaan." },
     { re: new RegExp("^Nothing was sent yet: the text is (\\d+) characters too long\\.$"), id: "Belum ada yang dikirim: teksnya kelebihan $1 karakter." },
     { re: new RegExp("^Both of the above together, (.+) a month less than buying them separately\\.$"), id: "Keduanya sekaligus, $1 per bulan lebih murah daripada dibeli terpisah." },

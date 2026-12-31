@@ -4292,6 +4292,13 @@ async function handle(request, env, ctx, tally) {
       if (!(age >= 13 && age < 19) && body.sure !== true) {
         return json({ error: 'not_child', age, detail: age ? 'this account belongs to somebody of ' + age : 'nobody has used this account as a child yet' }, 409);
       }
+      /* TWO PARENTS, OR TWO OPEN SCREENS. The whole form is sent, so an older one
+         wiped what was saved since. `seen` is the time of the rules the form was
+         filled with; a page from before this does not send it. */
+      const now = await env.DB.get('rules:' + g.code, 'json');
+      if (body.seen !== undefined && now && now.at > (Number(body.seen) || 0)) {
+        return json({ error: 'rules_changed', detail: 'the rules were changed on another device', rules: now }, 409);
+      }
       await env.DB.put('rules:' + g.code, JSON.stringify(rules));
       return json({ ok: true, rules });
     }

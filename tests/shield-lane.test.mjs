@@ -68,3 +68,16 @@ test('EXT-12 a preset changes the categories and nothing else', () => {
     assert.deepEqual(v.categories, F.presetFor(p, s)); assert.equal(v.profile, p);
   }
 });
+import { setup } from './helpers/server.mjs';
+const parent = async (s, u) => { await s.call('/parent/pin/set', { ...u, pin: '48151' }); s.map.set('pmailok:' + s.bare(u.code), JSON.stringify({ email: 'mum@example.com', at: 1 })); const { createHash } = await import('node:crypto');
+  s.map.set('rpin:' + s.bare(u.code), createHash('sha256').update('novaclip-salt-v1:48151').digest('hex')); return (await s.call('/parent/pin/check', { ...u, pin: '48151' })).j.pass; };
+test('SRV-22 an older rules form gets the newer rules back and wipes nothing', async () => {
+  const s = await setup(), u = await s.user('Budi'), pass = await parent(s, u), state = async () => (await s.call('/account/state', u)).j.rules;
+  const mum = { dailyMinutes: 60, quietFrom: 21, quietTo: 6, tz: 'Asia/Jakarta', locks: { community: true } };
+  const a = await s.call('/parent/rules', { ...u, pass, rules: mum, seen: 0 }); assert.equal(a.status, 200);
+  const b = await s.call('/parent/rules', { ...u, pass, rules: { locks: { games: true } }, seen: 0 });
+  assert.equal(b.status, 409); assert.equal(b.j.error, 'rules_changed'); assert.equal(b.j.rules.dailyMinutes, 60); assert.equal((await state()).locks.community, true);
+  const c = await s.call('/parent/rules', { ...u, pass, rules: { ...mum, dailyMinutes: 45 }, seen: a.j.rules.at }); assert.equal(c.status, 200, 'one form twice');
+  assert.equal((await s.call('/parent/rules', { ...u, pass, rules: mum, seen: c.j.rules.at })).status, 200);
+  assert.equal((await s.call('/parent/rules', { ...u, pass, rules: mum })).status, 200, 'a page from before this still saves');
+});
