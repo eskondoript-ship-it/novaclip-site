@@ -326,6 +326,20 @@
      while it played. And a title whose Position X is keyframed is left
      alone, because a ticker is supposed to run off the edge. */
   var wrapCache = new Map();
+  /* A text as the signs a reader sees: an emoji, a flag or a family is one. */
+  var signer = null;
+  try { signer = new Intl.Segmenter(undefined, { granularity: 'grapheme' }); } catch (e) {}
+  function signs(s) { return signer ? Array.from(signer.segment(s), function (x) { return x.segment; }) : Array.from(s); }
+  /* THE "TYPING" ANIMATION: what is on each line `at` seconds in. It was spread
+     over the whole clip, so the last letter was due when the clip was already
+     gone, and it counted half signs. Now a letter comes every 0.06 s, or faster
+     when the clip is short, so that the last 40% of the clip can be read. One
+     line after the other. */
+  window.__ncTyped = function (lines, at, dur) {
+    var all = lines.map(signs), n = all.reduce(function (m, l) { return m + l.length; }, 0);
+    var left = Math.max(1, Math.floor(at / Math.max(1e-6, Math.min(dur * .6, n * .06)) * n + 1e-6));
+    return all.map(function (l) { var k = Math.min(l.length, Math.max(0, left)); left -= l.length; return l.slice(0, k).join(''); });
+  };
   window.__ncWrapText = function (ctx, clip, lines, frameW) {
     try {
       var x = (clip && clip.text) || {}, tr = (clip && clip.transform) || {};
@@ -352,11 +366,10 @@
           if (wide(both) <= max) { cur = both; continue; }
           if (cur) out.push(cur);
           /* one word wider than the frame: break it where it stops fitting */
-          while (word.length > 1 && wide(word) > max) {
-            var lo = 1, hi = word.length - 1;
-            while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (wide(word.slice(0, mid)) <= max) lo = mid; else hi = mid - 1; }
-            out.push(word.slice(0, lo));
-            word = word.slice(lo);
+          for (var ch = wide(word) > max ? signs(word) : []; ch.length > 1 && wide(word) > max; word = ch.join('')) {
+            var lo = 1, hi = ch.length - 1;
+            while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (wide(ch.slice(0, mid).join('')) <= max) lo = mid; else hi = mid - 1; }
+            out.push(ch.splice(0, lo).join(''));
           }
           cur = word;
         }
