@@ -1065,9 +1065,11 @@
       if (feed && Array.isArray(feed.posts)) {
         S_.got = true;
         S_.posts = feed.posts.map(function (p) {
-          var t = String(p.text || '').split('\n\n');
-          return { id: p.id, name: p.name, title: t.length > 1 ? t[0] : '',
-                   text: t.length > 1 ? t.slice(1).join('\n\n') : (p.text || ''),
+          /* A title is at most 80 letters here. Anything longer is a first paragraph from
+             the Community page, and it was shown as a heading in capitals. */
+          var t = String(p.text || '').split('\n\n'), head = t.length > 1 && t[0].length <= 80 && t[0].indexOf('\n') < 0;
+          return { id: p.id, name: p.name, title: head ? t[0] : '',
+                   text: head ? t.slice(1).join('\n\n') : (p.text || ''),
                    channel: p.channel || 'general', tags: p.tags || [],
                    mine: !!p.mine, replies: p.replies || [],
                    at: p.at, up: p.up || 0, avatar: '👤' };
@@ -1430,7 +1432,7 @@
     if (!boot.on) { backPost(); POST_BOXES.forEach(function (id) { $(id).addEventListener('input', keepPost); }); }
     $('tvPostGo').onclick = submitPost;
     $('tvPSave').onclick = function () {
-      var v = ($('tvPName').value || '').trim().slice(0, 24);
+      var v = Array.from(($('tvPName').value || '').trim()).slice(0, 24).join('');
       if (!v) return toast('Names cannot be blank.', 'error');
       if (window.ncModerate && !ncModerate(v).ok) return toast(L('That name cannot be used. Pick another.', 'Nama itu tidak bisa dipakai. Pilih yang lain.'), 'error');
       try { localStorage.setItem('nc_name', v); } catch (e) {}

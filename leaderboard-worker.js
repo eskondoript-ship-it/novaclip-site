@@ -211,10 +211,12 @@ const said = (v) => shown(v).trim();
 /* The picture by a name is one emoji. Eight characters of anything was room for
    "ig:rafi9". */
 const cleanFace = (v) => { const s = String(v || '').slice(0, 16), m = s.match(/^(?:\p{Extended_Pictographic}|\p{RI}\p{RI})(?:\ufe0f|\p{EMod}|\u200d\p{Extended_Pictographic}\ufe0f?)*/u); return m ? m[0] : '\u2b50'; };
+const whole = (c) => !/^[\ud800-\udfff]$/.test(c);
 function cleanName(v) {
   // no control characters either, so a name cannot smuggle in newlines or escapes
-  const s = shown(v).replace(/\n/g, '').trim().slice(0, 24);
-  return s || 'Anonymous';
+  const s = shown(v).replace(/\n/g, '').trim();
+  /* 24 letters, and an emoji is one letter: cut by length, the last one lost its second half. */
+  return Array.from(s).filter(whole).slice(0, 24).join('').trim() || 'Anonymous';
 }
 /* Something was sent as a name and nothing of it can be seen. */
 const blankName = (v) => String(v == null ? '' : v).trim() !== '' && !/[\p{L}\p{N}\p{S}\p{P}]/u.test(shown(v));
@@ -5553,7 +5555,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/groups/create' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const name = cleanName(body.groupName).slice(0, 24);
+      const name = cleanName(body.groupName);
       if (!name) return json({ error: 'give it a name' }, 400);
       if (!screen(name).ok) return json({ error: 'not_sent', kind: 'name', why: 'That name cannot be used for a group. Pick another.' }, 400);
       /* "Joined NovaClip Official" is what the next person would read. */
