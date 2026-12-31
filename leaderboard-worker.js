@@ -1535,6 +1535,7 @@ async function guardSays(env, text) {
 /* Two kinds of room exist: the one everybody shares, and a group. Any other
    name used to open a chat nobody had listed and nobody could moderate. */
 const knownRoom = (r) => r === 'main' || /^g-[a-z0-9]{6,12}$/.test(r);
+const groupId = (v) => String(v || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
 const roomOf = (v) => String(v || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'main';
 /* The whole of who may read a room. Everybody reads `main`; a group is read
    by its members and nobody else. */
@@ -1542,6 +1543,38 @@ async function mayRead(env, room, code) {
   if (!room.startsWith('g-')) return knownRoom(room);
   const grp = await env.DB.get('grp:' + room.slice(2), 'json');
   return !!(grp && code && grp.members.includes(code));
+}
+/* ONE GROUP'S PEOPLE. The maker has to be able to point at a member without being told
+   the code their account is filed under, so each has a mark that means something in
+   this group only. The marks of those who were taken out stay on it (`out`), which
+   keeps them from coming back with the same code. */
+const memberMark = async (env, id, code) => (await sha256Hex([env.PEPPER || env.GRANT_SECRET || 'novaclip-unpeppered', 'member', id, code].join('|'))).slice(0, 16);
+/* The code people type is the group's own id until its maker asks for a new one. */
+async function groupByCode(env, v) {
+  const typed = String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+  const to = typed && await env.DB.get('gcode:' + typed), id = to || typed;
+  const grp = id && await env.DB.get('grp:' + id, 'json');
+  return grp && (grp.code || id) === typed ? { id, grp } : { id };
+}
+/* Deleting a group does not write forty people's lists, so theirs may name ones that are gone. */
+async function liveGroups(env, ids) {
+  const there = await Promise.all(ids.map((x) => env.DB.get('grp:' + x)));
+  return ids.filter((x, i) => there[i]);
+}
+async function closeGroup(env, id, grp) {
+  if (grp && grp.code) await env.DB.delete('gcode:' + grp.code);
+  await env.DB.delete('grp:' + id); await env.DB.delete('feed:g-' + id);
+}
+/* WHAT THEY WROTE STAYS, SO IT HAS TO BE FINDABLE LATER. Leaving a group does not
+   take your words out of it, and deleting the account only looked in the groups it
+   was still in: a post or a reply from before stayed in the room for good, with the
+   account's code on it. So the room is remembered (only when something of theirs is
+   in it), and /account/delete walks that list too. */
+async function rememberRoom(env, id, code) {
+  const wrote = ((await env.DB.get('feed:g-' + id, 'json')) || []).some((p) => p.code === code || (p.replies || []).some((r) => r.code === code));
+  if (!wrote) return;
+  const was = (await env.DB.get('wasgrp:' + code, 'json')) || [];
+  if (!was.includes(id)) await env.DB.put('wasgrp:' + code, JSON.stringify(was.concat(id).slice(-60)));
 }
 const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id) && !(gone || []).includes('by:' + p.code));
 const showAll = (posts, gone, me) => seen(posts, gone).map((p) => showPost(p, me, gone));
@@ -3275,7 +3308,8 @@ async function handle(request, env, ctx, tally) {
         if (!g) continue;
         rooms.push('g-' + id);
         g.members = g.members.filter((m) => m !== code);
-        if (!g.members.length) { await drop('grp:' + id); await drop('feed:g-' + id); rooms.pop(); continue; }
+        if (g.names) delete g.names[code];
+        if (!g.members.length) { await closeGroup(env, id, g); rooms.pop(); continue; }
         if (g.owner === code) g.owner = g.members[0];
         await env.DB.put('grp:' + id, JSON.stringify(g));
       }
@@ -5481,7 +5515,7 @@ async function handle(request, env, ctx, tally) {
       const out = [];
       for (const id of ids) {
         const grp = await env.DB.get('grp:' + id, 'json');
-        if (grp) out.push({ id, name: grp.name, members: grp.members.length, owner: grp.owner === g.code });
+        if (grp && grp.members.includes(g.code)) out.push({ id, code: grp.code || id, name: grp.name, members: grp.members.length, owner: grp.owner === g.code });
       }
       return json({ ok: true, groups: out });
     }
@@ -5495,13 +5529,14 @@ async function handle(request, env, ctx, tally) {
       if (await rateLimited(env, 'grp:' + g.code, 5000)) return json({ error: 'slow down a moment' }, 429);
       /* The list keeps thirty, and a thirty-first pushed the oldest off it: that
          group went on existing with nobody able to see it. */
-      const mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
+      const mine = await liveGroups(env, (await env.DB.get('mygrp:' + g.code, 'json')) || []);
       if (mine.length >= 30) return json({ error: 'you are in 30 groups, which is the most. Leave one first.' }, 400);
       let made = 0;
       for (const x of mine) { const o = await env.DB.get('grp:' + x, 'json'); if (o && o.owner === g.code) made++; }
       if (made >= 10) return json({ error: 'you have made 10 groups, which is the most. Leave one of yours first.' }, 400);
       const id = randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 8);
-      await env.DB.put('grp:' + id, JSON.stringify({ name, owner: g.code, members: [g.code], at: Date.now() }));
+      const as = cleanName(body.name);
+      await env.DB.put('grp:' + id, JSON.stringify({ name, owner: g.code, members: [g.code], ...(await nameStop(body, as) ? {} : { names: { [g.code]: as } }), at: Date.now() }));
       mine.push(id);
       await env.DB.put('mygrp:' + g.code, JSON.stringify(mine));
       return json({ ok: true, id, name });
@@ -5510,44 +5545,106 @@ async function handle(request, env, ctx, tally) {
     if (path === '/groups/join' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const id = String(body.group || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
-      const grp = await env.DB.get('grp:' + id, 'json');
+      const { id, grp } = await groupByCode(env, body.group);
       if (!grp) return json({ error: 'no group with that code' }, 404);
+      if (grp.out && !grp.members.includes(g.code) && grp.out.includes(await memberMark(env, id, g.code)))
+        return json({ error: 'you were taken out of that group, so its code does not work for you' }, 403);
       if (grp.members.length >= 40 && !grp.members.includes(g.code)) return json({ error: 'that group is full' }, 400);
-      const mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
+      let mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
+      if (mine.length >= 30) mine = await liveGroups(env, mine);
       if (!mine.includes(id) && mine.length >= 30) return json({ error: 'you are in 30 groups, which is the most. Leave one first.' }, 400);
       if (!grp.members.includes(g.code)) {
         grp.members.push(g.code);
+        /* So that the others can see who came in. A name that may not be shown is
+           left out, and does not keep anybody from joining. */
+        const as = cleanName(body.name);
+        if (!(await nameStop(body, as))) grp.names = { ...grp.names, [g.code]: as };
         await env.DB.put('grp:' + id, JSON.stringify(grp));
       }
       if (!mine.includes(id)) { mine.push(id); await env.DB.put('mygrp:' + g.code, JSON.stringify(mine)); }
-      return json({ ok: true, id, name: grp.name });
+      return json({ ok: true, id, code: grp.code || id, name: grp.name });
+    }
+
+    /* WHO IS READING ALONG. Every member may see the names; only the maker is sent
+       the marks, which are what /groups/remove is asked with. Somebody is called what
+       they last signed with in this group, or what they were called when they joined. */
+    if (path === '/groups/members' && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      const id = groupId(body.group), grp = await env.DB.get('grp:' + id, 'json');
+      if (!grp || !grp.members.includes(g.code)) return json({ error: 'join the group first' }, 403);
+      const names = { ...grp.names }, mine = grp.owner === g.code, last = {};
+      const wrote = (m) => { if (m && m.code && m.at > (last[m.code] || 0)) { last[m.code] = m.at; names[m.code] = m.name; } };
+      for (const p of seen(await env.DB.get('feed:g-' + id, 'json'), await goneNow(env))) { wrote(p); (p.replies || []).forEach((r) => r && !r.hidden && wrote(r)); }
+      const members = [];
+      for (const m of grp.members) members.push({ name: names[m] || '', ...(m === g.code ? { you: true } : {}), ...(m === grp.owner ? { owner: true } : {}), ...(mine ? { id: await memberMark(env, id, m) } : {}) });
+      return json({ ok: true, name: grp.name, code: grp.code || id, members });
+    }
+
+    /* A CODE GOES ROUND. The maker could see a number and do nothing about it: not
+       who was in, not take somebody out, not stop the code. */
+    if ((path === '/groups/remove' || path === '/groups/code') && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      const id = groupId(body.group), grp = await env.DB.get('grp:' + id, 'json');
+      if (!grp || grp.owner !== g.code) return json({ error: 'only the person who made the group can do that' }, 403);
+      if (path === '/groups/code') {
+        if (await rateLimited(env, 'grp:' + g.code, 5000)) return json({ error: 'slow down a moment' }, 429);
+        const old = grp.code;
+        do { grp.code = randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 8); } while (await env.DB.get('grp:' + grp.code));
+        await env.DB.put('gcode:' + grp.code, id);
+        await env.DB.put('grp:' + id, JSON.stringify(grp));
+        if (old) await env.DB.delete('gcode:' + old);
+        return json({ ok: true, id, code: grp.code });
+      }
+      let them = '';
+      for (const m of grp.members) if ((await memberMark(env, id, m)) === body.member) them = m;
+      if (!them) return json({ error: 'they are not in that group any more' }, 404);
+      if (them === g.code) return json({ error: 'that is you: use Leave' }, 400);
+      grp.members = grp.members.filter((m) => m !== them);
+      if (grp.names) delete grp.names[them];
+      grp.out = (grp.out || []).concat(String(body.member)).slice(-200);
+      await env.DB.put('grp:' + id, JSON.stringify(grp));
+      await rememberRoom(env, id, them);
+      const had = (await env.DB.get('mygrp:' + them, 'json')) || [];
+      if (had.includes(id)) await env.DB.put('mygrp:' + them, JSON.stringify(had.filter((x) => x !== id)));
+      return json({ ok: true });
+    }
+
+    /* The whole group with everything in it: its maker, or a moderator, whose
+       doing goes in the log. The other members' own lists are not written: a
+       group that is not there is left out of them when they are read. */
+    if (path === '/groups/delete' && request.method === 'POST') {
+      const me = await proves(env, body), id = groupId(body.group), grp = await env.DB.get('grp:' + id, 'json');
+      const mod = grp && me && grp.owner === me ? '' : await isMod(body);
+      if (!mod && !(grp && me && grp.owner === me)) return json({ error: 'only the person who made the group can do that' }, 403);
+      if (!grp) return json({ error: 'that group is not there any more' }, 404);
+      await closeGroup(env, id, grp);
+      if (mod) {
+        const log = (await env.DB.get('mod:log', 'json')) || [];
+        log.unshift({ act: 'close group', postId: null, by: mod, at: Date.now(), reason: String(body.reason || '').slice(0, 80) });
+        await env.DB.put('mod:log', JSON.stringify(log.slice(0, 200)));
+      }
+      return json({ ok: true });
     }
 
     if (path === '/groups/leave' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      const id = String(body.group || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
+      const id = groupId(body.group);
       const grp = await env.DB.get('grp:' + id, 'json'), had = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
       if (!had.includes(id) && !(grp && grp.members.includes(g.code))) return json({ ok: true });      /* not in it: nothing to write */
       if (grp) {
         grp.members = grp.members.filter(m => m !== g.code);
+        if (grp.names) delete grp.names[g.code];
         /* An empty group is deleted rather than left as a ghost somebody can
            still join by guessing the code. */
-        if (!grp.members.length) { await env.DB.delete('grp:' + id); await env.DB.delete('feed:g-' + id); }
+        if (!grp.members.length) await closeGroup(env, id, grp);
         else {
+          /* The one who has been in it longest looks after it now. */
+          if (grp.owner === g.code) grp.owner = grp.members[0];
           await env.DB.put('grp:' + id, JSON.stringify(grp));
-          /* WHAT THEY WROTE STAYS, SO IT HAS TO BE FINDABLE LATER. Leaving a
-             group does not take your words out of it, and deleting the account
-             only looked in the groups it was still in: a post or a reply from
-             before stayed in the room for good, with the account's code on it.
-             So the room is remembered (only when something of theirs is in
-             it), and /account/delete walks that list too. */
-          const wrote = ((await env.DB.get('feed:g-' + id, 'json')) || []).some((p) => p.code === g.code || (p.replies || []).some((r) => r.code === g.code));
-          if (wrote) {
-            const was = (await env.DB.get('wasgrp:' + g.code, 'json')) || [];
-            if (!was.includes(id)) await env.DB.put('wasgrp:' + g.code, JSON.stringify(was.concat(id).slice(-60)));
-          }
+          await rememberRoom(env, id, g.code);
         }
       }
       await env.DB.put('mygrp:' + g.code, JSON.stringify(had.filter(x => x !== id)));
@@ -5556,7 +5653,7 @@ async function handle(request, env, ctx, tally) {
 
     return json({ error: 'not found', endpoints: ['/account', '/account/resolve', '/account/recovery', '/account/handle', '/save', '/board',
       '/me', '/feed', '/post', '/post/delete', '/post/reply', '/post/reply/delete', '/friends', '/friends/add', '/friends/accept',
-      '/friends/remove', '/groups', '/groups/create', '/groups/join', '/groups/leave'] }, 404);
+      '/friends/remove', '/groups', '/groups/create', '/groups/join', '/groups/leave', '/groups/members', '/groups/remove', '/groups/code', '/groups/delete'] }, 404);
   }
 };
 
