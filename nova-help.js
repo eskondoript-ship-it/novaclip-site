@@ -332,7 +332,7 @@
       'box-shadow:0 26px 60px rgba(0,0,0,.55);unicode-bidi:plaintext;' +
       'font:400 13.5px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
     '#nchq-card.on{display:flex}' +
-    '#nchq-card .hd{display:flex;align-items:flex-start;gap:8px;padding:13px 15px;' +
+    '#nchq-card .hd{flex:none;display:flex;align-items:flex-start;gap:8px;padding:13px 15px;' +
       'border-bottom:1px solid rgba(255,255,255,.1);' +
       'background:linear-gradient(120deg,rgba(167,139,250,.24),rgba(56,189,248,.14))}' +
     '#nchq-card .hd div{flex:1;min-width:0}' +
@@ -371,7 +371,10 @@
     '#nchq-chips button:hover{background:rgba(167,139,250,.26);color:#fff}' +
 
     /* The written steps, folded away. */
-    '#nchq-body{padding:0 15px 13px;overflow:auto;flex:1}' +
+    '#nchq-body{padding:0 15px 13px}' +
+    /* One scroll for all of it: the answer used to sit outside the part that
+       scrolls, so on a small phone the end of it could not be reached. */
+    '#nchq-scroll{overflow:auto;flex:1 1 auto;min-height:0;overscroll-behavior:contain}' +
     '#nchq-body details{border-top:1px solid rgba(255,255,255,.09)}' +
     '#nchq-body summary{cursor:pointer;padding:11px 0 4px;color:#9fb0d0;font-size:12.5px;' +
       'list-style:none;user-select:none}' +
@@ -553,6 +556,9 @@
       }
       out.className = '';
       out.textContent = (had || '') + (r.text || '').replace(had ? /\s+$/ : /^\s+|\s+$/g, '') || 'Nothing came back that time. Try asking it differently.';
+      /* The start of the answer into view, unless it is a second half. */
+      var sc = card && card.querySelector('#nchq-scroll');
+      if (sc && !had && sc.contains(out)) sc.scrollTop += out.getBoundingClientRect().top - sc.getBoundingClientRect().top - 40;
       if (r.cut && r.text) {
         var said = out.textContent, more = document.createElement('div');
         more.innerHTML = '<p style="margin:8px 0 6px;opacity:.8">The answer was cut off here.</p><button type="button" id="nchq-go" style="min-height:40px;padding:0 14px;border-radius:10px;' +
@@ -572,14 +578,14 @@
     card.innerHTML =
       '<div class="hd"><div><b>Need a hand?</b><s></s></div>' +
         '<button class="x" type="button" aria-label="Close">×</button></div>' +
-      '<div id="nchq-ask">' +
+      '<div id="nchq-scroll"><div id="nchq-ask">' +
         '<button type="button" id="nchq-explain">Explain what is on this screen</button>' +
         '<div class="row"><input type="text"><button type="button">Ask</button></div>' +
         '<div id="nchq-out"></div>' +
         '<div id="nchq-chips"></div>' +
         '<div id="nchq-read"></div>' +
       '</div>' +
-      '<div id="nchq-body"></div>';
+      '<div id="nchq-body"></div></div>';
 
     card.querySelector('.hd s').textContent = 'You are in ' + p.label;
     card.querySelector('.x').onclick = close;
