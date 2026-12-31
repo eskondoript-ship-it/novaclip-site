@@ -5447,8 +5447,15 @@ async function handle(request, env, ctx, tally) {
     if (path === '/friends' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
+      /* A friend is called what they sign with now, where the feed knows it, and not for
+         ever what they were called on the day they asked. Read only: nothing is stored. */
+      const mates = (await env.DB.get('fr:' + g.code, 'json')) || [], list = await showFriends(env, 'fr:' + g.code, mates);
+      if (mates.length) for (const p of seen(await env.DB.get('feed:main', 'json'), await goneNow(env)).sort((a, b) => a.at - b.at)) {
+        const i = mates.findIndex((f) => f.code === p.code);
+        if (i >= 0 && p.at > (mates[i].at || 0)) { list[i].name = p.name; list[i].face = p.face; }
+      }
       return json({ ok: true, handle: showHandle(await handleOf(env, g.code).catch(() => '')),      /* no writes left today: the list is still theirs to see */
-        friends: await showFriends(env, 'fr:' + g.code, (await env.DB.get('fr:' + g.code, 'json')) || []),
+        friends: list,
         requests: await showFriends(env, 'frq:' + g.code, (await env.DB.get('frq:' + g.code, 'json')) || []) });
     }
 
@@ -5473,8 +5480,14 @@ async function handle(request, env, ctx, tally) {
       const mine = (await env.DB.get('fr:' + g.code, 'json')) || [];
       if (mine.some(f => f.code === them)) return json({ error: 'already friends' }, 400);
       if (theirQ.some(f => f.code === g.code)) return json({ ok: true, already: true });
+      /* Somebody too old for this side of NovaClip, barred, or who never said an age
+         cannot accept. Not said which: that is theirs. */
+      const rec = await env.DB.get('minor:' + them, 'json');
+      if (!rec || rec.blocked || !rec.age || rec.age >= ADULT_AGE) return json({ error: 'this person cannot be added here' }, 400);
+      /* The forty-first used to push the first one off, who had been told it was sent. */
+      if (theirQ.length >= 40) return json({ error: 'their list is full, so this was not sent. Ask them to answer the requests they have.' }, 409);
       theirQ.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() });
-      await env.DB.put('frq:' + them, JSON.stringify(theirQ.slice(-40)));
+      await env.DB.put('frq:' + them, JSON.stringify(theirQ));
       return json({ ok: true, sent: true });
     }
 
@@ -5516,7 +5529,7 @@ async function handle(request, env, ctx, tally) {
       /* Removed from BOTH sides. A one-sided unfriend leaves the other person
          still seeing you on their list, which is worse than not having it.
          Only the lists they were actually on are written. */
-      for (const [k, drop] of [['fr:' + g.code, them], ['fr:' + them, g.code], ['frq:' + g.code, them]]) {
+      for (const [k, drop] of [['fr:' + g.code, them], ['fr:' + them, g.code], ['frq:' + g.code, them], ['frq:' + them, g.code]]) {
         const was = (await env.DB.get(k, 'json')) || [];
         const left = was.filter(f => f.code !== drop);
         if (left.length !== was.length) await env.DB.put(k, JSON.stringify(left));

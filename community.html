@@ -254,6 +254,11 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 
       <h2 style='margin-top:26px'>Requests <span class='cnt' id='reqCount'></span></h2>
       <div id='reqs'></div>
+      <div id='sentBox' hidden>
+        <h2 style='margin-top:22px'>Requests you sent</h2>
+        <p>Not answered yet. You can take one back.</p>
+        <div id='sent'></div>
+      </div>
       <h2 style='margin-top:22px'>Friends</h2>
       <div id='friends'></div>
     </div>
@@ -614,6 +619,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         '<button class="mini bad" data-rm="' + esc(f.id) + '">Remove</button></div>').join('')
         : '<div class="empty">Nobody yet. Swap friend codes with someone you know.</div>';
 
+      drawSent(out.friends.concat(out.requests));
       const wire = (attr, fn) => document.querySelectorAll('[' + attr + ']').forEach(b =>
         b.onclick = async () => {
           try { await fn(b.getAttribute(attr)); loadFriends(); }
@@ -628,7 +634,21 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
           say('frSay', 'yes', 'Reported', 'A moderator will look at it. The request is gone from your list.'));
       });
       wire('data-rm', c => api('/friends/remove', { friend: c }));
+      wire('data-back', c => api('/friends/remove', { friend: c }).then(() => keepSent(sent().filter(x => x !== c))));
     } catch (e) { if (!handleSuspension(e)) $('reqs').innerHTML = notNow(e); }
+  }
+
+  /* THE ONES YOU ASKED YOURSELF. The server keeps a request with the person who was asked,
+     so the one who sent it could not see it or change their mind. This browser remembers. */
+  const plain = h => String(h).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  function sent() { try { const a = JSON.parse(localStorage.getItem('nc_fr_sent') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function keepSent(a) { try { localStorage.setItem('nc_fr_sent', JSON.stringify(a.slice(-40))); } catch (e) {} }
+  function drawSent(known) {
+    const now = known.map(f => plain(f.id)), a = sent().filter(h => !now.includes(plain(h)));
+    if (a.length !== sent().length) keepSent(a);
+    $('sentBox').hidden = !a.length;
+    $('sent').innerHTML = a.map(h => '<div class="fr"><span class="face">⏳</span><span class="nm" translate="no">' + esc(h) + '</span>' +
+      '<button class="mini" data-back="' + esc(h) + '">Take back</button></div>').join('');
   }
 
   $('frAdd').onclick = async () => {
@@ -637,6 +657,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     try {
       const out = await api('/friends/add', { friend: them });
       $('frCode').value = '';
+      keepSent(sent().filter(h => plain(h) !== plain(them)).concat(them));
       say('frSay', 'yes', out.already ? 'Already asked' : 'Request sent',
         'They will see it next time they open this page. Nothing happens until they accept.');
       loadFriends();
