@@ -630,7 +630,7 @@
         "background:" + (g.done ? 'var(--tv-green)' : 'transparent') + ";color:#000;font-weight:900;" +
         "font-size:12px;line-height:1'>" + (g.done ? '✓' : '') + '</button>' +
         "<span style='flex:1;min-width:0;font-size:13px;color:" +
-        (g.done ? 'var(--tv-n500);text-decoration:line-through' : '#fff') + "'>" + esc(g.t) + '</span>' +
+        (g.done ? 'var(--tv-n500);text-decoration:line-through' : 'var(--tv-ink)') + "'>" + esc(g.t) + '</span>' +
         "<button type='button' data-del='" + i + "' style='background:none;border:0;cursor:pointer;" +
         "color:var(--tv-n500);font-size:16px'>×</button></div>";
     }).join('');
