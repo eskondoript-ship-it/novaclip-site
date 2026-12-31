@@ -369,6 +369,19 @@
     }
   }, true);
 
+  /* THE EDITOR'S KEYS STOP AT AN OPEN BOX. With the Projects list or the Voice
+     changer over the editor, Delete took away the clip behind it and S cut it. A
+     box that says aria-modal and is what you see in the middle of the window has
+     the keys to itself; typing, Escape, Tab and Enter reach it as always. */
+  window.addEventListener('keydown', function (e) {
+    if (/^(Escape|Tab|Enter)$/.test(e.key)) return;
+    var t = e.target;
+    if (t && t.closest && t.closest('input,textarea,select,[contenteditable]')) return;
+    var mid = document.elementFromPoint(innerWidth / 2, innerHeight / 2), box = mid && mid.closest && mid.closest('[aria-modal="true"]');
+    if (!box || (/^Arrow/.test(e.key) && box.id !== 'ncpj' && box.id !== 'ncvc')) return;
+    e.stopImmediatePropagation();
+  }, true);
+
   /* ---- how long a sound is ---------------------------------------------------
      A WAV says it in its header. Anything else is asked of the browser, and
      if that fails the answer is 0, which the editor takes to mean "find out". */
