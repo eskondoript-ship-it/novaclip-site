@@ -479,17 +479,41 @@
     });
   }
 
+  /* The form is for a new lesson, or for one that is up already (`editing` is its
+     id). What was being written for a new one waits in `aside` meanwhile. */
+  var FORM = { title: 't-title', blurb: 't-blurb', desc: 't-desc', content: 't-body', cat: 't-cat', level: 't-level', price: 't-price', coins: 't-coins' };
+  var editing = '', aside = null;
+  function form(v) {
+    var o = {};
+    Object.keys(FORM).forEach(function (k) { if (v) { if (v[k] != null) $(FORM[k]).value = v[k]; } else o[k] = $(FORM[k]).value; });
+    return o;
+  }
+  function change(id, title) {
+    var b = $('publish'), was = $('t-editing');
+    if (was) was.remove();
+    if (id && !editing) aside = form();
+    if (!id && editing) form(Object.assign({ title: '', blurb: '', desc: '', content: '' }, aside));
+    editing = id || '';
+    b.textContent = id ? 'Save the change' : 'Put it up';
+    if (id) b.removeAttribute('data-t'); else b.setAttribute('data-t', 'ac_publish');
+    if (!id) return;
+    $('makecard').insertAdjacentHTML('afterbegin', '<div class="gate" id="t-editing"><b>You are changing a lesson that is up</b>' +
+      '<span>' + esc(title) + '</span> <button type="button" class="retry" style="min-height:44px">Stop, change nothing</button></div>');
+    $('t-editing').querySelector('button').onclick = function () { change(''); $('t-out').textContent = ''; };
+    $('t-out').textContent = '';
+    $('makecard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function send(v, id) {
+    return api('/academy/publish', Object.assign({}, v, { price: parseFloat(v.price) || 0, coins: parseInt(v.coins, 10) || 0 }, id ? { id: id } : {}));
+  }
   function publish() {
-    var out = $('t-out');
-    out.textContent = 'Putting it up…';
-    api('/academy/publish', {
-      title: $('t-title').value, blurb: $('t-blurb').value, desc: $('t-desc').value,
-      content: $('t-body').value,
-      cat: $('t-cat').value, level: $('t-level').value,
-      price: parseFloat($('t-price').value) || 0, coins: parseInt($('t-coins').value, 10) || 0
-    }).then(function (r) {
-      out.innerHTML = '<p class="muted">Up on the shelf.' + (r.note ? ' ' + esc(r.note) + '.' : '') + '</p>';
-      $('t-title').value = ''; $('t-blurb').value = ''; $('t-desc').value = ''; $('t-body').value = '';
+    var out = $('t-out'), id = editing;
+    out.textContent = id ? 'Saving…' : 'Putting it up…';
+    send(form(), id).then(function (r) {
+      out.innerHTML = '<p class="muted"><span>' + (id ? 'Changed. Its stars and the people who have it stay.' : 'Up on the shelf.') + '</span>' + (r.note ? ' ' + esc(r.note) + '.' : '') + '</p>';
+      if (id && editing === id) change('');
+      else if (!id) { form({ title: '', blurb: '', desc: '', content: '' }); }
       mine(); shelf();
     }).catch(function (e) { out.innerHTML = why(e); });
   }
@@ -501,8 +525,10 @@
           (l.firstFree && !l.hidden ? ' <span class="freepill">free first lesson</span>' : '') +
           '</span>' +
           (l.pulled ? '<span class="pill">taken down by a moderator</span><a href="report.html">Ask why</a>'
-           : l.hidden ? '<span class="pill">taken down</span>'
+           : l.hidden ? '<span class="pill">taken down</span><button data-back="' + esc(l.id) + '">Put it back</button>'
                     : '<button data-off="' + esc(l.id) + '">Take it down</button>') +
+          '<button data-see="' + esc(l.id) + '">Open</button>' +
+          (l.pulled || l.hidden ? '' : '<button data-edit="' + esc(l.id) + '">Change</button>') +
           '<span class="pill">' + (l.price > 0 ? '&euro;' + l.price.toFixed(2) : l.coins + ' coins') +
           '</span></div>';
       }).join('') : '<p class="muted">Nothing up yet.</p>';
@@ -515,12 +541,27 @@
           '<p class="hint">Your first lesson that is still up is free for anybody who has not used ' +
           'their one free lesson yet. Take it down and the next one becomes the free one.</p>');
       }
-      [].forEach.call($('mine').querySelectorAll('button[data-off]'), function (b) {
-        b.onclick = function () {
-          b.disabled = true;
-          api('/academy/unpublish', { id: b.getAttribute('data-off') }).then(function () { mine(); shelf(); })
-            .catch(function (e) { b.disabled = false; $('mine').insertAdjacentHTML('beforeend', '<p class="muted" role="alert">It is still up: ' + esc(e.message) + '</p>'); });
-        };
+      var each = function (what, act) {
+        [].forEach.call($('mine').querySelectorAll('button[data-' + what + ']'), function (b) { b.onclick = function () { act(b.getAttribute('data-' + what), b); }; });
+      };
+      var failed = function (b, says) {
+        return function (e) { b.disabled = false; $('mine').insertAdjacentHTML('beforeend', '<p class="muted" role="alert"><span>' + says + '</span> ' + esc(e.message) + '</p>'); };
+      };
+      each('off', function (id, b) {
+        if (!confirm('Take this lesson down?\n\nNobody new can get it. The people who have it keep it, and you can put it back later.')) return;
+        b.disabled = true;
+        api('/academy/unpublish', { id: id }).then(function () { mine(); shelf(); }).catch(failed(b, 'It is still up:'));
+      });
+      each('see', function (id) { read(id); });
+      each('edit', function (id, b) {
+        b.disabled = true;
+        api('/academy/item', { id: id }).then(function (row) { b.disabled = false; change(id, row.title); form(row); }).catch(failed(b, 'Could not open that lesson:'));
+      });
+      /* The same lesson under the same id, so its stars come back with it. The
+         server refuses this for one that a moderator took down. */
+      each('back', function (id, b) {
+        b.disabled = true;
+        api('/academy/item', { id: id }).then(function (row) { return send(row, id); }).then(function () { mine(); shelf(); }).catch(failed(b, 'It is still down:'));
       });
       $('earn').innerHTML =
         '<div><b>' + r.earned.sales + '</b>lessons sold</div>' +
