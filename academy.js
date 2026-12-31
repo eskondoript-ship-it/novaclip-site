@@ -507,17 +507,75 @@
     });
   }
 
+  /* The form is for a new lesson, or for one that is up already (`editing` is its
+     id). What was being written for a new one waits in `aside` meanwhile. */
+  var FORM = { title: 't-title', blurb: 't-blurb', desc: 't-desc', content: 't-body', cat: 't-cat', level: 't-level', price: 't-price', coins: 't-coins' };
+  var editing = '', editName = '', aside = null;
+  function form(v) {
+    var o = {};
+    Object.keys(FORM).forEach(function (k) { if (v) { if (v[k] != null) $(FORM[k]).value = v[k]; } else o[k] = $(FORM[k]).value; });
+    return o;
+  }
+  /* Written down while it is typed, next to Studio's drafts, which are put aside with
+     the account when somebody else signs in here. Gone once the lesson is up. */
+  var KEPT = 'nc_studio_drafts';
+  function keep() {
+    var v = form();
+    tooLong();
+    try {
+      var all = JSON.parse(localStorage.getItem(KEPT) || '{}') || {};
+      if (editing || v.title || v.blurb || v.desc || v.content) all.academy = { now: v, id: editing, name: editName, aside: aside }; else delete all.academy;
+      localStorage.setItem(KEPT, JSON.stringify(all));
+    } catch (e) {}
+  }
+  function putBack() {
+    var d = null;
+    try { d = (JSON.parse(localStorage.getItem(KEPT) || '{}') || {}).academy; } catch (e) {}
+    if (!d || !d.now) return;
+    if (d.id) { change(d.id, d.name || ''); aside = d.aside; }
+    form(d.now);
+  }
+  function change(id, title) {
+    var b = $('publish'), was = $('t-editing');
+    if (was) was.remove();
+    if (id && !editing) aside = form();
+    if (!id && editing) form(Object.assign({ title: '', blurb: '', desc: '', content: '' }, aside));
+    editing = id || ''; editName = title || '';
+    keep();
+    b.textContent = id ? 'Save the change' : 'Put it up';
+    if (id) b.removeAttribute('data-t'); else b.setAttribute('data-t', 'ac_publish');
+    if (!id) return;
+    $('makecard').insertAdjacentHTML('afterbegin', '<div class="gate" id="t-editing"><b>You are changing a lesson that is up</b>' +
+      '<span>' + esc(title) + '</span> <button type="button" class="retry" style="min-height:44px">Stop, change nothing</button></div>');
+    $('t-editing').querySelector('button').onclick = function () { change(''); $('t-out').textContent = ''; };
+    $('t-out').textContent = '';
+    $('makecard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function send(v, id) {
+    return api('/academy/publish', Object.assign({}, v, { price: parseFloat(v.price) || 0, coins: parseInt(v.coins, 10) || 0 }, id ? { id: id } : {}));
+  }
+  /* No maxlength: that cut the end off a pasted lesson without a word, and the one
+     who found out was the buyer. Counted instead, and not put up while it is over. */
+  function tooLong() {
+    var over = '', num = function (n) { try { return n.toLocaleString(localStorage.getItem('nc_lang') || 'en'); } catch (e) { return String(n); } };
+    ['desc', 'body'].forEach(function (k) {
+      var t = $('t-' + k), n = $('n-' + k), most = +t.getAttribute('data-most'), len = t.value.length;
+      if (!n) return;
+      var say = num(len) + ' / ' + num(most);
+      n.textContent = say; n.style.color = len > most ? '#D93052' : ''; n.style.opacity = len > most ? '1' : '';
+      if (len > most) over = say;
+    });
+    return over;
+  }
   function publish() {
-    var out = $('t-out');
-    out.textContent = 'Putting it up…';
-    api('/academy/publish', {
-      title: $('t-title').value, blurb: $('t-blurb').value, desc: $('t-desc').value,
-      content: $('t-body').value,
-      cat: $('t-cat').value, level: $('t-level').value,
-      price: parseFloat($('t-price').value) || 0, coins: parseInt($('t-coins').value, 10) || 0
-    }).then(function (r) {
-      out.innerHTML = '<p class="muted">Up on the shelf.</p>' + (r.note ? '<p class="muted">' + esc(r.note.charAt(0).toUpperCase() + r.note.slice(1)) + '.</p>' : '');
-      $('t-title').value = ''; $('t-blurb').value = ''; $('t-desc').value = ''; $('t-body').value = '';
+    var out = $('t-out'), id = editing, over = tooLong();
+    if (over) { out.innerHTML = '<p class="muted" role="alert"><span>This is too long, and the end would be lost. Make it shorter, or make two lessons of it.</span> ' + esc(over) + '</p>'; return; }
+    out.textContent = id ? 'Saving…' : 'Putting it up…';
+    send(form(), id).then(function (r) {
+      out.innerHTML = '<p class="muted"><span>' + (id ? 'Changed. Its stars and the people who have it stay.' : 'Up on the shelf.') + '</span></p>' + (r.note ? '<p class="muted">' + esc(r.note.charAt(0).toUpperCase() + r.note.slice(1)) + '.</p>' : '');
+      if (id && editing === id) change('');
+      else if (!id) { form({ title: '', blurb: '', desc: '', content: '' }); keep(); }
       mine(); shelf();
     }).catch(function (e) {
       out.innerHTML = why(e);
@@ -533,8 +591,10 @@
           (l.firstFree && !l.hidden ? ' <span class="freepill">free first lesson</span>' : '') +
           '</span>' +
           (l.pulled ? '<span class="pill">taken down by a moderator</span><a href="report.html">Ask why</a>'
-           : l.hidden ? '<span class="pill">taken down</span>'
+           : l.hidden ? '<span class="pill">taken down</span><button data-back="' + esc(l.id) + '">Put it back</button>'
                     : '<button data-off="' + esc(l.id) + '">Take it down</button>') +
+          '<button data-see="' + esc(l.id) + '">Open</button>' +
+          (l.pulled || l.hidden ? '' : '<button data-edit="' + esc(l.id) + '">Change</button>') +
           '<span class="pill">' + (l.price > 0 ? '&euro;' + l.price.toFixed(2) : l.coins + ' coins') +
           '</span></div>';
       }).join('') : '<p class="muted">Nothing up yet.</p>';
@@ -547,12 +607,27 @@
           '<p class="hint">Your first lesson that is still up is free for anybody who has not used ' +
           'their one free lesson yet. Take it down and the next one becomes the free one.</p>');
       }
-      [].forEach.call($('mine').querySelectorAll('button[data-off]'), function (b) {
-        b.onclick = function () {
-          b.disabled = true;
-          api('/academy/unpublish', { id: b.getAttribute('data-off') }).then(function () { mine(); shelf(); })
-            .catch(function (e) { b.disabled = false; $('mine').insertAdjacentHTML('beforeend', '<p class="muted" role="alert">It is still up: ' + esc(e.message) + '</p>'); });
-        };
+      var each = function (what, act) {
+        [].forEach.call($('mine').querySelectorAll('button[data-' + what + ']'), function (b) { b.onclick = function () { act(b.getAttribute('data-' + what), b); }; });
+      };
+      var failed = function (b, says) {
+        return function (e) { b.disabled = false; $('mine').insertAdjacentHTML('beforeend', '<p class="muted" role="alert"><span>' + says + '</span> ' + esc(e.message) + '</p>'); };
+      };
+      each('off', function (id, b) {
+        if (!confirm('Take this lesson down?\n\nNobody new can get it. The people who have it keep it, and you can put it back later.')) return;
+        b.disabled = true;
+        api('/academy/unpublish', { id: id }).then(function () { mine(); shelf(); }).catch(failed(b, 'It is still up:'));
+      });
+      each('see', function (id) { read(id); });
+      each('edit', function (id, b) {
+        b.disabled = true;
+        api('/academy/item', { id: id }).then(function (row) { b.disabled = false; change(id, row.title); form(row); keep(); }).catch(failed(b, 'Could not open that lesson:'));
+      });
+      /* The same lesson under the same id, so its stars come back with it. The
+         server refuses this for one that a moderator took down. */
+      each('back', function (id, b) {
+        b.disabled = true;
+        api('/academy/item', { id: id }).then(function (row) { return send(row, id); }).then(function () { mine(); shelf(); }).catch(failed(b, 'It is still down:'));
       });
       $('earn').innerHTML =
         '<div><b>' + r.earned.sales + '</b>lessons sold</div>' +
@@ -757,6 +832,8 @@
     };
     balance();
     $('publish').onclick = publish;
+    putBack(); tooLong();
+    $('makecard').addEventListener('input', keep); $('makecard').addEventListener('change', keep);
     acCats();
     /* The phrase layer rewrites the <option> text after load, so the list is
        rebuilt once the labels have settled rather than pinned to English. */

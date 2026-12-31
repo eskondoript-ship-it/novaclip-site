@@ -404,7 +404,7 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
   <section id='studio'>
     <div class='sthead'>
       <h2 id='stName' class='nc-skel'>Your channel</h2>
-      <span class='stsince' id='stSince'>Last 28 days</span>
+      <span class='stsince' id='stSince'>Since the channel began</span>
     </div>
     <div class='stgrid'>
       <div class='sttile'><span class='stlab'>Views</span><b id='stViews' class='nc-skel'>0</b><i id='stViewsD'></i></div>
@@ -614,13 +614,14 @@ async function enterDash() {
   if (typeof logSkill === 'function' && !window.__ncAnalyticsLogged) { window.__ncAnalyticsLogged = true; logSkill('analytics'); }
   /* The last channel's videos are not this one's, whatever YouTube answers next. */
   const mine = myStats;
-  let upErr = '', ups = [];
-  try { ups = await fetchUploads(mine, 50); }
+  let upErr = '', ups = [], older = null;
+  try { ups = await fetchUploads(mine, '', o => { older = o; }); }
   catch (e) { console.warn('upload history unavailable', e); upErr = ncYtGone(e) ? 'gone' : (e && e.message) || 'no answer'; }
   if (mine !== myStats) return;      /* another channel was picked meanwhile */
   myUploads = ups;
   renderYearChart();
-  if (window.NX) NX.refresh({ uploads: myUploads, upErr: upErr, days: perfDays, yta: yta });
+  if (window.NX) NX.refresh({ uploads: myUploads, upErr: upErr, days: perfDays, yta: yta, more: null });
+  if (older && older.next) moreUploads(mine, older);
   renderPerformance();
   document.querySelectorAll('.pfp').forEach(b => b.onclick = () => {
     document.querySelectorAll('.pfp').forEach(x => x.classList.remove('on'));
@@ -1006,7 +1007,8 @@ async function renderPerformance() {
      made the two rows look like different components. */
   document.getElementById('perfKpis').innerHTML =
     kpi(nfmt(views), 'Views') +
-    kpi(nfmt(Math.round(mins / 60)) + ' h', 'Watch time') +
+    /* under ten hours in minutes: 27 of them used to read "0 h" */
+    kpi(mins < 600 ? Math.round(mins || 0) + ' min' : nfmt(Math.round(mins / 60)) + ' h', 'Watch time') +
     kpi(hms(avgDur), 'Avg view') +
     kpi((avgPct || 0).toFixed(1) + '%', 'Avg % watched') +
     kpi(nfmt(gained), 'Subs gained') +
@@ -1126,15 +1128,34 @@ function ncEsc(s) { return window.ncEscape(s); }
 
 let myUploads = [];
 
-// recent uploads, each with the numbers YouTube has for it
-async function fetchUploads(channel, max) {
+/* THE OLDER ONES, fifty at a time behind the rest of the page: "Most views" and
+   the search were about the newest fifty only, so a channel's biggest video could
+   be missing. It stops at three hundred, and the list says where it stopped. */
+async function moreUploads(mine, older) {
+  const tell = m => { if (window.NX) NX.refresh({ more: m }); };
+  let why = '';
+  try {
+    while (older.next && myUploads.length < 300) {
+      tell({ all: older.all, busy: true });
+      const page = await fetchUploads(mine, older.next, o => { older = o; });
+      if (mine !== myStats) return;
+      myUploads.push(...page);
+      if (!page.length) break;
+    }
+  } catch (e) { console.warn('older uploads', e); why = 'error'; }
+  if (mine === myStats) tell(older.next ? { all: older.all, stopped: why || 'limit' } : null);
+}
+
+// one page of uploads, newest first, each with the numbers YouTube has for it
+async function fetchUploads(channel, from, after) {
   const pl = channel.contentDetails && channel.contentDetails.relatedPlaylists
     && channel.contentDetails.relatedPlaylists.uploads;
   if (!pl) return [];
-  const items = await yt('playlistItems?part=contentDetails,snippet&playlistId=' + pl + '&maxResults=' + (max || 50));
+  const items = await yt('playlistItems?part=contentDetails,snippet&playlistId=' + pl + '&maxResults=50' + (from ? '&pageToken=' + encodeURIComponent(from) : ''));
   /* "No uploads" is something to say only when YouTube said it. */
   if (items.error) { const e = new Error(items.error.message || ''); e.code = items.error.code; throw e; }
   if (!items.items || !items.items.length) return [];
+  if (after) after({ next: items.nextPageToken || '', all: (items.pageInfo || {}).totalResults || 0 });
   const ids = items.items.map(i => i.contentDetails.videoId).join(',');
   const vs = await yt('videos?part=statistics,snippet&id=' + ids);
   if (vs.error) { const e = new Error(vs.error.message || ''); e.code = vs.error.code; throw e; }

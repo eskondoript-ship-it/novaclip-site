@@ -252,6 +252,9 @@ ul.goals .del:hover{color:#FF8A9B}
    north of forty. Which is exactly when somebody would have this open in a
    background tab.
 
+   Written down too (nc_study_timer), because every link on the site loads a
+   new page and used to end the session without a word.
+
    So the end time is recorded when the timer starts, and every tick asks the
    clock how long is left. The interval only decides how often the screen is
    repainted; it has nothing to do with how long the session is.
@@ -289,14 +292,40 @@ ul.goals .del:hover{color:#FF8A9B}
 
   function stopTicking() { clearInterval(tick); tick = 0; }
 
+  var KEPT = 'nc_study_timer';
+  function keep() {
+    try {
+      if (!running && left >= mode.mins * 60) localStorage.removeItem(KEPT);
+      else localStorage.setItem(KEPT, JSON.stringify({ mode: mode.key, endAt: endAt, left: left, running: running }));
+    } catch (e) {}
+    screenAwake();
+  }
+  function kept() { try { return JSON.parse(localStorage.getItem(KEPT) || 'null'); } catch (e) { return null; } }
+
+  /* A phone that goes to sleep stops the page, and the bell with it. */
+  var wake = null, asking = false;
+  function screenAwake() {
+    if (!running) { if (wake) { try { wake.release(); } catch (e) {} wake = null; } return; }
+    if (!navigator.wakeLock || wake || asking || document.hidden) return;
+    asking = true;
+    navigator.wakeLock.request('screen').then(function (l) {
+      asking = false; wake = l;
+      l.addEventListener('release', function () { if (wake === l) wake = null; });
+      if (!running) screenAwake();
+    }).catch(function () { asking = false; });
+  }
+  /* The browser takes the lock away when the page is hidden, and does not give it back. */
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) screenAwake(); });
+
   function beat() {
     left = (endAt - Date.now()) / 1000;
     if (left <= 0) finish(); else paint();
   }
 
-  function start() {
+  function start(goOn) {
     running = true;
-    endAt = Date.now() + left * 1000;
+    if (!goOn) endAt = Date.now() + left * 1000;
+    keep();
     stopTicking();
     tick = setInterval(beat, 250);   // four times a second: the seconds never look stuck
     paint();
@@ -306,6 +335,7 @@ ul.goals .del:hover{color:#FF8A9B}
     running = false;
     left = Math.max(0, (endAt - Date.now()) / 1000);
     stopTicking();
+    keep();
     paint();
   }
 
@@ -314,6 +344,7 @@ ul.goals .del:hover{color:#FF8A9B}
     stopTicking();
     mode = m || mode;
     left = mode.mins * 60;
+    keep();
     paint();
   }
 
@@ -322,17 +353,24 @@ ul.goals .del:hover{color:#FF8A9B}
      outside the site's shell. */
   function finish() {
     /* The dial goes back to a whole block: left at zero, every press of the
-       button finished another one and counted it. */
-    reset();
+       button finished another one and counted it. Two tabs can both be showing
+       this block; the first one there counts it. */
+    var k = kept(), mine = !k || k.endAt === endAt && k.running, gone = !k;
+    if (mine) reset();
+    else { running = false; stopTicking(); left = mode.mins * 60; screenAwake(); paint(); }
+    if (gone || !mine) return;
     if (mode.key === 'focus') {
       var n = 0;
       try {
-        n = (parseInt(localStorage.getItem('nc_focus_done') || '0', 10) || 0) + 1;
+        /* today's: the count starts again with the day */
+        var d = new Date(), day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+        n = (localStorage.getItem('nc_study_day') === day && parseInt(localStorage.getItem('nc_focus_done') || '0', 10) || 0) + 1;
         localStorage.setItem('nc_focus_done', String(n));
+        localStorage.setItem('nc_study_day', day);
       } catch (e) {}
       doneLine.textContent = n === 1
         ? 'One focus block done. Take the five minutes.'
-        : n + ' focus blocks done. Take the five minutes.';
+        : n + ' focus blocks done today. Take the five minutes.';
       try { if (typeof addPts === 'function') addPts(5); } catch (e) {}
       try { if (typeof logSkill === 'function') logSkill('focus'); } catch (e) {}
     } else {
@@ -362,6 +400,7 @@ ul.goals .del:hover{color:#FF8A9B}
   MODES.forEach(function (m) {
     var b = document.createElement('button');
     b.type = 'button';
+    b.dataset.mode = m.key;
     b.className = 'mode' + (m === mode ? ' on' : '');
     b.textContent = m.label + ' · ' + m.mins;
     b.onclick = function () {
@@ -376,6 +415,15 @@ ul.goals .del:hover{color:#FF8A9B}
   startBtn.onclick = function () { running ? pause() : start(); };
   $('resetBtn').onclick = function () { reset(); doneLine.textContent = ''; };
   paint();
+  /* The block that was running, or paused, when this page was left. Once the page
+     is whole: one that ended meanwhile is counted, and its bell needs what is below. */
+  function goOn() {
+    var k = kept(), m = k && MODES.filter(function (x) { return x.key === k.mode; })[0];
+    if (!m || running || !(k.left > 0) || k.left > m.mins * 60 || (k.running && !(k.endAt - Date.now() <= m.mins * 60000))) return;
+    mode = m; left = k.left; endAt = k.endAt;
+    [].forEach.call(document.querySelectorAll('.mode'), function (x) { x.classList.toggle('on', x.dataset.mode === m.key); });
+    if (k.running) { start(true); beat(); } else paint();
+  }
 
   /* ==========================================================================
      GOALS
@@ -383,11 +431,17 @@ ul.goals .del:hover{color:#FF8A9B}
   var KEY = 'nc_study_goals';
   var list = $('goals');
 
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function read() {
     /* only what is really a goal: one empty entry used to stop the whole page */
     try {
       var a = JSON.parse(localStorage.getItem(KEY) || '[]');
-      return Array.isArray(a) ? a.filter(function (g) { return g && typeof g.text === 'string'; }) : [];
+      a = Array.isArray(a) ? a.filter(function (g) { return g && typeof g.text === 'string'; }) : [];
+      /* a name of its own for each: a row number means another task once a second tab changed the list */
+      var bare = a.filter(function (g) { return !g.id; });
+      bare.forEach(function (g) { g.id = newId(); });
+      if (bare.length) write(a);
+      return a;
     } catch (e) { return []; }
   }
   function write(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
@@ -403,7 +457,7 @@ ul.goals .del:hover{color:#FF8A9B}
       list.appendChild(d);
       return;
     }
-    items.forEach(function (it, i) {
+    items.forEach(function (it) {
       var li = document.createElement('li');
       if (it.done) li.className = 'tick';
 
@@ -412,7 +466,7 @@ ul.goals .del:hover{color:#FF8A9B}
       box.className = 'box';
       box.innerHTML = it.done ? '&#10003;' : '';
       box.setAttribute('aria-label', (it.done ? 'Mark unfinished: ' : 'Mark finished: ') + it.text);
-      box.onclick = function () { var a = read(); a[i].done = !a[i].done; write(a); draw(); };
+      box.onclick = function () { var a = read(); a.forEach(function (g) { if (g.id === it.id) g.done = !it.done; }); write(a); draw(); };
 
       /* textContent, not innerHTML — this is typed by a person and goes
          straight back onto the page. */
@@ -425,7 +479,7 @@ ul.goals .del:hover{color:#FF8A9B}
       del.className = 'del';
       del.innerHTML = '&times;';
       del.setAttribute('aria-label', 'Remove: ' + it.text);
-      del.onclick = function () { var a = read(); a.splice(i, 1); write(a); draw(); };
+      del.onclick = function () { write(read().filter(function (g) { return g.id !== it.id; })); draw(); };
 
       li.append(box, t, del);
       list.appendChild(li);
@@ -437,13 +491,14 @@ ul.goals .del:hover{color:#FF8A9B}
     var v = box.value.trim();
     if (!v) return;
     var a = read();
-    a.push({ text: v.slice(0, 90), done: false });
+    a.push({ id: newId(), text: v.slice(0, 90), done: false });
     write(a);
     box.value = '';
     draw();
   }
   $('goalAdd').onclick = add;
   $('goalIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') add(); });
+  window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) draw(); });
   draw();
 
   /* ==========================================================================
@@ -490,7 +545,7 @@ ul.goals .del:hover{color:#FF8A9B}
     nodes.forEach(function (n) { try { n.stop ? n.stop() : n.disconnect(); } catch (e) {} });
     nodes = [];
     current = null;
-    [].forEach.call(document.querySelectorAll('.snd'), function (b) { b.classList.remove('on'); });
+    [].forEach.call(document.querySelectorAll('.snd'), function (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
   }
 
   function play(kind, btn) {
@@ -563,6 +618,7 @@ ul.goals .del:hover{color:#FF8A9B}
 
   /* Leaving the page with sound still playing is a bug people find funny once. */
   addEventListener('pagehide', stopSound);
+  goOn();
 })();
 </script>
 </body>

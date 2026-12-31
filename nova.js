@@ -582,7 +582,7 @@ const T = {
   st_aud_zoomin: { en:"Zoom in", zh:"放大", hi:"ज़ूम इन", es:"Acercar", ar:"تكبير", fr:"Zoom avant", bn:"জুম ইন", pt:"Aproximar", ru:"Приблизить", ur:"زوم اِن", id:"Perbesar", de:"Vergrößern", ja:"拡大", tr:"Yakınlaştır", ko:"확대", fa:"بزرگ‌نمایی", uk:"Збільшити", it:"Ingrandisci", pl:"Przybliż", vi:"Phóng to" },
   st_aud_zoomout: { en:"Zoom out", zh:"缩小", hi:"ज़ूम आउट", es:"Alejar", ar:"تصغير", fr:"Zoom arrière", bn:"জুম আউট", pt:"Afastar", ru:"Отдалить", ur:"زوم آؤٹ", id:"Perkecil", de:"Verkleinern", ja:"縮小", tr:"Uzaklaştır", ko:"축소", fa:"کوچک‌نمایی", uk:"Зменшити", it:"Rimpicciolisci", pl:"Oddal", vi:"Thu nhỏ" },
   st_post_h: { en:"What you have posted", zh:"你发布过的影片", hi:"आपने जो पोस्ट किया", es:"Lo que has publicado", ar:"ما نشرته", fr:"Ce que tu as publié", bn:"তুমি যা পোস্ট করেছ", pt:"O que já publicaste", ru:"Что ты уже выложил", ur:"آپ نے جو پوسٹ کیا", id:"Yang sudah kamu unggah", de:"Was du gepostet hast", ja:"投稿したもの", tr:"Yayınladıkların", ko:"올린 영상", fa:"آنچه منتشر کرده‌ای", uk:"Що ти вже виклав", it:"Quello che hai pubblicato", pl:"Co już opublikowałeś", vi:"Những gì bạn đã đăng" },
-  st_post_p: { en:"Every video on your channel with the numbers it earned, a mark out of ten you give it yourself, and what the AI thinks would make the next one better. The mark is yours — a model reading a title and a view count is guessing, and you know which one you rushed.", zh:"你频道里的每支影片，连同它拿到的数据、你自己给的十分制评分，以及 AI 认为下一支可以改进的地方。评分由你来打——模型只看标题和播放量就是在猜，而你知道哪一支是赶出来的。", hi:"आपके चैनल का हर वीडियो, उसके नंबरों के साथ, दस में से आपका अपना अंक, और AI की राय कि अगला बेहतर कैसे हो। अंक आपका है — शीर्षक और व्यू गिनकर मॉडल सिर्फ़ अंदाज़ा लगाता है, और आप जानते हैं कि कौन-सा जल्दबाज़ी में बना।", es:"Cada vídeo de tu canal con los números que consiguió, una nota sobre diez que pones tú, y lo que la IA cree que mejoraría el siguiente. La nota es tuya: un modelo que lee un título y un recuento de visitas está adivinando, y tú sabes cuál hiciste con prisa.", ar:"كل فيديو على قناتك مع الأرقام التي حققها، ودرجة من عشرة تضعها أنت، وما يراه الذكاء الاصطناعي لتحسين التالي. الدرجة لك: نموذج يقرأ عنوانًا وعدد مشاهدات إنما يخمّن، وأنت تعرف أيّها أنجزته على عجل.", fr:"Chaque vidéo de ta chaîne avec les chiffres qu'elle a faits, une note sur dix que tu mets toi-même, et ce que l'IA pense qui améliorerait la suivante. La note est la tienne : un modèle qui lit un titre et un nombre de vues devine, et toi tu sais laquelle tu as bâclée.", bn:"তোমার চ্যানেলের প্রতিটি ভিডিও, তার সংখ্যাগুলো সহ, দশে তোমার নিজের দেওয়া নম্বর, আর পরেরটা কীভাবে ভালো হবে সে বিষয়ে AI-এর মত। নম্বরটা তোমার — শিরোনাম আর ভিউ দেখে মডেল শুধু আন্দাজ করে, আর তুমি জানো কোনটা তাড়াহুড়োয় বানানো।", pt:"Cada vídeo do teu canal com os números que fez, uma nota de zero a dez que dás tu, e o que a IA acha que melhoraria o próximo. A nota é tua — um modelo que lê um título e uma contagem de visualizações está a adivinhar, e tu sabes qual foi feito à pressa.", ru:"Каждое видео на канале с его цифрами, твоя собственная оценка по десятибалльной шкале и то, что ИИ считает нужным изменить в следующем. Оценка твоя: модель, читающая заголовок и число просмотров, угадывает, а ты знаешь, какое делал в спешке.", ur:"آپ کے چینل کی ہر ویڈیو، اس کے اعداد کے ساتھ، دس میں سے آپ کا اپنا نمبر، اور AI کی رائے کہ اگلی بہتر کیسے ہو۔ نمبر آپ کا ہے — عنوان اور ویوز پڑھ کر ماڈل صرف اندازہ لگاتا ہے، اور آپ جانتے ہیں کون سی جلدی میں بنی۔", id:"Setiap video di kanalmu dengan angka yang diraihnya, nilai dari sepuluh yang kamu beri sendiri, dan apa yang menurut AI akan memperbaiki yang berikutnya. Nilainya milikmu — model yang membaca judul dan jumlah tayangan hanya menebak, dan kamu tahu mana yang dikerjakan terburu-buru.", de:"Jedes Video deines Kanals mit den Zahlen, die es erreicht hat, einer Note von zehn, die du selbst vergibst, und dem, was die KI am nächsten besser fände. Die Note ist deine — ein Modell, das Titel und Aufrufe liest, rät, und du weißt, welches du übers Knie gebrochen hast.", ja:"チャンネルのすべての動画を、その数字と、あなた自身がつける10点満点の評価、そして次をよくするためのAIの見立てとともに。点数はあなたのものです——タイトルと再生数だけを読むモデルは推測しているだけで、どれを急いで作ったかはあなたが知っています。", tr:"Kanalındaki her video, aldığı sayılarla, kendi verdiğin on üzerinden bir notla ve yapay zekânın bir sonrakini neyin daha iyi yapacağı hakkındaki görüşüyle. Not senin — başlığı ve izlenmeyi okuyan bir model tahmin ediyor, hangisini aceleye getirdiğini sen biliyorsun.", ko:"채널의 모든 영상을 그 수치와 함께, 당신이 직접 매기는 10점 만점 점수, 그리고 다음 영상을 더 낫게 만들 AI의 의견까지. 점수는 당신 것입니다 — 제목과 조회수만 읽는 모델은 추측할 뿐이고, 어느 것을 급하게 만들었는지는 당신이 압니다.", fa:"هر ویدیوی کانالت همراه با عددهایی که گرفته، نمره‌ای از ده که خودت می‌دهی، و نظر هوش مصنوعی دربارهٔ اینکه چه چیزی ویدیوی بعدی را بهتر می‌کند. نمره مال توست — مدلی که فقط عنوان و تعداد بازدید را می‌خواند دارد حدس می‌زند، و تو می‌دانی کدام را با عجله ساختی.", uk:"Кожне відео на каналі з цифрами, які воно зібрало, твоя власна оцінка за десятибальною шкалою і те, що ШІ вважає за потрібне змінити в наступному. Оцінка твоя — модель, що читає заголовок і кількість переглядів, вгадує, а ти знаєш, яке робив поспіхом.", it:"Ogni video del tuo canale con i numeri che ha fatto, un voto su dieci che dai tu, e quello che l'IA pensa migliorerebbe il prossimo. Il voto è tuo: un modello che legge un titolo e un conteggio di visualizzazioni sta tirando a indovinare, e tu sai quale hai fatto di fretta.", pl:"Każde wideo z twojego kanału wraz z liczbami, które zebrało, oceną w skali dziesięciu, którą wystawiasz sam, i tym, co zdaniem AI poprawiłoby następne. Ocena jest twoja — model czytający tytuł i liczbę wyświetleń zgaduje, a ty wiesz, które robiłeś w pośpiechu.", vi:"Mọi video trên kênh của bạn kèm những con số nó đạt được, điểm trên thang mười do chính bạn chấm, và điều AI cho rằng sẽ làm video tiếp theo tốt hơn. Điểm là của bạn — một mô hình chỉ đọc tiêu đề và lượt xem là đang đoán, còn bạn biết cái nào mình làm vội." },
+  st_post_p: { en:"Your videos, each with the numbers it earned, a mark out of ten you give it yourself, and what the AI thinks would make the next one better. The mark is yours — a model reading a title and a view count is guessing, and you know which one you rushed.", zh:"你频道里的每支影片，连同它拿到的数据、你自己给的十分制评分，以及 AI 认为下一支可以改进的地方。评分由你来打——模型只看标题和播放量就是在猜，而你知道哪一支是赶出来的。", hi:"आपके चैनल का हर वीडियो, उसके नंबरों के साथ, दस में से आपका अपना अंक, और AI की राय कि अगला बेहतर कैसे हो। अंक आपका है — शीर्षक और व्यू गिनकर मॉडल सिर्फ़ अंदाज़ा लगाता है, और आप जानते हैं कि कौन-सा जल्दबाज़ी में बना।", es:"Cada vídeo de tu canal con los números que consiguió, una nota sobre diez que pones tú, y lo que la IA cree que mejoraría el siguiente. La nota es tuya: un modelo que lee un título y un recuento de visitas está adivinando, y tú sabes cuál hiciste con prisa.", ar:"كل فيديو على قناتك مع الأرقام التي حققها، ودرجة من عشرة تضعها أنت، وما يراه الذكاء الاصطناعي لتحسين التالي. الدرجة لك: نموذج يقرأ عنوانًا وعدد مشاهدات إنما يخمّن، وأنت تعرف أيّها أنجزته على عجل.", fr:"Chaque vidéo de ta chaîne avec les chiffres qu'elle a faits, une note sur dix que tu mets toi-même, et ce que l'IA pense qui améliorerait la suivante. La note est la tienne : un modèle qui lit un titre et un nombre de vues devine, et toi tu sais laquelle tu as bâclée.", bn:"তোমার চ্যানেলের প্রতিটি ভিডিও, তার সংখ্যাগুলো সহ, দশে তোমার নিজের দেওয়া নম্বর, আর পরেরটা কীভাবে ভালো হবে সে বিষয়ে AI-এর মত। নম্বরটা তোমার — শিরোনাম আর ভিউ দেখে মডেল শুধু আন্দাজ করে, আর তুমি জানো কোনটা তাড়াহুড়োয় বানানো।", pt:"Cada vídeo do teu canal com os números que fez, uma nota de zero a dez que dás tu, e o que a IA acha que melhoraria o próximo. A nota é tua — um modelo que lê um título e uma contagem de visualizações está a adivinhar, e tu sabes qual foi feito à pressa.", ru:"Каждое видео на канале с его цифрами, твоя собственная оценка по десятибалльной шкале и то, что ИИ считает нужным изменить в следующем. Оценка твоя: модель, читающая заголовок и число просмотров, угадывает, а ты знаешь, какое делал в спешке.", ur:"آپ کے چینل کی ہر ویڈیو، اس کے اعداد کے ساتھ، دس میں سے آپ کا اپنا نمبر، اور AI کی رائے کہ اگلی بہتر کیسے ہو۔ نمبر آپ کا ہے — عنوان اور ویوز پڑھ کر ماڈل صرف اندازہ لگاتا ہے، اور آپ جانتے ہیں کون سی جلدی میں بنی۔", id:"Videomu, masing-masing dengan angka yang diraihnya, nilai dari sepuluh yang kamu beri sendiri, dan apa yang menurut AI akan memperbaiki yang berikutnya. Nilainya milikmu — model yang membaca judul dan jumlah tayangan hanya menebak, dan kamu tahu mana yang dikerjakan terburu-buru.", de:"Jedes Video deines Kanals mit den Zahlen, die es erreicht hat, einer Note von zehn, die du selbst vergibst, und dem, was die KI am nächsten besser fände. Die Note ist deine — ein Modell, das Titel und Aufrufe liest, rät, und du weißt, welches du übers Knie gebrochen hast.", ja:"チャンネルのすべての動画を、その数字と、あなた自身がつける10点満点の評価、そして次をよくするためのAIの見立てとともに。点数はあなたのものです——タイトルと再生数だけを読むモデルは推測しているだけで、どれを急いで作ったかはあなたが知っています。", tr:"Kanalındaki her video, aldığı sayılarla, kendi verdiğin on üzerinden bir notla ve yapay zekânın bir sonrakini neyin daha iyi yapacağı hakkındaki görüşüyle. Not senin — başlığı ve izlenmeyi okuyan bir model tahmin ediyor, hangisini aceleye getirdiğini sen biliyorsun.", ko:"채널의 모든 영상을 그 수치와 함께, 당신이 직접 매기는 10점 만점 점수, 그리고 다음 영상을 더 낫게 만들 AI의 의견까지. 점수는 당신 것입니다 — 제목과 조회수만 읽는 모델은 추측할 뿐이고, 어느 것을 급하게 만들었는지는 당신이 압니다.", fa:"هر ویدیوی کانالت همراه با عددهایی که گرفته، نمره‌ای از ده که خودت می‌دهی، و نظر هوش مصنوعی دربارهٔ اینکه چه چیزی ویدیوی بعدی را بهتر می‌کند. نمره مال توست — مدلی که فقط عنوان و تعداد بازدید را می‌خواند دارد حدس می‌زند، و تو می‌دانی کدام را با عجله ساختی.", uk:"Кожне відео на каналі з цифрами, які воно зібрало, твоя власна оцінка за десятибальною шкалою і те, що ШІ вважає за потрібне змінити в наступному. Оцінка твоя — модель, що читає заголовок і кількість переглядів, вгадує, а ти знаєш, яке робив поспіхом.", it:"Ogni video del tuo canale con i numeri che ha fatto, un voto su dieci che dai tu, e quello che l'IA pensa migliorerebbe il prossimo. Il voto è tuo: un modello che legge un titolo e un conteggio di visualizzazioni sta tirando a indovinare, e tu sai quale hai fatto di fretta.", pl:"Każde wideo z twojego kanału wraz z liczbami, które zebrało, oceną w skali dziesięciu, którą wystawiasz sam, i tym, co zdaniem AI poprawiłoby następne. Ocena jest twoja — model czytający tytuł i liczbę wyświetleń zgaduje, a ty wiesz, które robiłeś w pośpiechu.", vi:"Mọi video trên kênh của bạn kèm những con số nó đạt được, điểm trên thang mười do chính bạn chấm, và điều AI cho rằng sẽ làm video tiếp theo tốt hơn. Điểm là của bạn — một mô hình chỉ đọc tiêu đề và lượt xem là đang đoán, còn bạn biết cái nào mình làm vội." },
   st_post_load: { en:"Load my videos", zh:"载入我的影片", hi:"मेरे वीडियो लाएँ", es:"Cargar mis vídeos", ar:"حمّل فيديوهاتي", fr:"Charger mes vidéos", bn:"আমার ভিডিও আনো", pt:"Carregar os meus vídeos", ru:"Загрузить мои видео", ur:"میری ویڈیوز لائیں", id:"Muat video saya", de:"Meine Videos laden", ja:"自分の動画を読み込む", tr:"Videolarımı yükle", ko:"내 영상 불러오기", fa:"ویدیوهایم را بیاور", uk:"Завантажити мої відео", it:"Carica i miei video", pl:"Wczytaj moje wideo", vi:"Tải video của tôi" },
   st_post_looking: { en:"Looking up the channel…", zh:"正在查询频道…", hi:"चैनल खोज रहे हैं…", es:"Buscando el canal…", ar:"يبحث عن القناة…", fr:"Recherche de la chaîne…", bn:"চ্যানেল খোঁজা হচ্ছে…", pt:"A procurar o canal…", ru:"Ищем канал…", ur:"چینل تلاش کیا جا رہا ہے…", id:"Mencari kanal…", de:"Kanal wird gesucht…", ja:"チャンネルを検索中…", tr:"Kanal aranıyor…", ko:"채널 찾는 중…", fa:"در حال یافتن کانال…", uk:"Шукаємо канал…", it:"Ricerca del canale…", pl:"Szukanie kanału…", vi:"Đang tìm kênh…" },
   st_post_looking2: { en:"Looking…", zh:"查询中…", hi:"खोज रहे हैं…", es:"Buscando…", ar:"يبحث…", fr:"Recherche…", bn:"খোঁজা হচ্ছে…", pt:"A procurar…", ru:"Поиск…", ur:"تلاش جاری…", id:"Mencari…", de:"Suche…", ja:"検索中…", tr:"Aranıyor…", ko:"찾는 중…", fa:"در جست‌وجو…", uk:"Пошук…", it:"Ricerca…", pl:"Szukanie…", vi:"Đang tìm…" },
@@ -4859,8 +4859,8 @@ function ncEarnName(rule) {
 
 const NC_EARN_PAGES = [
   [/(^|\/)(editor|photo|hype)\.html$/i, 'edit'],
-  [/(^|\/)(publish|trends|analytics|studio-ai|ai)\.html$/i, 'make'],
-  [/(^|\/)(game|aim|flap|reaction|typing|coder|study)\.html$/i, 'game']
+  [/(^|\/)(publish|trends|analytics|studio-ai|ai|coder|study)\.html$/i, 'make'],
+  [/(^|\/)(game|aim|flap|reaction|typing)\.html$/i, 'game']
 ];
 
 function ncEarnSource() {
@@ -5306,6 +5306,22 @@ function ncPagePath() {
   return /\.[a-z0-9]+$/i.test(p) ? p.toLowerCase() : p.toLowerCase() + '.html';
 }
 window.ncPagePath = ncPagePath;
+
+/* The privacy page and the terms are a whole page for each language they are in.
+   The top of each sends a reader to theirs while it loads; this does the same when
+   the language is changed with the page open. */
+(function () {
+  const m = /^\/(privacy|terms)(-id|-pt)?\.html$/.exec(ncPagePath());
+  if (!m) return;
+  let was = lang();
+  addEventListener('nc-lang', () => {
+    const l = lang();
+    if (l === was) return;
+    was = l;
+    const to = l === 'id' || (l === 'pt' && m[1] === 'privacy') ? '-' + l : '';
+    if (to !== (m[2] || '') || /[?&]en=1/.test(location.search)) location.replace('/' + m[1] + to + '.html' + location.hash);
+  });
+})();
 
 function ncServer() {
   try {
@@ -8627,6 +8643,12 @@ function ncCareShow(said, text, about) {
   } catch (e) { return false; }
 }
 window.ncCareCard = ncCareCard; window.ncCareShow = ncCareShow;
+/* What the page behind the card says: nothing went wrong, and nothing has to be
+   asked again. The address stays on the page after the card is closed. */
+const NC_CALM = { en: 'Take a moment. This can wait. Free help, any time: findahelpline.com',
+  id: 'Istirahat sebentar. Ini bisa menunggu. Bantuan gratis, kapan saja: findahelpline.com',
+  pt: 'Faz uma pausa. Isto pode esperar. Ajuda grátis, a qualquer hora: findahelpline.com',
+  es: 'Tómate un momento. Esto puede esperar. Ayuda gratis, a cualquier hora: findahelpline.com' };
 
 async function ncAsk(prompt, opts) {
   opts = opts || {};
@@ -8685,7 +8707,7 @@ async function ncAsk(prompt, opts) {
   const routes = ncRoutes(provider, model, opts);
   const tried = [];
   let data = null, err = '', raw = '';
-  let via = null, answered = '', switchedFrom = '', code = 0, grounding = '';
+  let via = null, answered = '', switchedFrom = '', code = 0, grounding = '', calm = '';
 
   {
     /* WHO THE MONTHLY AI ALLOWANCE IS COUNTED AGAINST is settled by
@@ -8758,7 +8780,7 @@ async function ncAsk(prompt, opts) {
         if (await ncAiToken()) res = await aiFetch();
       }
       const said = await res.text().catch(function () { return ''; });
-      ncCareCard(res, said);
+      if (ncCareCard(res, said)) calm = NC_CALM[res.headers.get('X-NovaClip-Care')] || NC_CALM.en;
       return { res: res, raw: said };
     }
 
@@ -8982,6 +9004,7 @@ async function ncAsk(prompt, opts) {
           ncWorthSwitching((last && last.status) || 0, last && last.reason)) {
         const plain = await ncAsk(prompt, Object.assign({}, opts,
                                   { search: false, __nosearch: true }));
+        if (plain && plain.care) return plain;
         if (plain && !plain.err) {
           plain.searchFailed = true;
           /* Why, so the panel can say "that is your three live scans for this
@@ -9012,6 +9035,10 @@ async function ncAsk(prompt, opts) {
       catch (e) { err = 'The AI service sent something that was not an answer.'; }
     }
   }
+  /* `care`: the help card is up. Not an answer, so there is no text to draw, to keep
+     in the history or to pay coins for; `err` is the one calm line above, for a page
+     that only knows how to show an error. */
+  if (calm) return { text: '', image: '', err: calm, care: true, sources: [], cut: false, finish: '', via: '', switched: '', status: 200 };
   if (err) return { text: '', image: '', err: err, via: '', switched: '', status: code,
                     tried: tried.map(function (t) { return t.key; }) };
 

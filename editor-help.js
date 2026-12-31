@@ -630,6 +630,7 @@
           'can do instead. No greeting, no headings, no markdown.');
     window.ncAsk(prompt, { maxTokens: mode === 'explain' ? 500 : 400, temperature: 0.4 }).then(function (r) {
       btn.disabled = false;
+      if (r && r.care) { out.textContent = r.err; return; }
       if (!r || r.err) {
         out.className = 'nchlp-ans bad';
         out.textContent = (r && r.err) || 'The AI could not be reached. The steps above still work.';

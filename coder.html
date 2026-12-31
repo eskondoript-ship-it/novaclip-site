@@ -215,6 +215,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
 
   <div id='verdict'></div>
   <button class='go' id='more' style='display:none;margin-top:12px'>Write the rest</button>
+  <button class='go' id='fix' style='display:none;margin-top:12px'>Ask the AI to repair it</button>
 
   <div id='result'>
     <div class='tabs'>
@@ -350,6 +351,11 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
     'a placeholder rather than a working feature. Never describe a placeholder as if it works. ' +
     'Write clean, commented, accessible code. Use a dark theme by default.';
 
+  /* The four words above are read by this page, so they stay English. */
+  const inTheirs = () => (typeof langInstruction === 'function' ? '\n\n' + langInstruction().trim() +
+    ' That goes for the sentences after CAN, CANNOT, INSTEAD and NOTES and for the words people read on the page, unless the request asks for another language. ' +
+    'Keep those four words and the code itself in English.' : '');
+
   /* What came back, taken apart: a refusal, or a file with its notes. The answer
      is allowed an empty first line and stars or a # in front of the verdict. No
      closing ``` means it ran out of room, and what there is of it is kept. */
@@ -401,8 +407,43 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
       else if (/^(https?:)?\/\//i.test(h)) { a.target = '_blank'; a.rel = 'noopener'; }
     });
   }
+  /* DOES IT RUN. The preview tells this page when it has loaded and when a script
+     in it stops on a mistake. What only the box refuses (sound before a tap, the
+     clipboard) is not one. Nothing of this is in the file that is downloaded. */
+  function watched() {
+    var tell = function (m, line) { parent.postMessage({ ncCoder: 1, m: m, line: line || 0 }, '*'); };
+    var ours = function (x) { return /^(NotAllowedError|AbortError|SecurityError|NotSupportedError)$/.test((x || {}).name); };
+    addEventListener('error', function (e) { if (e.message && !ours(e.error) && !/ResizeObserver|^Script error/.test(e.message)) tell(String(e.message).replace(/^Uncaught /, '').slice(0, 200), e.lineno); });
+    addEventListener('unhandledrejection', function (e) {
+      var x = e.reason || {};
+      if (!ours(x)) tell(String(x.message || x).slice(0, 200));
+    });
+    addEventListener('load', function () { setTimeout(tell, 300, ''); });
+  }
+  let heard = null, sound = false;   // who is waiting for the preview, and whether it was found sound
+  addEventListener('message', e => {
+    if (e.source !== $('preview').contentWindow || !e.data || e.data.ncCoder !== 1) return;
+    const said = { m: String(e.data.m || ''), line: +e.data.line || 0 };
+    if (heard) heard(said); else if (said.m && sound) broken(said);
+  });
+  /* Nothing at all in five seconds: a loop that never ends. */
+  const runs = () => new Promise(ok => {
+    const late = setTimeout(() => { heard = null; ok({ m: 'It does not answer, so it may be stuck in a loop that never ends.', stuck: true }); }, 5000);
+    heard = r => { clearTimeout(late); heard = null; ok(r); };
+  });
+  let wrong = '';
+  function broken(r) {
+    sound = false;
+    wrong = r.m + (r.line ? ' (line ' + r.line + ')' : '');
+    show('no', 'It has a mistake in it', r.m, '');
+    if (r.line) $('verdict').insertAdjacentHTML('beforeend', '<div class="alt2"><span>In line</span> ' + r.line + '</div>');
+    $('fix').style.display = '';
+    if (r.stuck) tab(false);
+  }
+
   function forPreview(html) {
-    const tag = '<scr' + 'ipt>(' + boxed + ')()</scr' + 'ipt>';
+    /* on one line, so that a mistake keeps the line number it has in the file */
+    const tag = '<scr' + 'ipt>' + ('(' + boxed + ')();(' + watched + ')()').replace(/\n\s*/g, ' ') + '</scr' + 'ipt>';
     /* after <head> or the doctype: in front of the doctype it would change how the page is drawn */
     const at = html.match(/<head(\s[^>]*)?>/i) || html.match(/<html(\s[^>]*)?>/i) || html.match(/^\s*<!doctype[^>]*>/i);
     return at ? html.slice(0, at.index + at[0].length) + tag + html.slice(at.index + at[0].length) : tag + html;
@@ -466,6 +507,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
   }
 
   function open() {
+    $('fix').style.display = 'none'; sound = true;
     $('result').style.display = 'block';
     $('code').textContent = file;
     $('notes').textContent = notes;
@@ -484,7 +526,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
 
   async function build() {
     const q = $('ask').value.trim();
-    if (!q) return;
+    if (!q || $('go').disabled) return;
     $('result').style.display = 'none';
 
     /* the half that cannot be argued with */
@@ -494,18 +536,20 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
       return;
     }
 
-    await ask(q, SYS + '\n\nREQUEST: ' + q, '');
+    await ask(q, SYS + inTheirs() + '\n\nREQUEST: ' + q, '');
   }
 
   /* `before` is the first part of a file that did not fit in one answer. */
   async function ask(q, prompt, before) {
     $('go').disabled = $('more').disabled = true;
+    $('fix').style.display = 'none'; sound = false;
     show('wait', 'Working on it…', 'Writing the file and checking it runs. This takes a few seconds.');
 
     const r = await ncAsk(prompt, { maxTokens: 4000, temperature: 0.4 });
 
     $('go').disabled = $('more').disabled = false;
 
+    if (r.care) { show('calm', esc(r.err), ''); return; }
     if (r.err) { show('no', 'Could not ask the AI', r.err); return; }
 
     const got = parse(r.text);
@@ -531,9 +575,13 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
       return;
     }
 
-    show('yes', 'Built it', said || 'Here it is.');
     open();
     keep();
+    $('go').disabled = true;
+    const ran = await runs();
+    $('go').disabled = false;
+    if (ran.m) { broken(ran); return; }
+    show('yes', 'Built it', said || 'Here it is.');
 
     if (window.addPts) addPts(10);
     if (typeof logSkill === 'function') logSkill('ai_ask');
@@ -546,7 +594,10 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
   $('more').onclick = () => ask(wish, 'You were writing one self-contained HTML file and ran out of room. ' +
     'THE REQUEST: ' + wish + '\n\nWHAT YOU HAVE WRITTEN SO FAR:\n' + file +
     '\n\nWrite ONLY the rest, starting at the exact character where it stops. Repeat nothing. Put it in one ```html code block, ' +
-    'keep it short, close every tag, then add the NOTES: section, under 60 words, saying how to use it.', file);
+    'keep it short, close every tag, then add the NOTES: section, under 60 words, saying how to use it.' + inTheirs(), file);
+
+  $('fix').onclick = () => ask(wish, SYS + inTheirs() + '\n\nREQUEST: ' + wish + '\n\nYOU ALREADY WROTE THIS FILE, AND IT HAS A MISTAKE.\n' +
+    'THE MISTAKE: ' + wrong + '\nTHE FILE:\n' + file + '\n\nRepair the mistake, change nothing else, and give the complete file again in the format above.', '');
 
   $('go').onclick = build;
   $('ask').addEventListener('keydown', e => {

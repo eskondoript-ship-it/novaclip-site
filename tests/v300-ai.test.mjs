@@ -70,3 +70,31 @@ test('R4STU-08: a refusal by YouTube is an error, never an empty list the page k
   assert.equal((await ask({ playlistItems: no(404) })).j.state, 'NONE', 'control: a channel that never posted has no list at all');
   const h = await ask({ channels: no(500) }, '@somebody'); assert.equal(h.status, 502); assert.equal(h.sent.length, 1, 'and a failed handle does not go on to the search, which costs 100 times as much');
 });
+test('LEARN-19: your own channel is the newest videos, Shorts too; without all=1 it is still the best to study', async () => {
+  const id = 'UC' + 'a'.repeat(22), ids = Array.from({ length: 20 }, (_, i) => 'v' + i);      /* v0 is the newest, with the fewest views, and a Short */
+  const fake = (b, u) => ({ channels: [200, { items: [{ id, snippet: { title: 'T' }, contentDetails: { relatedPlaylists: { uploads: 'UU1' } } }] }], playlistItems: [200, { items: ids.map((v) => ({ contentDetails: { videoId: v } })) }],
+    videos: [200, { items: ids.map((v, i) => ({ id: v, snippet: { title: v, publishedAt: new Date(Date.now() - i * 864e5).toISOString() }, statistics: { viewCount: String(i) }, contentDetails: { duration: i ? 'PT5M' : 'PT20S' } })) }] })[/v3\/(\w+)/.exec(u)[1]];
+  const get = async (q) => (await (await setup(fake, { YOUTUBE_API_KEY: 'y' })).call(null, {}, '/yt?channel=' + id + q, 'GET')).j;
+  const mine = await get('&n=12&all=1'); assert.equal(mine.all, true); assert.deepEqual(mine.videos.map((v) => v.id), ids);
+  const best = await get('&n=12'); assert.equal(best.all, undefined); assert.equal(best.videos.length, 12); assert.equal(best.videos[0].id, 'v19'); assert.ok(!best.videos.some((v) => v.id === 'v0'));
+});
+/* A vendor that never answers, on a clock that jumps to the next alarm: nobody waits for real. */
+async function hang(env, body, answers = () => null, ctx = {}) {
+  const mod = await import('data:text/javascript;base64,' + Buffer.from(src + '\n//H' + (++n)).toString('base64')), map = new Map(), RL = { get: async (k) => map.get(k) ?? null, put: async (k, v) => { map.set(k, String(v)); }, delete: async (k) => { map.delete(k); } };
+  const was = [globalThis.fetch, globalThis.setTimeout, globalThis.clearTimeout, Date.now], real = Date.now(), alarms = new Map(); let now = 0, id = 0, sent = 0;
+  globalThis.setTimeout = (f, ms = 0) => { alarms.set(++id, { at: now + ms, f }); return id; }; globalThis.clearTimeout = (i) => alarms.delete(i); Date.now = () => real + now;
+  globalThis.fetch = (u, i = {}) => { sent++; const a = answers(String(u), sent); if (a) { now += a.after || 0; const m = new Response(JSON.stringify(a.j || good), { status: a.status || 200 }); return Promise.resolve(a.stuck ? { ok: true, status: 200, headers: new Headers(), text: () => wait(i.signal) } : m); } return wait(i.signal); };
+  const wait = (signal) => new Promise((ok, no) => { signal.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' }))); setImmediate(() => { const [k, a] = [...alarms].sort((x, y) => x[1].at - y[1].at)[0]; alarms.delete(k); now = Math.max(now, a.at); a.f(); }); });
+  try { const r = await mod.default.fetch(new Request('https://w.test/', { method: 'POST', headers: { Origin: SITE, 'CF-Connecting-IP': '198.51.100.7' }, body: JSON.stringify(body) }), { GEMINI_API_KEY: 'k', RL, ...env }, ctx); const t = await r.text(); return { status: r.status, j: JSON.parse(t), secs: now / 1000, sent, map }; }
+  finally { [globalThis.fetch, globalThis.setTimeout, globalThis.clearTimeout, Date.now] = was; }
+}
+test('SRV-20: an AI that hangs is given up after a minute, in true words, and the question is not counted', async () => {
+  const spent = (r) => [...r.map].filter(([k, v]) => /^(ai|bud|day|gnd|use)/i.test(k) && Number(v) > 0);
+  for (const [what, env, body] of [['one key', {}, say('one')], ['two keys', { OPENAI_API_KEY: 'o' }, say('one')], ['a live scan', {}, scan('sepak bola')]]) {
+    const r = await hang(env, body); assert.ok(r.secs <= 61, what + ' ' + r.secs); assert.ok(r.sent > 1, what); assert.equal(r.status, 504, what); assert.equal(r.j.error, 'The AI is too slow right now, try again in a few minutes. This one was not counted.'); assert.deepEqual(spent(r), [], what); }
+  const second = await hang({}, say('one', {}, { maxOutputTokens: 900 }), (u, k) => (k > 1 ? {} : null)); assert.equal(second.status, 200); assert.ok(second.secs <= 21, 'the first is left after 20 seconds when there is another to ask: ' + second.secs);
+  const late = await hang({}, say('one'), () => ({ after: 19000 })); assert.equal(late.status, 200, 'control: a slow answer is an answer'); assert.equal(late.sent, 1);
+  const long = await hang({}, { ...say('one', {}, { maxOutputTokens: 6000 }) }, (u, k) => (k > 1 ? {} : null)); assert.ok(long.secs > 40, 'control: a long piece of writing keeps its 45 seconds: ' + long.secs);
+  const stuck = await hang({}, say('one'), (u, k) => (k > 1 ? {} : { stuck: true })); assert.equal(stuck.status, 200, 'an answer that starts and stops halfway is a hang too');
+  const kept = []; await hang({}, say('one'), () => ({}), { waitUntil: (p) => kept.push(p) }); assert.equal(kept.length, 1, 'and the count is put right also when the reader has gone');
+});

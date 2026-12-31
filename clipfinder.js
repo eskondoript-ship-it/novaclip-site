@@ -203,7 +203,7 @@
       'the whole thing under 300 words:\n' +
       'WHY IT WORKED\nYOUR HOOK (the first 5 seconds, written out)\nTHE BEATS (4-6 lines, each ' +
       'with a timing)\nWHAT TO FILM (things they can actually shoot or find as stock)\nTITLE\n' +
-      'THUMBNAIL';
+      'THUMBNAIL' + (typeof window.langInstruction === 'function' ? '\n\n' + window.langInstruction().trim() : '');
   }
 
   function makePlan(btn, out) {

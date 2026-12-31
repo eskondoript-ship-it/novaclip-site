@@ -442,6 +442,16 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     try { return JSON.parse(raw); } catch (e) { return null; }
   }
 
+  /* What was asked for as a list, whatever shape it came in: a line of text with
+     commas, or an object with the rows in it. */
+  function rows(x) {
+    if (typeof x === 'string') return x.split(',').map(s => s.trim()).filter(Boolean);
+    if (x && typeof x === 'object' && !Array.isArray(x)) x = Object.values(x);
+    return Array.isArray(x) ? x.filter(Boolean) : [];
+  }
+  const things = x => rows(x).filter(o => typeof o === 'object');
+  const unreadable = el => say(el, 'no', 'The answer came back unreadable', 'Try again.');
+
   /* ---- voice + persona --------------------------------------------------- */
   /* The vocabulary lives in nova.js so this page and analytics.html speak the
      same one — they had drifted into two different slang prompts. The fallback
@@ -534,6 +544,9 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     return (PERSONAS[subject] || PERSONAS.youtube) + METHOD + note + (genz() ? SLANG() : PLAIN) + proDepth().extra +
            (typeof langInstruction === 'function' ? langInstruction() : '');
   }
+  /* For the tools that are answered in JSON: the words in the reader's language, the
+     names the page reads by in English. */
+  const inTheirs = () => (typeof langInstruction === 'function' ? '\n' + langInstruction().trim() + ' Keep the JSON names in English.' : '');
   function paintVibe() { $('vibe').textContent = genz() ? 'Gen Z 🔥' : 'Plain English'; }
   $('vibe').onclick = () => {
     /* The site-wide toggle, not a second one that disagrees with it. */
@@ -545,18 +558,40 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
   document.querySelectorAll('#pCoach .chips button').forEach(b =>
     b.onclick = () => { $('askbox').value = b.textContent; $('askbox').focus(); });
 
+  /* HALF AN ANSWER LOOKS LIKE A WHOLE ONE, and what is missing is the end: the one
+     thing to do next. So it says so, and the rest can be asked for. */
+  function cutOff(cut, q) {
+    const old = $('coachMore'); if (old) old.remove();
+    if (!cut) return;
+    $('coachOut').insertAdjacentHTML('afterend', '<div class="row" id="coachMore"><span style="font-size:13px;opacity:.8">The answer was cut off here.</span><button class="alt" id="coachGo">Go on</button></div>');
+    $('coachGo').onclick = async () => {
+      const had = $('coachOut').textContent, b = $('coachGo');
+      b.disabled = true;
+      const r = await ncAsk(persona() + 'Question: ' + q + '\n\nYou were answering and ran out of room. YOUR ANSWER SO FAR:\n' + had +
+        '\n\nWrite ONLY the rest, starting at the exact character where it stops. Repeat nothing. Under 120 words.', { maxTokens: 1200 });
+      if (!b.isConnected) return;
+      b.disabled = false;
+      if (r.err) return say('coachSay', r.care ? 'calm' : 'no', r.care ? r.err : 'Could not reach the AI', r.care ? '' : r.err);
+      busy('coachSay', false);
+      $('coachOut').textContent = had + r.text;
+      cutOff(r.cut, q);
+    };
+  }
+
   /* ---- 1. coach ---------------------------------------------------------- */
   $('askbtn').onclick = async () => {
     const q = $('askbox').value.trim();
     if (!q) return;
-    $('askbtn').disabled = true; $('coachOut').textContent = '';
+    $('askbtn').disabled = true; $('coachOut').textContent = ''; cutOff(false);
     busy('coachSay', true);
     const r = await ncAsk(persona() + 'Keep it under ' + proDepth().words + ' words. Question: ' + q,
                           { maxTokens: 1200 });
     $('askbtn').disabled = false;
+    if (r.care) return say('coachSay', 'calm', r.err);
     if (r.err) return say('coachSay', 'no', 'Could not reach the AI', r.err);
     busy('coachSay', false);
     $('coachOut').textContent = r.text;
+    cutOff(r.cut, q);
     $('coachCopy').style.display = '';
     $('coachCopy').onclick = () => {
       navigator.clipboard.writeText($('coachOut').textContent);
@@ -583,12 +618,14 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       '"scenes":[{"sceneNum":1,"timeframe":"0s - 3s","visual":"camera and motion",' +
       '"script":"what is said","sfx":"a sound effect"}]}\n' +
       'Four to six scenes. ctrScore is your honest estimate, not a flattering one — ' +
-      'a dull idea should score low and the title should not promise what the idea cannot pay off.',
+      'a dull idea should score low and the title should not promise what the idea cannot pay off.' + inTheirs(),
       { maxTokens: 1800, temperature: 0.7 });
     $('dirBtn').disabled = false;
+    if (r.care) return say('dirSay', 'calm', r.err);
     if (r.err) return say('dirSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
-    if (!j || !j.scenes) return say('dirSay', 'no', 'The answer came back unreadable', 'Try again.');
+    const scenes = things(j && j.scenes);
+    if (!scenes.length) return unreadable('dirSay');
     busy('dirSay', false);
     $('dirOut').innerHTML =
       '<div class="score"><div class="dial" style="--v:' + (+j.ctrScore || 0) + '" data-v="' + (+j.ctrScore || 0) + '"></div>' +
@@ -596,7 +633,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       (j.targetAudience ? ' · for ' + esc(j.targetAudience) : '') + '</span></div></div>' +
       '<div class="clip"><dl><dt>The first three seconds</dt><dd style="font-size:15px;color:var(--txt)">' +
       esc(j.hook3Sec) + '</dd></dl></div>' +
-      (j.scenes || []).map(s =>
+      scenes.map(s =>
         '<div class="scene"><div class="tm">' + esc(s.timeframe || '') + '</div><div class="bd">' +
         '<b>' + esc(s.visual || '') + '</b><i>' + esc(s.script || '') + '</i>' +
         (s.sfx ? '<span class="sfx">' + esc(s.sfx) + '</span>' : '') + '</div></div>').join('');
@@ -620,17 +657,19 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       '"viralClips":[{"title":"clip title","viralityScore":0-100,"hook":"opening line",' +
       '"estimatedDuration":"25s","keyQuote":"the exact words from the transcript",' +
       '"caption":"a caption with three hashtags","editingTips":"how to cut it"}]}\n' +
-      'keyQuote must be copied from the transcript, not invented. If nothing in it is worth ' +
-      'clipping, say so with an empty viralClips array and explain why in summary.',
+      'keyQuote must be copied from the transcript, not invented and not translated. If nothing in it is worth ' +
+      'clipping, say so with an empty viralClips array and explain why in summary.' + inTheirs(),
       { maxTokens: 2200, temperature: 0.6 });
     $('clipBtn').disabled = false;
+    if (r.care) return say('clipSay', 'calm', r.err);
     if (r.err) return say('clipSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
-    if (!j) return say('clipSay', 'no', 'The answer came back unreadable', 'Try again.');
-    if (!j.viralClips || !j.viralClips.length)
+    if (!j) return unreadable('clipSay');
+    const clips = things(j.viralClips);
+    if (!clips.length)
       return say('clipSay', 'no', 'Nothing worth clipping in there', j.summary || '');
-    say('clipSay', 'yes', j.viralClips.length + ' worth cutting', j.summary || '');
-    $('clipOut').innerHTML = j.viralClips.map(c =>
+    say('clipSay', 'yes', clips.length + ' worth cutting', j.summary || '');
+    $('clipOut').innerHTML = clips.map(c =>
       '<div class="clip"><div class="hd"><b>' + esc(c.title) + '</b>' +
       '<span class="v">' + (+c.viralityScore || 0) + '</span>' +
       '<span class="len">' + esc(c.estimatedDuration || '') + '</span></div>' +
@@ -658,16 +697,19 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       '"scores":[{"title":"the title","score":0-100,"good":"its strongest bit",' +
       '"bad":"its weakest bit, or a warning if it promises what the video does not deliver"}]}\n' +
       'Mark a title down hard if it promises something the described video cannot pay off — ' +
-      'a title that wins the click and loses the viewer is worse than a dull one.',
+      'a title that wins the click and loses the viewer is worse than a dull one.' + inTheirs() + ' Repeat each title as it was written.',
       { maxTokens: 1400, temperature: 0.5 });
     $('titleBtn').disabled = false;
+    if (r.care) return say('titleSay', 'calm', r.err);
     if (r.err) return say('titleSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
-    if (!j || !j.scores) return say('titleSay', 'no', 'The answer came back unreadable', 'Try again.');
-    say('titleSay', 'yes', 'It would use number ' + (j.best || 1), j.why || '');
-    $('titleOut').innerHTML = j.scores
-      .slice().sort((a, b) => (+b.score || 0) - (+a.score || 0))
-      .map(s => '<div class="score"><div class="dial" style="--v:' + (+s.score || 0) + '" data-v="' +
+    const scores = things(j && j.scores).sort((a, b) => (+b.score || 0) - (+a.score || 0));
+    if (!scores.length) return unreadable('titleSay');
+    /* The title itself: the number is its place in the box, and the list below is
+       in order of points. A number that is not one of them: the most points. */
+    const top = list[+j.best - 1] || scores[0].title;
+    say('titleSay', 'yes', 'It would use this one', '“' + top + '” ' + (j.why || ''));
+    $('titleOut').innerHTML = scores.map(s => '<div class="score"><div class="dial" style="--v:' + (+s.score || 0) + '" data-v="' +
         (+s.score || 0) + '"></div><div class="t"><b>' + esc(s.title) + '</b>' +
         '<span style="color:var(--lime)">+ ' + esc(s.good || '') + '</span><br>' +
         '<span style="color:var(--pink)">− ' + esc(s.bad || '') + '</span></div></div>').join('');
@@ -688,26 +730,32 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       '"tags":["10-14 tags, lowercase, no # symbol, specific not generic"],' +
       '"searches":["4 things a real person would actually type to find this"]}\n' +
       'No keyword stuffing and no tag that has nothing to do with the video — both get the video ' +
-      'buried rather than found.',
+      'buried rather than found.' + inTheirs(),
       { maxTokens: 1200, temperature: 0.7 });
     $('seoBtn').disabled = false;
+    if (r.care) return say('seoSay', 'calm', r.err);
     if (r.err) return say('seoSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
-    if (!j) return say('seoSay', 'no', 'The answer came back unreadable', 'Try again.');
+    const tags = rows(j && j.tags), searches = rows(j && j.searches);
+    if (!j || !(j.description || tags.length)) return unreadable('seoSay');
     busy('seoSay', false);
     $('seoOut').innerHTML =
       '<div class="clip"><dl><dt>Description</dt><dd style="white-space:pre-wrap;font-size:14.5px;color:var(--txt)">' +
       esc(j.description || '') + '</dd></dl>' +
-      '<div class="tags">' + (j.tags || []).map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' +
-      (j.searches && j.searches.length
+      '<div class="tags">' + tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' +
+      (searches.length
         ? '<dl style="margin-top:13px"><dt>People would search</dt><dd>' +
-          j.searches.map(esc).join(' · ') + '</dd></dl>' : '') +
-      '<div class="row"><button class="alt" id="seoCopy">Copy the description</button></div></div>';
-    $('seoCopy').onclick = () => {
-      navigator.clipboard.writeText((j.description || '') + '\n\n' + (j.tags || []).join(', '));
-      $('seoCopy').textContent = 'Copied';
-      setTimeout(() => { $('seoCopy').textContent = 'Copy the description'; }, 1600);
+          searches.map(esc).join(' · ') + '</dd></dl>' : '') +
+      '<div class="row"><button class="alt" id="seoCopy">Copy the description</button>' +
+      '<button class="alt" id="seoTags">Copy the tags</button></div></div>';
+    /* Two buttons, because YouTube has a box for each: a row of tags in the
+       description is something it takes videos down for. */
+    const copy = (b, text) => {
+      const was = b.dataset.was || (b.dataset.was = b.textContent), done = t => { b.textContent = t; setTimeout(() => { b.textContent = was; }, 1600); };
+      Promise.resolve().then(() => navigator.clipboard.writeText(text)).then(() => done('Copied'), () => done('Copy it by hand'));
     };
+    $('seoCopy').onclick = () => copy($('seoCopy'), String(j.description || ''));
+    $('seoTags').onclick = () => copy($('seoTags'), tags.join(', '));
     reward(5);
   };
 
@@ -730,6 +778,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
        something that will still be empty. ai-worker.js has one image model in
        ALLOWED_MODELS and images deliberately never fall back to a text model,
        so when that one says 429 there is nothing else to ask. */
+    if (r.care) return say('thumbSay', 'calm', r.err);
     if (r.err) {
       const quota = /out of free|quota|rate limit|exhausted/i.test(r.err);
       return say('thumbSay', 'no',

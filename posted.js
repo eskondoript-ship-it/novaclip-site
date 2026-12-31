@@ -30,14 +30,12 @@
    a different grant from the one this site asks for. The panel says so rather
    than implying the list is everything.
 
-   SHORTS ARE MISSING, ON PURPOSE AND NOT ON OURS. The worker's /yt endpoint
-   drops anything under 45 seconds, because it was written to find videos worth
-   studying for structure. That filter is right there and wrong here, so the
-   panel tells the reader what is not in the list instead of letting them count
-   wrong.
+   WHICH VIDEOS. The worker's /yt endpoint was written to find videos worth
+   studying: the best ones, nothing under 45 seconds. all=1 asks for the newest
+   fifty instead, Shorts too. The panel says in words which of the two it got.
 
    GOES WITH: trends-nav.js (the rail row and the #/posted route), trends.html
-   (loads this), sw.js (cache bump). ai-worker.js is UNCHANGED.
+   (loads this), ai-worker.js (/yt).
    ========================================================================== */
 (function () {
   'use strict';
@@ -73,11 +71,13 @@
     if (h) return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
     return m + ':' + String(s).padStart(2, '0');
   }
+  /* whole days, so 0 is today */
   function daysSince(iso) {
     var d = Date.parse(iso || '');
-    if (!d) return 0;
-    return Math.max(1, Math.round((Date.now() - d) / 86400000));
+    return d ? Math.max(0, Math.floor((Date.now() - d) / 86400000)) : 0;
   }
+  /* The site's language, for what is read here. The AI is asked in English. */
+  function inTheirs() { return typeof window.langInstruction === 'function' ? '\n\n' + window.langInstruction().trim() : ''; }
   function worker() { return window.NC_AI_WORKER_URL || ''; }
 
   function marks() {
@@ -169,8 +169,8 @@
     S.busy = t('st_post_looking', 'Looking up the channel…');
     S.err = ''; S.videos = null;
     paint();
-    window.ncOnceADay('yt12:' + name.trim().toLowerCase(), function () {        /* once a day: a search costs a hundredth of the site's day */
-      return fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=12')
+    window.ncOnceADay('ytall:' + name.trim().toLowerCase(), function () {        /* once a day: a search costs a hundredth of the site's day */
+      return fetch(base + '/yt?channel=' + encodeURIComponent(name) + '&n=12&all=1')
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
     }, function (res) { return res.ok && !!res.j.channel && (res.j.videos || []).length > 0; })      /* an empty list may be a bad minute: not kept */
       .then(function (res) {
@@ -182,6 +182,7 @@
         }
         S.chan = res.j.channel;
         S.videos = res.j.videos || [];
+        S.all = !!res.j.all;      /* a worker from before this knows only the most-watched twelve */
         paint();
       })
       .catch(function (e) {
@@ -220,7 +221,7 @@
       'already posted. Do not praise it and do not pad the answer.\n\n' +
       'Title: ' + v.title + '\n' +
       'Length: ' + clock(v.seconds) + '\n' +
-      'Posted: ' + daysSince(v.published) + ' days ago\n' +
+      'Posted: ' + (daysSince(v.published) ? daysSince(v.published) + ' days ago' : 'less than a day ago') + '\n' +
       'Views: ' + v.views + '\n' +
       'Likes: ' + v.likes + '\n' +
       (mine != null ? 'The creator marks it ' + mine + ' out of 10 themselves.\n' : '') +
@@ -230,11 +231,11 @@
       'need the video to judge.\n\n' +
       'Answer in exactly three short paragraphs, no headings:\n' +
       '1. What the title promises, and whether a stranger would understand it.\n' +
-      '2. One concrete change to the TITLE, written out as you would publish it.\n' +
+      '2. One concrete change to the TITLE, written out as you would publish it, in the language of the title above.\n' +
       '3. One thing to do differently on the next video.' +
       (mine != null && mine <= 5
         ? '\n\nThe creator rates this low. Take that seriously rather than arguing with it.'
-        : '');
+        : '') + inTheirs();
 
     window.ncAsk(prompt, { maxTokens: 700, temperature: 0.5 }).then(function (r) {
       S.notes[v.id] = (r && (r.text || r.err)) || t('st_post_noanswer', 'The AI did not answer. Try again.');
@@ -265,7 +266,7 @@
       '<span><b>' + big(v.views) + '</b> ' + esc(t('st_post_views', 'views')) + '</span>' +
       '<span><b>' + big(v.likes) + '</b> ' + esc(t('st_post_likes', 'likes')) + '</span>' +
       '<span>' + clock(v.seconds) + '</span>' +
-      '<span>' + days + ' ' + esc(t('st_post_days', 'days ago')) + '</span>'));
+      '<span>' + (days ? days + ' ' + esc(t('st_post_days', 'days ago')) : 'today') + '</span>'));
 
     /* The mark. Range plus a readable number, because a slider with no value is
        a control nobody trusts. */
@@ -364,8 +365,13 @@
       host.appendChild(c);
     }
 
+    /* What is in the list, in words: it is not always the whole channel. */
+    if (S.videos.length) host.appendChild(el('p', 'ncpost-msg', esc(S.all
+      ? 'These are your ' + S.videos.length + ' newest videos, Shorts too.'
+      : 'These are the ' + S.videos.length + ' most-watched of your last 50 videos, without Shorts.')));
+
     if (!S.videos.length) {
-      host.appendChild(el('p', 'ncpost-msg', esc(t('st_post_none',
+      host.appendChild(el('p', 'ncpost-msg', S.all ? 'This channel has no public videos yet.' : esc(t('st_post_none',
         'Nothing came back for that channel that is longer than 45 seconds.'))));
       return;
     }
@@ -380,12 +386,9 @@
     });
     list.forEach(function (v) { host.appendChild(card(v)); });
 
-    host.appendChild(el('div', 'ncpost-cant', t('st_post_cant',
-      '<b>What this cannot see.</b> Watch time, retention, impressions and click-through need ' +
-      'YouTube’s Analytics API and a sign-in this site does not ask for. Shorts are also ' +
-      'missing: the lookup drops anything under 45 seconds. So this is the public half of the ' +
-      'picture — enough to compare your own videos against each other, not enough to ' +
-      'explain why one of them worked.')));
+    host.appendChild(el('div', 'ncpost-cant',
+      '<b>What this cannot see.</b> <span>How long people watch is not public, so it is not here. ' +
+      'Connect your channel under Analytics to see it.</span> <a href="analytics.html" style="color:inherit;text-decoration:underline">Open Analytics</a>'));
   }
 
   /* -------------------------------------------------------------------------
@@ -399,7 +402,7 @@
     box.innerHTML =
       '<h1 data-t="st_post_h">' + esc(t('st_post_h', 'What you have posted')) + '</h1>' +
       '<p class="lede" data-t="st_post_p">' + esc(t('st_post_p',
-        'Every video on your channel with the numbers it earned, a mark out of ten you give it ' +
+        'Your videos, each with the numbers it earned, a mark out of ten you give it ' +
         'yourself, and what the AI thinks would make the next one better. The mark is yours — ' +
         'a model reading a title and a view count is guessing, and you know which one you ' +
         'rushed.')) + '</p>' +

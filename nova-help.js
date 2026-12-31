@@ -77,8 +77,15 @@
     '/publish':    { label: 'the AI Editor',        guide: 'publish.html' },
     '/photo':      { label: 'the Photo editor',     guide: 'photo.html' },
     '/hype':       { label: 'Hype Lab',             guide: 'hype.html' },
-    '/studio':     { label: 'Studio',               guide: 'analytics.html' }
+    '/ai-editor':  { label: 'the AI Editor',        guide: 'editor.html' }
   };
+  /* Every other screen by the name it has in the menu, from the menu's own
+     table: a row added there and not here was called "Studio home" and got
+     Trend Spotter's steps. */
+  function studioPanel(hash) {
+    var all = (window.NC_TRENDS_NAV && window.NC_TRENDS_NAV.panels) || {};
+    return ROUTES[hash] || (all[hash] ? { label: all[hash].label, guide: '', bg: 'trends.html' } : ROUTES['/']);
+  }
 
   /* What a page is called in a sentence. Anything missing falls back to the
      page's own <h1> and then to the filename, so a new page is never nameless
@@ -260,7 +267,7 @@
     /* 2. A Studio route. */
     if (/trends\.html/.test(file)) {
       var hash = (location.hash || '#/').replace(/^#/, '') || '/';
-      var r = ROUTES[hash] || ROUTES['/'];
+      var r = studioPanel(hash);
       return { label: r.label, guide: r.guide, bg: r.bg || r.guide, route: hash };
     }
     /* 3. A tool inside a frame. The page is the right answer, but saying so
@@ -332,7 +339,7 @@
       'box-shadow:0 26px 60px rgba(0,0,0,.55);unicode-bidi:plaintext;' +
       'font:400 13.5px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
     '#nchq-card.on{display:flex}' +
-    '#nchq-card .hd{display:flex;align-items:flex-start;gap:8px;padding:13px 15px;' +
+    '#nchq-card .hd{flex:none;display:flex;align-items:flex-start;gap:8px;padding:13px 15px;' +
       'border-bottom:1px solid rgba(255,255,255,.1);' +
       'background:linear-gradient(120deg,rgba(167,139,250,.24),rgba(56,189,248,.14))}' +
     '#nchq-card .hd div{flex:1;min-width:0}' +
@@ -367,10 +374,14 @@
     '#nchq-chips button{padding:7px 12px;border-radius:999px;cursor:pointer;text-align:left;' +
       'border:1px solid rgba(167,139,250,.35);background:rgba(167,139,250,.12);' +
       'color:#d9d2ff;font-weight:500;font-size:12.5px;line-height:1.35;font-family:inherit}' +
+    '#nchq-chips button[disabled]{opacity:.55;cursor:default}' +
     '#nchq-chips button:hover{background:rgba(167,139,250,.26);color:#fff}' +
 
     /* The written steps, folded away. */
-    '#nchq-body{padding:0 15px 13px;overflow:auto;flex:1}' +
+    '#nchq-body{padding:0 15px 13px}' +
+    /* One scroll for all of it: the answer used to sit outside the part that
+       scrolls, so on a small phone the end of it could not be reached. */
+    '#nchq-scroll{overflow:auto;flex:1 1 auto;min-height:0;overscroll-behavior:contain}' +
     '#nchq-body details{border-top:1px solid rgba(255,255,255,.09)}' +
     '#nchq-body summary{cursor:pointer;padding:11px 0 4px;color:#9fb0d0;font-size:12.5px;' +
       'list-style:none;user-select:none}' +
@@ -477,7 +488,8 @@
     var p = place(), have = walkthrough(p);
     if (!window.ncGuide || !window.ncGuide.show) { open(); return; }   /* no guide file — the compact card still works */
     window.ncGuide.show(have || null);
-    if (have) return;
+    /* A page that is not read has nothing to write steps from: the general card. */
+    if (have || PEOPLE.test(window.ncPagePath ? window.ncPagePath() : location.pathname)) return;
     generate(p, function (g) {
       if (!g) return;
       try { window.ncGuide.render(g); } catch (e) {}
@@ -491,10 +503,16 @@
     return 'English';
   }
 
-  function ask(p, q, out, go, mode) {
+  /* `had`: the first half of an answer that ran out of room. */
+  function ask(p, q, out, go, mode, had) {
     out.className = '';
     out.textContent = mode === 'explain' ? 'Reading the screen…' : 'Thinking…';
-    if (go) go.disabled = true;
+    /* One question at a time: with the others still pressable, an answer landed
+       under the question asked after it, and each press cost a question. */
+    var box = out.parentNode, wait = function (on) {
+      [].forEach.call(box.querySelectorAll('#nchq-explain,.row button,#nchq-chips button'), function (b) { b.disabled = on; });
+    };
+    wait(true);
     var w = written(p);
     var steps = (w && w.steps) ? w.steps.map(function (s) { return s.replace(/<[^>]+>/g, ''); }) : [];
     var screen = readScreen(mode === 'explain' ? 3000 : 2200);
@@ -526,14 +544,18 @@
         'instead. If NovaClip cannot do it at all, say so in one sentence and say what it can do ' +
         'instead. Talk to them directly, no greeting, no headings, no markdown.';
 
+    if (had) prompt += '\n\nYou were answering and ran out of room. YOUR ANSWER SO FAR:\n' + had +
+      '\n\nWrite ONLY the rest, starting at the exact character where it stops. Repeat nothing.';
+
     if (typeof window.ncAsk !== 'function') {
       out.className = 'bad';
       out.textContent = 'The AI has not loaded on this page. The steps below still work.';
-      if (go) go.disabled = false;
+      wait(false);
       return;
     }
     window.ncAsk(prompt, { maxTokens: mode === 'explain' ? 500 : 400, temperature: 0.4 }).then(function (r) {
-      if (go) go.disabled = false;
+      wait(false);
+      if (r && r.care) { out.textContent = r.err; return; }
       if (!r || r.err) {
         out.className = 'bad';
         out.textContent = ((r && r.err) || 'The AI could not be reached.') +
@@ -541,9 +563,19 @@
         return;
       }
       out.className = '';
-      out.textContent = (r.text || '').trim() || 'Nothing came back that time. Try asking it differently.';
+      out.textContent = (had || '') + (r.text || '').replace(had ? /\s+$/ : /^\s+|\s+$/g, '') || 'Nothing came back that time. Try asking it differently.';
+      /* The start of the answer into view, unless it is a second half. */
+      var sc = card && card.querySelector('#nchq-scroll');
+      if (sc && !had && sc.contains(out)) sc.scrollTop += out.getBoundingClientRect().top - sc.getBoundingClientRect().top - 40;
+      if (r.cut && r.text) {
+        var said = out.textContent, more = document.createElement('div');
+        more.innerHTML = '<p style="margin:8px 0 6px;opacity:.8">The answer was cut off here.</p><button type="button" id="nchq-go" style="min-height:40px;padding:0 14px;border-radius:10px;' +
+          'border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font:inherit;cursor:pointer">Go on</button>';
+        out.appendChild(more);
+        more.querySelector('button').onclick = function () { ask(p, q, out, go, mode, said); };
+      }
     }, function () {
-      if (go) go.disabled = false;
+      wait(false);
       out.className = 'bad';
       out.textContent = 'The AI could not be reached.';
     });
@@ -554,14 +586,14 @@
     card.innerHTML =
       '<div class="hd"><div><b>Need a hand?</b><s></s></div>' +
         '<button class="x" type="button" aria-label="Close">×</button></div>' +
-      '<div id="nchq-ask">' +
+      '<div id="nchq-scroll"><div id="nchq-ask">' +
         '<button type="button" id="nchq-explain">Explain what is on this screen</button>' +
         '<div class="row"><input type="text"><button type="button">Ask</button></div>' +
         '<div id="nchq-out"></div>' +
         '<div id="nchq-chips"></div>' +
         '<div id="nchq-read"></div>' +
       '</div>' +
-      '<div id="nchq-body"></div>';
+      '<div id="nchq-body"></div></div>';
 
     card.querySelector('.hd s').textContent = 'You are in ' + p.label;
     card.querySelector('.x').onclick = close;
@@ -576,6 +608,7 @@
 
     input.placeholder = 'Ask anything about this screen…';
     go.onclick = function () {
+      if (go.disabled) return;
       var q = input.value.trim();
       if (!q) { input.focus(); return; }
       ask(p, q, out, go);

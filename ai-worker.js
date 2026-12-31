@@ -1224,6 +1224,13 @@ const COST = { text: 1, tts: 1, image: 10, video: 10, grounded: 18 };
    fatal. */
 const UPSTREAM_TIMEOUT_MS = 45000;
 const UPSTREAM_TIMEOUT_VIDEO_MS = 300000;
+/* The whole question, every vendor and model together: five of them at 45 seconds
+   was longer than any page waits. And a short answer is left after twenty when
+   there is somebody else to ask. */
+const QUESTION_MS = 60000;
+const FIRST_TIMEOUT_MS = 20000;
+const SHORT_OUT = 2048;
+const TOO_SLOW = 'The AI is too slow right now, try again in a few minutes. This one was not counted.';
 
 /* A video read is one with a file_data part — the YouTube URL Google fetches
    at its end. Checked on the payload rather than on a flag from the caller,
@@ -2138,7 +2145,16 @@ async function rateLimited(env, ip, most) {
    four-digit Cloudflare code. The worker still failed; it just stops lying
    about whose fault it was. --------------------------------------------------- */
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    /* All of it also when the reader has gone: a question that failed after that
+       stayed counted, because the refund never ran. */
+    const work = answered(request, env);
+    try { if (ctx && ctx.waitUntil) ctx.waitUntil(work); } catch (e) {}
+    return work;
+  }
+};
+
+async function answered(request, env) {
     const named = function (r) {
       const o = request.headers.get('Origin');
       if (o && originOk(env, o) && o !== SITE) { try { r.headers.set('Access-Control-Allow-Origin', o); } catch (e) {} }
@@ -2167,8 +2183,7 @@ export default {
       try { r.headers.set('X-NovaClip-Crash', '1'); } catch (e2) {}
       return named(r);
     }
-  }
-};
+}
 
 async function handle(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -2503,7 +2518,10 @@ async function handle(request, env) {
 
       const K = encodeURIComponent(env.YOUTUBE_API_KEY);
       const YT = 'https://www.googleapis.com/youtube/v3/';
-      const want = Math.min(12, Math.max(3, parseInt(url.searchParams.get('n') || '8', 10) || 8));
+      /* all=1 is somebody looking at their own channel: the newest fifty as they
+         were posted, short ones too. Without it, the best to study. */
+      const all = url.searchParams.get('all') === '1';
+      const want = all ? 50 : Math.min(12, Math.max(3, parseInt(url.searchParams.get('n') || '8', 10) || 8));
 
       /* A name maps to one channel for ever, so this is cached hard. */
       const idKey = 'ytid:' + name.toLowerCase();
@@ -2583,8 +2601,8 @@ async function handle(request, env) {
           };
         /* Anything under a minute is usually a Short, and a Short is a bad
            thing to study for structure — there is no structure to find. */
-        }).filter(function (v) { return v.seconds >= 45; })
-          .sort(function (a, b) { return b.views - a.views; })
+        }).filter(function (v) { return all || v.seconds >= 45; })
+          .sort(function (a, b) { return all ? Date.parse(b.published || 0) - Date.parse(a.published || 0) : b.views - a.views; })
           .slice(0, want);
 
         return json({
@@ -2599,6 +2617,7 @@ async function handle(request, env) {
             hidden: !!(chan.statistics && chan.statistics.hiddenSubscriberCount)
           },
           videos: vids,
+          all: all || undefined,
           /* Said in the payload as well as in the UI, so that anything built on
              this endpoint later cannot quietly forget it. */
           note: 'Titles and statistics only. The video itself cannot be served or downloaded ' +
@@ -3175,6 +3194,7 @@ async function handle(request, env) {
        dropping the grounding buys. Bounded, and every hop only ever happens on
        a request that already failed. */
     const MAX_HOPS = FAILOVER_ORDER.length + 8;
+    const began = Date.now(), watching = hasVideoPart(payload);
     for (let hop = 0; hop < MAX_HOPS; hop++) {
       tried.add(at);
       triedM.add(at + '/' + atModel);
@@ -3182,15 +3202,19 @@ async function handle(request, env) {
       /* Without a timeout a hung upstream holds the request until Cloudflare
          kills it, and the browser sees a network error rather than a reason. */
       const abort = new AbortController();
+      const another = hop === 0 && !grounded && !img.count && askedOut > 0 && askedOut <= SHORT_OUT &&
+        (lightUsed || modelsFor(at, model, triedM).length > 0 || (!pinned && othersFor(env, at, tried, model).length > 0));
       const timer = setTimeout(() => abort.abort(),
-        hasVideoPart(payload) ? UPSTREAM_TIMEOUT_VIDEO_MS
-          : freeUsed && hop === 0 ? FREE_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS);
+        watching ? UPSTREAM_TIMEOUT_VIDEO_MS
+          : Math.min(QUESTION_MS - (Date.now() - began),
+              freeUsed && hop === 0 ? FREE_TIMEOUT_MS : another ? FIRST_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS));
       let threw = null;
       const asks = at === 'gemini' && NO_THINK.has(atModel) ? withoutThinking(payload) : payload;
       try {
         upstream = at === 'cloudflare'
           ? await cloudflareRun(env, atModel, payload, abort.signal)
           : await upstreamFetch(at, atModel, asks, env[SECRET[at]], abort.signal, grounded);
+        text = await upstream.text();      /* inside the clock: an answer can stop halfway */
       } catch (e) {
         threw = e;
       }
@@ -3203,16 +3227,18 @@ async function handle(request, env) {
            kept in case nothing else answers either. */
         lastStatus = 504;
         lastReason = threw.name === 'AbortError'
-          ? 'The model took too long to answer.'
+          ? TOO_SLOW
           : 'Could not reach the model service.';
         upstream = null;
       } else {
-        text = await upstream.text();
         if (upstream.ok) break;
         lastStatus = upstream.status;
         lastReason = '';
         try { lastReason = (JSON.parse(text).error || {}).message || ''; } catch (e) {}
       }
+
+      /* The question's minute is up: whoever is left would not be waited for. */
+      if (!watching && Date.now() - began > QUESTION_MS - 3000) { if (lastStatus !== 429) { lastStatus = 504; lastReason = TOO_SLOW; } break; }
 
       if (at === 'gemini' && lastStatus === 400 && !NO_THINK.has(atModel) && payload.generationConfig && payload.generationConfig.thinkingConfig &&
           /think|thought|^request contains an invalid argument/i.test(lastReason)) {

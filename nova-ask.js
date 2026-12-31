@@ -96,6 +96,7 @@
         /\b(post(s|ed|ing)?|shar(es|ed|ing)|leak(s|ed|ing)?|spread(s|ing)?|mak(es|ing)|made|nyebar\w*|menyebar\w*|sebar\w*|disebar\w*)\b.*\b(fake|of me|(foto|video|pap) ?(aku|ku|gue|gw|saya)|(foto|video)ku)\b/.test(t);
     }
   };
+  function named(names) { return new RegExp('^\\W*(?:open |go to |the |my |buka )*(?:' + names + ')\\W*$'); }
   var GO = [
     /* FIRST, BECAUSE NOTHING ELSE ON THIS LIST MATTERS MORE. "Somebody is
        bullying me on youtube" used to open the page for posting to YouTube. */
@@ -106,6 +107,39 @@
       when: /\b(broken|bug|does ?n.?t work|not working|won.?t (load|open|work|export)|crash\w*|error|rusak|ga bisa|gak bisa|tidak bisa|nao funciona|no funciona)\b/,
       /* "Gak bisa potong video": not a fault, somebody who does not know how. */
       unless: /\b(ga|gak|nggak|tidak) bisa (di)?(potong|motong|edit|ngedit|mengedit|gabung|bikin|buat|main|masuk|login)\w*/ },
+    /* PAGES BY THEIR OWN NAMES, before the broad words further down: "Audio
+       editor" has "editor" in it, and "study timer" has "study". A name that is
+       also an ordinary word counts only when it is all somebody typed. */
+    { id: 'startpage', page: 'start.html',    say: 'Opening Start here.',
+      when: named('start here|mulai di sini') },
+    { id: 'clipper',  page: 'trends.html#/clipper', say: 'Opening the AI Clipper.',
+      when: /\b(ai clipper|clipper ai|clipper)\b/ },
+    { id: 'aieditor', page: 'trends.html#/ai-editor', say: 'Opening the AI Editor.',
+      when: named('ai editor|editor ai') },
+    { id: 'audio',    page: 'trends.html#/audio', say: 'Opening the Audio editor.',
+      when: /\b(audio editor|editor audio|edit (my |the )?(audio|sound|voice)|edit (suara|audio))\b/ },
+    { id: 'posting',  page: 'trends.html#/post', say: 'Opening Post everywhere.',
+      when: /\b(post(ing)? (it )?every ?where|post (it )?to all|posting ke semua)\b/ },
+    { id: 'posted',   page: 'trends.html#/posted', say: 'Opening what you posted.',
+      when: /\b(what (you|i)( have|.ve)? posted|yang sudah (kamu|aku) unggah)\b/ },
+    { id: 'planner',  page: 'trends.html#/ideas', say: 'Opening Video Planner.',
+      when: named('(the )?video planner|perencana video|video ideas|ide video|plan (a|my) video') },
+    { id: 'scripts',  page: 'trends.html#/scripts', say: 'Opening Scripts.', when: named('scripts|naskah') },
+    { id: 'thumbs',   page: 'trends.html#/thumbnails', say: 'Opening Thumbnails.', when: named('thumbnails?') },
+    { id: 'academy',  page: 'academy.html',   say: 'Opening the Academy.',
+      when: /\b(academy|akademi|lessons?|pelajaran|kursus)\b/ },
+    { id: 'coder',    page: 'coder.html',     say: 'Opening the Coder.',
+      when: /\b(coder|coding|websites?|web ?pages?|html|koding|ngoding|(bikin|buat) (web|situs)\w*)\b/ },
+    { id: 'study',    page: 'study.html',     say: 'Opening the Study Lounge.',
+      when: /\b((study|focus) (timer|lounge|room)|pomodoro|timer (belajar|fokus)|ruang belajar)\b/ },
+    { id: 'gift',     page: 'gift.html',      say: 'Opening NovaGift.',
+      when: /\b(gifts?|novagift|kado|hadiah)\b/, unless: MAKING },
+    { id: 'verify',   page: 'verify.html',    say: 'Opening Check a certificate.',
+      when: /\b(check|verify|cek|periksa)\b.*\b(certificate|sertifikat)\b/ },
+    { id: 'progress', page: 'progress.html',  say: 'Opening your Progress.',
+      when: /\b(progress|progres|streaks?|badges?|achievements?|lencana)\b/, unless: MAKING },
+    { id: 'tools',    page: 'tools.html',     say: 'Opening the Tools.',
+      when: new RegExp(named('tools?|alat|alat-alat').source + '|\\b(calculator|kalkulator|converter|konverter|qr code)\\b') },
     { id: 'make',     page: 'trends.html', say: 'Opening Studio.',
       when: /^\W*(open |go to |the |buka )*studio\W*$/ },
     { id: 'studio',   page: 'analytics.html', say: 'Opening your channel analytics.',
@@ -125,7 +159,7 @@
     { id: 'games',    page: 'game.html',      say: 'Opening Games.',
       when: /\b(game|games|play|bored|fun|reaction|typing|flap|target|aim|main(?! (?:page|menu))|mainin|permainan|balapan ketik|jogar|jogos?|jugar|juegos?)\b/, unless: MAKING },
     { id: 'socials',  page: 'socials.html',   say: 'Opening Socials.',
-      when: /\b(social|socials|friends|community|feed|club|teenverse|teman|komunitas|amigos|comunidade|clubs)\b/ },
+      when: /\b(social|socials|media sosial|friends|community|feed|club|teenverse|teman|komunitas|amigos|comunidade|clubs)\b/ },
     { id: 'history',  page: 'history.html',   say: 'Opening your History.',
       when: /\b(history|what did i ask|my questions|past chats|riwayat|historico)\b/ },
     { id: 'category', page: 'categories.html',say: 'Opening Categories.',
@@ -135,7 +169,7 @@
     { id: 'profile',  page: 'profile.html',   say: 'Opening your Profile.',
       when: /\b(profile|account|my name|avatar|sign in|log in|login|signin|sign up|akun|masuk|daftar|profil|conta|perfil|cuenta|password|username)\b/ },
     { id: 'family',   page: 'parent.html',    say: 'Opening the Family Dashboard.',
-      when: /\b(parents?|parental|family|shield|block(ing)?|safe(ty)?|controls?|screen time|parents?|orang tua|ortu|mama|papa|pais|padres)\b/, unless: MAKING },
+      when: /\b(parents?|parental|family|shield|block(ing)?|safe(ty)?|controls?|screen time|parents?|orang tua|keluarga|ortu|mama|papa|pais|padres)\b/, unless: MAKING },
     /* Late, for the same reason: "edit a photo" and "an idea for a video" both
        have its words in them and neither is about the timeline. */
     { id: 'editor',   page: 'editor.html',    say: 'Opening the Editor.',
@@ -162,6 +196,7 @@
 
   /* --------------------------------------------------------------------- */
   var el = null, input = null, said = null, busy = false;
+  var asked = 0;   // the question being waited for; closing the card calls it off
 
   function css() {
     if (document.getElementById('nca-css')) return;
@@ -232,6 +267,7 @@
   }
 
   function close() {
+    asked++; busy = false;
     if (!el) return;
     el.classList.remove('on');
     var g = el;
@@ -278,6 +314,7 @@
      send anybody to a page that does not exist. */
   function free() { busy = false; var b = document.getElementById('ncaGo'); if (b) b.disabled = false; }
   function askAI(text) {
+    var mine = ++asked;
     if (typeof window.ncAsk !== 'function') {
       free();
       say('I do not know how to do that one, and the AI is not loaded to ask. Try the rail on the left.', true);
@@ -294,7 +331,11 @@
       'what they asked for, answer exactly: no';
     /* Inside a promise, so that a failure of any kind gives the box back. */
     Promise.resolve().then(function () { return window.ncAsk(prompt, { maxTokens: 12, temperature: 0 }); }).catch(function () { return null; }).then(function (r) {
+      /* The card was closed while this was on its way: whoever closed it is
+         doing something else now, and must not be taken away from it. */
+      if (mine !== asked || !el) return;
       free();
+      if (r && r.care) { say(r.err); return; }
       if (!r || r.err) {
         say('I could not reach the AI to work that one out. The rail on the left has everything.', true);
         return;

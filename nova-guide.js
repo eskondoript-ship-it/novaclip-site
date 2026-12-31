@@ -72,37 +72,38 @@
         'Answer the questions in order — the later steps stay locked until the earlier ones are answered, on purpose.',
         'Write or generate the title, description and tags.',
         'Make a 1280×720 thumbnail in the thumbnail step.',
-        'Read the <b>score out of 10</b> and the reason it gives. It names the weakest of four parts, worst first.',
+        'Read the score out of ten and the reason it gives. It names the weakest of four parts, worst first.',
         'The schedule step holds everything together and reminds you — it does not upload for you. It says so on the page and it means it.'
       ],
-      tip: 'The same 1–10 scale is used here and in the Studio, so the number before you post and the number after mean the same thing.'
+      tip: 'The score is about how well the video is set up. It is not a guess at how it will do.'
     },
     'analytics.html': {
       title: 'Analytics',
-      what: 'Your channel, scored. Every upload with the reasons behind its number.',
+      what: 'Your channel’s own numbers, straight from YouTube.',
       steps: [
-        'Connect a channel if you have one, or look at the sample data first.',
-        'Open the <b>Optimize</b> tab for the per-upload grid — each card carries a score out of 10.',
-        'Read the reasons under each card. The weakest one is named first because that is the one worth fixing.'
+        'Press “Sign in with Google” and choose your channel. Until then there is nothing to show.',
+        'At the top are your views, subscribers and videos. Further down you can choose the last 28 days, 90 days or a year.',
+        'The Videos and Retention tabs show each upload, and how far through a video people get.'
       ],
-      tip: 'A score is only useful next to its reason. If a video is a 4, the panel tells you which of the four parts made it a 4.'
+      tip: 'The numbers are shown as YouTube reports them. The last day or two can be missing, because YouTube is late with them.'
     },
     'trends.html': {
-      title: 'Trend Spotter',
-      what: 'Research, ideas, scripts, thumbnails, Hype Lab and the Studio — one pipeline, in place.',
+      title: 'Studio',
+      what: 'Trends, planning, editing and your channel, in one place.',
       steps: [
-        'Search a subject to see what is being watched right now.',
-        'Move down the rail: <b>Video Ideas</b> → <b>Scripts</b> → <b>Thumbnails</b> → <b>Hype Lab</b> → <b>Studio</b>.',
-        'Each step hands its work to the next — pick an idea and the script step already has its title.'
+        'Open Trend Spotter in the menu and search a subject to see what people are watching.',
+        'Open Video Planner. Ideas, Scripts and Thumbnails are three tabs there.',
+        'Make the video in the Editor, or hand a long one to the AI Clipper.',
+        'Post everywhere puts the words ready for each app.'
       ],
-      tip: 'None of these open a new page any more. It is one app, so nothing is lost moving between the steps.'
+      tip: 'On a phone the menu is behind the button at the top.'
     },
     'hype.html': {
       title: 'Hype Lab',
       what: 'Finds the seconds a finished edit goes flat, and fills them.',
       steps: [
         'Drop in a video you have already edited.',
-        'It measures the clip against <b>its own median</b> — not a rule — and marks where attention drops.',
+        'It measures the clip against its own median — not a rule — and marks where attention drops.',
         'Choose which effects to allow: music, light, words, motion.',
         'Export. Generated flashing is capped at three per second to stay inside WCAG 2.3.1, whatever you ask for.'
       ],
@@ -174,7 +175,7 @@
       what: 'Four games, one shared leaderboard.',
       steps: [
         'Pick a game. Each one posts to the same world board.',
-        'Reaction is the one where <b>lower wins</b>; the others are higher-is-better.',
+        'Reaction is the one where lower wins; the others are higher-is-better.',
         'Set a name on your profile first if you want to appear on the board.'
       ],
       tip: 'Coins earned here unlock cosmetics — never anything that shortens the path to a certificate.'
@@ -187,7 +188,7 @@
         'The paid plans are for a parent: the dashboard, the kids’ tools, or the bundle.',
         'Certificates are one-off and gate on work actually done.'
       ],
-      tip: 'Prices are shown in seven currencies. Whether they include VAT depends on your country and the page says which.'
+      tip: 'Prices can be shown in eight currencies. Whether they include VAT depends on your country and the page says which.'
     },
     'parent.html': {
       title: 'Family',
@@ -214,30 +215,31 @@
       what: 'Points, streaks, skills and certificates in one place.',
       steps: [
         'Everything here is earned by doing things elsewhere on the site.',
-        'Certificates gate on real work — exports, scans, Arena wins — not on time spent.',
+        'Certificates gate on real work — exports, scans, questions to the AI — not on time spent.',
         'Sign in on the Profile page if you want this to follow you to another device.'
       ],
       tip: 'A streak survives a missed day less often than people expect. Check the streak card for what it actually counts.'
     },
     'ai.html': {
       title: 'NovaClip AI',
-      what: 'The AI tools: director, tutors, ideas and the rest.',
+      what: 'Six AI tools for a video: Coach, Director, Clip finder, Title tester, SEO and Thumbnail.',
       steps: [
         'Pick a tool, then type what you want in plain words.',
-        'Be specific about the subject and the length; short prompts get short answers.',
-        'Answers are cached, so asking the same thing twice is instant and costs nothing.'
+        'Say what the video is about and who it is for. A short question gets a general answer.',
+        'Read the answer before you use it. The AI can be wrong.'
       ],
-      tip: 'Nothing you type is stored on our side. If a tool needs to look at a clip it says so first and sends four still frames, never the video.'
+      tip: 'Each question counts, also when you ask the same thing twice. Your earlier answers are on the History page.'
     },
     'coder.html': {
       title: 'Coder',
-      what: 'Write, run and learn code in the browser.',
+      what: 'Say what you want, and the AI builds it as one small web page.',
       steps: [
-        'Pick a language, then write in the editor.',
-        'Run it and read the output panel underneath.',
-        'Ask the tutor if something does not do what you expected — it can see the code you have written.'
+        'Write what you want in the box, in plain words. The examples under it are there to press.',
+        'Press “Build it”.',
+        'Look at it in Preview. The code itself is under Code.',
+        'Press “Download .html” to keep it. It opens in any browser.'
       ],
-      tip: 'It runs in your browser, so nothing you write is sent anywhere unless you ask the tutor about it.'
+      tip: 'What you write in the box is sent to the AI, so leave out names, addresses and passwords. When something cannot be built, it says so.'
     },
     'tools.html': {
       title: 'Tools',
@@ -247,6 +249,59 @@
         'Most take something in and give something back immediately, with nothing to set up.'
       ],
       tip: 'These are the ones worth knowing exist. Skim the grid once and you will remember the one you need later.'
+    },
+    'academy.html': {
+      title: 'The Academy',
+      what: 'Short lessons written by people who make things, and a place to put up your own.',
+      steps: [
+        'Under Learn, open a lesson to read what is inside it. That part is free to read for everybody.',
+        'Press Buy to get the whole lesson. The price is on the button, in NovaCoins or in euros.',
+        'Under Teach, fill in a lesson of your own and press “Put it up”. Your lessons are listed below it, and you can change them or take them down.'
+      ],
+      tip: 'What you have bought stays in “Lessons you have”, also when the lesson is taken down later.'
+    },
+    'history.html': {
+      title: 'AI history',
+      what: 'The questions you asked the AI here, and what came back.',
+      steps: [
+        'Read down the page: the newest question is at the top, with where you asked it and when.',
+        'Each question keeps the start of its answer, so copy a long answer when you get it.',
+        'Nothing here yet? Ask something in NovaClip AI and come back.'
+      ],
+      tip: 'It is kept on this device only. Clearing your browser data clears it.'
+    },
+    'verify.html': {
+      title: 'Check a certificate',
+      what: 'Find out whether a NovaClip certificate is real.',
+      steps: [
+        'Find the number printed on the certificate.',
+        'Type it in the box, just as it is printed.',
+        'Press “Check it”. You see who it was given to, which certificate it is and the day it was given.',
+        'Compare that with the certificate in front of you. If they differ, it is not one of ours.'
+      ],
+      tip: 'The number is worked out from the name, the certificate and the date, so changing the name on a certificate breaks it.'
+    },
+    'report.html': {
+      title: 'Report something',
+      what: 'Tell us about a mistake, something broken or something that did not feel right. A person reads it.',
+      steps: [
+        'Choose what it is about.',
+        'Write what happened in your own words. Leave out full names and addresses.',
+        'If you want an answer, put in an email address. A parent’s is best.',
+        'Press “Send the report”.'
+      ],
+      tip: 'Never write a password, a recovery code or a PIN here. If somebody is in danger, call the number at the bottom of the page first.'
+    },
+    'gift.html': {
+      title: 'NovaGift',
+      what: 'A box of small things for one friend, sent as one link.',
+      steps: [
+        'Under “Add something to the box”, choose what goes in: a note, a doodle, a badge or some of your NovaCoins.',
+        'Write your friend’s name.',
+        'Press “Wrap it up”.',
+        'Press “Copy link” or Share, and send it to them.'
+      ],
+      tip: 'The whole box is inside the link, so send all of it. Half a link does not open.'
     },
     'app.html': {
       title: 'Studio',
@@ -540,8 +595,10 @@
       render(shown || guideFor());
       var nr = nova.getBoundingClientRect();
       var top = Math.round(nr.bottom + 18);
+      /* A phone on its side has no room under her: then the card has the screen. */
+      if (innerHeight - top < 260) { top = 12; nova.classList.remove('on'); }
       card.style.top = top + 'px';
-      card.style.maxHeight = Math.max(180, innerHeight - top - 22) + 'px';
+      card.style.maxHeight = (innerHeight - top - (top === 12 ? 12 : 22)) + 'px';
       card.classList.add('on');
       var ok = document.getElementById('ncg-ok');
       if (ok) try { ok.focus({ preventScroll: true }); } catch (e) { ok.focus(); }

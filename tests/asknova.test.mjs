@@ -18,3 +18,27 @@ test('it understands what it suggests, and what people type', () => {
   const bad = Object.entries(WANT).filter(([s, id]) => to(s) !== id).map(([s, id]) => s + ' -> ' + to(s) + ', not ' + id);
   assert.deepEqual(bad, []);
 });
+
+/* LEARN-13: every row of the menus, by the name it has there, opens its own page. */
+const at = (s) => (win.NC_ASK.match(s) || {}).page || '-';
+const nova = readFileSync(new URL('../nova.js', import.meta.url), 'utf8'), nav = readFileSync(new URL('../trends-nav.js', import.meta.url), 'utf8');
+const word = (key, l) => { const m = nova.match(new RegExp('\\n  ' + key + ': *\\{([^\\n]*)')); const w = m && m[1].match(new RegExp('(?:^|[ ,])' + l + ': *"([^"]*)"')); return w ? w[1] : ''; };
+test('every name in the site menu opens that page, in English and Indonesian', () => {
+  const rows = [...nova.slice(nova.indexOf("['start.html', 'Start here'") - 300, nova.indexOf("['pricing.html', 'Pricing'") + 60).matchAll(/\['([a-z-]+\.html)', '([^']+)', '([a-z_]+)', '[a-z]+'\]/g)].map((m) => m.slice(1));
+  assert.ok(rows.length >= 10); const bad = [];
+  for (const [page, en, key] of rows) for (const name of [en, word(key, 'id')]) { const got = at(name).replace('ai.html', 'studio-ai.html'); if (name && got.split('?')[0] !== page) bad.push(name + ' -> ' + got + ', not ' + page); }
+  assert.deepEqual(bad, []);
+});
+test('every row of the Studio menu too', () => {
+  const rows = [...nav.slice(nav.indexOf('var PANELS'), nav.indexOf('var LEAVE')).matchAll(/'(\/[a-z-]+)': *\{ label: '([^']+)', key: '([a-z_]+)'/g)].map((m) => m.slice(1));
+  assert.ok(rows.length >= 12); const bad = [], own = { '/trends': 'trends.html', '/editor': 'editor.html', '/photo': 'photo.html', '/hype': 'hype.html', '/studio': 'trends.html' };
+  rows.push(['/ideas', 'Video Planner', 'st_plan_h']);
+  for (const [r, en, key] of rows) for (const name of [en, word(key, 'id')]) if (name && at(name) !== (own[r] || 'trends.html#' + r)) bad.push(name + ' -> ' + at(name) + ', not ' + r);
+  assert.deepEqual(bad, []);
+});
+test('the pages no menu row was found for', () => {
+  const W = { 'take a lesson': 'academy.html', 'Coder': 'coder.html', 'make a website': 'coder.html', 'bikin website': 'coder.html', 'Tools': 'tools.html', 'calculator': 'tools.html', 'alat': 'tools.html', 'kalkulator': 'tools.html', 'Progress': 'progress.html', 'my streak': 'progress.html', 'my badges': 'progress.html', 'progres': 'progress.html',
+    'focus timer': 'study.html', 'study timer': 'study.html', 'study lounge': 'study.html', 'timer belajar': 'study.html', 'send a gift': 'gift.html', 'kirim hadiah': 'gift.html', 'check a certificate': 'verify.html', 'cek sertifikat': 'verify.html', 'post to all my apps': 'trends.html#/post',
+    /* and what stays where it was */ 'my recovery code': '-', 'get a certificate': 'pricing.html', 'belajar matematika': 'ai.html', 'the website is not working': 'report.html?about=bug', 'someone in my lesson is bullying me': 'report.html?about=unsafe', 'cut my video': 'editor.html' };
+  assert.deepEqual(Object.entries(W).filter(([s, p]) => at(s) !== p).map(([s, p]) => s + ' -> ' + at(s) + ', not ' + p), []);
+});

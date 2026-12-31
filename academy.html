@@ -128,6 +128,8 @@ button.go { padding:14px 26px; border-radius:12px; border:0; cursor:pointer; fon
 .mine .grow { flex:1; min-width:120px; }
 .mine button { border:1px solid var(--line,rgba(255,255,255,.18)); background:transparent; color:inherit;
   border-radius:8px; padding:5px 11px; font:inherit; font-size:.78rem; cursor:pointer; }
+.gate button { border:1px solid currentColor; background:transparent; color:inherit; border-radius:10px; padding:8px 14px; font:inherit; cursor:pointer; margin-top:8px; }
+#makecard, #readcard { scroll-margin-top:76px; }
 .earn { display:flex; gap:22px; flex-wrap:wrap; margin:14px 0 0; font-size:.88rem; }
 .earn b { font-size:1.3rem; display:block; }
 .readout { white-space:pre-wrap; line-height:1.65; font-size:.95rem; }
@@ -389,8 +391,9 @@ html[data-theme="light"] .ac-wrap .grad { background-image: linear-gradient(90de
            the thing being sold. -->
       <div class='field'>
         <label data-t='ac_t_desc'>What is inside it. Everybody can read this part &mdash; it is what sells it.</label>
-        <textarea id='t-desc' maxlength='1200' style='min-height:110px'
+        <textarea id='t-desc' data-most='1200' aria-describedby='n-desc' style='min-height:110px'
           placeholder='Three steps, the four shortcuts I use for all of it, and the two mistakes that cost me a year.'></textarea>
+        <div class='hint' id='n-desc'></div>
       </div>
       <div class='two'>
         <div class='field'>
@@ -421,7 +424,8 @@ html[data-theme="light"] .ac-wrap .grad { background-image: linear-gradient(90de
       </div>
       <div class='field'>
         <label data-t='ac_t_body'>The lesson itself. Steps, in order, in your own words.</label>
-        <textarea id='t-body' maxlength='6000'></textarea>
+        <textarea id='t-body' data-most='6000' aria-describedby='n-body'></textarea>
+        <div class='hint' id='n-body'></div>
       </div>
       <button class='go' id='publish' data-t='ac_publish'>Put it up</button>
       <div class='out' id='t-out'></div>
