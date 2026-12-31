@@ -49,11 +49,24 @@
      then: while it is still connected, nobody can tell it to stop. */
   function cutOff() { try { return !chrome.runtime.id; } catch (e) { return true; } }
   var watcher = null, stopped = false;
+  /* The class is what other copies look for; the attribute is what stays when the
+     site writes a card's classes anew. A list, so that each shield has its own. */
+  var OFF = 'data-ncfs-off', MARKED = '.' + HID + ', [' + OFF + '~="' + HID + '"]';
+  function mark(el, yes) {
+    el.classList.toggle(HID, yes);
+    var was = el.getAttribute(OFF) || '', now = was.split(' ').filter(function (x) { return x && x !== HID; });
+    if (yes) now.push(HID);
+    now = now.join(' ');
+    if (now === was) return;
+    if (now) el.setAttribute(OFF, now); else el.removeAttribute(OFF);
+  }
+  function unmarkAll() { document.querySelectorAll(MARKED).forEach(function (el) { mark(el, false); }); }
+
   document.addEventListener('ncfs-here', function () {
     if (stopped || !cutOff()) return;
     stopped = true;
     if (watcher) watcher.disconnect();
-    document.querySelectorAll('.' + HID).forEach(function (el) { el.classList.remove(HID); });
+    unmarkAll();
     uncover();
   });
   document.dispatchEvent(new Event('ncfs-here'));
@@ -216,7 +229,7 @@
   function sweep() {
     if (stopped) return;
     if (!on()) {
-      document.querySelectorAll('.' + HID).forEach(function (el) { el.classList.remove(HID); });
+      unmarkAll();
       settle();
       return;
     }
@@ -224,27 +237,40 @@
     if (!sel) return;
     var nodes = document.querySelectorAll(sel);
     for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
+      /* One card that cannot be read costs one card, not the page. */
+      try { judge(nodes[i], sel); } catch (e) {}
+    }
+    settle();
+  }
+  function judge(el, sel) {
       /* A card inside a card is the same video: the outer one answers. */
-      if (el.parentElement && el.parentElement.closest(sel)) continue;
+      if (el.parentElement && el.parentElement.closest(sel)) return;
       var text = textOf(el), who = authorOf(el), sig = text + '\n' + who.join('\n');
       var was = judged.get(el);
       if (was && was.sig === sig) {
         /* These sites also rewrite a card's classes, which takes ours off. */
-        if (was.blocked) { el.classList.add(HID); hushIn(el); }
-        continue;
+        if (was.blocked) { mark(el, true); hushIn(el); }
+        return;
       }
       var t = el.querySelector(TITLES[platform]), title = t ? words(t, 600) || t.getAttribute('title') || '' : '';
-      var verdict = F.check({ platform: platform, title: title.trim() || text, channel: who, description: title.trim() ? text : '' }, settings);
+      var verdict = F.check({ platform: platform, title: title.trim() || text, channel: who, description: title.trim() ? text : '', category: filedUnder(el) }, settings);
       judged.set(el, { sig: sig, blocked: verdict.blocked });
       el.setAttribute('data-ncfs', verdict.blocked ? 'blocked' : 'ok');
-      el.classList.toggle(HID, verdict.blocked);
+      mark(el, verdict.blocked);
       if (verdict.blocked) {
         hushIn(el);
         report({ category: verdict.category, label: verdict.label, rule: verdict.rule, where: 'feed' }, addressOf(el) || text);
       }
-    }
-    settle();
+  }
+  /* What Twitch files it under. The address says it in English in every language. */
+  function filed(a) {
+    var m = a && String(a.getAttribute('href') || '').match(/\/directory\/(?:category|game)\/([^/?#]+)/);
+    if (!m) return a ? a.textContent : '';
+    try { return decodeURIComponent(m[1]).replace(/-/g, ' '); } catch (e) { return a.textContent; }
+  }
+  function filedUnder(el) {
+    if (platform !== 'twitch') return '';
+    return filed(el.querySelector('[data-a-target="preview-card-game-link"]'));
   }
 
   /* ==========================================================================
@@ -302,7 +328,7 @@
       if (!me && /^\/videos\//.test(path)) me = named(showing('.channel-info-content a[href]'));
       if (!me && !d) return { title: t };
       return { title: (d ? d.textContent : '') + ' ' + t, channel: [].concat(me || []),
-        category: cat ? cat.textContent : '' };
+        category: filed(cat) };
     }
     if (platform === 'tiktok') {
       /* In a feed the card is hidden, not the site: its caption is no page. */
@@ -314,6 +340,7 @@
     }
     if (/^\/(?:[\w.]+\/)?(?:p|reels?|tv)\/[^/]+/.test(path)) {
       var who = me ? [me] : named(showing('[role="dialog"] header a[href], article header a[href], main header a[href]'));
+      if (!who.length) { var own = account(meta('meta[property="og:url"]')); if (own) who = [own]; }
       d = showing('[role="dialog"] h1, article h1, main h1')[0];
       return { title: (d ? words(d, 1000) : meta('meta[property="og:title"]')) + ' ' + t, channel: who };
     }
@@ -345,7 +372,7 @@
      is up, and what we silenced gets its sound back afterwards. The same for a
      card that is hidden: out of sight, it went on playing with its sound. */
   var hushed = [];
-  function silent(m) { return covered || !!(m.closest && m.closest('.' + HID)); }
+  function silent(m) { return covered || !!(m.closest && m.closest(MARKED)); }
   function hush(m) {
     try {
       m.pause();
@@ -389,11 +416,25 @@
         '<div class="ncfs-mark">NovaClip</div>' +
         '<h1>' + esc(say('Blocked')) + '</h1>' +
         '<p>' + esc(parts[0]) + '<b>' + esc(say(why)) + '</b>' + esc(parts[1] || '') + '</p>' +
+        helpFor(v.category, say) +
         '<p class="ncfs-small">' + esc(say('A parent can change this in the NovaClip Family Dashboard.')) + '</p>' +
         '<button class="ncfs-back">' + esc(say('Go back')) + '</button>' +
       '</div>';
     card.querySelector('.ncfs-back').addEventListener('click', function () { history.length > 1 ? history.back() : (location.href = 'about:blank'); });
     if (!card.isConnected) document.documentElement.appendChild(card);
+  }
+
+  /* A closed door is the wrong answer to somebody who is hurting, so on these two
+     covers there is always somebody to call. The numbers are the ones the site
+     gives (socials.html, Safe harbour). */
+  function helpFor(category, say) {
+    var on = category === 'self_harm' ? say('You are not alone') : category === 'adult' ? say('Is somebody threatening you, or asking for pictures?') : '';
+    if (!on) return '';
+    return '<div class="ncfs-help"><h2>' + esc(on) + '</h2>' +
+      '<p>' + esc(category === 'adult' ? say('It is not your fault. Do not send anything more, keep the messages, and tell an adult you trust today.')
+        : say('If you or a friend is hurting, tell an adult you trust today. These are free, and people answer:')) + '</p>' +
+      '<p><b>Indonesia:</b> ' + esc(say('119, then extension 8 (Healing119). In danger now: 112.')) + '<br><b>Portugal:</b> ' + esc(say('1411, day or night. In danger now: 112.')) + '</p>' +
+      '<a href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">' + esc(say('Find a free helpline in any country')) + '</a></div>';
   }
 
   function uncover() {
@@ -424,7 +465,7 @@
     var tag = location.pathname.match(/^\/(?:tag|hashtag|explore\/tags|directory\/(?:category|game))\/([^/]+)/);
     if (!term && tag) { try { term = decodeURIComponent(tag[1]); } catch (e) { term = tag[1]; } term = term.replace(/-/g, ' '); }
     if (!term) return null;
-    var v = F.check({ platform: platform, title: term }, settings);
+    var v = F.check({ platform: platform, title: term, category: /^\/directory\//.test(location.pathname) ? term : '' }, settings);
     return v.blocked ? v : null;
   }
 

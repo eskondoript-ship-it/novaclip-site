@@ -318,6 +318,8 @@ html[data-theme="dark"]{
   border-color:color-mix(in srgb, var(--pd-clay) 45%, transparent); }
 .pdpill.off i{ background:var(--pd-clay); animation:none; }
 
+.pdlock{ flex:none; min-height:44px; padding:0 18px; border-radius:999px; border:1px solid var(--pd-mute); background:transparent; color:var(--pd-ink); font:inherit; font-weight:650; cursor:pointer; }
+
 /* ---- the tab strip ---- */
 .pdtabs{ display:flex; gap:3px; overflow-x:auto; padding-bottom:1px;
   scrollbar-width:none; }
@@ -554,6 +556,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
             <span class='pdsub' id='pdSub'>Digital wellbeing and protection for this device.</span>
           </div>
         </div>
+        <button class='pdlock' id='pdLock' type='button'>Lock</button>
       </div>
       <nav class='pdtabs' id='pdTabs' role='tablist' aria-label='Dashboard sections'></nav>
     </header>
@@ -563,7 +566,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
     <div class='card'>
       <h3><span data-t='par_activity'>Activity overview</span> <small data-t='par_activity_s'>Live from this device's NovaClip usage.</small></h3>
       <div class='stat'><b id='s_pts'>0</b><span data-t='par_pts'>NovaCoins earned</span></div>
-      <div class='stat'><b id='s_chats'>0</b><span data-t='par_chats'>AI chats</span></div>
+      <div class='stat'><b id='s_chats'>0</b><span data-t='par_chats'>AI chats</span> <small>last 30 days</small></div>
       <div class='stat'><b id='s_unlocks'>0</b><span data-t='par_unlocks'>rewards unlocked</span></div>
       <h3 style='margin-top:14px' data-t='par_recent_ai'>Recent AI activity</h3>
       <div class='log' id='actlog'>—</div>
@@ -617,7 +620,12 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         </div>
       </div>
       <p class='sthint' style='margin-top:0'>Quiet hours may cross midnight — 22 to 7 is the usual one.
-         Fill in both, or leave both empty for none. They follow the time zone of the device you save them on.</p>
+         Fill in both, or leave both empty for none.</p>
+      <div class='field'>
+        <label for='ruleZone' id='ruleZoneLabel'>Quiet hours go by the clock in</label>
+        <select id='ruleZone' translate='no' style='width:100%'></select>
+        <p class='sthint' id='ruleZoneNow' style='margin:6px 0 0'></p>
+      </div>
 
       <div class='field'>
         <label>Switch parts of NovaClip off</label>
@@ -731,6 +739,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
         </select>
         <button class='btn' id='fApplyPreset' style='width:auto'>Apply preset</button>
       </div>
+      <p class='sthint' id='fPresetSay' role='status' style='margin:-4px 0 12px'></p>
 
       <h3 style='margin-top:6px' data-t='par_shield_plat'>Where it applies</h3>
       <div id='fPlatforms' style='display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:16px'></div>
@@ -785,7 +794,7 @@ html[data-theme="dark"] #dash .card{ box-shadow:none; }
     <section class='pdpanel' id='pd-alerts' role='tabpanel' aria-labelledby='tab-alerts' hidden>
     <!-- HARASSMENT SCANNER -->
     <div class='card'>
-      <h3><span data-t='par_scanner'>Comment safety scanner</span> <small data-t='par_scanner_s'>Scans the newest comments on your kid's uploads for harassment or bullying. Uses the YouTube connection made in Studio.</small></h3>
+      <h3><span data-t='par_scanner'>Comment safety scanner</span> <small data-t='par_scanner_s'>Scans the newest comments on your kid's uploads for harassment or bullying. Uses the YouTube connection made in Analytics.</small></h3>
       <input type='email' id='parentEmail' placeholder='Your email address, for the report draft'>
       <button class='btn pink' id='scanBtn' data-t='par_scan_btn'>Scan latest comments</button>
       <div id='scanout' style='margin-top:12px'></div>
@@ -1249,7 +1258,56 @@ function pdMail() {
     } catch (e) { say(e.detail || e.message); }
   };
 }
+/* THE DOOR CLOSES BY ITSELF. A tab a parent forgot was open for whoever came
+   next, with the shield's PIN still in it: ten minutes without a touch, or five
+   out of sight, and the PIN is asked again. The Lock button does it at once. */
+const IDLE_MS = 10 * 60000, AWAY_MS = 5 * 60000;
+let touchedAt = 0, hiddenAt = 0;
+function isOpen() { return dash.style.display === 'block'; }
+function lockDash() {
+  dash.style.display = 'none'; gate.style.display = '';
+  PASS = ''; fPin = ''; document.getElementById('pin').value = '';
+  /* a box for the shield's PIN, with half a PIN in it */
+  if (document.getElementById('fShieldPin')) document.getElementById('shieldState').textContent = '';
+  ['setuponly', 'setuponly2', 'recoverbox'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
+  document.getElementById('pinfield').style.display = 'block';
+  ['pinbtn', 'forgotbtn'].forEach(function (id) { document.getElementById(id).style.display = 'inline-block'; });
+  document.getElementById('pinbtn').textContent = 'Unlock'; gsteps(0);
+  document.querySelectorAll('.wrap > h1, .wrap > .sub').forEach(el => el.style.display = '');
+  scrollTo(0, 0);
+}
+function lockIfLeft() {
+  const now = Date.now(), left = isOpen() && (Math.abs(now - touchedAt) > IDLE_MS || (hiddenAt && Math.abs(now - hiddenAt) > AWAY_MS));
+  if (left) lockDash();
+  return left;
+}
+/* Looked at before the press counts: the first one after a long time closes the
+   door and does nothing else. */
+['pointerdown', 'keydown', 'click', 'input'].forEach(function (ev) {
+  document.addEventListener(ev, function (e) {
+    if (isOpen() && lockIfLeft()) { e.preventDefault(); e.stopPropagation(); return; }
+    touchedAt = Date.now();
+  }, true);
+});
+/* Reading is being here too. */
+document.addEventListener('scroll', function () { if (isOpen() && !lockIfLeft()) touchedAt = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  lockIfLeft(); hiddenAt = 0;
+});
+setInterval(lockIfLeft, 15000);
+document.getElementById('pdLock').onclick = lockDash;
+/* Questions to the AI in the last thirty days: the count kept for each day, or
+   what is still in the list where that is more (from before there was a count). */
+function aiAsked(hist) {
+  const from = new Date(); from.setDate(from.getDate() - 29); from.setHours(0, 0, 0, 0);
+  let n = 0, kept = 0;
+  try { const d = JSON.parse(localStorage.getItem('nc_ai_days') || '{}'); for (const k in d) if (k >= ncStDay(from)) n += d[k] || 0; } catch (e) {}
+  for (const s in hist) kept += hist[s].filter(x => !x[2] || x[2] >= from.getTime()).length;
+  return Math.max(n, kept);
+}
 function unlock() {
+  touchedAt = Date.now(); hiddenAt = 0;
   gate.style.display = 'none'; dash.style.display = 'block';
   /* GREET THE PERSON WHO IS ACTUALLY HERE. The header said "Digital wellbeing
      and protection for this device" to everybody, which is true and says
@@ -1280,15 +1338,15 @@ function unlock() {
   document.querySelectorAll('.wrap > h1, .wrap > .sub').forEach(el => el.style.display = 'none');
   document.getElementById('s_pts').textContent = localStorage.getItem('nc_points') || '0';
   const hist = JSON.parse(localStorage.getItem('nc_history') || '{}');
-  let chats = 0, lines = [];
+  let lines = [];
   /* Replacing "<" alone stops a tag, which is most of it — but this is the
      page a parent reads about someone else's activity, so it uses the same
      full escape as everywhere else rather than a near-miss of one. */
   const esc = t => window.ncEscape(t);
   /* From sixteen: how many, and not a word of what. See ncControlsRelaxed(). */
   const quiet = window.ncControlsRelaxed();
-  for (const s in hist) { chats += hist[s].length; if (!quiet) hist[s].slice(-4).forEach(x => lines.push('<b>' + esc(s) + ':</b> ' + esc(x[0]))); }
-  document.getElementById('s_chats').textContent = chats;
+  for (const s in hist) { if (!quiet) hist[s].slice(-4).forEach(x => lines.push('<b>' + esc(s) + ':</b> ' + esc(x[0]))); }
+  document.getElementById('s_chats').textContent = aiAsked(hist);
   document.getElementById('s_unlocks').textContent = (JSON.parse(localStorage.getItem('nc_unlocked') || '[]')).length;
   document.getElementById('actlog').innerHTML = quiet ? '<span data-t="par_chat16">' + esc(tr('par_chat16')) + '</span>' : lines.length ? lines.join('<br>') : 'No AI chats yet on this device.';
   renderPlans();
@@ -1412,6 +1470,11 @@ function pdScanSave(n, checked) {
     localStorage.setItem('nc_scan_last', JSON.stringify({ n: n, checked: checked, at: Date.now() }));
   } catch (e) {}
   pdScanBadge();
+}
+/* Said under a scan that read nothing, so that an old warning is not lost sight of. */
+function pdScanLast() {
+  let r = null; try { r = JSON.parse(localStorage.getItem('nc_scan_last') || 'null'); } catch (e) {}
+  return r && r.checked ? '<div class="notice"><span>The last scan that worked was on ' + new Date(r.at).toLocaleDateString() + ': ' + r.n + ' of ' + r.checked + ' flagged.</span></div>' : '';
 }
 function pdScanBadge() {
   let n = 0;
@@ -1890,10 +1953,19 @@ function ncEsc(t) { return window.ncEscape(t); }
 function tokenOK() { try { const s = JSON.parse(sessionStorage.getItem('nc_yt_t') || 'null'); if (s && s.exp > Date.now()) return s.t; } catch (e) {} return null; }
 /* Throws with YouTube's own reason attached, so a failure can be reported as
    the thing that happened rather than as a shrug. */
+/* YouTube that does not answer left the scan on "Scanning…" for ever. A request
+   gets fifteen seconds; after one that got nothing the rest are not sent. */
+let ytSilent = false;
 async function yt(url, tok) {
-  const r = await fetch('https://www.googleapis.com/youtube/v3/' + url, { headers: { Authorization: 'Bearer ' + tok } });
-  let d = {};
-  try { d = await r.json(); } catch (e) {}
+  const quiet = () => Object.assign(new Error('YouTube did not answer'), { silent: true });
+  if (ytSilent) throw quiet();
+  const stop = new AbortController(), t = setTimeout(() => { ytSilent = true; stop.abort(); }, window.NC_YT_WAIT || 15000);
+  let r, d = {};
+  try {
+    r = await fetch('https://www.googleapis.com/youtube/v3/' + url, { headers: { Authorization: 'Bearer ' + tok }, signal: stop.signal });
+    d = await r.json().catch(e => { if (ytSilent) throw e; return {}; });
+  } catch (e) { throw ytSilent ? quiet() : e; }
+  finally { clearTimeout(t); }
   if (!r.ok || d.error) {
     const first = (d.error && d.error.errors && d.error.errors[0]) || {};
     const e = new Error(first.reason || (d.error && d.error.message) || ('HTTP ' + r.status));
@@ -1947,7 +2019,7 @@ async function ncScan() {
   const out = document.getElementById('scanout');
   const tok = tokenOK();
   if (!tok) { out.innerHTML = '<div class="flag">No active YouTube connection in this tab. <a href="analytics.html?allow=comments">Connect YouTube and allow reading comments</a>, then come back here in the same tab. The connection lasts under an hour.</div>'; return; }
-  out.innerHTML = 'Scanning…';
+  out.innerHTML = 'Scanning…'; ytSilent = false;
 
   const notes = [];                 // what went wrong, named rather than swallowed
   const seen = Object.create(null); // the same comment arrives from more than one queue
@@ -1958,8 +2030,12 @@ async function ncScan() {
      amber lines that matter. They are shown when the scan came up empty, which
      is when "a queue went unchecked" is the answer rather than noise. */
   const queueNotes = [];
+  /* YouTube sends only a few of a comment's replies along with it. */
+  const more = Object.create(null);
 
   function take(thread, held) {
+    const has = ((thread.replies && thread.replies.comments) || []).length, of = (thread.snippet && thread.snippet.totalReplyCount) || 0;
+    if (thread.id && of > has) more[thread.id] = { left: of - has, vid: thread.snippet.videoId || '' };
     const parts = [thread.snippet && thread.snippet.topLevelComment]
       .concat((thread.replies && thread.replies.comments) || []).filter(Boolean);
     for (const c of parts) {
@@ -2029,9 +2105,34 @@ async function ncScan() {
         noUploads = true;
       }
     }
+
+    /* The rest of the replies, four hundred at the most: a pile-on happens under
+       one comment, and its first five replies said nothing about the others. */
+    let room = 400, skipped = 0, why = '';
+    for (const id of Object.keys(more)) {
+      const m = more[id], before = read; let page = '';
+      while (room > 0 && !why) {
+        try {
+          const d = await yt('comments?part=snippet&maxResults=100&parentId=' + encodeURIComponent(id) + (page ? '&pageToken=' + encodeURIComponent(page) : ''), tok);
+          room -= Math.max(1, (d.items || []).length);
+          (d.items || []).forEach(c => { if (c.snippet && !c.snippet.videoId) c.snippet.videoId = m.vid; });
+          take({ replies: { comments: d.items || [] } }, false);
+          page = d.nextPageToken || '';
+          if (!page) { m.left = 0; break; }
+        } catch (e) { why = ncWhy(e); }
+      }
+      if (m.left) skipped += Math.max(0, m.left - (read - before));
+    }
+    if (skipped) notes.push(skipped + ' repl' + (skipped === 1 ? 'y was' : 'ies were') + ' not read' + (why ? ' (' + why + ')' : '') + '. Have a look at the longest conversations yourself.');
+    if (ytSilent && !read) throw Object.assign(new Error('YouTube did not answer'), { silent: true });
   } catch (e) {
+    if (e.silent) {
+      out.innerHTML = '<div class="flag"><b>YouTube did not answer, so nothing has been checked.</b> <br><button type="button" class="btn" id="scanAgain" style="width:auto;margin-top:12px">Try again</button></div>' + pdScanLast();
+      document.getElementById('scanAgain').onclick = () => document.getElementById('scanBtn').onclick();
+      return;
+    }
     out.innerHTML = '<div class="flag"><b>Scan failed.</b> ' + ncEsc(ncWhy(e)) +
-      '. <a href="analytics.html?allow=comments">Connect YouTube again</a></div>';
+      '. <a href="analytics.html?allow=comments">Connect YouTube again</a></div>' + pdScanLast();
     return;
   }
 
@@ -2039,7 +2140,8 @@ async function ncScan() {
      number; keeping the harassment itself in local storage would mean the
      child's abuse sitting on the family computer indefinitely, readable by
      anyone who opens the console, for no gain the parent asked for. */
-  pdScanSave(flags.length, read);
+  /* A scan that read nothing knows nothing: it does not wipe an earlier warning. */
+  if (read) pdScanSave(flags.length, read);
   const shown = notes.concat(read ? [] : queueNotes);
   const strange = unread ? '<div class="notice">Comments in an alphabet this scan cannot read: ' + unread + '. Have a look at those yourself.</div>' : '';
   const noteHtml = strange + (shown.length
@@ -2048,6 +2150,7 @@ async function ncScan() {
 
   /* NOT an all-clear. Nothing was read, so nothing is known. */
   if (!read) {
+    const lastly = pdScanLast();
     if (noUploads && !notes.length) {
       out.innerHTML = '<span class="ok">No uploads found — nothing to scan.</span>' + noteHtml;
       return;
@@ -2059,14 +2162,14 @@ async function ncScan() {
     if (scope) {
       out.innerHTML = '<div class="flag"><b>Nothing has been checked yet.</b> The scanner needs your permission to read the comments. ' +
         'Press the button, allow it on Google\'s screen, and you come back here to scan. NovaClip gives the permission back after the scan.' +
-        '<br><a class="btn pink" id="scanAllow" href="analytics.html?allow=comments" style="display:inline-block;margin-top:12px;text-decoration:none">Allow reading comments</a></div>';
+        '<br><a class="btn pink" id="scanAllow" href="analytics.html?allow=comments" style="display:inline-block;margin-top:12px;text-decoration:none">Allow reading comments</a></div>' + lastly;
       return;
     }
     out.innerHTML = '<div class="flag"><b>No comments could be read, so nothing has been checked.</b> ' +
       'That is not the same as finding nothing. ' +
       'Usually it means the videos have no comments yet, or comments are turned off on them. ' +
       '<a href="analytics.html?allow=comments">Connect YouTube again</a>' +
-      '</div>' + noteHtml;
+      '</div>' + lastly + noteHtml;
     return;
   }
   if (!flags.length) {
@@ -2316,20 +2419,38 @@ function fSendShield(s, pin, typed) {
   }
 }
 
+/* ANOTHER AGE, OR ANOTHER PRESET. Choosing one changed nothing until Apply was
+   pressed, and nothing said so. A form that still had the old preset's ticks
+   takes the new one's; ticks a parent chose stay, and the line says that. */
+function fPresetPick() {
+  var had = NCFilter.presetFor(fSettings.profile, fSettings.strictness).slice().sort().join(), s = fCollect();
+  var same = s.categories.slice().sort().join() === had;
+  if (same) { s.categories = NCFilter.presetFor(s.profile, s.strictness); fRender(); }
+  fPresetTell(same);
+}
+function fPresetTell(done) {
+  var out = document.getElementById('fPresetSay');
+  out.textContent = !done ? 'The ticked boxes have not changed, because you chose them yourself. Press Apply preset to use the ones for this age.'
+    : 'The boxes below are now ticked for the age ' + NCFilter.PROFILES[fSettings.profile].label + '. Press Save and send to the shield to use them.';
+}
+
 function fInit() {
   if (typeof NCFilter === 'undefined' || !document.getElementById('fCats')) return;
   fRender();
   document.getElementById('fSave').onclick = fSaveShield;
   document.getElementById('fTest').oninput = fTest;
+  ['fProfile', 'fStrict'].forEach(function (id) { document.getElementById(id).onchange = fPresetPick; });
   ['fEnabled', 'fProfile', 'fStrict', 'fAllow', 'fBlock'].forEach(function (id) {
     document.getElementById(id).addEventListener('change', fTest);
   });
   document.getElementById('fCats').addEventListener('change', fTest);
   document.getElementById('fPlatforms').addEventListener('change', fTest);
   document.getElementById('fApplyPreset').onclick = function () {
-    fSettings = NCFilter.defaults(document.getElementById('fProfile').value,
-                                 document.getElementById('fStrict').value);
-    fRender();
+    /* The categories and nothing else: the lists, the sites and the switch are the
+       parent's own, and a preset used to empty them without a word. */
+    var s = fCollect();
+    s.categories = NCFilter.presetFor(s.profile, s.strictness);
+    fRender(); fPresetTell(true);
   };
 
   /* an answer from before the form was drawn */
@@ -2415,8 +2536,11 @@ function fShieldNote() {
     return { key: localStorage.getItem('nc_key') || '', code: localStorage.getItem('nc_code') || '' };
   }
   function say(t) { var o = $('rulesOut'); if (o) o.textContent = t; }
+  /* The time of the rules this form was filled with, and what it said then. */
+  var seen = 0, asRead = '', readAt = 0;
+  function shows() { return JSON.stringify([].map.call(document.querySelectorAll('#rulescard input, #ruleZone'), function (e) { return e.type === 'checkbox' ? e.checked : e.value; })); }
   function fill(r) {
-    window.pdRules = r || {};
+    window.pdRules = r || {}; seen = (r && r.at) || 0;
     if (typeof renderScreenTime === 'function') renderScreenTime();
     if (!r) return;
     $('ruleMins').value = r.dailyMinutes || '';
@@ -2426,6 +2550,7 @@ function fShieldNote() {
       var el = $('lock' + k.charAt(0).toUpperCase() + k.slice(1));
       if (el) el.checked = !!(r.locks && r.locks[k]);
     });
+    asRead = shows(); readAt = Date.now();
   }
   /* SAVE IS CLOSED UNTIL THE RULES HAVE BEEN READ. The form starts empty, and an
      empty form saved over real rules is every rule gone. */
@@ -2438,7 +2563,8 @@ function fShieldNote() {
     lock(true); say('Reading the rules\u2026');
     window.ncApi('/account/state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(w) }).then(function (st) {
-        fill(st.rules); lock(false); say('');
+        if (!st.rules) { asRead = shows(); readAt = Date.now(); }
+        fill(st.rules); zones(st); lock(false); say('');
         var name = window.NC_NAME_SAFE || localStorage.getItem('nc_username') || '', age = st.age || 0;
         $('rulesWho').textContent = 'These rules go to the account signed in on this device' + (name ? ': ' + name : '') +
           (age ? ', age ' + age : '') + '. ' + (age >= 13 && age < 19 ? '' : 'That does not look like your child\u2019s account.');
@@ -2447,6 +2573,28 @@ function fShieldNote() {
         var b = document.createElement('button'); b.type = 'button'; b.id = 'rulesAgain'; b.className = 'btn'; b.style.width = 'auto'; b.textContent = 'Try again';
         b.onclick = load; $('rulesOut').appendChild(b);
       });
+  }
+  /* WHOSE CLOCK? The one the rules were saved with; for new ones the clock of the
+     child's own device, and this device's when the server does not know it. */
+  function here() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } }
+  function town(z) { return z.split('/').pop().replace(/_/g, ' '); }
+  var kid = '';
+  function zones(st) {
+    kid = st.zone || '';
+    var box = $('ruleZone'), r = st.rules || {}, quiet = r.quietFrom !== null && r.quietFrom !== undefined;
+    var first = [quiet && r.tz, kid, here(), 'Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'], all = [];
+    try { all = Intl.supportedValuesOf('timeZone'); } catch (e) {}
+    box.textContent = '';
+    first.concat(all).filter(function (z, i, l) { return z && l.indexOf(z) === i; }).forEach(function (z) {
+      var o = document.createElement('option'); o.value = z; o.textContent = town(z) + ' (' + z + ')'; box.appendChild(o);
+    });
+    box.selectedIndex = 0; asRead = shows(); clock();
+  }
+  function clock() {
+    var z = $('ruleZone').value, h = '';
+    try { h = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: z }).format(Date.now()); } catch (e) {}
+    $('ruleZoneNow').textContent = !h ? '' : 'It is ' + h + ' there now.' + (!kid ? ' Choose the place where your child is.'
+      : kid === z ? ' Your child\u2019s device uses this clock.' : ' Your child\u2019s device uses the clock in ' + town(kid) + '.');
   }
   function hours() {
     var a = $('ruleFrom').value.trim(), b = $('ruleTo').value.trim();
@@ -2457,8 +2605,15 @@ function fShieldNote() {
     if (a === b) return { bad: 'Quiet hours that start and end at the same hour would never close anything. Nothing was saved.' };
     return { from: a, to: b };
   }
+  /* Back from another tab or another day: what is shown may be old. Read again,
+     unless somebody is in the middle of changing it. */
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && ready && Date.now() - readAt > 30000 && shows() === asRead && getComputedStyle(dash).display !== 'none') load();
+  });
+  function at(t) { t = new Date(t); return (Date.now() - t < 72e6 ? '' : t.toLocaleDateString() + ' ') + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2); }
   document.addEventListener('DOMContentLoaded', function () {
     if (!$('rulesSave')) return;
+    $('ruleZone').addEventListener('change', clock); zones({});
     lock(true);                      /* read once the PIN is right: see unlock() */
     $('rulesSave').onclick = async function () {
       var w = who(), q = hours();
@@ -2467,7 +2622,7 @@ function fShieldNote() {
       if (q.bad) return say(q.bad);
       var rules = {
         dailyMinutes: parseInt($('ruleMins').value, 10) || 0, quietFrom: q.from, quietTo: q.to,
-        tz: (function () { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })(),
+        tz: $('ruleZone').value || here(),
         locks: {
           ai: $('lockAi').checked, academy: $('lockAcademy').checked, games: $('lockGames').checked,
           community: $('lockCommunity').checked, editor: $('lockEditor').checked
@@ -2477,12 +2632,16 @@ function fShieldNote() {
         var r = await withPass(function (pass) {
           return window.ncApi('/parent/rules', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(Object.assign({}, w, { pass: pass, rules: rules, sure: sure || undefined }))
+            body: JSON.stringify(Object.assign({}, w, { pass: pass, rules: rules, seen: seen, sure: sure || undefined }))
           });
         });
         fill(r.rules);
         say('Saved to the account. It applies on every device they sign in on, next time a page opens.');
       } catch (e) {
+        if (e.body && e.body.error === 'rules_changed') {
+          fill(e.body.rules); zones({ rules: e.body.rules, zone: kid });
+          return say('The rules were changed on another device at ' + at(e.body.rules.at) + ', so nothing was saved. This form shows them now. Look at them, make your change again, then save.');
+        }
         if (!(e.body && e.body.error === 'not_child')) return say(e.message);
         /* Said before anything is saved, with both ways on. */
         say('Nothing was saved. This device is not signed in as your child' + (e.body.age ? ': the account here is somebody of ' + e.body.age : '') +

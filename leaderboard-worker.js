@@ -912,11 +912,19 @@ function burst(bucket, most, ms) {
   return 0;
 }
 
+/* The wait goes, the try stays counted: for something that then did not happen. */
+async function rateUndo(env, bucket) {
+  RL_MEM.delete(bucket);
+  if (env.METER && typeof env.METER.idFromName === 'function') {
+    try { await env.METER.get(env.METER.idFromName(bucket)).fetch('https://meter/', { method: 'POST', body: JSON.stringify({ undo: true }) }); } catch (e) {}
+  }
+}
+
 /* One bucket, counted in one place in the world. Bound as METER. */
 export class Meter {
   constructor(state) { this.state = state; }
   async fetch(request) {
-    const { gap, most, over, add, ttl } = await request.json();
+    const { gap, most, over, add, ttl, undo } = await request.json();
     const st = this.state.storage, now = Date.now();
     /* a plain count, for a day's share */
     if (typeof add === 'number') {
@@ -925,6 +933,7 @@ export class Meter {
       return new Response(JSON.stringify({ v: was + add }));
     }
     let c = await st.get('c');
+    if (undo) { if (c) { c.last = 0; await st.put('c', c); } return new Response('{}'); }
     if (!c || now - c.from > over) c = { n: 0, from: now, last: 0 };
     const stop = now - c.last < gap || c.n >= most;
     if (!stop) { c.n++; c.last = now; await st.put('c', c); await st.setAlarm(c.from + over + 1000); }
@@ -3779,7 +3788,7 @@ async function handle(request, env, ctx, tally) {
       if (kid) await drop('kid:s:' + kid);
       for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
       for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'got:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
-        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'no:', 'news:', 'code:']) await drop(k + code);
+        'rules:', 'kidtz:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'no:', 'news:', 'code:']) await drop(k + code);
       /* so that another device that was signed in can say what happened */
       await env.DB.put('gone:' + (await sha256Hex('nc-gone|' + key)), '1', { expirationTtl: 180 * 86400 }).catch(() => {});
       return json({ ok: true, deleted: true, paying });
@@ -4702,13 +4711,26 @@ async function handle(request, env, ctx, tally) {
          barred account, a parent's rules and a paid plan still have to arrive.
          This line and the trial's are the only two here that write. */
       if (!(await env.DB.get('k2c:' + key))) await env.DB.put('k2c:' + key, code).catch(() => {});
+      /* THE CHILD'S CLOCK. Quiet hours were kept on the clock of the phone the
+         parent saved them on, which may be in another country. The child's own
+         pages say theirs (the dashboard does not), it is kept only where a parent
+         has a PIN, and it only fills in the form: the clock the rules run on is
+         the one a parent saved, because a device's zone can be changed by hand. */
+      const hasPin = !!(await env.DB.get('rpin:' + code));
+      let zone = '';
+      if (hasPin && minor && minor.age >= MIN_AGE && minor.age < ADULT_AGE) {
+        zone = (await env.DB.get('kidtz:' + code)) || '';
+        const said = body.tz ? cleanZone(body.tz) : '';
+        if (said && said !== zone && !(await rateLimited(env, 'kidtz:' + code, 3600000))) { await env.DB.put('kidtz:' + code, said).catch(() => {}); zone = said; }
+      }
       return json({
         rotate: await mustRotate(env, code),
         now: Date.now(),                   /* quiet hours do not go by the device's clock */
         blocked: !!(minor && minor.blocked),
         age: minor ? minor.age : 0,
         rules: rules || null,
-        hasPin: !!(await env.DB.get('rpin:' + code)),
+        hasPin,
+        zone,
         /* WHAT THEY PAID FOR, ON WHATEVER DEVICE THEY SIGN IN FROM. This is
            the half of the webhook that the buyer actually feels: the grant is
            written against the account, and this is where any device picks it
@@ -4770,7 +4792,8 @@ async function handle(request, env, ctx, tally) {
       }
       /* And per ADDRESS as well as per account, so a pile of accounts cannot
          be pointed at one inbox. */
-      if (await rateLimited(env, 'pmailto:' + (await hmacHex(env.PEPPER || 'p', email)).slice(0, 24), 60000)) {
+      const inbox = 'pmailto:' + (await hmacHex(env.PEPPER || 'p', email)).slice(0, 24);
+      if (await rateLimited(env, inbox, 60000)) {
         return json({ error: 'a code was just sent to that address',
                       detail: 'give it a minute before asking for another' }, 429);
       }
@@ -4778,7 +4801,11 @@ async function handle(request, env, ctx, tally) {
       const code = sixDigits();
       const mail = parentCodeMail(code);
       const out = await sendMail(env, email, mail.subject, mail.text, mail.html);
-      if (!out.ok) return json({ error: out.error, detail: out.detail }, out.status);
+      if (!out.ok) {
+        /* Nothing went out, so nobody is told to wait for it. */
+        await rateUndo(env, 'pmail:' + g.code); await rateUndo(env, inbox);
+        return json({ error: out.error, detail: out.detail }, out.status);
+      }
 
       /* Only once the provider has actually accepted it. Storing first and
          sending second gives you a code that works for an email nobody got. */
@@ -4874,6 +4901,13 @@ async function handle(request, env, ctx, tally) {
       const age = ((await env.DB.get('minor:' + g.code, 'json')) || {}).age || 0;
       if (!(age >= 13 && age < 19) && body.sure !== true) {
         return json({ error: 'not_child', age, detail: age ? 'this account belongs to somebody of ' + age : 'nobody has used this account as a child yet' }, 409);
+      }
+      /* TWO PARENTS, OR TWO OPEN SCREENS. The whole form is sent, so an older one
+         wiped what was saved since. `seen` is the time of the rules the form was
+         filled with; a page from before this does not send it. */
+      const now = await env.DB.get('rules:' + g.code, 'json');
+      if (body.seen !== undefined && now && now.at > (Number(body.seen) || 0)) {
+        return json({ error: 'rules_changed', detail: 'the rules were changed on another device', rules: now }, 409);
       }
       await env.DB.put('rules:' + g.code, JSON.stringify(rules));
       return json({ ok: true, rules });

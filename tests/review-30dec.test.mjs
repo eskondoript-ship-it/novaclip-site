@@ -38,7 +38,7 @@ test('3 from sixteen the dashboard counts the questions and does not show them',
   assert.equal(relaxed({ nc_user_age: '15', nc_kid_age: '14', nc_parent_profile: set(2) }), true, 'and two years went by');
   assert.equal(relaxed({ nc_user_age: '15', nc_kid_age: '17' }), true);
   /* the lines of parent.html that print them, run */
-  const draw = cut(read('parent.html'), "  const hist = JSON.parse(localStorage.getItem('nc_history')", "'No AI chats yet on this device.';");
+  const draw = cut(read('parent.html'), 'function aiAsked(hist) {', '\n}') + '\n' + cut(read('parent.html'), "  const hist = JSON.parse(localStorage.getItem('nc_history')", "'No AI chats yet on this device.';");
   const show = (quiet) => {
     const el = {}, d = { getElementById: (id) => el[id] ||= {} }, h = { Math: [['my secret question', 'x']] };
     new Function('localStorage', 'document', 'window', 'tr', draw)({ getItem: (k) => k === 'nc_history' ? JSON.stringify(h) : null }, d, { ncEscape: String, ncControlsRelaxed: () => quiet }, (k) => T[k].en);

@@ -8,15 +8,15 @@ const check = (n, ok, more) => { if (!ok) bad++; console.log((ok ? 'ok     ' : '
 const bare = (c) => c.replace(/^NOVA|-/g, ''), ID1 = 'a'.repeat(32), ID2 = 'b'.repeat(32);
 const RULES = { enabled: true, profile: 'tween', strictness: 'normal', categories: ['adult', 'scams'], allow: ['Good'], block: ['Nasty', 'Worse'], platforms: { youtube: true, tiktok: true, instagram: true, twitch: false }, safeSearch: true };
 /* The shield as a page meets it: it says its ID, and answers. */
-const SHIELD = (s) => { window.__s = s; window.__got = []; const say = () => s.ids.forEach((id) => window.postMessage({ source: 'novaclip-family-shield', id }, location.origin));
+const SHIELD = (s) => { window.__v = s.v; window.__s = s; window.__got = []; const say = () => s.ids.forEach((id) => window.postMessage({ source: 'novaclip-family-shield', id }, location.origin));
   addEventListener('message', (e) => { if (e.data && e.data.source === 'novaclip-shield-probe') say(); });
-  const rt = { lastError: undefined, sendMessage: (id, m, back) => { window.__got.push(m); setTimeout(() => { if (m.type === 'ncfs-status') return back(window.__s.answer === null ? undefined : { ok: true, version: '1.3.0', hasPin: true, fromParent: true, enabled: true, platforms: null, settings: null, touched: false, ...window.__s.answer });
-    if (m.pin !== '80513') return back({ ok: false, error: 'wrong_pin', left: 4 }); window.__s.answer = { ...window.__s.answer, settings: m.settings, platforms: m.settings.platforms, enabled: m.settings.enabled }; back({ ok: true, version: '1.3.0', touched: !!window.__s.wasTouched }); }, 5); } };
+  const rt = { lastError: undefined, sendMessage: (id, m, back) => { window.__got.push(m); setTimeout(() => { if (m.type === 'ncfs-status') return back(window.__s.answer === null ? undefined : { ok: true, version: window.__v, hasPin: true, fromParent: true, enabled: true, platforms: null, settings: null, touched: false, ...window.__s.answer });
+    if (m.pin !== '80513') return back({ ok: false, error: 'wrong_pin', left: 4 }); window.__s.answer = { ...window.__s.answer, settings: m.settings, platforms: m.settings.platforms, enabled: m.settings.enabled }; back({ ok: true, version: window.__v, touched: !!window.__s.wasTouched }); }, 5); } };
   Object.defineProperty(window, 'chrome', { value: { runtime: rt }, configurable: true }); };
 (async () => {
   const r = await rig(), M = r.DB.map, errs = [];
   const base = { nc_consent: 'no', nc_tour_done: '1', nc_category_asked: '1', nc_category: 'gaming', nc_user_age: '15' };
-  const ctx = async (s, lang, view) => { const c = await r.newCtx({ ip: '1.1.1.' + (1 + Math.floor(Math.random() * 250)), viewport: view || { width: 1280, height: 850 } }); if (s) await c.addInitScript(SHIELD, s); const p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await seed(p, { ...base, nc_lang: lang || 'en' }); return [c, p]; };
+  const ctx = async (s, lang, view) => { const c = await r.newCtx({ ip: '1.1.1.' + (1 + Math.floor(Math.random() * 250)), viewport: view || { width: 1280, height: 850 } }); if (s) await c.addInitScript(SHIELD, { v: require('../../extension/manifest.json').version, ...s }); const p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await seed(p, { ...base, nc_lang: lang || 'en' }); return [c, p]; };
   const shot = async (p, n) => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/' + n + '.png', fullPage: true }); };
 
   if (WHICH === 'all' || WHICH === 'shield') {

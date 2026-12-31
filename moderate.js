@@ -18,8 +18,8 @@
                      frame, not by seeking. A rate per second cannot come from
                      samples eight seconds apart, and producing one anyway
                      would be a confident number with nothing under it.
-                     Firefox has no requestVideoFrameCallback, so there this
-                     check is absent rather than approximated.
+                     An older Firefox has no requestVideoFrameCallback; there
+                     the panel says that flashing was not checked.
 
    ALL-BLACK         Reliable, and duller: a clip whose frames are all near
                      zero is a recording that failed — a camera that never
@@ -79,15 +79,14 @@
   var FLASH_DELTA = 0.10;
   var FLASH_LIMIT = 3;
 
+  /* Worked out once for the 256 values: every frame of a clip goes through here. */
+  var LIN = [];
+  for (var lv = 0; lv < 256; lv++) LIN.push(lv / 255 <= 0.03928 ? lv / 255 / 12.92 : Math.pow((lv / 255 + 0.055) / 1.055, 2.4));
   function relLum(r, g, b) {
     /* sRGB -> relative luminance, the WCAG definition rather than a quick
        0.299/0.587/0.114 — the gamma step is what makes the 10% threshold mean
        what the guideline says it means. */
-    var c = [r, g, b].map(function (v) {
-      v /= 255;
-      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-    });
-    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    return 0.2126 * LIN[r] + 0.7152 * LIN[g] + 0.0722 * LIN[b];
   }
 
   /* A wide, deliberately crude skin range in normalised RGB. Crude is the
@@ -189,29 +188,31 @@
       }
       if (opts.onProgress) opts.onProgress((i + 1) / n);
     }
-    /* The busiest stretch the coarse pass saw, which is where the dense pass
-       goes to look. Falls back to a third of the way in — far enough past a
-       title card to be representative. */
-    /* Not one stretch but the three busiest: a single hard cut is a bigger jump
-       than a strobe looks from here, and it used to be the only place looked at.
+    /* The sixteen are seconds apart, and a strobe of two seconds fits between
+       them. So the whole clip is played as well, quickly, and the places where
+       the brightness goes up and down most are then measured at normal speed.
        It stops at the first one that is over the line. */
     var jumps = [];
     for (var k = 1; k < frames.length; k++) jumps.push({ d: Math.abs(frames[k].lum - frames[k - 1].lum), t: frames[k].t });
     jumps.sort(function (a, b) { return b.d - a.d; });
-    var spots = [];
-    jumps.forEach(function (j) { if (j.d > 0.02 && spots.length < 3 && spots.every(function (s) { return Math.abs(s - j.t) >= WINDOW; })) spots.push(j.t); });
-    if (!spots.length) spots.push(dur / 3);
-    var flash = null;
-    for (var q = 0; q < spots.length && dur > 0.5; q++) {
-      var one = null;
-      try { one = await scanFlashes(v, ctx, Math.max(0, spots[q] - WINDOW / 2), dur); } catch (e) {}
-      if (one && (!flash || one.perSecond > flash.perSecond)) flash = one;
-      if (flash && flash.perSecond > FLASH_LIMIT) break;
+    var run = { samples: [], upto: 0, rate: 1 };
+    try { run = await sweep(v, ctx, dur); } catch (e) {}
+    var flash = run.rate === 1 ? rate(run.samples) : null;
+    if (run.rate > 1 && run.samples.length > 3) {
+      var spots = busiest(run.samples);
+      jumps.forEach(function (j) { if (j.d > 0.02 && spots.length < 3 && spots.every(function (s) { return Math.abs(s - j.t) >= WINDOW; })) spots.push(j.t); });
+      if (!spots.length) spots.push(dur / 3);
+      for (var q = 0; q < spots.length; q++) {
+        var one = null;
+        try { one = await scanFlashes(v, ctx, Math.max(0, spots[q] - WINDOW / 2), dur); } catch (e) {}
+        if (one && (!flash || one.perSecond > flash.perSecond)) flash = one;
+        if (flash && flash.perSecond > FLASH_LIMIT) break;
+      }
     }
 
     v.pause();
     v.src = '';
-    return report(frames, dur, flash);
+    return report(frames, dur, flash, flash ? run.upto : 0);
   }
 
   /* --------------------------------------------------------------------------
@@ -227,16 +228,65 @@
      presentation time attached, so the sample rate is the video's real frame
      rate rather than whatever rAF felt like.
 
-     Only WINDOW seconds at a time, and only at the moments the coarse pass
+     Only WINDOW seconds at a time, and only at the moments the quick passes
      thought were busiest, because playing a ten-minute video to check it is not a check
      anybody would wait for.
 
-     Where requestVideoFrameCallback does not exist (Firefox, at time of
-     writing) this returns null, and report() then says nothing about flashing
-     at all rather than guessing from the coarse frames. A missing check is
+     Where requestVideoFrameCallback does not exist (an older Firefox) this
+     returns null, and report() then says that flashing could not be checked
+     rather than guessing from the coarse frames. A missing check is
      recoverable; a wrong one that somebody trusted is not.
      -------------------------------------------------------------------------- */
   var WINDOW = 2.2;
+  /* Never a whole number of times: at exactly 4x a picture that changes on
+     every frame is always caught on the same half of its flash. */
+  var FASTEST = 7.3, SWEEP_MAX = 75;
+
+  function sweep(v, ctx, dur) {
+    var out = { samples: [], upto: 0, rate: Math.min(FASTEST, Math.max(1, dur / 10)) };
+    if (typeof v.requestVideoFrameCallback !== 'function' || !(dur > 0)) return Promise.resolve(out);
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        v.removeEventListener('ended', ended);
+        try { v.pause(); v.playbackRate = 1; } catch (e) {}
+        resolve(out);
+      }
+      function ended() { if (out.samples.length) out.upto = dur; finish(); }
+      function onFrame(now, meta) {
+        if (done) return;
+        var t = meta && isFinite(meta.mediaTime) ? meta.mediaTime : v.currentTime;
+        try {
+          ctx.drawImage(v, 0, 0, W, H);
+          out.samples.push({ t: t, lum: measure(ctx).lum });
+        } catch (e) { return finish(); }
+        out.upto = t;
+        if (t >= dur - 0.05) return ended();
+        v.requestVideoFrameCallback(onFrame);
+      }
+      seek(v, 0).then(function () {
+        v.addEventListener('ended', ended);
+        v.muted = true;
+        v.playbackRate = out.rate;
+        v.requestVideoFrameCallback(onFrame);
+        var pl = v.play();
+        if (pl && pl.catch) pl.catch(finish);
+        setTimeout(finish, Math.min(SWEEP_MAX, dur / out.rate * 2 + 4) * 1000);
+      });
+    });
+  }
+
+  /* The three stretches with the most ups and downs in them. */
+  function busiest(samples) {
+    var ch = [], out = [];
+    for (var i = 1; i < samples.length; i++) if (Math.abs(samples[i].lum - samples[i - 1].lum) > 0.05) ch.push(samples[i].t);
+    var at = ch.map(function (t) { return { t: t + WINDOW / 2, n: ch.filter(function (x) { return x >= t && x < t + WINDOW; }).length }; });
+    at.sort(function (a, b) { return b.n - a.n; });
+    at.forEach(function (x) { if (x.n > 1 && out.length < 3 && out.every(function (t) { return Math.abs(t - x.t) >= WINDOW; })) out.push(x.t); });
+    return out;
+  }
 
   function scanFlashes(v, ctx, at, dur) {
     if (typeof v.requestVideoFrameCallback !== 'function') return Promise.resolve(null);
@@ -331,7 +381,7 @@
     return { perSecond: worst, at: worstAt, fps: fps, total: events.length };
   }
 
-  function report(frames, dur, flash) {
+  function report(frames, dur, flash, upto) {
     var findings = [];
     if (!frames.length) return { findings: findings, frames: 0, duration: dur };
 
@@ -378,6 +428,27 @@
               ' in a second. That is under the three-per-second line, so it is not a warning — ' +
               'just worth knowing it is the busiest part of the clip.',
         sure: 'Measured frame by frame at ' + flash.fps + ' frames a second.'
+      });
+    }
+
+    /* What was not measured is said. "No heavy flashing" used to stand here for
+       clips nobody had measured, and somebody's health can hang on it. */
+    if (!flash) {
+      findings.push({
+        id: 'noflash',
+        level: 'check',
+        title: 'Flashing could not be checked',
+        body: 'Your browser did not let this page see the clip frame by frame, so nobody has checked how fast it flashes. ' +
+              'If it has strobe lights or very fast cuts, put a warning on the front of the video.',
+        sure: ''
+      });
+    } else if (flash.perSecond <= FLASH_LIMIT && upto < dur - 1) {
+      findings.push({
+        id: 'partflash',
+        level: 'check',
+        title: 'Flashing was checked in part of this clip only',
+        body: 'It was checked up to ' + fmtTime(upto) + ' of ' + fmtTime(dur) + '. Watch the rest for strobe lights yourself.',
+        sure: ''
       });
     }
 
@@ -512,13 +583,20 @@
     'that is not a failure, it is the right answer when it is true. ' +
     'Do not describe anybody\'s body or appearance beyond what the rating needs.';
 
+  /* The sentence is read by the visitor, so it is asked for in their language. */
+  function inTheirs() {
+    var code = 'en', name = '';
+    try { code = window.lang(); name = LANGS[code]; } catch (e) {}
+    return name && code !== 'en' ? ' Write "why" in ' + name + ' (' + code + ').' : '';
+  }
+
   async function askAI(src, onProgress) {
     var url = window.NC_AI_WORKER_URL;
     if (!url) throw new Error('No AI worker is configured on this site, so there is nothing to ask.');
     if (onProgress) onProgress('Taking four frames…');
     var frames = await grabFrames(src, AI_FRAMES);
 
-    var parts = [{ text: PROMPT }];
+    var parts = [{ text: PROMPT + inTheirs() }];
     frames.forEach(function (f) {
       parts.push({ inlineData: { mimeType: 'image/jpeg', data: f.b64 } });
     });
@@ -587,7 +665,7 @@
       level: r[0],
       title: r[1],
       body: why || '',
-      sure: 'Gemini looked at four frames' + (conf ? ', and rates its own confidence ' + conf : '') +
+      sure: 'Gemini looked at four frames' + (conf ? ', and its own confidence is ' + conf : '') +
             '. It gets things wrong in both directions — you are the one who decides.'
     };
   }
@@ -662,7 +740,7 @@
     document.head.appendChild(st);
   }
 
-  var panel = null;
+  var panel = null, panelNo = 0;
   /* The object URL of the clip the open panel is about, so the AI button can
      reopen it. Released when the panel closes — see check(). */
   var revokeOnClose = null;
@@ -674,12 +752,13 @@
     if (revokeOnClose) { try { URL.revokeObjectURL(revokeOnClose); } catch (e) {} revokeOnClose = null; }
   }
 
-  function show(name, result, busy, src) {
+  function show(name, result, busy, src, many) {
     boot();
     close();
     var footer = aiOn()
       ? 'The checks above ran on this device. The AI check sends four stills when you press it, and only then.'
       : 'Checked on this device. No part of this video was uploaded, and nothing was reported to anybody.';
+    panelNo++;
     panel = document.createElement('div');
     panel.className = 'ncmod';
     panel.setAttribute('role', 'status');
@@ -694,14 +773,14 @@
               'That is not the same as "this is fine to post" — only you can say that.</p></div>';
     } else {
       items = result.findings.map(function (f) {
-        return '<div class="ncmod-i ' + f.level + '" data-id="' + esc(f.id) + '">' + (f.clip ? '<i>' + esc(f.clip) + '</i>' : '') + '<b>' + esc(f.title) + '</b>' +
+        return '<div class="ncmod-i ' + f.level + '" data-id="' + esc(f.id) + '">' + (f.clip ? '<i translate="no">' + esc(f.clip) + '</i>' : '') + '<b>' + esc(f.title) + '</b>' +
                '<p>' + esc(f.body) + '</p>' +
                (f.sure ? '<i>' + esc(f.sure) + '</i>' : '') + '</div>';
       }).join('');
     }
 
     panel.innerHTML =
-      '<div class="ncmod-h"><b title="' + esc(name || 'This clip') + '">' +
+      '<div class="ncmod-h"><b' + (busy || many ? '' : ' translate="no"') + ' title="' + esc(name || 'This clip') + '">' +
           esc(name || 'This clip') + '</b>' +
         '<button class="ncmod-x" type="button" aria-label="Close">&times;</button></div>' +
       '<div class="ncmod-b">' + items + '</div>' +
@@ -720,7 +799,7 @@
       };
       document.addEventListener('keydown', escBound);
     }
-    if (!busy && src) aiRow(src, name);
+    if (!busy && src) aiRow(src, name, many);
 
     /* A clean result is information, not an event — it goes away on its own.
        Anything with a finding in it stays until it is dismissed. Not while the
@@ -736,7 +815,7 @@
      and running. The consent is shown the first time and never again, with a
      way to withdraw it sitting under the button afterwards.
      -------------------------------------------------------------------------- */
-  function aiRow(src, name) {
+  function aiRow(src, name, many) {
     var row = document.getElementById('ncmodAi');
     if (!row) return;
 
@@ -756,7 +835,7 @@
         '</ul>' +
         '<div class="row"><button type="button" class="yes">Turn it on</button>' +
         '<button type="button" class="no">No thanks</button></div></div>';
-      row.querySelector('.yes').onclick = function () { setAiOn(true); aiRow(src, name); run(); };
+      row.querySelector('.yes').onclick = function () { setAiOn(true); aiRow(src, name, many); run(); };
       row.querySelector('.no').onclick = function () { setAiOn(false); row.innerHTML = ''; };
       return;
     }
@@ -765,29 +844,34 @@
       '<button type="button" id="ncmodRun">Ask the AI to look at this clip</button>' +
       '<button type="button" class="off">Stop sending frames to the AI</button>';
     row.querySelector('#ncmodRun').onclick = run;
-    row.querySelector('.off').onclick = function () { setAiOn(false); aiRow(src, name); };
+    row.querySelector('.off').onclick = function () { setAiOn(false); aiRow(src, name, many); };
 
     async function run() {
       var r2 = document.getElementById('ncmodAi');
       if (!r2) return;
       var btn = r2.querySelector('#ncmodRun');
       if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
+      /* By the time it answers, the panel may be about another clip. An answer
+         about this one is not written there. */
+      var mine = panelNo;
       try {
         var verdict = await askAI(src, function (msg) {
           var b3 = document.getElementById('ncmodRun');
-          if (b3) b3.textContent = msg;
+          if (b3 && mine === panelNo) b3.textContent = msg;
         });
+        if (mine !== panelNo) return;
         /* "unsure" and "refused" are not verdicts, so they leave the colour
            count where it is — something is better than nothing there. */
         var decided = verdict && ['ok', 'suggestive', 'nudity', 'sexual', 'violence']
           .indexOf(verdict.rating) >= 0;
-        addFinding(aiFinding(verdict), decided ? ['skin', 'ai', 'aierr'] : ['ai', 'aierr']);
+        addFinding(Object.assign(aiFinding(verdict), many ? { clip: name } : {}), decided ? ['skin', 'ai', 'aierr'] : ['ai', 'aierr']);
       } catch (e) {
+        if (mine !== panelNo) return;
         addFinding({ id: 'aierr', level: 'low', title: 'Could not ask the AI',
                      body: (e && e.message) || String(e), sure: '' }, ['ai', 'aierr']);
       }
       var r3 = document.getElementById('ncmodAi');
-      if (r3) aiRow(src, name);
+      if (r3) aiRow(src, name, many);
     }
   }
 
@@ -809,7 +893,7 @@
       if (old && old.parentNode) old.parentNode.removeChild(old);
     });
     body.insertAdjacentHTML('beforeend',
-      '<div class="ncmod-i ' + f.level + '" data-id="' + esc(f.id) + '"><b>' + esc(f.title) + '</b>' +
+      '<div class="ncmod-i ' + f.level + '" data-id="' + esc(f.id) + '">' + (f.clip ? '<i translate="no">' + esc(f.clip) + '</i>' : '') + '<b>' + esc(f.title) + '</b>' +
       '<p>' + esc(f.body) + '</p>' + (f.sure ? '<i>' + esc(f.sure) + '</i>' : '') + '</div>');
     body.scrollTop = body.scrollHeight;
   }
@@ -833,25 +917,41 @@
     document.addEventListener('change', function (e) {
       var el = e.target;
       if (!el || el.tagName !== 'INPUT' || el.type !== 'file') return;
-      var files = el.files;
-      if (!files || !files.length) return;
-      var vids = Array.prototype.filter.call(files, function (f) { return /^video\//.test(f.type); });
-      if (vids.length === 1) check(vids[0]); else if (vids.length) checkAll(vids);
+      take(el.files);
     }, true);
+    document.addEventListener('drop', function (e) { take(e.dataTransfer && e.dataTransfer.files); }, true);
   }
 
-  async function check(file) {
+  /* One after another, also when more come while the first are being looked at:
+     two panels taking turns would leave only the last one's findings. */
+  var waiting = [], busyNow = false, lately = {};
+  async function take(files) {
+    var vids = Array.prototype.filter.call(files || [], function (f) { return /^video\//.test(f.type); });
+    /* A drop beside the library reaches it through a file input as well
+       (editor-core.js), so the same file comes by twice. */
+    vids = vids.filter(function (f) {
+      var k = f.name + '|' + f.size + '|' + f.lastModified, was = lately[k];
+      lately[k] = Date.now();
+      return !(was && Date.now() - was < 5000);
+    });
+    waiting = waiting.concat(vids);
+    if (busyNow || !waiting.length) return;
+    busyNow = true;
+    try { if (waiting.length === 1) await check(waiting[0], true); else await checkAll(waiting); }
+    finally { waiting = []; busyNow = false; }
+  }
+
+  async function check(file, queued) {
     var url = URL.createObjectURL(file);
     show(file.name, null, true, null);
     try {
       var result = await scanVideo(url);
+      if (queued && waiting.length > 1) { URL.revokeObjectURL(url); return checkAll(waiting, result); }
       show(file.name, result, false, url);
     } catch (err) {
-      show(file.name, { findings: [{
-        id: 'err', level: 'low', title: 'Could not check this one',
-        body: err && err.message ? err.message : String(err),
-        sure: ''
-      }] }, false, url);
+      result = unread(err);
+      if (queued && waiting.length > 1) { URL.revokeObjectURL(url); return checkAll(waiting, result); }
+      show(file.name, result, false, url);
     }
     /* The object URL is NOT revoked here. The AI button in the panel reopens
        the same video to grab its frames, and revoking on the way out of this
@@ -862,18 +962,22 @@
 
   /* Several at once: one after the other, and then one panel. It opens on the
      first clip something was found in, and names the clip in every finding. */
-  async function checkAll(files) {
-    var many = files.length + ' videos', all = [], first = null;
-    show(many, null, true, null);
-    for (var i = 0; i < files.length; i++) {
+  function unread(err) {
+    return { findings: [{ id: 'err', level: 'low', title: 'Could not check this one', body: err && err.message ? err.message : String(err), sure: '' }] };
+  }
+  async function checkAll(files, done) {
+    var all = [], first = null;
+    /* `waiting` can grow while this runs, so it is read anew each time. */
+    for (var i = 0; i < (files = busyNow ? waiting : files).length; i++) {
+      show(files.length + ' videos', null, true, null);
       var url = URL.createObjectURL(files[i]), r;
-      try { r = await scanVideo(url); }
-      catch (err) { r = { findings: [{ id: 'err', level: 'low', title: 'Could not check this one', body: err && err.message ? err.message : String(err), sure: '' }] }; }
+      if (!i && done) r = done;
+      else try { r = await scanVideo(url); } catch (err) { r = unread(err); }
       var name = files[i].name;
       r.findings.forEach(function (f) { all.push(Object.assign({}, f, { id: f.id + all.length, clip: name })); });
       if (r.findings.length && !first) first = { url: url, name: name }; else URL.revokeObjectURL(url);
     }
-    show(first ? first.name : many, { findings: all }, false, first ? first.url : null);
+    show(first ? first.name : files.length + ' videos', { findings: all }, false, first ? first.url : null, true);
     revokeOnClose = first ? first.url : null;
   }
 

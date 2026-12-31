@@ -57,6 +57,10 @@ const WORDS = { en: { title: 'AI Editor', chips: ['Make it punchy', 'Add a title
       empty = await f.evaluate(() => { const e = document.querySelector('.ncdir .empty'); return e && e.getClientRects().length ? e.textContent : ''; });
       say(JSON.parse(await clips(f)).length === 1 && empty === '', tag + 'the panel\'s own button opens the editor\'s file picker, and the video goes on the timeline', (await clips(f)).slice(0, 200) + ' | ' + empty);
       /* the four starters fill the box and send nothing */
+      /* The editor checks every video it is given and shows what it found in a sheet of its own (moderate.js).
+         On a phone that sheet lies over the bottom of this panel until it is closed, as it does after any
+         upload, so it is closed the way a person would: with its x. */
+      for (let i = 0, gone = 0; i < 40 && gone < 4; i++) { const x = await f.$('.ncmod .ncmod-x'); if (x) { gone = 0; await x.click().catch(() => {}); } else gone++; await p.waitForTimeout(700); }
       const chips = await f.evaluate(() => [...document.querySelectorAll('.ncdir .chips button')].map((b) => ({ t: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height) })));
       say(chips.map((x) => x.t).join('|') === W.chips.join('|'), tag + 'four one-tap starters, in the right language', JSON.stringify(chips));
       const sentBefore = c.log.length, fills = [];
@@ -70,10 +74,6 @@ const WORDS = { en: { title: 'AI Editor', chips: ['Make it punchy', 'Add a title
         say(fit.ta >= 16 && !fit.low.length && fit.wide === 0, tag + 'on a phone the box is 16px, the buttons are 44px tall and nothing runs off the side', JSON.stringify(fit));
         await p.screenshot({ path: SHOTS + '/ai-editor-360-' + lang + '.png' });
       }
-      /* The editor checks every video it is given and shows what it found in a sheet of its own (moderate.js).
-         On a phone that sheet lies over the bottom of this panel until it is closed, as it does after any
-         upload, so it is closed the way a person would: with its x. */
-      for (let i = 0, gone = 0; i < 40 && gone < 4; i++) { const x = await f.$('.ncmod .ncmod-x'); if (x) { gone = 0; await x.click().catch(() => {}); } else gone++; await p.waitForTimeout(700); }
       /* plan: the steps are listed and the timeline has not moved */
       const before = await clips(f);
       await f.locator('.ncdir .chips button').nth(2).click(); await f.click('.ncdir .plan');

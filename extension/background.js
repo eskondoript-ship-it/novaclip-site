@@ -93,6 +93,10 @@ function checkPin(pin, door) {
     const rec = v.nc_shield_pin, t = all[door];
     /* A quiet day and the count starts again. */
     if (t.n && t.last && Date.now() - t.last > 86400000) { t.n = 0; t.until = 0; }
+    /* A wait is a date on this computer's clock, and that clock can be wrong: set a
+       year ahead for a moment, it shut the parent out for a year. No wait is
+       longer than fifteen minutes and none starts in the future. The count stays. */
+    if (t.until - Date.now() > 900000 || t.last > Date.now()) { t.until = 0; t.last = Math.min(t.last || 0, Date.now()); }
     if (!rec) return { ok: false, error: 'no_pin' };
     if (t.until > Date.now()) return { ok: false, error: 'locked', minutes: Math.ceil((t.until - Date.now()) / 60000) };
     if (/^\d{5,12}$/.test(String(pin || '')) && same(rec.hash, await pinHash(pin, rec.salt))) {
