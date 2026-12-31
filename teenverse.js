@@ -920,7 +920,8 @@
     var sel = $('tvPostCh');
     sel.innerHTML = CHANNELS.filter(function (c) { return c.id !== 'all'; })
       .map(function (c) { return "<option value='" + c.id + "'>" + c.emoji + ' ' + c.label + '</option>'; }).join('');
-    if (channel) sel.value = channel;
+    /* Written in Study, it belongs in Study: the first of the list used to be taken. */
+    sel.value = channel || (S_.tab === 'advice' ? 'advice' : S_.tab === 'showcase' ? 'creative' : S_.tab === 'feed' && S_.channel !== 'all' ? S_.channel : 'general');
     /* What was typed stays in the boxes until it is posted: closing this by
        accident used to throw it away. submitPost() empties them. */
     setTimeout(function () { $('tvPostTitle').focus(); }, 30);
@@ -949,6 +950,14 @@
       var d = JSON.parse(sessionStorage.getItem('nc_tv_draft') || 'null');
       if (d && d.of === myCode()) POST_BOXES.forEach(function (id, i) { if (!$(id).value) $(id).value = d.v[i] || ''; });
     } catch (e) {}
+  }
+  /* "Posted." and a page without the post on it: go to where it is. */
+  function showPost(ch) {
+    if (S_.sort === 'saved') S_.sort = 'new';
+    if (!fits({})) clearSearch();
+    if (S_.tab === 'feed' ? S_.channel === 'all' || S_.channel === ch : (S_.tab === 'advice' && ch === 'advice') || (S_.tab === 'showcase' && ch === 'creative')) return;
+    S_.channel = ch;
+    if (S_.tab !== 'feed') go('feed');
   }
   function submitPost() {
     var btn = $('tvPostGo');
@@ -979,6 +988,7 @@
           emptyPost();
           if (typeof logSkill === 'function') logSkill('community');
           $('tvCreateModal').hidden = true;
+          showPost(ch);
           load();
         }).catch(function () { toast('Could not reach the server.', 'error'); })
         .then(function () { btn.disabled = false; });
