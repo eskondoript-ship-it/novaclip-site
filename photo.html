@@ -519,7 +519,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   }
   /* All of it changed, or only the box r: then what was worked out before is
      mended there and stays good. */
-  function touch(l, r) {
+  function touch(l, r, same) {
+    if (!same) l.art = null;            /* painted on: Size starts from what is there now */
     if (!r || l.dirty || !l.cache || (l.mask && l.maskOn && !l.maskCache)) { l.dirty = true; l.cache = null; l.maskCache = null; return; }
     if (l.cache !== l.canvas) l.cache.getContext('2d').putImageData(applyAdjust(ctxOf(l).getImageData(r.x, r.y, r.w, r.h), l.adj), r.x, r.y);
     if (!l.mask || !l.maskOn) { l.maskCache = null; return; }
@@ -734,7 +735,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         c.getContext('2d').drawImage(l.canvas, 0, 0);
         return { id: l.id, name: l.name, canvas: c, visible: l.visible,
           opacity: l.opacity, blend: l.blend, locked: l.locked,
-          adj: Object.assign({}, l.adj),
+          adj: Object.assign({}, l.adj), art: l.art ? Object.assign({}, l.art) : null,
           mask: l.mask ? cloneCanvas(l.mask) : null, maskOn: l.maskOn,
           cache: null, maskCache: null, dirty: true };
       })
@@ -765,7 +766,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       var c = makeCanvas(l.canvas.width, l.canvas.height);
       c.getContext('2d').drawImage(l.canvas, 0, 0);
       var m = l.mask ? cloneCanvas(l.mask) : null;
-      return Object.assign({}, l, { canvas: c, mask: m, cache: null, maskCache: null, dirty: true });
+      return Object.assign({}, l, { canvas: c, mask: m, art: l.art ? Object.assign({}, l.art) : null, cache: null, maskCache: null, dirty: true });
     });
     if (other) fitZoom(); else render();
     paintDock(); syncBar();
@@ -973,8 +974,10 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         var l = newLayer(f.name.replace(/\.[^.]+$/, '').slice(0, 24) || 'Placed');
         /* fit the placed image inside the document rather than cropping it */
         var s = Math.min(doc.w / img.width, doc.h / img.height, 1);
-        var w = img.width * s, h = img.height * s;
-        ctxOf(l).drawImage(img, (doc.w - w) / 2, (doc.h - h) / 2, w, h);
+        /* a sticker is a drawing without a size of its own: a third of the short side */
+        if (f.type === 'image/svg+xml') s = .3 * Math.min(doc.w, doc.h) / Math.max(img.width, img.height);
+        l.art = { from: img, w: img.width * s, h: img.height * s, x: doc.w / 2, y: doc.h / 2, size: 1, turn: 0 };
+        drawArt(l);
         doc.layers.push(l); doc.active = doc.layers.length - 1;
       } else {
         /* It used to be replaced without a word, and what was there cannot be
@@ -1136,7 +1139,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       if (p.x < a.x || p.y < a.y || p.x >= a.x + a.w || p.y >= a.y + a.h) { if (sel) toast('Tap inside the selection to fill it'); return; }
       push(); bucket(p); render(); paintDock(); return;
     }
-    if (tool === 'move') { push(); drag = { mode: 'move', x0: p.x, y0: p.y, snap: snapLayer(l), mask: snapMask(l) }; return; }
+    if (tool === 'move') { push(); drag = { mode: 'move', x0: p.x, y0: p.y, snap: snapLayer(l), mask: snapMask(l), art: l.art && Object.assign({}, l.art) }; return; }
     if (tool === 'clone') {
       if (e.altKey || !cloneSrc) { cloneSrc = { x: p.x, y: p.y }; toast('Clone source set. Now paint where it should go.'); paintDock(); return; }
       if (!l || l.locked) { toast('That layer is locked'); return; }
@@ -1212,7 +1215,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         mx.clearRect(0, 0, doc.w, doc.h);
         mx.drawImage(drag.mask, p.x - drag.x0, p.y - drag.y0);
       }
-      touch(l); renderPart();
+      if (drag.art && l.art) { l.art.x = drag.art.x + p.x - drag.x0; l.art.y = drag.art.y + p.y - drag.y0; drawArt(l); }
+      touch(l, null, true); renderPart();
       return;
     }
   });
@@ -1881,6 +1885,29 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     doc.active = j;
     render(); paintDock();
   }
+  /* SIZE AND TURN OF ONE LAYER. A placed picture or sticker keeps the original, so
+     making it small and large again loses nothing. For a layer without one (words, a
+     shape, one that was painted on since) what is on it becomes the original. */
+  function artOf(l) {
+    if (l.art) return l.art;
+    var d = ctxOf(l).getImageData(0, 0, doc.w, doc.h).data, x0 = doc.w, y0 = doc.h, x1 = -1, y1 = -1;
+    for (var y = 0, i = 3; y < doc.h; y++) for (var x = 0; x < doc.w; x++, i += 4) if (d[i]) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return null;
+    var w = x1 - x0 + 1, h = y1 - y0 + 1, c = makeCanvas(w, h);
+    c.getContext('2d').drawImage(l.canvas, -x0, -y0);
+    return (l.art = { from: c, w: w, h: h, x: x0 + w / 2, y: y0 + h / 2, size: 1, turn: 0 });
+  }
+  function drawArt(l) {
+    var a = l.art, cx = ctxOf(l), w = a.w * a.size, h = a.h * a.size;
+    cx.clearRect(0, 0, doc.w, doc.h);
+    cx.save();
+    cx.imageSmoothingQuality = 'high';
+    cx.translate(a.x, a.y); cx.rotate(a.turn * Math.PI / 180);
+    cx.drawImage(a.from, -w / 2, -h / 2, w, h);
+    cx.restore();
+  }
   function mergeDown() {
     if (doc.active === 0) { toast('Nothing below to merge into'); return; }
     push();
@@ -2105,6 +2132,13 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       html += '<label class="f">Opacity</label><div class="row">' +
         '<input type="range" id="lOpacity" min="0" max="100" value="' + Math.round(l.opacity * 100) + '">' +
         '<span class="val">' + Math.round(l.opacity * 100) + '%</span></div>' +
+        (doc.active > 0 ?
+        '<label class="f">Layer size</label><div class="row">' +
+        '<input type="range" id="lSize" aria-label="Layer size" min="5" max="400" value="' + Math.round((l.art ? l.art.size : 1) * 100) + '">' +
+        '<span class="val">' + Math.round((l.art ? l.art.size : 1) * 100) + '%</span></div>' +
+        '<label class="f">Turn the layer</label><div class="row">' +
+        '<input type="range" id="lTurn" aria-label="Turn the layer" min="-180" max="180" value="' + (l.art ? l.art.turn : 0) + '">' +
+        '<span class="val">' + (l.art ? l.art.turn : 0) + '°</span></div>' : '') +
         '<label class="f">Blend mode</label><select id="lBlend">' +
         BLENDS.map(function (b) {
           return '<option value="' + b + '"' + (b === l.blend ? ' selected' : '') + '>' +
@@ -2297,6 +2331,18 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       preview();
     });
     on('lOpacity', 'onchange', function () { this.__held = false; settle(); scheduleSave(); });
+    [['lSize', 'size', 100, '%'], ['lTurn', 'turn', 1, '°']].forEach(function (s) {
+      on(s[0], 'oninput', function () {
+        if (l.locked) { toast('That layer is locked'); return; }
+        if (!artOf(l)) return;               /* nothing on it */
+        before(this);
+        l.art[s[1]] = this.value / s[2];
+        drawArt(l); touch(l, null, true);
+        this.nextElementSibling.textContent = this.value + s[3];
+        preview();
+      });
+      on(s[0], 'onchange', function () { this.__held = false; settle(); paintLayers(); scheduleSave(); });
+    });
     on('lBlend', 'onchange', function () { push(); l.blend = this.value; render(); paintLayers(); });
     on('lName', 'onchange', function () { l.name = this.value.slice(0, 40) || l.name; paintLayers(); edited = true; scheduleSave(); });
 
@@ -2378,19 +2424,19 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         l.adj[r.dataset.adj] = +r.value;
         var v = $('dock').querySelector('[data-val="' + r.dataset.adj + '"]');
         if (v) v.textContent = r.value;
-        touch(l); preview();
+        touch(l, null, true); preview();
       };
       r.onchange = function () { r.__held = false; settle(); scheduleSave(); };
     });
     on('aReset', 'onclick', function () {
-      push(); l.adj = Object.assign({}, DEFAULT_ADJ); touch(l); render(); paintDock();
+      push(); l.adj = Object.assign({}, DEFAULT_ADJ); touch(l, null, true); render(); paintDock();
     });
     on('aBake', 'onclick', bakeAdjust);
     $('dock').querySelectorAll('[data-preset]').forEach(function (b) {
       b.onclick = function () {
         push();
         l.adj = Object.assign({}, DEFAULT_ADJ, PRESETS[b.dataset.preset]);
-        touch(l); render(); paintDock();
+        touch(l, null, true); render(); paintDock();
       };
     });
 

@@ -278,6 +278,8 @@
  "Black bars top and bottom. Drawn over, so the framing underneath is untouched.": "Bar hitam di atas dan bawah. Digambar di atasnya, jadi framing di bawahnya tidak berubah.",
  "Blacks down, whites up, nothing left in the middle.": "Hitam diturunkan, putih dinaikkan, tidak ada yang tersisa di tengah.",
  "Blemish": "Noda",
+ "Layer size": "Ukuran layer",
+ "Turn the layer": "Putar layer",
  "This went on a new layer, so the look of your photo does not change its colour.": "Ini masuk ke layer baru, jadi tampilan fotomu tidak mengubah warnanya.",
  "Blinds": "Tirai",
  "Block slide": "Geser blok",
