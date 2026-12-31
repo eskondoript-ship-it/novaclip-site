@@ -145,7 +145,7 @@
           '<div class="nxo-title">' + esc(v.title) + '</div>' +
           '<div class="nxo-meta">' + [[v.views, 'view'], [v.likes, 'like'], [v.comments, 'comment']].map(function (x) {
             /* hidden likes and switched-off comments have no number: nothing is said, not 0 */
-            return x[0] === null ? '' : '<span>' + num(x[0]).toLocaleString() + ' ' + x[1] + (x[0] === 1 ? '' : 's') + '</span>';
+            return x[0] === null ? '' : '<span>' + num(x[0]).toLocaleString(window.NC_LOCALE) + ' ' + x[1] + (x[0] === 1 ? '' : 's') + '</span>';
           }).concat('<span>' + fmtAge(v.date) + '</span>').filter(Boolean).join(' · ') + '</div>' +
         '</div></a>';
     }).join('');

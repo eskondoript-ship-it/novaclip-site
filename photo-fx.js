@@ -607,7 +607,7 @@
         }
         if (hits < 2 || maxx - minx < 2 || maxy - miny < 2) { toast('Nothing close enough in colour there'); return null; }
         P.setSel({ x: minx, y: miny, w: maxx - minx + 1, h: maxy - miny + 1 });
-        toast('Selected the area around that colour — ' + hits.toLocaleString() + ' pixels');
+        toast('Selected the area around that colour — ' + hits.toLocaleString(window.NC_LOCALE) + ' pixels');
         return null;
       }
     };
@@ -1001,7 +1001,7 @@
           }
           cx.putImageData(img, 0, 0);
           touch(l); render();
-          toast(n ? 'Cleared ' + n.toLocaleString() + ' pixels' :
+          toast(n ? 'Cleared ' + n.toLocaleString(window.NC_LOCALE) + ' pixels' :
                     'Nothing matched the top-left corner — raise the wand tolerance');
         };
       }

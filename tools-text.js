@@ -155,6 +155,21 @@
     });
     return { list: out.filter(Boolean).map(Number).filter(isFinite), comma: point };
   }
+  /* One number as a person types it, as text that Number() reads ('' when it is
+     not one). "50.000", "50,000" and "50000" are all fifty thousand; "2,5" is two
+     and a half. "1.125" is 1125 where the dot separates thousands (dots), and
+     1.125 where it does not. */
+  function num(v, dots) {
+    var s = String(v == null ? '' : v).replace(/[\s\u00a0\u202f'\u2019]/g, '').replace(/^[\u2212\u2013]/, '-').replace(/^\+/, ''), m;
+    if (/^-?(\d+\.?\d*|\.\d+)e[-+]?\d+$/i.test(s)) return s;
+    if (!/^-?[\d.,]*\d[\d.,]*$/.test(s)) return '';
+    var last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(',')), sign = s[last], other = sign === '.' ? ',' : '.';
+    if (last < 0) return s;
+    if (/^-?\d{1,3}([.,])\d{3}(\1\d{3})+$/.test(s)) return s.replace(/[.,]/g, '');
+    if ((m = /^-?[1-9]\d{0,2}([.,])\d{3}$/.exec(s)) && ((m[1] === '.') === !!dots || /0$/.test(s))) return s.replace(/[.,]/g, '');
+    if (s.indexOf(sign) !== last) return '';
+    return s.split(other).join('').replace(',', '.');
+  }
   var ROMAN = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
   function toRoman(n) { var o = ''; ROMAN.forEach(function (r) { while (n >= r[0]) { o += r[1]; n -= r[0]; } }); return o; }
   /* The number, or 0 when nobody would write it so (IIII, IC, MMMM). */
@@ -168,5 +183,5 @@
   window.ncText = { graphemes: graphemes, tags: tags, tagWord: function (w) { return w.replace(new RegExp('[^' + W + ']', 'gu'), ''); },
     noTags: function (v) { return v.replace(new RegExp('#[' + W + ']+', 'gu'), ''); }, emoji: function (v) { return v.match(EMOJI) || []; }, noEmoji: function (v) { return v.replace(EMOJI, ''); },
     where: where, json: json, csv: csv, objects: objects, toCsv: toCsv, sentences: sentences, density: density, clean: clean, xLength: xLength, capital: capital, shouting: shouting,
-    numbers: numbers, toRoman: toRoman, fromRoman: fromRoman, base64: base64 };
+    numbers: numbers, num: num, toRoman: toRoman, fromRoman: fromRoman, base64: base64 };
 })();

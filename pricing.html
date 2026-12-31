@@ -2098,7 +2098,7 @@ else { initCheckout(); wireManage(); }
       grid.innerHTML = r.packs.map(function (p) {
         var per = Math.round(p.coins / p.eur);
         return '<div class="plan" style="padding:16px"><h3 style="margin:0 0 6px">' +
-          p.coins.toLocaleString() + '</h3>' +
+          p.coins.toLocaleString(window.NC_LOCALE) + '</h3>' +
           '<div style="font-size:1.4rem;font-weight:800;margin-bottom:4px">' + money(p.eur) + '</div>' +
           '<p style="font-size:.8rem;opacity:.7;margin:0 0 10px">' + per + ' coins per euro, charged in euros</p>' +
           (r.buyable ? '<button class="cta" data-pack="' + p.id + '">Buy</button>' : '<p class="sub" style="margin:0">Not on sale yet</p>') + '</div>';

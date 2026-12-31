@@ -34,11 +34,16 @@
   function field(label, inner) {
     return "<div class='field'><label>" + label + '</label>' + inner + '</div>';
   }
+  /* The English word is the value: the words on the list are translated, and the
+     tools ask for the English ones. */
   function sel(id, opts) {
     return "<select id='" + id + "'>" +
-      opts.map(function (o) { return '<option>' + o + '</option>'; }).join('') + '</select>';
+      opts.map(function (o) { return '<option value="' + String(o).replace(/"/g, '&quot;') + '">' + o + '</option>'; }).join('') + '</select>';
   }
-  var OUT = "<div class='out' id='o'></div>";
+  /* An answer is not a text of ours: "game over" in Sentence case came out as
+     "Permainan selesai". What a tool says itself goes through own(). */
+  var OUT = "<div class='out' id='o' translate='no'></div>";
+  function own(t) { return window.ncSay ? window.ncSay(t) : t; }
   var NOTE = "<p class='note' id='nt'></p>";
   var $ = function (id) { return document.getElementById(id); };
   function say(v, note) {
@@ -223,7 +228,7 @@
         return all.length === 1 && /^every/.test(all[0]) ? all[0] : name + ' ' + all.join(', ');
       }
       live(['t'], function () {
-        var v = ($('t').value || '').trim(); if (v.toLowerCase() === '@reboot') return say('When the computer starts.', '');
+        var v = ($('t').value || '').trim(); if (v.toLowerCase() === '@reboot') return say(own('When the computer starts.'), '');
         var p = (SHORT[v.toLowerCase()] || v).split(/\s+/);
         if (p.length !== 5) return say('—', 'A cron line has five fields: minute hour day month weekday.');
         try {
@@ -555,8 +560,10 @@
         var nw = parseFloat($('nw').value), nh = parseFloat($('nh').value);
         if (!w || !h) return say('—', '');
         function gcd(a, b) { while (b) { var t = b; b = a % b; a = t; } return a; }
-        var g = gcd(w, h) || 1;
-        var ratio = (w / g) + ':' + (h / g);
+        var W = w, H = h;
+        for (var k = 0; k < 9 && (W % 1 || H % 1); k++) { W = parseFloat((W * 10).toPrecision(15)); H = parseFloat((H * 10).toPrecision(15)); }
+        var g = gcd(W, H) || 1;
+        var ratio = (W / g) + ':' + (H / g);
         if (isFinite(nw) && nw > 0) say(Math.round(nw) + ' × ' + Math.round(nw * h / w), 'Aspect ratio ' + ratio + '.');
         else if (isFinite(nh) && nh > 0) say(Math.round(nh * w / h) + ' × ' + Math.round(nh), 'Aspect ratio ' + ratio + '.');
         else say(w + ' × ' + h, 'Aspect ratio ' + ratio + '. Fill in one new side and the other follows.');
@@ -995,12 +1002,15 @@
   add('time-until', 'math', 'Countdown to a date', 'How long until something, in every unit at once.',
     field('Date and time', inp('d', '', '', 'datetime-local')) + OUT + NOTE,
     function () {
-      var timer = 0;
+      /* The box itself, not "is there a #d": the next tool has one too, and the
+         old answer was written into it every second. */
+      var timer = 0, box = $('d');
       live(['d'], function () {
         clearInterval(timer);
         var target = new Date($('d').value);
         if (isNaN(target)) return say('—', 'Pick a date.');
         function tick() {
+          if (!box.isConnected || !document.getElementById('sheet').classList.contains('show')) return clearInterval(timer);
           var ms = target - Date.now();
           var past = ms < 0;
           ms = Math.abs(ms);
@@ -1011,15 +1021,6 @@
         }
         tick();
         timer = setInterval(tick, 1000);
-        /* The panel is replaced when another tool opens, so the interval has
-           to stop or it ticks forever against a dead element. */
-        var sheet = document.getElementById('sheet');
-        if (sheet) {
-          var stop = new MutationObserver(function () {
-            if (!document.getElementById('d')) { clearInterval(timer); stop.disconnect(); }
-          });
-          stop.observe(sheet, { childList: true, subtree: true });
-        }
       });
     });
 

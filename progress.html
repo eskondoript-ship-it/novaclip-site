@@ -301,7 +301,7 @@ h1 { animation: prIn .6s cubic-bezier(.2,.9,.3,1.15) both; }
 function renderProgress() {
   const pts = (typeof getPts === 'function') ? getPts() : 0;
   const big = document.getElementById('ptsbig');
-  if (big) big.textContent = pts.toLocaleString();
+  if (big) big.textContent = pts.toLocaleString(window.NC_LOCALE);
 
   // fill the bar against the next unreached quest
   let next = null;

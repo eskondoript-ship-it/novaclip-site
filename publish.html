@@ -799,8 +799,8 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       const d = new Date(q.at);
       const late = q.at < Date.now();
       return '<div class="qrow"><span class="when" style="' + (late ? 'color:var(--pink)' : '') + '">' +
-        d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' · ' +
-        d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) +
+        d.toLocaleDateString(window.NC_LOCALE, { day: 'numeric', month: 'short' }) + ' · ' +
+        d.toLocaleTimeString(window.NC_LOCALE, { hour: '2-digit', minute: '2-digit' }) +
         (late ? ' (due)' : '') + '</span>' +
         '<span class="ttl">' + esc(q.title || 'Untitled') + '</span>' +
         '<button data-c="' + i + '" title="Copy everything">⧉</button>' +

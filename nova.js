@@ -1343,7 +1343,15 @@ window.T = T;
 
 function tr(key) { return (T[key] && T[key][lang()]) || (T[key] && T[key].en) || ''; }
 function langInstruction() { return ' Reply ONLY in this language: ' + (LANGS[lang()] || 'English') + '. '; }
+/* For toLocaleString(): numbers in the language of the site, not of the phone
+   (a coin price of "2,000" beside "Rp 49.000" reads as two). Ordinary digits. */
+function ncLocale() {
+  const own = String(navigator.language || '');
+  return (own.slice(0, 2) === lang() && !/-u-/.test(own) ? own : lang()) + '-u-nu-latn';
+}
+window.NC_LOCALE = ncLocale();
 function applyLangText() {
+  window.NC_LOCALE = ncLocale();
   document.documentElement.lang = lang();
   /* ALWAYS ltr, AND A CLASS FOR THE REST.
      dir=rtl on <html> mirrors the entire document — the rail to the other
@@ -3971,8 +3979,8 @@ function ncPhrase() {
        The language picker's own options are the names of languages and the
        theme picker's are the names of themes, and neither set is a key in
        either table — checked, not assumed — so both are passed over untouched,
-       which is what the exclusion was protecting. A dropdown's value attribute
-       is never read here, so the page's own logic is unaffected either way. */
+       which is what the exclusion was protecting. An option without a value has
+       its words for one, so those are written down below before they change. */
     if (!p || p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE') continue;
     /* A NAME IS NOT A WORD. The logo is "Nova" and a coloured "Clip", and
        "Clip" on its own is in the dictionary — so in Portuguese the site
@@ -4009,6 +4017,7 @@ function ncPhrase() {
     if (val) {
       const lead = (raw.match(/^\s*/) || [''])[0];
       const tail = (raw.match(/\s*$/) || [''])[0];
+      if (p.nodeName === 'OPTION' && !p.hasAttribute('value')) p.setAttribute('value', p.value);
       n.nodeValue = lead + val + tail;
       ncSwapped.set(n, { en: key, as: val });
       /* REMEMBER WHAT IT SAID IN ENGLISH. Several editor add-ons find the
@@ -6527,7 +6536,7 @@ function ncAgo(ts) {
   if (hr < 24) return tr('ago_hour').replace('{n}', hr);
   const d = Math.round(hr / 24);
   if (d < 30) return tr('ago_day').replace('{n}', d);
-  return new Date(ts).toLocaleDateString();
+  return new Date(ts).toLocaleDateString(window.NC_LOCALE);
 }
 window.ncAgo = ncAgo;
 /* ===== PASTED-TWICE REPAIR =====
@@ -7089,7 +7098,7 @@ function ncProfile() {
          product's own name for them — but it is the label under a number
          somebody is reading, not a logo, and it was the last English word in
          the rail. data-t so a language switch repaints it without a reload. */
-      '<span class="ncfb"><b>' + getPts().toLocaleString() +
+      '<span class="ncfb"><b>' + getPts().toLocaleString(window.NC_LOCALE) +
       '</b><i data-t="ui_novacoins">' + tr('ui_novacoins') + '</i></span>';
   }
 
@@ -7296,7 +7305,7 @@ function ncProfile() {
     function drawShop() {
       if (!shop) return;
       const owned = ncAvatarsOwned(), bal = getPts();
-      if (balEl) balEl.textContent = tr('ui_av_tospend').replace('{n}', bal.toLocaleString() + ' \u{1FA99}');
+      if (balEl) balEl.textContent = tr('ui_av_tospend').replace('{n}', bal.toLocaleString(window.NC_LOCALE) + ' \u{1FA99}');
       const tiers = [1, 2, 3, 4, 5];
       shop.innerHTML = tiers.map(s => {
         const items = NC_AVATAR_SHOP.filter(x => x.s === s);
@@ -7304,7 +7313,7 @@ function ncProfile() {
         return '<div style="margin-top:9px">' +
           '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px">' +
             '<span style="color:#FFD36E;letter-spacing:2px">' + '★'.repeat(s) + '</span>' +
-            '<span style="color:#8A97B4">' + items[0].c.toLocaleString() + ' \u{1FA99}</span></div>' +
+            '<span style="color:#8A97B4">' + items[0].c.toLocaleString(window.NC_LOCALE) + ' \u{1FA99}</span></div>' +
           '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:7px">' +
           items.map(x => {
             const own = owned.indexOf(x.m) >= 0;
@@ -7329,7 +7338,7 @@ function ncProfile() {
              nothing to the person reading it. */
           buyBar.innerHTML = '<div style="font-size:12.5px;color:#EAF2FF">' +
             '<span style="color:#FFD36E;letter-spacing:2px">' + '\u2605'.repeat(row.s) + '</span> · ' +
-            ncEscape(tr('ui_av_short').replace('{n}', short.toLocaleString())) + '</div>';
+            ncEscape(tr('ui_av_short').replace('{n}', short.toLocaleString(window.NC_LOCALE))) + '</div>';
           return;
         }
         /* ONE CLICK BUYS IT. There was a confirm step under the grid, which
@@ -9587,7 +9596,7 @@ window.addEventListener('DOMContentLoaded', () => {
       '<button type="button" id="ncpx" style="flex:1;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer">Close</button></div></div>';
     document.body.appendChild(o);
     const $ = (id) => document.getElementById(id);
-    try { $('ncpuntil').textContent = new Date(st.until).toLocaleString(); } catch (e) {}
+    try { $('ncpuntil').textContent = new Date(st.until).toLocaleString(window.NC_LOCALE); } catch (e) {}
     $('ncpwhy').textContent = st.why || '';
     const asked = () => { $('ncpask').remove(); $('ncpsend').remove(); $('ncpsay').textContent = 'Sent. A moderator will read it.'; };
     if (st.appealed) asked();
@@ -11838,7 +11847,7 @@ window.ncSlang = function () {
     const ask = (act) => ncApi('/admin/name', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ owner: owner, username: name, act: act }) });
     try {
       const r = await ask('');
-      const made = new Date(r.at).toLocaleString();
+      const made = new Date(r.at).toLocaleString(window.NC_LOCALE);
       if (!r.held) { alert(r.username + ' is not on hold. Made or last changed: ' + made + '.'); return; }
       const what = (prompt(r.username + ' is on hold.\nMade or last changed: ' + made + '\n' + (r.others ? 'Another username on this account was confirmed.' : 'No other username on this account was confirmed.') +
         '\n\nType KEEP to let this name open the account, or REMOVE to delete the name (the account stays). Anything else changes nothing.') || '').trim().toLowerCase();
@@ -11864,7 +11873,7 @@ window.ncSlang = function () {
     try {
       const r = await ncApi('/admin/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ owner: owner, handle: handle, plan: plan, months: months }) });
-      alert('Done. ' + r.plan + ' is on that account ' + (r.until ? 'until ' + new Date(r.until).toLocaleDateString() : 'for good') + '. It appears the next time they open a page.');
+      alert('Done. ' + r.plan + ' is on that account ' + (r.until ? 'until ' + new Date(r.until).toLocaleDateString(window.NC_LOCALE) : 'for good') + '. It appears the next time they open a page.');
     } catch (e) { alert('That did not work: ' + ((e && e.message) || 'try again in a minute') + '.'); }
   }
 
@@ -11892,7 +11901,7 @@ window.ncSlang = function () {
       w.appendChild(say('p', got.reports ? got.reports + ' reports and appeals are waiting in Socials, under the moderator tools.' : 'No reports are waiting in Socials.', 'margin:0 0 12px;color:#B8C3DA'));
       got.messages.forEach((m) => {
         const c = document.createElement('div'); c.style.cssText = 'border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:14px;margin:0 0 12px;background:#11151f';
-        c.appendChild(say('b', ({ age: 'Wrong age', bug: 'Something is broken', unsafe: 'Something felt unsafe', account: 'Account' }[m.about] || 'Other') + ' \u00b7 ' + new Date(m.at).toLocaleString() + (m.page ? ' \u00b7 ' + m.page : '')));
+        c.appendChild(say('b', ({ age: 'Wrong age', bug: 'Something is broken', unsafe: 'Something felt unsafe', account: 'Account' }[m.about] || 'Other') + ' \u00b7 ' + new Date(m.at).toLocaleString(window.NC_LOCALE) + (m.page ? ' \u00b7 ' + m.page : '')));
         c.appendChild(say('p', m.text, 'white-space:pre-wrap;margin:8px 0;overflow-wrap:anywhere'));
         if (m.reply) { c.appendChild(say('p', 'Answer to: ' + m.reply, 'margin:0;color:#B8C3DA')); c.appendChild(btn('Answer by email', () => { location.href = 'mailto:' + encodeURIComponent(m.reply) + '?subject=' + encodeURIComponent('Your NovaClip report'); })); }
         if (m.about === 'age') c.appendChild(btn('Make an unlock link', () => { location.hash = 'nc-agepass'; }));
