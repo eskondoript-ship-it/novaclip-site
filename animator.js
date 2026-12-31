@@ -361,7 +361,8 @@
       '"instead":"<the closest motion this puppet CAN do>"}\n\n' +
       'Do not stretch a request to fit. Saying no accurately is more useful than a motion that ' +
       'ignores what was asked for. Interpret mood through the numbers: sad is slow with low ' +
-      'bounce and a forward lean, excited is fast with high bounce.';
+      'bounce and a forward lean, excited is fast with high bounce.' +
+      (typeof window.langInstruction === 'function' ? '\n' + window.langInstruction().trim() + ' That is for "why" and "instead". The JSON names and "base" stay in English.' : '');
 
     $('ncPaGo').onclick = async () => {
       const q = $('ncPaAsk').value.trim();

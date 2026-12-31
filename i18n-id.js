@@ -1719,6 +1719,8 @@
  "🚗 Vehicles": "🚗 Kendaraan",
  "Lessons you have": "Pelajaran yang kamu punya",
  "Put it back": "Pasang lagi",
+ "How long people watch is not public, so it is not here. Connect your channel under Analytics to see it.": "Berapa lama orang menonton tidak bersifat publik, jadi tidak ada di sini. Hubungkan channel-mu di Analitik untuk melihatnya.",
+ "Open Analytics": "Buka Analitik",
  "This channel has no public videos yet.": "Channel ini belum punya video publik.",
  "Since the channel began": "Sejak channel ini dibuat",
  "Above 100% means that people watched that part again.": "Di atas 100% berarti orang menonton ulang bagian itu.",

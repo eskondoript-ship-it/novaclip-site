@@ -71,11 +71,13 @@
     if (h) return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
     return m + ':' + String(s).padStart(2, '0');
   }
+  /* whole days, so 0 is today */
   function daysSince(iso) {
     var d = Date.parse(iso || '');
-    if (!d) return 0;
-    return Math.max(1, Math.round((Date.now() - d) / 86400000));
+    return d ? Math.max(0, Math.floor((Date.now() - d) / 86400000)) : 0;
   }
+  /* The site's language, for what is read here. The AI is asked in English. */
+  function inTheirs() { return typeof window.langInstruction === 'function' ? '\n\n' + window.langInstruction().trim() : ''; }
   function worker() { return window.NC_AI_WORKER_URL || ''; }
 
   function marks() {
@@ -219,7 +221,7 @@
       'already posted. Do not praise it and do not pad the answer.\n\n' +
       'Title: ' + v.title + '\n' +
       'Length: ' + clock(v.seconds) + '\n' +
-      'Posted: ' + daysSince(v.published) + ' days ago\n' +
+      'Posted: ' + (daysSince(v.published) ? daysSince(v.published) + ' days ago' : 'less than a day ago') + '\n' +
       'Views: ' + v.views + '\n' +
       'Likes: ' + v.likes + '\n' +
       (mine != null ? 'The creator marks it ' + mine + ' out of 10 themselves.\n' : '') +
@@ -229,11 +231,11 @@
       'need the video to judge.\n\n' +
       'Answer in exactly three short paragraphs, no headings:\n' +
       '1. What the title promises, and whether a stranger would understand it.\n' +
-      '2. One concrete change to the TITLE, written out as you would publish it.\n' +
+      '2. One concrete change to the TITLE, written out as you would publish it, in the language of the title above.\n' +
       '3. One thing to do differently on the next video.' +
       (mine != null && mine <= 5
         ? '\n\nThe creator rates this low. Take that seriously rather than arguing with it.'
-        : '');
+        : '') + inTheirs();
 
     window.ncAsk(prompt, { maxTokens: 700, temperature: 0.5 }).then(function (r) {
       S.notes[v.id] = (r && (r.text || r.err)) || t('st_post_noanswer', 'The AI did not answer. Try again.');
@@ -264,7 +266,7 @@
       '<span><b>' + big(v.views) + '</b> ' + esc(t('st_post_views', 'views')) + '</span>' +
       '<span><b>' + big(v.likes) + '</b> ' + esc(t('st_post_likes', 'likes')) + '</span>' +
       '<span>' + clock(v.seconds) + '</span>' +
-      '<span>' + days + ' ' + esc(t('st_post_days', 'days ago')) + '</span>'));
+      '<span>' + (days ? days + ' ' + esc(t('st_post_days', 'days ago')) : 'today') + '</span>'));
 
     /* The mark. Range plus a readable number, because a slider with no value is
        a control nobody trusts. */
@@ -384,12 +386,9 @@
     });
     list.forEach(function (v) { host.appendChild(card(v)); });
 
-    host.appendChild(el('div', 'ncpost-cant', t('st_post_cant',
-      '<b>What this cannot see.</b> Watch time, retention, impressions and click-through need ' +
-      'YouTube’s Analytics API and a sign-in this site does not ask for. Shorts are also ' +
-      'missing: the lookup drops anything under 45 seconds. So this is the public half of the ' +
-      'picture — enough to compare your own videos against each other, not enough to ' +
-      'explain why one of them worked.')));
+    host.appendChild(el('div', 'ncpost-cant',
+      '<b>What this cannot see.</b> <span>How long people watch is not public, so it is not here. ' +
+      'Connect your channel under Analytics to see it.</span> <a href="analytics.html" style="color:inherit;text-decoration:underline">Open Analytics</a>'));
   }
 
   /* -------------------------------------------------------------------------

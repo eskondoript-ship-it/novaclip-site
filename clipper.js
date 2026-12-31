@@ -368,7 +368,9 @@
       '"caption":"<a caption for the post, max 25 words>",' +
       '"hashtags":["<no # sign>","…up to 5"]}]}]}\n' +
       'start and end are seconds from the beginning of the video, as numbers.\n' +
-      'Order the clips inside each chapter by where they happen, not by score.';
+      'Order the clips inside each chapter by where they happen, not by score.' +
+      /* the hook is a quote, so it stays in the language it was said in */
+      (typeof window.langInstruction === 'function' ? '\n' + window.langInstruction().trim() + ' Keep the JSON names in English, and quote every hook exactly as it was said.' : '');
   }
 
   /* One pass. Resolves with the parsed object, or rejects with a sentence. */
