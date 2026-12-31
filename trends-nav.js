@@ -2293,7 +2293,7 @@
     var s = String(u || '').trim().replace(/^https?:\/\//i, ''), v;
     if ((v = s.match(/^(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]+)/i))) return 'youtube:' + v[1];
     var cut = s.replace(/#.*$/, '').split('?');
-    var q = (cut[1] || '').split('&').filter(function (x) { return x && !/^(utm_\w+|fbclid|gclid|igshid|mc_\w+|ref|feature|si)(=|$)/i.test(x); }).sort().join('&');
+    var q = (cut[1] || '').split('&').filter(function (x) { return x && !/^(utm\w*|fbclid|gclid|igshid|mc_\w+|ref|feature|si)(=|$)/i.test(x); }).sort().join('&');
     return cut[0].toLowerCase().replace(/^www\./, '').replace(/\/+$/, '') + (q ? '?' + q : '');
   }
   function forwards(u) { return /^https?:\/\/vertexaisearch\.cloud\.google\.com\//.test(u || ''); }
