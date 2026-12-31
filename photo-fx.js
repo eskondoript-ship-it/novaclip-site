@@ -641,32 +641,35 @@
       down: function (p) {
         var l = active(); if (!l || l.locked) { toast('That layer is locked'); return null; }
         push();
-        var doc = P.doc(), cx = ctxOf(l), R = Math.round(sized(healSize) / 2);
-        var x0 = clamp(p.x - R, 0, doc.w - 1), y0 = clamp(p.y - R, 0, doc.h - 1);
-        var w = Math.min(doc.w - x0, R * 2), h = Math.min(doc.h - y0, R * 2);
+        /* The colour comes from a band just outside the circle, never from the spot
+           itself. Inside, the spot is covered whole up to two thirds of the way and
+           fades out after that. The middle is where it was tapped, also at the edge
+           of the picture. It used to fade from the first pixel on: only the very
+           middle went and a dark ring stayed. */
+        var doc = P.doc(), cx = ctxOf(l), R = Math.max(2, Math.round(sized(healSize) / 2)), far = Math.ceil(R * 1.35) + 1;
+        var x0 = clamp(p.x - far, 0, doc.w - 1), y0 = clamp(p.y - far, 0, doc.h - 1);
+        var w = Math.min(doc.w, p.x + far + 1) - x0, h = Math.min(doc.h, p.y + far + 1) - y0;
         if (w < 3 || h < 3) return null;
-        var img = cx.getImageData(x0, y0, w, h), d = img.data;
-        /* average of the ring at the edge of the patch */
+        var img = cx.getImageData(x0, y0, w, h), d = img.data, x, y, k, off;
         var sr = 0, sg = 0, sb = 0, n = 0;
-        for (var y = 0; y < h; y++) {
-          for (var x = 0; x < w; x++) {
-            if (x > 1 && x < w - 2 && y > 1 && y < h - 2) continue;
-            var k = (y * w + x) * 4;
+        for (y = 0; y < h; y++) {
+          for (x = 0; x < w; x++) {
+            k = (y * w + x) * 4; off = Math.hypot(x0 + x - p.x, y0 + y - p.y);
+            if (off < R || off > far || !d[k + 3]) continue;
             sr += d[k]; sg += d[k + 1]; sb += d[k + 2]; n++;
           }
         }
         if (!n) return null;
         sr /= n; sg /= n; sb /= n;
-        var cxm = w / 2, cym = h / 2, max = Math.min(cxm, cym);
         for (y = 0; y < h; y++) {
           for (x = 0; x < w; x++) {
-            var dx = x - cxm, dy = y - cym;
-            var t = 1 - clamp(Math.sqrt(dx * dx + dy * dy) / max, 0, 1);
-            t = t * t;                       // soft edge, so the patch has no rim
-            var i = (y * w + x) * 4;
-            d[i] += (sr - d[i]) * t;
-            d[i + 1] += (sg - d[i + 1]) * t;
-            d[i + 2] += (sb - d[i + 2]) * t;
+            var t = clamp((R - Math.hypot(x0 + x - p.x, y0 + y - p.y)) / (R * 0.35), 0, 1);
+            if (!t) continue;
+            t = t * t * (3 - 2 * t);
+            k = (y * w + x) * 4;
+            d[k] += (sr - d[k]) * t;
+            d[k + 1] += (sg - d[k + 1]) * t;
+            d[k + 2] += (sb - d[k + 2]) * t;
           }
         }
         cx.putImageData(img, x0, y0);
