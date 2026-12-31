@@ -70,7 +70,7 @@ async function preview(name, e, plan) {
     if (s.n !== want || t !== x.title) bad.push(`   ${how} ${f}: shows ${s.n}, not ${want}; title ${t}, not ${x.title}`); };
   let looked = 0;
   for (const f of near) { check('exactly on', f, await read(f / FPS)); check('to the millisecond on', f, await read(Math.round(f / FPS * 1000) / 1000)); looked += 2; }
-  await p.waitForSelector('.ncframe-b'); await p.evaluate(() => window.__ncStore.getState().setPlayhead(0)); const next = p.locator('.ncframe-b').filter({ hasText: '\u25B6' });
+  await p.waitForSelector('.ncframe-b', { state: 'attached' }); await p.evaluate(() => window.__ncStore.getState().setPlayhead(0)); const next = p.locator('.ncframe-b').filter({ hasText: '\u25B6' });
   for (let f = 1; f <= 140; f++) { await next.evaluate((b) => b.click()); if (f % 10 === 0 || near.includes(f)) { check('stepped to', f, await read(null)); looked++; } }
   console.log(bad.length ? 'FAIL' : 'ok  ', name, `${looked} looked at, ${bad.length} wrong`); if (bad.length) console.log(bad.join('\n'));
   if (e.errs.length) console.log('   page errors:', e.errs.slice(0, 5));
