@@ -178,6 +178,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 <link rel='stylesheet' href='theme-teenverse.css'>
 </head>
 <body class='tv'>
+<script src='nc-wait.js'></script>
 <div class='sidebar'>
   <!-- nova.js builds the links; this is only the shell it fills -->
   <div class='themewrap'>
@@ -211,7 +212,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         <h2 id='feedTitle'>Everyone</h2>
         <p class='sub' id='feedSub'>Anyone on NovaClip can read this.</p>
         <label class='f' for='say'>Say something <span class='cnt' id='cSay'>0 / 400</span></label>
-        <textarea id='say' rows='3' maxlength='400' placeholder='Be someone people want in the group chat.'></textarea>
+        <textarea id='say' data-keep='post' rows='3' maxlength='400' placeholder='Be someone people want in the group chat.'></textarea>
         <div class='row'>
           <button class='go' id='postBtn'>Post</button>
           <select id='room' class='alt' style='padding:11px 14px;border-radius:30px'></select>
@@ -380,13 +381,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       return;
     }
     $('posts').innerHTML = posts.map(p => {
-      const ago = (() => {
-        const m = Math.round((Date.now() - p.at) / 60000);
-        if (m < 1) return 'just now';
-        if (m < 60) return m + ' min ago';
-        const h = Math.round(m / 60);
-        return h < 24 ? h + 'h ago' : Math.round(h / 24) + 'd ago';
-      })();
+      const ago = ncAgo(p.at);
       const face = '<span class="face">' + faceOf(p.face) + '</span>';
       return '<div class="post">' + face + '<div class="bd"><div class="hd">' +
         '<span class="nm">' + esc(p.name) + '</span>' +
@@ -433,7 +428,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     say('postSay', 'wait', 'Posting…', '');
     try {
       const here = room, out = await api('/post', { room: here, text: text });
-      $('say').value = ''; $('cSay').textContent = '0 / 400';
+      $('say').value = ''; $('cSay').textContent = '0 / 400'; ncDraftDone('post');
       say('postSay', 'yes', 'Posted', '');
       if (here === room) drawPosts(out.posts);
       if (window.addPts) addPts(2);

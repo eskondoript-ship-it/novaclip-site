@@ -114,7 +114,7 @@ html[data-theme="light"] .note, html[data-theme="light"] a.back { color:#54697f;
     </select>
 
     <label for='detail'>What happened?</label>
-    <textarea id='detail' placeholder='As much or as little as you like. If something broke, what were you doing just before?'></textarea>
+    <textarea id='detail' data-keep='report' placeholder='As much or as little as you like. If something broke, what were you doing just before?'></textarea>
     <p class='note' id='count' style='margin:4px 0 0'></p>
 
     <button type='button' id='expnote' hidden style='background:none;border:1px solid currentColor;color:inherit'>Add the technical note about my last video export</button>
@@ -190,7 +190,7 @@ var NC_REPORT_TO = 'novacliptools@gmail.com';
     ncApi('/message', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ about: kind, text: detail, reply: reply, page: from }) }).then(function (r) {
       tell('Sent. Thank you for telling us.' + (reply ? ' We will answer at ' + reply + '.' : ''));
-      $('detail').value = ''; count();
+      $('detail').value = ''; count(); if (window.ncDraftDone) ncDraftDone('report');
       if (r.care && window.ncCareShow) ncCareShow(r.care.lang, r.care.text);
     }).catch(function (e) {
       tell(e.status && e.status < 500 ? (e.message + (e.detail ? ': ' + e.detail : '') + '.')

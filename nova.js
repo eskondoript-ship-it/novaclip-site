@@ -1395,6 +1395,10 @@ function applyLangText() {
     const v = tr(el.dataset.tph);
     if (v && el.placeholder !== v) el.placeholder = v;
   });
+  [['data-t-title', 'title'], ['data-t-aria', 'aria-label']].forEach(([from, to]) => document.querySelectorAll('[' + from + ']').forEach(el => {
+    const v = tr(el.getAttribute(from));
+    if (v && el.getAttribute(to) !== v) el.setAttribute(to, v);
+  }));
   ncPhrase();
   /* Safe to drive from the observer now that both passes stamp what they
      wrote: a second run over an already-translated page writes nothing, so it
@@ -3503,7 +3507,7 @@ function ncBuildThemeSwitch() {
   const row = document.createElement('div');
   row.className = 'nc-themerow';
   row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', tr('theme'));
+  row.setAttribute('aria-label', tr('theme')); row.setAttribute('data-t-aria', 'theme');
 
   const pref = ncThemePref();
   ['light', 'system', 'dark'].forEach(k => {
@@ -3512,8 +3516,8 @@ function ncBuildThemeSwitch() {
     b.className = 'nc-themebtn' + (k === pref ? ' on' : '');
     b.dataset.theme = k;
     b.setAttribute('aria-pressed', String(k === pref));
-    b.setAttribute('title', tr('theme_' + k));
-    b.setAttribute('aria-label', tr('theme_' + k));
+    b.setAttribute('title', tr('theme_' + k)); b.setAttribute('data-t-title', 'theme_' + k);
+    b.setAttribute('aria-label', tr('theme_' + k)); b.setAttribute('data-t-aria', 'theme_' + k);
     b.innerHTML = NC_THEME_ICONS[k];
     b.addEventListener('click', () => ncSetTheme(k));
     row.appendChild(b);
@@ -3534,7 +3538,7 @@ function ncBuildThemeSwitch() {
      so all twelve were dark themes whether or not you read on a white page. */
   const skinSel = document.createElement('select');
   skinSel.id = 'nc-skinpick';
-  skinSel.setAttribute('aria-label', tr('ui_skin_none'));
+  skinSel.setAttribute('aria-label', tr('ui_skin_none')); skinSel.setAttribute('data-t-aria', 'ui_skin_none');
   const skinOn = ncSkinPref();
   /* data-t on every option, not only the first, so switching language relabels
      the whole list in place. The names come from the table as skin_<id>; the
@@ -5125,7 +5129,15 @@ function ncStreakState() {
   var n = 0;
   var k = head;
   /* The log keeps NC_ST_KEEP days, so the walk ends there at the latest. */
-  while (k && ncStrkDone(k) && n < NC_ST_KEEP + 1) { n++; k = ncStrkPrev(k); }
+  var from = '';
+  while (k && ncStrkDone(k) && n < NC_ST_KEEP + 1) { n++; from = k; k = ncStrkPrev(k); }
+  /* Past that, the first day of the run is written down: the number stood still
+     at 120. It counts on only while every day that is kept belongs to the run. */
+  if (n >= NC_ST_KEEP && r.from && r.from < from) {
+    var a = r.from.split('-'), b = head.split('-');
+    n = Math.round((Date.UTC(+b[0], b[1] - 1, +b[2]) - Date.UTC(+a[0], a[1] - 1, +a[2])) / 864e5) + 1;
+    from = r.from;
+  }
   /* The longest run ever held. Taken from the log as well as from the stored
      figure, and not only from the stored one, because a run that ended while
      the stored figure was never written — the site not open on the day it
@@ -5133,7 +5145,7 @@ function ncStreakState() {
      log can see. The higher of the two is written back, so a run older than
      the log's retention is not forgotten once it scrolls off. */
   var best = Math.max(r.best, n, ncStrkBest());
-  if (best !== r.best) { r.best = best; try { localStorage.setItem(NC_STRK_KEY, JSON.stringify(r)); } catch (e) {} }
+  if (best !== r.best || from !== (r.from || '')) { r.best = best; r.from = from; try { localStorage.setItem(NC_STRK_KEY, JSON.stringify(r)); } catch (e) {} }
   return {
     n: n,                                   /* 0 once the chain is broken */
     best: best,
@@ -5672,7 +5684,7 @@ window.ncParentSet = function () {
    when they return: put aside and not deleted, because the footage of a
    project exists nowhere but here. */
 function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
-const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|courses|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|studio_drafts|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|days|earn_log|points|pts_by|name|avatar_url|proj_)/;
+const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|courses|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|studio_drafts|draft_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|days|earn_log|points|pts_by|name|avatar_url|proj_)/;
 function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
 function ncSwitchTo(code) {
   try {
@@ -5700,6 +5712,7 @@ function ncSwitchTo(code) {
       localStorage.setItem('nc_data_of', next);
     } else localStorage.removeItem('nc_data_of');
     try { sessionStorage.removeItem('nc_pulled_at'); } catch (e) {}
+    if (window.ncDraftDone) window.ncDraftDone();
   } catch (e) {} finally { ncStamping = true; }
 }
 window.ncSwitchTo = ncSwitchTo;
@@ -6457,7 +6470,8 @@ function refreshPanels() {
    Everything goes through ncEscape. It is the reader's own text, but
    parent.html renders this same store for somebody else, and an answer written
    to look like markup would run on their page. */
-function ncRenderHist(el) {
+function ncRenderHist(el, most) {
+  most = most || 60;
   ncHistCSS();
   let h = {};
   try { h = JSON.parse(localStorage.getItem('nc_history') || '{}') || {}; } catch (e) {}
@@ -6473,13 +6487,16 @@ function ncRenderHist(el) {
   el.innerHTML =
     '<p class="nc-hist-count">' + tr('hist_count').replace('{n}', rows.length) +
     ' <button type="button" class="nc-hist-clear">' + tr('hist_clear') + '</button></p>' +
-    rows.slice(0, 60).map((r) =>
+    rows.slice(0, most).map((r) =>
       '<div class="nc-hist-row">' +
         '<div class="nc-hist-meta">' + ncEscape(r.where) +
           (r.at ? ' <span>' + ncEscape(ncAgo(r.at)) + '</span>' : '') + '</div>' +
         '<div class="nc-hist-q">' + ncEscape(r.q) + '</div>' +
         (r.a ? '<div class="nc-hist-a">' + ncEscape(r.a) + '</div>' : '') +
-      '</div>').join('');
+      '</div>').join('') +
+    (rows.length > most ? '<p><button type="button" class="nc-hist-clear nc-hist-more">Show more</button></p>' : '');
+  const more = el.querySelector('.nc-hist-more');
+  if (more) more.addEventListener('click', function () { ncRenderHist(el, most + 60); });
   const clear = el.querySelector('.nc-hist-clear');
   if (clear) clear.addEventListener('click', function () {
     if (!confirm(tr('hist_clear_sure'))) return;
@@ -7116,8 +7133,8 @@ function ncProfile() {
       const y = JSON.parse(localStorage.getItem('nc_yt') || 'null');
       if (y && y.channel) channel = String(y.channel);
     } catch (e) {}
-    box.innerHTML = face + '<span class="ncfb"><b>' +
-      (ncName() ? ncName().replace(/[<>&"']/g, '') : tr('ui_set_name')) + '</b><i>' +
+    box.innerHTML = face + '<span class="ncfb"><b' + (ncName() ? '' : ' data-t="ui_set_name"') + '>' +
+      (ncName() ? ncName().replace(/[<>&"']/g, '') : tr('ui_set_name')) + '</b><i' + (channel ? '' : ' data-t="ui_creator"') + '>' +
       (channel ? channel.replace(/[<>&"']/g, '') : tr('ui_creator')) + '</i></span>';
   }
 
@@ -11384,7 +11401,8 @@ function ncHeroAvatar() {
        rather than a pill that grows into three lines of small print. */
     a.title = st.n ? tr('ui_st_now').replace('{n}', st.n) + ' · ' +
       tr('ui_st_today').replace('{m}', mins) : tr('ui_st_zero');
-    a.lastChild.style.cssText += ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    /* With no streak the sentence is what to do, so it is shown whole, on two lines. */
+    a.lastChild.style.cssText += st.n ? ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis' : ';line-height:1.35';
   }
 
   box.onclick = () => { if (typeof window.ncOpenProfile === 'function') window.ncOpenProfile(); };
@@ -12548,7 +12566,9 @@ window.ncSlang = function () {
     /* Why somebody would press it, and the reassurance that stops them not
        pressing it. The editor saves every eight seconds, so "reload" costs
        nothing — and a pill that does not say so gets dismissed forever. */
-    msg.textContent = 'A new version of NovaClip is ready. Your project is saved.';
+    /* True in the Editor only. Elsewhere this shows because something was typed. */
+    msg.textContent = ncPagePath().split('/').pop() === 'editor.html' ? 'A new version of NovaClip is ready. Your project is saved.'
+      : 'A new version is ready. Copy or save what you are working on first, then reload.';
     var go = document.createElement('button');
     go.type = 'button';
     go.textContent = 'Reload';
@@ -12567,6 +12587,71 @@ window.ncSlang = function () {
   }
 })();
 
+
+/* ============================================================================
+   DRAFTS — what is typed survives a tab that a phone with little memory drops
+   ============================================================================
+   A box says data-keep="name". What is in it is kept as nc_draft_<name> for
+   this tab, two hours at most, and put back when the page opens with the box
+   empty. data-keep-days="7" keeps it on the device too, for long texts, and
+   only for somebody who is signed in: it carries the mark of that account, is
+   shown to nobody else, and is put aside with the rest of their things when
+   they sign out. Never on a password, a PIN, a code or the parent's page. */
+(function () {
+  const NAME = 'nc_draft_';
+  const boxes = function () { return document.querySelectorAll('[data-keep]'); };
+  const whose = function () { try { return localStorage.getItem('nc_data_of') || ''; } catch (e) { return ''; } };
+  function keep(b) {
+    const k = NAME + b.dataset.keep, v = b.value, days = +b.dataset.keepDays || 0;
+    try {
+      if (!v.trim()) { sessionStorage.removeItem(k); localStorage.removeItem(k); return; }
+      const it = JSON.stringify({ v: v, of: whose(), at: Date.now() });
+      sessionStorage.setItem(k, it);
+      if (days && whose()) localStorage.setItem(k, it);
+    } catch (e) { /* a full or closed storage: the text is still in the box */ }
+  }
+  function kept(store, k, ms) {
+    try {
+      const d = JSON.parse(store.getItem(k) || 'null');
+      if (!d) return '';
+      if (d.of === whose() && Date.now() - d.at < ms) return String(d.v || '');
+      store.removeItem(k);
+    } catch (e) {}
+    return '';
+  }
+  function putBack() {
+    boxes().forEach(function (b) {
+      if (b.value) return;
+      const k = NAME + b.dataset.keep, days = +b.dataset.keepDays || 0;
+      const v = kept(sessionStorage, k, 72e5) || (days && whose() ? kept(localStorage, k, days * 864e5) : '');
+      if (!v) return;
+      b.value = v;
+      b.dispatchEvent(new Event('input', { bubbles: true }));     /* counters, and what hangs on them */
+    });
+  }
+  const wait = {};
+  document.addEventListener('input', function (e) {
+    const b = e.target;
+    if (!b || !b.dataset || !b.dataset.keep) return;
+    clearTimeout(wait[b.dataset.keep]);
+    wait[b.dataset.keep] = setTimeout(function () { keep(b); }, 400);
+  });
+  /* The last chance before the tab is dropped, and the way out for text that
+     the page itself put in a box or took away. */
+  let off = false;
+  const all = function () { if (!off) boxes().forEach(keep); };
+  document.addEventListener('visibilitychange', function () { if (document.hidden) all(); });
+  addEventListener('pagehide', all);
+  /* After sending: ncDraftDone('post'). Without a name, at sign-out: every one. */
+  window.ncDraftDone = function (name) {
+    try {
+      if (name) { clearTimeout(wait[name]); sessionStorage.removeItem(NAME + name); localStorage.removeItem(NAME + name); return; }
+      off = true;
+      Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf(NAME) === 0) sessionStorage.removeItem(k); });
+    } catch (e) {}
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', putBack); else putBack();
+})();
 
 /* ============================================================================
    PAIRED PAGES — one rail entry, two tabs

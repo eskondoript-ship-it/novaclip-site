@@ -377,11 +377,11 @@ html[data-theme="light"] .ac-wrap .grad { background-image: linear-gradient(90de
     <div class='card' id='makecard' hidden>
       <div class='field'>
         <label data-t='ac_t_title'>What does this teach? Say it the way somebody would search for it</label>
-        <input id='t-title' maxlength='70' placeholder='Cut to the beat without counting frames'>
+        <input id='t-title' data-keep='lesson-title' data-keep-days='7' maxlength='70' placeholder='Cut to the beat without counting frames'>
       </div>
       <div class='field'>
         <label data-t='ac_t_blurb'>One line about what they get</label>
-        <input id='t-blurb' maxlength='160' placeholder='The three-step way I cut all my gaming edits'>
+        <input id='t-blurb' data-keep='lesson-line' data-keep-days='7' maxlength='160' placeholder='The three-step way I cut all my gaming edits'>
       </div>
       <!-- THE DESCRIPTION, WHICH IS WHAT ANYBODY ACTUALLY READS BEFORE PAYING.
            Before this field existed the preview was the first 220 characters
@@ -389,7 +389,7 @@ html[data-theme="light"] .ac-wrap .grad { background-image: linear-gradient(90de
            the thing being sold. -->
       <div class='field'>
         <label data-t='ac_t_desc'>What is inside it. Everybody can read this part &mdash; it is what sells it.</label>
-        <textarea id='t-desc' maxlength='1200' style='min-height:110px'
+        <textarea id='t-desc' data-keep='lesson-about' data-keep-days='7' maxlength='1200' style='min-height:110px'
           placeholder='Three steps, the four shortcuts I use for all of it, and the two mistakes that cost me a year.'></textarea>
       </div>
       <div class='two'>
@@ -421,7 +421,7 @@ html[data-theme="light"] .ac-wrap .grad { background-image: linear-gradient(90de
       </div>
       <div class='field'>
         <label data-t='ac_t_body'>The lesson itself. Steps, in order, in your own words.</label>
-        <textarea id='t-body' maxlength='6000'></textarea>
+        <textarea id='t-body' data-keep='lesson' data-keep-days='7' maxlength='6000'></textarea>
       </div>
       <button class='go' id='publish' data-t='ac_publish'>Put it up</button>
       <div class='out' id='t-out'></div>

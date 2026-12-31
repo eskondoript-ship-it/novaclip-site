@@ -490,6 +490,7 @@
     }).then(function (r) {
       out.innerHTML = '<p class="muted">Up on the shelf.' + (r.note ? ' ' + esc(r.note) + '.' : '') + '</p>';
       $('t-title').value = ''; $('t-blurb').value = ''; $('t-desc').value = ''; $('t-body').value = '';
+      if (window.ncDraftDone) ['lesson-title', 'lesson-line', 'lesson-about', 'lesson'].forEach(window.ncDraftDone);
       mine(); shelf();
     }).catch(function (e) { out.innerHTML = why(e); });
   }
