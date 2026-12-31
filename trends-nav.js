@@ -2116,12 +2116,12 @@
       back.className = 'nc-modal-backdrop';
       var badge = BADGES[String(it.badge || '').toLowerCase()] ? String(it.badge).toLowerCase() : 'rising';
       back.innerHTML =
-        '<div class="nc-modal" role="dialog" aria-modal="true">' +
+        '<div class="nc-modal" role="dialog" aria-modal="true" aria-labelledby="ncxModalName">' +
           '<button type="button" class="nc-btn nc-btn-icon nc-modal-close" aria-label="' +
             esc(tr('ts_close')) + '">&times;</button>' +
           '<div class="nc-modal-head">' +
             '<span class="nc-trend-emoji">' + esc(it.emoji || '📈') + '</span>' +
-            '<div><div class="nc-modal-title">' + esc(it.name || '') + '</div>' +
+            '<div><div class="nc-modal-title" id="ncxModalName">' + esc(it.name || '') + '</div>' +
               '<div class="nc-trend-category">' + esc(it.category || '') + '</div></div>' +
             '<span class="nc-badge nc-badge-' + badge + '">' + esc(tr('ts_b_' + badge) || badge) + '</span>' +
           '</div>' +
@@ -2152,11 +2152,30 @@
               esc(tr('st_copy')) + '</button>' +
           '</div>' +
         '</div>';
+      var from = document.activeElement;
       document.body.appendChild(back);
 
-      function shut() { if (back.parentNode) back.remove(); document.removeEventListener('keydown', esc2); }
-      function esc2(e) { if (e.key === 'Escape') shut(); }
+      /* The phone's Back button closes the window, so the window is a step in
+         the history: same address, and the state the app keeps there with it. */
+      try { history.pushState(Object.assign({}, history.state, { ncxModal: 1 }), ''); } catch (e) {}
+      function gone() {
+        if (back.parentNode) back.remove();
+        document.removeEventListener('keydown', esc2);
+        window.removeEventListener('popstate', gone);
+        try { if (from && from.isConnected) from.focus({ preventScroll: true }); } catch (e) {}
+      }
+      function shut() { gone(); if (history.state && history.state.ncxModal) history.back(); }
+      function esc2(e) {
+        if (e.key === 'Escape') return shut();
+        if (e.key !== 'Tab') return;
+        var all = back.querySelectorAll('button,a[href]'), end = e.shiftKey ? all[0] : all[all.length - 1];
+        if (document.activeElement !== end && back.contains(document.activeElement)) return;
+        e.preventDefault();
+        all[e.shiftKey ? all.length - 1 : 0].focus();
+      }
       document.addEventListener('keydown', esc2);
+      window.addEventListener('popstate', gone);
+      back.querySelector('.nc-modal-close').focus({ preventScroll: true });
       back.addEventListener('click', function (e) { if (e.target === back) shut(); });
       back.querySelector('.nc-modal-close').addEventListener('click', shut);
       back.querySelectorAll('[data-go]').forEach(function (b) {
@@ -2170,9 +2189,11 @@
             return;
           }
           handSeed(it.name, to === 'ideas' ? 'ideas' : 'scripts');
-          shut();
+          gone();
           var h = host(); if (h) h.dataset.view = '';
-          location.hash = to === 'ideas' ? '/ideas' : '/scripts';
+          /* In the place of the window's own step, so Back from there is here. */
+          if (history.state && history.state.ncxModal) location.replace(to === 'ideas' ? '#/ideas' : '#/scripts');
+          else location.hash = to === 'ideas' ? '/ideas' : '/scripts';
         });
       });
     }
@@ -3423,6 +3444,7 @@
   /* ==========================================================================
      THE ROUTER
      ========================================================================== */
+  var routed = null;   // the panel drawn last: the same one again keeps its place on the page
   function route() {
     var h = hash();
 
@@ -3483,7 +3505,7 @@
       else studioPanel(box);
       /* A panel opened from halfway down the trends list should start at the
          top of itself, not wherever the last screen was scrolled to. */
-      try { main.scrollTop = 0; window.scrollTo(0, 0); } catch (e) {}
+      try { if (routed !== h) { main.scrollTop = 0; window.scrollTo(0, 0); } } catch (e) {}
     } else {
       /* Hidden, NOT reset. Clearing dataset.view here made every panel rebuild
          itself on the way back: a script you had typed, a thumbnail you had
@@ -3500,6 +3522,7 @@
       tabStrip(h, main, box);
       if (page) page.style.display = '';
     }
+    routed = h;
     markActive();
   }
 
