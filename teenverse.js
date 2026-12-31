@@ -430,6 +430,15 @@
     );
   }
 
+  /* An answer that did not come is not an empty community. */
+  function failBar() {
+    return !S_.fail ? '' : "<div class='tv-empty' role='status'><p>" + esc(S_.fail === true ? L('Could not load the posts.', 'Postingan tidak bisa dimuat.') : S_.fail) + '</p>' +
+      "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-again='1'><span>" + L('Try again', 'Coba lagi') + '</span></button></div>';
+  }
+  function noneFound() {
+    return "<div class='tv-empty'><h3>" + L('Nothing found', 'Tidak ada yang cocok') + "</h3><p>" + L('Nothing found for', 'Tidak ada hasil untuk') + " <b translate='no'>" + esc(S_.q) + '</b>.</p>' +
+      "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-clear='1'><span>" + L('Clear the search', 'Hapus pencarian') + '</span></button></div>';
+  }
   function viewFeed() {
     var name = myName() || 'creator';
     var list = visible();
@@ -460,8 +469,13 @@
             "<button type='button' data-sort='saved' aria-selected='" + (S_.sort === 'saved') + "'>" +
               I.heart + '<span>' + L('Saved', 'Tersimpan') + '</span></button>' +
           '</div>' +
+          failBar() +
           (list.length
             ? list.map(postCard).join('')
+            : S_.fail ? '' : server() && !S_.got ? "<div class='tv-empty'><p>" + L('Loading the posts…', 'Memuat postingan…') + '</p></div>'
+            : S_.q ? noneFound()
+            : S_.sort === 'saved' ? "<div class='tv-empty'><h3>" + L('Nothing saved yet', 'Belum ada yang disimpan') + '</h3><p>' +
+                L('Press the heart under a post to keep it here. Only you see what you saved.', 'Tekan hati di bawah postingan untuk menyimpannya di sini. Hanya kamu yang melihat apa yang kamu simpan.') + '</p></div>'
             : "<div class='tv-empty'><h3>Nothing here yet</h3>" +
               '<p>' + (server()
                 ? 'No posts in this channel. Be the first — that is genuinely how every one of ' +
@@ -985,16 +999,18 @@
   function loadHidden() { return Promise.resolve(); }
 
   function load() {
-    S_.posts = ls('nc_tv_posts', []);
-    if (!server()) { render(); return; }
-    Promise.all([
+    if (!server()) { S_.posts = ls('nc_tv_posts', []); render(); return Promise.resolve(); }
+    return Promise.all([
       (myKey() ? api('/feed', { key: myKey(), code: myCode(), room: 'main' }) : api('/feed')).catch(function () { return null; }),
       api('/groups', { key: myKey(), code: myCode() }).catch(function () { return null; }),
       loadHidden()
     ]).then(function (r) {
       var feed = r[0], groups = r[1];
       if (feed && feed.error === 'parent_off' && window.ncNotPosted) ncNotPosted(feed);
+      if (feed && feed.error === 'parent_off') S_.posts = [];
+      S_.fail = !(feed && Array.isArray(feed.posts)) && ((feed && feed.error && whyOf(feed)) || true);
       if (feed && Array.isArray(feed.posts)) {
+        S_.got = true;
         S_.posts = feed.posts.map(function (p) {
           var t = String(p.text || '').split('\n\n');
           return { id: p.id, name: p.name, title: t.length > 1 ? t[0] : '',
@@ -1047,6 +1063,12 @@
     });
     [].forEach.call(m.querySelectorAll('[data-tag]'), function (b) {
       b.onclick = function () { S_.q = b.getAttribute('data-tag'); $('tvQ').value = S_.q; render(); };
+    });
+    [].forEach.call(m.querySelectorAll('[data-again]'), function (b) {
+      b.onclick = function () { b.disabled = true; load(); };
+    });
+    [].forEach.call(m.querySelectorAll('[data-clear]'), function (b) {
+      b.onclick = function () { clearSearch(); render(); };
     });
     [].forEach.call(m.querySelectorAll('[data-goto]'), function (b) {
       b.onclick = function () { go(b.getAttribute('data-goto')); };
