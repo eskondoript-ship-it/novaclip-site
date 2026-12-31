@@ -266,7 +266,7 @@
       H + '#ncprobadge{display:none}' + H + '#ncOwnerBadge{top:auto !important;bottom:4px !important;left:44px !important}' + (window.NC_EMBED ? H + '#ncOwnerBadge{display:none}' : ''),
 
       /* the picture-shape button showed through the project settings */
-      H + '#ncAR{z-index:30 !important}',
+      H + '#ncAR{z-index:29 !important}',
 
       /* ---- top bar ------------------------------------------------------- */
       H + hd + '{grid-row:1;height:56px;background:none !important;border:0 !important;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0 12px 0 17px;gap:0;overflow:visible;box-shadow:none;position:relative}',

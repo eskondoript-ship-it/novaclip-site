@@ -186,6 +186,7 @@
         'opacity:0;transform:translateY(-8px) scale(.98);',
         'transition:opacity .28s ease,transform .32s cubic-bezier(.2,.9,.3,1.1)}',
       '.nca.on{opacity:1;transform:none}',
+      '.nca.nca-up{z-index:99995}',
       /* Out of the way while a menu is open — see watchMenus(). Not display:none:
          it keeps the same transition the card opens with, so it slides out and
          back rather than blinking, and it is still the same element when the
@@ -398,7 +399,7 @@
      lies over this card's own layer, so Ask Nova in the editor there opened a
      card nobody could see. The timer's card stays below: it must not land on
      somebody's edit. */
-  function open(auto) { show(auto); if (el && !auto) el.style.zIndex = '99995'; }
+  function open(auto) { show(auto); if (el && !auto) el.classList.add('nca-up'); }
   function show(auto) {
     if (el) {
       /* Already on screen because the timer put it there. A press is still a
