@@ -361,8 +361,10 @@
           "<div class='r'>" +
           "<button class='tv-act" + (open ? ' on' : '') + "' type='button' data-rp='" + esc(p.id) + "' aria-expanded='" + open + "'>" +
             I.msg + '<span>' + (nReplies ? L('Replies (', 'Balasan (') + nReplies + ')' : L('Reply', 'Balas')) + '</span></button>' +
-          "<button class='tv-act' type='button' data-flag='" + esc(p.id) + "' title='Report'>" +
-            I.flag + '<span>Report</span></button>' +
+          /* What somebody put up they can take down, here too: it is the same post as on Community. */
+          (p.mine ? "<button class='tv-act' type='button' data-pdel='" + esc(p.id) + "'>" + I.x + '<span>' + L('Delete', 'Hapus') + '</span></button>'
+            : "<button class='tv-act' type='button' data-flag='" + esc(p.id) + "' title='Report'>" +
+            I.flag + '<span>Report</span></button>') +
           '</div>' +
           '</div>' +
           (open ? thread(p) : '') +
@@ -977,6 +979,9 @@
     [].forEach.call(m.querySelectorAll('[data-flag]'), function (b) {
       b.onclick = function () { report(b.getAttribute('data-flag')); };
     });
+    [].forEach.call(m.querySelectorAll('[data-pdel]'), function (b) {
+      b.onclick = function () { deletePost(b.getAttribute('data-pdel')); };
+    });
     /* replies */
     [].forEach.call(m.querySelectorAll('[data-rp]'), function (b) {
       b.onclick = function () {
@@ -1127,6 +1132,17 @@
         render();
         refocus("[data-rp='" + id + "']");
       }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+  }
+
+  function deletePost(id) {
+    var p = S_.posts.filter(function (x) { return String(x.id) === id; })[0], n = p ? (p.replies || []).length : 0;
+    if (!confirm(L('Delete your post?', 'Hapus postinganmu?') + (n ? '\n\n' + L('The replies under it go too (', 'Balasan di bawahnya ikut terhapus (') + n + ').' : ''))) return;
+    api('/post/delete', { key: myKey(), code: myCode(), room: 'main', id: id }).then(function (r) {
+      if (r.error) return toast(whyOf(r), 'error');
+      S_.posts = S_.posts.filter(function (x) { return String(x.id) !== id; });
+      toast(L('Deleted.', 'Terhapus.'), 'success');
+      render(); load();
+    }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
   }
 
   function report(id, reply) {

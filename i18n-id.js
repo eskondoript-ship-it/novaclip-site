@@ -677,7 +677,7 @@
  "Hide": "Sembunyikan",
  "Dismiss": "Abaikan",
  "You are not in that group any more.": "Kamu sudah tidak ada di grup itu.",
- "This is the feed everybody can read.": "Ini kabar yang bisa dibaca semua orang.",
+ "This is the feed everybody can read.": "Ini feed yang bisa dibaca semua orang.",
  "Pause the author": "Jeda penulisnya",
  "Hide the sidebar": "Sembunyikan sidebar",
  "Highlight glow": "Cahaya sorotan",
