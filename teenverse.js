@@ -461,6 +461,7 @@
     );
   }
 
+  function people(c) { var n = c.members || 1; return L(n + (n === 1 ? ' member' : ' members'), n + ' anggota'); }
   function widgetClubs() {
     return "<div class='tv-widget'><div class='hd'>" + I.users + '<h3>Active clubs</h3></div>' +
       "<div class='in'>" + (S_.clubs.length
@@ -471,7 +472,7 @@
               "<span style='font-size:22px;padding:4px;background:#000;border-radius:8px;" +
               "border:1px solid var(--tv-n800)'>" + (c.icon || '🎯') + '</span>' +
               "<span><b style='display:block;font-size:13px;color:var(--tv-ink)'>" + esc(c.name) + '</b>' +
-              "<span class='tv-mono'>" + (c.members || 1) + ' members</span></span></button>';
+              "<span class='tv-mono'>" + people(c) + '</span></span></button>';
           }).join('')
         : "<p class='none'>No clubs yet. Start one from the Clubs tab.</p>") + '</div></div>';
   }
@@ -526,8 +527,10 @@
         'font-size:clamp(1.5rem,3.6vw,2.25rem);color:var(--tv-ink);letter-spacing:-.02em">Clubs</h1>' +
         "<p style='font-size:13px;color:var(--tv-n400);margin:4px 0 0'>Small groups with their own " +
         'feed. Join one, or start the one that should exist.</p></div>' +
+        "<div style='display:flex;gap:10px;flex-wrap:wrap'><button class='tv-btn tv-btn-ghost tv-skew6' id='tvJoinClub' type='button'>" +
+        '<span>' + L('I have a code', 'Aku punya kode') + '</span></button>' +
         "<button class='tv-btn tv-btn-green tv-skew6' id='tvNewClub' type='button'>" +
-        '<span>' + I.plus + '</span><span>Start a club</span></button>' +
+        '<span>' + I.plus + '</span><span>' + L('Start a club', 'Buat klub') + '</span></button></div>' +
       '</div>' +
       (S_.clubs.length
         ? "<div style='display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))'>" +
@@ -537,9 +540,11 @@
               "<span style='font-size:30px'>" + (c.icon || '🎯') + '</span>' +
               "<div><h3 style='font-family:var(--tv-head);font-weight:900;text-transform:uppercase;" +
               "font-size:15px;color:var(--tv-ink)'>" + esc(c.name) + '</h3>' +
-              "<span class='tv-mono'>" + (c.members || 1) + ' members</span></div></div>' +
+              "<span class='tv-mono'>" + people(c) + '</span></div></div>' +
+              /* The code is the only way in, and this page never showed it. */
               "<p style='font-size:13px;color:var(--tv-n300);line-height:1.6;margin:0 0 14px'>" +
-              esc(c.about || 'No description yet.') + '</p>' +
+              L('Code to join:', 'Kode untuk bergabung:') + " <b translate='no' style='font-family:var(--tv-mono)'>" + esc(c.code || c.id || '') + '</b> ' +
+              "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-copy='" + esc(c.code || c.id || '') + "'><span>" + L('Copy', 'Salin') + '</span></button></p>' +
               "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-join='" +
               esc(c.id || c.name) + "'><span>Open</span></button></div>";
           }).join('') + '</div>'
@@ -1090,6 +1095,13 @@
     var ab = $('tvAskBtn'); if (ab) ab.onclick = function () { openCreate('advice'); };
     var s2 = $('tvSafeBtn2'); if (s2) s2.onclick = openSafety;
     var nc = $('tvNewClub'); if (nc) nc.onclick = newClub;
+    var jc = $('tvJoinClub'); if (jc) jc.onclick = joinClub;
+    [].forEach.call(m.querySelectorAll('[data-copy]'), function (b) {
+      b.onclick = function () {
+        var c = b.getAttribute('data-copy'), no = function () { toast(L('Could not copy it. The code is ', 'Tidak bisa disalin. Kodenya ') + c, 'error'); };
+        try { navigator.clipboard.writeText(c).then(function () { toast(L('Copied.', 'Tersalin.'), 'success'); }, no); } catch (e) { no(); }
+      };
+    });
 
     /* study */
     [].forEach.call(m.querySelectorAll('[data-pom]'), function (b) {
@@ -1158,12 +1170,25 @@
     var name = prompt('What is the club called?');
     if (!name) return;
     if (!server()) return toast('Clubs need the community server.', 'error');
-    api('/groups/create', { key: myKey(), code: myCode(), groupName: name.slice(0, 40) })
+    api('/groups/create', { key: myKey(), code: myCode(), name: myName() || undefined, groupName: name })
       .then(function (r) {
-        if (r.error) return toast(r.error, 'error');
-        toast('Club started.', 'success');
+        if (window.ncNotPosted && ncNotPosted(r)) return;
+        if (r.error) return toast(whyOf(r), 'error');
+        toast(L('Club started. The code to join is ', 'Klub dibuat. Kode untuk bergabung: ') + r.id, 'success');
         load();
-      }).catch(function () { toast('Could not reach the server.', 'error'); });
+      }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+  }
+  function joinClub() {
+    var code = prompt(L('Type the code of the club. Somebody who is in it can give it to you.', 'Ketik kode klubnya. Orang yang sudah ada di klub bisa memberimu kodenya.'));
+    if (!code || !code.trim()) return;
+    if (!server()) return toast('Clubs need the community server.', 'error');
+    api('/groups/join', { key: myKey(), code: myCode(), name: myName() || undefined, group: code.trim() })
+      .then(function (r) {
+        if (window.ncNotPosted && ncNotPosted(r)) return;
+        if (r.error) return toast(whyOf(r), 'error');
+        toast(L('Joined.', 'Kamu sudah bergabung.'), 'success');
+        load();
+      }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
   }
 
   /* What the server sent back for one post replaces the replies the page

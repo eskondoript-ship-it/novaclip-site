@@ -954,6 +954,8 @@ html[data-theme="light"] .tv-reply .rh .when { color: #4a5266; }
   .tv-foot .links { row-gap: 4px; }
   .tv-foot .links button { min-height: 40px; padding-left: 6px; padding-right: 6px; }
   .tv-search input, #ncfloatbtn { min-height: 40px; }
+  /* The bell stands left of the middle, so a list hung from its right edge began off the screen. */
+  .tv-drop { position: fixed; left: 12px; right: 12px; top: auto; width: auto; margin-top: 8px; }
   /* The buttons of a report were wider than what was left beside the words. */
   .tv-modrow { flex-wrap: wrap; }
   .tv-modrow .l { flex: 1 1 100%; }

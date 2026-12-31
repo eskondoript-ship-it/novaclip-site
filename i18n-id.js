@@ -676,6 +676,8 @@
  "Hex iris": "Iris heksagon",
  "Hide": "Sembunyikan",
  "Dismiss": "Abaikan",
+ "Small groups with their own feed. Join one, or start the one that should exist.": "Grup kecil dengan feed sendiri. Gabung ke salah satunya, atau buat yang seharusnya ada.",
+ "replied to your post": "membalas postinganmu",
  "Everybody in this list can read what is written in the group.": "Semua orang di daftar ini bisa membaca yang ditulis di grup.",
  "Has not written anything here yet": "Belum menulis apa pun di sini",
  "MADE THE GROUP": "PEMBUAT GRUP",
