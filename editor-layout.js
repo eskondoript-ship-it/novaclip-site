@@ -156,7 +156,7 @@
     if ($('#nclay-css')) return;
     var s = document.createElement('style');
     s.id = 'nclay-css';
-    var nav = LEFT + ' nav', hd = SHELL + ' > header', G = INSP + ' > .glass', TL = TIME + ' > .flex-col';
+    var nav = LEFT + ' nav', hd = SHELL + ' > header', G = INSP + ' > .glass', TL = TIME + ' > .flex-col', P = H + LEFT + ' > .glass > div > .flex-col:not(.lk-med)';
     s.textContent = [
       /* ---- every width: the brand is violet ------------------------------ */
       'html[data-ncstudio]{--ncacc:#7C5CFF;--ncacc2:#A78BFA}',
@@ -254,6 +254,19 @@
       /* cards */
       H + PREV + ',' + H + G + ',' + H + TL + ',' + H + nav + ',' + H + LEFT + ' > .glass > div,.lk-right,.lk-strip{background:var(--k-card) !important;border:1px solid var(--k-line) !important;border-radius:11px;overflow:hidden;box-shadow:none;backdrop-filter:none}',
       H + LEFT + ' > .glass{background:none !important;border:0 !important;gap:4px;box-shadow:none;backdrop-filter:none;overflow:visible;border-radius:0}',
+
+      /* A PANEL SCROLLS AS A WHOLE. Memes, sounds and text kept their title,
+         search and groups in place and scrolled only the list below them: on a
+         laptop that left the memes a gap one picture high. */
+      P + '{overflow-y:auto;scrollbar-width:thin}' + P + ' > *{flex:none !important}' + P + ' > .overflow-y-auto{overflow:visible !important}',
+      P + ' > div:first-child{border:0;padding:12px 14px 4px}' + P + ' > div:first-child h2{font-size:20px;font-weight:600;color:var(--k-tx)}' + P + ' > div:first-child p{display:none}',
+      P + ' > div:not(.overflow-y-auto):not(:first-child){padding-top:6px;padding-bottom:6px;border:0}',
+
+      /* the two badges sat on Export and on the logo; in Studio the page around this one shows them */
+      H + '#ncprobadge{display:none}' + H + '#ncOwnerBadge{top:auto !important;bottom:4px !important;left:44px !important}' + (window.NC_EMBED ? H + '#ncOwnerBadge{display:none}' : ''),
+
+      /* the picture-shape button showed through the project settings */
+      H + '#ncAR{z-index:30 !important}',
 
       /* ---- top bar ------------------------------------------------------- */
       H + hd + '{grid-row:1;height:56px;background:none !important;border:0 !important;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0 12px 0 17px;gap:0;overflow:visible;box-shadow:none;position:relative}',
@@ -637,11 +650,27 @@
     });
     if (!$('.lk-hd', h)) {
       var d = div('lk lk-hd', '<button type="button" class="lk-ask">' + svg('spark') + '<span>Ask Nova</span></button><button type="button" class="lk-gear" title="Settings" aria-label="Settings" aria-expanded="false">' + svg('gear') + '</button>');
-      $('.lk-ask', d).onclick = function (e) { e.stopPropagation(); var b = $('#ncaskbtn'); if (b) b.click(); };
-      $('.lk-gear', d).onclick = function () { settings(!$('#ncbar.lk-open')); };
+      $('.lk-ask', d).onclick = function (e) { e.stopPropagation(); askNova(); };
+      $('.lk-gear', d).onclick = function () { if ($('#ncbar')) settings(!$('#ncbar.lk-open')); else framed(this); };
       h.appendChild(d);
     }
   }
+  /* INSIDE STUDIO the editor is a page in a frame: it has no site bar, and
+     nova-ask.js stands down there because the page around it does the asking.
+     So the buttons that press something in the bar go to that page instead. */
+  function askNova() {
+    var b = $('#ncaskbtn'), out = null;
+    if (b) { b.click(); return; }
+    try { out = window.NC_EMBED && window.parent.NC_ASK; } catch (e) {}
+    if (out && out.open) out.open();
+    else if (window.toast) window.toast('The assistant has not loaded on this page.');
+  }
+  function setup() { var b = $$(SHELL + ' > header > div.ml-auto > button'); b = b[b.length - 2]; if (b) b.click(); }
+  function helpMe() {
+    var b = $('#nchq-btn') || $('#ncguidebtn');
+    if (b) b.click(); else if (window.NC_HELP) window.NC_HELP.open();
+  }
+  function framed(at) { menu(at, [['Project settings', setup], ['Help with this page', helpMe]]); }
   /* THE GEAR. The site's own bar (menu, Photo editor, theme, language) has no
      place in the picture and must still be reachable, so the gear opens it as
      a menu, with the project settings, Help and the coins. */
@@ -649,8 +678,8 @@
     var bar = $('#ncbar'); if (!bar) return;
     if (on && !$('.lk-setx', bar)) {
       var x = div('lk lk-setx', '<button type="button" class="p">Project settings</button><button type="button" class="h">Help with this page</button><div class="lk-coin" translate="no"></div>');
-      $('.p', x).onclick = function () { settings(false); var b = $$(SHELL + ' > header > div.ml-auto > button'); b = b[b.length - 2]; if (b) b.click(); };
-      $('.h', x).onclick = function () { settings(false); var b = $('#nchq-btn') || $('#ncguidebtn'); if (b) b.click(); };
+      $('.p', x).onclick = function () { settings(false); setup(); };
+      $('.h', x).onclick = function () { settings(false); helpMe(); };
       bar.appendChild(x);
     }
     var pts = $('#ncpts'), coin = $('.lk-coin', bar);

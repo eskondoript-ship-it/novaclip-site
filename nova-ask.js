@@ -394,7 +394,12 @@
   /* `auto` is true only when the three-second timer opened it. A press is a
      question already being asked; a timer is an interruption, and the two do
      not deserve the same behaviour from the keyboard. */
-  function open(auto) {
+  /* A PRESS PUTS IT ON TOP. Inside Studio the open tool (#nc-x-panel, 99990)
+     lies over this card's own layer, so Ask Nova in the editor there opened a
+     card nobody could see. The timer's card stays below: it must not land on
+     somebody's edit. */
+  function open(auto) { show(auto); if (el && !auto) el.style.zIndex = '99995'; }
+  function show(auto) {
     if (el) {
       /* Already on screen because the timer put it there. A press is still a
          question being asked, so it gets the keyboard even though there is
