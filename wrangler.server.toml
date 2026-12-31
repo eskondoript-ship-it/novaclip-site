@@ -52,9 +52,23 @@ binding = "AI"
 name = "METER"
 class_name = "Meter"
 
+#  The rows many people write at once (a room, the moderators' list, a group, a
+#  teacher's totals, a username, a gift): one object for each, so that of two people
+#  who write at the same moment nobody is undone. KV is still written after every
+#  change, so nothing has to be moved, and it can be switched off again. The worker
+#  runs without it and says so on /health (sharedRows).
+[[durable_objects.bindings]]
+name = "ROWS"
+class_name = "Rows"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Meter"]
+
+#  A step of its own: the worker that is live already has v1.
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Rows"]
 
 #  No [vars] block on purpose. SITE_ORIGIN belongs to the pay worker; PEPPER
 #  is handled by --keep-vars above; CERT_SECRET, GRANT_SECRET, MAIL_KEY and

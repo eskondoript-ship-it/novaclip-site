@@ -614,6 +614,13 @@ const DAY_FREE = /^\/(entitlement\/sync|kid\/webhook|admin\/.*|mod\/.*|age\/pass
 const DAY_SEEN = new Map();
 const today = () => new Date().toISOString().slice(0, 10);
 function toMidnight() { return Math.max(60, Math.ceil((Date.parse(today() + 'T24:00:00Z') - Date.now()) / 1000)); }
+/* THE DAY WHERE THE PERSON IS, for what is counted "a day" and for a date on paper.
+   Midnight UTC is seven in the morning in Jakarta: "tomorrow" was still closed at
+   half past six. The zone a parent set, or the one Cloudflare sees. */
+function localDay(rules, request) {
+  const tz = cleanZone(rules && rules.tz) || cleanZone(request && request.cf && request.cf.timezone) || 'UTC';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
+}
 async function dayRecord(env, key) {
   const now = Date.now();
   let r = DAY_SEEN.get(key);
@@ -666,11 +673,161 @@ async function daySpend(env, shares, n) {
     } catch (e) {}
   }
 }
-/* The same database, counting what is written to it. */
-function countedDB(db, tally) {
-  return { get: (...a) => db.get(...a), list: (...a) => db.list(...a),
+/* The same database, counting what is written to it. A shared row that is written
+   by an ordinary put() goes through ROWS all the same, so that no route can leave
+   the two out of step (see ROWS THAT MANY PEOPLE WRITE). */
+function countedDB(db, tally, rows) {
+  const raw = { put: (...a) => { tally.n++; return db.put(...a); }, delete: (...a) => { tally.n++; return db.delete(...a); } };
+  const whole = (key, text) => changeRow({ DB: out, ROWS: rows }, key, () => text);
+  const out = { get: (...a) => db.get(...a), list: (...a) => db.list(...a), raw,
            getWithMetadata: typeof db.getWithMetadata === 'function' ? (...a) => db.getWithMetadata(...a) : undefined,
-           put: (...a) => { tally.n++; return db.put(...a); }, delete: (...a) => { tally.n++; return db.delete(...a); } };
+           put: (k, v, o) => rows && SHARED_ROW.test(k) ? whole(k, String(v)) : raw.put(...(o === undefined ? [k, v] : [k, v, o])),
+           delete: (k) => rows && SHARED_ROW.test(k) ? whole(k, null) : raw.delete(k) };
+  return out;
+}
+
+/* ---------------------------------------------------------------------------
+   ROWS THAT MANY PEOPLE WRITE
+   ---------------------------------------------------------------------------
+   A room, the moderators' list, a teacher's totals: each is one KV value that is
+   read, changed and written back whole. KV may show another place a copy up to a
+   minute old, so of two people who did that at the same time the second undid the
+   first, and both had been told it was done.
+
+   changeRow(env, key, fn, holds) is the only way such a row is changed.
+     fn(text)     gets the row as text (null when there is none) and gives back the
+                  new text, null to delete it, or undefined to leave it alone. It
+                  can be run again, on a newer copy, so it changes nothing else
+                  but its own variables.
+     holds(text)  says whether the change is in there.
+   change() is the same with the JSON read and written for you.
+
+   ROWS bound      (a Durable Object, free plan, see wrangler.server.toml) one
+                   object per row, and it holds the row. A change is handed in with
+                   the number of the copy it was made from; when somebody was
+                   faster it is made again on the newer one. KV is still written
+                   after every change, with that number beside it, so everything
+                   that reads KV, and every backup of it, goes on working.
+   ROWS not bound  KV alone, as before, and a look a moment later: a change that is
+                   not there any more is made again.
+
+   SWITCHING IT ON OR OFF LOSES NOTHING. An object that starts takes the row from
+   KV; a KV copy without a number was written while ROWS was off, so it is the
+   newer one. A write KV refused (its 1,000 a day were used up) is kept in the
+   object and brought to KV later.
+   --------------------------------------------------------------------------- */
+const SHARED_ROW = /^(?:feed:.+|mod:(?:queue|hidden|log|thanks)|inbox|barred|lstidx|(?:lst|buyers|wal|earn|tstats|grp|mygrp|fr|frq|no|news):.+)$/;
+const JUST_GONE = new Map();       /* ids taken away a moment ago: not to be put back by the look afterwards */
+const gone1 = (id) => { JUST_GONE.set(id, Date.now()); if (JUST_GONE.size > 500) for (const [k, t] of JUST_GONE) if (Date.now() - t > 60000 || JUST_GONE.size > 1000) JUST_GONE.delete(k); };
+/* Long enough for KV, which takes one write a second for a key. Without a worker
+   that can go on after its answer (the tests) there is nobody to wait for. */
+const pause = (env, ms) => new Promise((ok) => setTimeout(ok, env.later ? ms : ms / 40));
+async function askRow(env, name, q) {
+  const r = await env.ROWS.get(env.ROWS.idFromName(name)).fetch('https://rows/', { method: 'POST', body: JSON.stringify(q) });
+  if (!r.ok) throw new Error('the shared rows could not be reached (' + r.status + ')');
+  return r.json();
+}
+async function changeRow(env, key, fn, holds) {
+  if (env.ROWS) {
+    let at = await askRow(env, key, { key });
+    for (let i = 0; i < 60; i++) {
+      const next = await fn(at.row);
+      if (next === undefined || next === at.row) return at.row;
+      const got = await askRow(env, key, { key, base: at.v, row: next });
+      if (!got.clash) {
+        /* From here, so that whoever wrote it sees it at once. */
+        try {
+          const db = env.DB.raw || env.DB;
+          if (next === null) await db.delete(key); else await db.put(key, next, { metadata: { v: got.v } });
+          await askRow(env, key, { key, ack: got.v });
+        } catch (e) { /* the object brings it to KV later */ }
+        return next;
+      }
+      at = got;
+    }
+    throw new Error('too many people at once');
+  }
+  const write = (text) => text === null ? env.DB.delete(key) : env.DB.put(key, text);
+  const was = await env.DB.get(key), next = await fn(was);
+  if (next === undefined || next === was) return was;
+  await write(next);
+  let last = next;
+  const look = async () => {
+    for (let i = 0; i < 6; i++) {
+      await pause(env, 1000 + Math.random() * 1500);
+      try {
+        const now = await env.DB.get(key);
+        if (holds(now)) return;
+        const again = await fn(now);
+        if (again === undefined || again === now) return;
+        await write(again); last = again;
+      } catch (e) {}
+    }
+  };
+  if (holds) { if (env.later) env.later(look()); else await look(); }
+  return last;
+}
+const readRow = (text) => { try { return text == null ? null : JSON.parse(text); } catch (e) { return null; } };
+async function change(env, key, fn, holds) {
+  return readRow(await changeRow(env, key, async (t) => { const n = await fn(readRow(t)); return n === undefined ? undefined : n === null ? null : JSON.stringify(n); }, holds && ((t) => holds(readRow(t)))));
+}
+/* The row as it is this second, for the few places where a minute old is wrong. */
+const freshRow = async (env, key) => env.ROWS ? readRow((await askRow(env, key, { key })).row) : env.DB.get(key, 'json');
+/* Everything out of a list that `keep` does not want to keep. */
+const thin = (env, key, keep) => change(env, key, (l) => { const left = (l || []).filter(keep); return left.length === (l || []).length ? undefined : left; }, (l) => (l || []).every(keep));
+/* THE FIRST ONE GETS IT. True for one asker only, and for the same one again.
+   null: nobody can say (ROWS is not bound), and the caller looks a moment later
+   whether what it wrote is still there. */
+async function claim(env, name, by, seconds = 300) {
+  return env.ROWS ? (await askRow(env, 'claim:' + name, { claim: by, ttl: seconds })).ok : null;
+}
+
+/* One shared row, changed in one place in the world. Bound as ROWS. */
+export class Rows {
+  constructor(state, env) { this.state = state; this.env = env; this.cur = null; }
+  async load(key) {
+    const st = this.state.storage, own = await st.get('row');
+    if (own && (own.dirty || Date.now() - own.at < 120000)) { this.cur = own; return; }
+    const kv = await this.env.DB.getWithMetadata(key), text = kv && kv.value != null ? kv.value : null;
+    /* No number beside it: written while ROWS was off, or before it existed. */
+    this.cur = own && text !== null && kv.metadata && kv.metadata.v ? own
+      : { key, v: own ? own.v + 1 : 1, row: text, at: 0, dirty: false };
+  }
+  async fetch(request) {
+    const q = await request.json(), st = this.state.storage, now = Date.now(), say = (x) => new Response(JSON.stringify(x));
+    if (q.claim) {
+      const c = await st.get('claim');
+      if (c && c.until > now && c.by !== q.claim) return say({ ok: false });
+      await st.put('claim', { by: q.claim, until: now + q.ttl * 1000 }); await st.setAlarm(now + q.ttl * 1000 + 1000);
+      return say({ ok: true });
+    }
+    if (!this.cur) await this.state.blockConcurrencyWhile(async () => { if (!this.cur) await this.load(q.key); });
+    if (q.ack) {
+      /* In KV, and nobody else was writing at the same time: nothing is left to do. */
+      if (q.ack === this.cur.v && this.cur.dirty && !this.cur.busy) { this.cur = { ...this.cur, dirty: false }; await st.put('row', this.cur); await st.deleteAlarm(); }
+      return say({ ok: true });
+    }
+    if (!('base' in q)) return say({ v: this.cur.v, row: this.cur.row });
+    if (q.base !== this.cur.v) return say({ clash: true, v: this.cur.v, row: this.cur.row });
+    /* Two writes close together can reach KV in the wrong order, so then the last
+       word there is this object's (alarm). */
+    this.cur = { key: q.key, v: Math.max(now, this.cur.v + 1), row: q.row, at: now, dirty: true, busy: this.cur.dirty || now - this.cur.at < 5000 };
+    const v = this.cur.v;
+    await st.put('row', this.cur); await st.setAlarm(now + 5000);
+    return say({ v });
+  }
+  async alarm() {
+    const st = this.state.storage, own = this.cur || await st.get('row');
+    if (!own) return st.deleteAll();
+    if (!own.dirty) return;
+    try {
+      if (own.row === null) await this.env.DB.delete(own.key); else await this.env.DB.put(own.key, own.row, { metadata: { v: own.v } });
+    } catch (e) { await st.setAlarm(Date.now() + 10 * 60000); return; }
+    if (this.cur && this.cur.v !== own.v) return;      /* changed meanwhile, and that set an alarm of its own */
+    if (own.row === null) { this.cur = null; return st.deleteAll(); }
+    this.cur = { ...own, dirty: false, busy: false };
+    await st.put('row', this.cur);
+  }
 }
 
 async function visitorHash(env, ip) {
@@ -742,6 +899,17 @@ async function rateLimited(env, bucket, ms) {
     for (const [k, t] of RL_MEM) if (now - t > 120000) RL_MEM.delete(k);
   }
   return false;
+}
+
+/* So many in so long, and then the seconds to wait. In this isolate's memory: for
+   things a person may do quickly a few times, like reporting three posts. */
+const BURSTS = new Map();
+function burst(bucket, most, ms) {
+  const now = Date.now(), had = (BURSTS.get(bucket) || []).filter((t) => now - t < ms);
+  if (had.length >= most) return Math.max(1, Math.ceil((ms - (now - had[0])) / 1000));
+  BURSTS.set(bucket, had.concat(now));
+  if (BURSTS.size > 5000) for (const [k, l] of BURSTS) if (now - l[l.length - 1] > ms) BURSTS.delete(k);
+  return 0;
 }
 
 /* One bucket, counted in one place in the world. Bound as METER. */
@@ -1504,7 +1672,7 @@ const hurtSays = (lang, told) => ({
 async function hurtCard(env, lang, row) {
   let told = false;
   try {
-    const mine = ((await env.DB.get('mod:queue', 'json')) || []).filter((r) => r && r.kind === 'danger' && r.state === 'open' && r.code === row.code);
+    const mine = ((await freshRow(env, 'mod:queue')) || []).filter((r) => r && r.kind === 'danger' && r.state === 'open' && r.code === row.code);
     if (mine.length < 5 && !mine.some((r) => r.text === row.text)) await modRow(env, { ...row, kind: 'danger', reason: 'may be in danger' });
     told = true;
   } catch (e) {}
@@ -1540,8 +1708,8 @@ const roomOf = (v) => String(v || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 
    by its members and nobody else. */
 async function mayRead(env, room, code) {
   if (!room.startsWith('g-')) return knownRoom(room);
-  const grp = await env.DB.get('grp:' + room.slice(2), 'json');
-  return !!(grp && code && grp.members.includes(code));
+  const [grp, rec] = await Promise.all([env.DB.get('grp:' + room.slice(2), 'json'), code ? env.DB.get('minor:' + code, 'json') : null]);
+  return !!(grp && code && grp.members.includes(code) && !notTeen(rec));
 }
 const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id) && !(gone || []).includes('by:' + p.code));
 const showAll = (posts, gone, me) => seen(posts, gone).map((p) => showPost(p, me, gone));
@@ -1580,6 +1748,7 @@ const TAGS_MAX = 5, TAG_MAX = 20;
    is a conversation under a post, not a second feed, and the room is still
    one value that a phone downloads whole. */
 const REPLY_MAX = 300, REPLIES_MAX = 20;
+const FRIENDS_MAX = 100, REQUESTS_MAX = 40;
 const newId = () => randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10);
 const FEED_POSTS = 120, FEED_CHARS = 150000;
 const cleanChannel = (v) => POST_CHANNELS.includes(v) ? v : 'general';
@@ -1620,6 +1789,8 @@ function fitFeed(posts, keep) {
 function liveQueue(q, now = Date.now()) {
   return (q || []).filter((r) => {
     if (!r) return false;
+    /* About an account that was deleted: a month for somebody to read it. */
+    if (r.gone && now - r.gone > 30 * 86400000) return false;
     if (r.state === 'open') { delete r.done; return true; }
     if (!r.done) r.done = now;
     return (r.lesson && r.state === 'hidden') || now - r.done < 90 * 86400000;
@@ -1636,25 +1807,98 @@ async function goneNow(env) {
   if (Date.now() - barredMem.at > 60000) barredMem = { at: Date.now(), list: (await env.DB.get('barred', 'json')) || [] };
   return ((await env.DB.get('mod:hidden', 'json')) || []).concat(barredMem.list.map((c) => 'by:' + c));
 }
+/* The same, and what is written by the people this reader blocked. */
+async function goneFor(env, me) {
+  const [gone, no] = await Promise.all([goneNow(env), me ? env.DB.get('no:' + me, 'json') : null]);
+  return gone.concat((no || []).filter((x) => x.block).map((x) => 'by:' + x.code));
+}
 async function setBarred(env, code, on) {
-  const was = (await env.DB.get('barred', 'json')) || [], has = was.includes(code);
-  const list = on === has ? was : on ? was.concat(code) : was.filter((c) => c !== code);
-  if (list !== was) await env.DB.put('barred', JSON.stringify(list));
+  const list = (await change(env, 'barred', (l) => (l || []).includes(code) === on ? undefined : on ? (l || []).concat(code) : l.filter((c) => c !== code), (l) => (l || []).includes(code) === on)) || [];
   barredMem = { at: Date.now(), list };
 }
 
-/* Two hundred rows, and never at the cost of a child in danger nobody has read yet. */
+/* Two hundred rows, and never at the cost of one that nobody has read: the ones
+   dealt with go first. (A lesson that was taken down keeps its row, see above.)
+   Past six hundred unread, what was stopped before anybody saw it makes room for
+   what somebody asked us to look at. */
 const inDanger = (r) => !!r && r.kind === 'danger' && r.state === 'open';
-const trimQueue = (q) => { let left = 200 - q.filter(inDanger).length; return q.filter((r) => inDanger(r) || left-- > 0); };
+const mustStay = (r) => r.state === 'open' || (r.lesson && r.state === 'hidden');
+const trimQueue = (q) => {
+  let left = 200 - q.filter(mustStay).length, over = q.filter(mustStay).length - 600;
+  const kept = q.filter((r) => mustStay(r) || left-- > 0);
+  for (let i = kept.length - 1; i >= 0 && over > 0; i--) if (kept[i].state === 'open' && kept[i].kind === 'stopped') { kept.splice(i, 1); over--; }
+  return kept;
+};
+/* What a moderator should read first: somebody in danger, then what is open and
+   sounds unsafe, then what most people reported, then the newest. */
+const URGENT = /\b(?:unsafe|danger|bully\w*|threat\w*|blackmail|photos?|pictures?|pics?|nudes?|naked|meet|sex\w*|address|touch\w*|suicide|self.?harm|(?:tidak|ngg?ak|ga|gak) aman|bahaya|foto\w*|ancam\w*|ngancam|diancam|mengancam|telanjang|bugil|ketemu\w*|alamat|bunuh|perundungan|dibully|perigos\w*|ameac\w*|ameaça\w*|fotos|peligro\w*|amenaz\w*|inseguro)\b/i;
+const queueOrder = (a, b) => inDanger(b) - inDanger(a) || (b.state === 'open') - (a.state === 'open')
+  || (a.state === 'open' ? !!b.urgent - !!a.urgent || (b.count || 1) - (a.count || 1) : 0) || (b.at || 0) - (a.at || 0);
 
 /* What a reporter wrote, whole. It was cut at 24 letters, the length of a name:
-   "dia terus menerus menghina adik saya dan minta foto" lost the photos. */
+   "dia terus menerus menghina adik saya dan minta foto" lost the photos. Every
+   different reason is kept, the last ten of them. */
 const REASON_MAX = 200;
-const addReason = (row, words) => { const w = cleanLine(words, REASON_MAX); if (w && !String(row.reason || '').includes(w)) row.reason = (row.reason ? row.reason + ' / ' : '').concat(w).slice(0, 600); };
+function addReason(row, words) {
+  const w = cleanLine(words, REASON_MAX);
+  if (!w) return false;
+  row.reasons = Array.isArray(row.reasons) ? row.reasons : [row.reason].filter(Boolean);
+  if (URGENT.test(shown(w))) row.urgent = true;
+  if (row.reasons.includes(w) || (w === 'Not specified' && row.reasons.length)) return false;
+  row.reasons = row.reasons.filter((x) => x !== 'Not specified').concat(w).slice(-10);
+  row.reason = row.reasons.join(' / ').slice(0, 600);
+  return true;
+}
+/* ANOTHER REPORT ABOUT A ROW THAT IS THERE. One person counts once. SOMEBODY IS
+   ASKING, SO SOMEBODY HAS TO LOOK AGAIN: a row that was dealt with opens, whoever
+   asks, and goes to the front. One that is hidden stays hidden. Answers whether
+   anything changed. */
+function reportAgain(row, by, reason) {
+  const list = Array.isArray(row.by) ? row.by : [], closed = row.state !== 'open' && row.state !== 'hidden';
+  const fresh = !list.includes(by) && list.length < 25;
+  if (fresh) row.count = (row.count || 1) + 1;
+  row.by = fresh ? list.concat(by) : list;
+  const more = addReason(row, reason);
+  if (!fresh && !closed && !more) return false;
+  row.at = Date.now();
+  if (closed) { row.state = 'open'; delete row.done; }
+  return true;
+}
+/* THE MODERATORS' LIST IS CHANGED HERE AND NOWHERE ELSE.
+   Without ROWS a moderator's press can still write back a copy of the list from a
+   minute ago, and a child's report in it was gone. So then every report is also
+   put down by itself for a week (`mq:`), and the list takes back what it is
+   missing when a moderator opens it. */
+async function changeQueue(env, fn, holds) {
+  return change(env, 'mod:queue', async (q) => { const list = liveQueue(q), next = await fn(list); return next === undefined ? undefined : trimQueue(next || list); }, holds);
+}
+async function besideQueue(env, row) {
+  if (!env.ROWS) await env.DB.put('mq:' + row.postId, JSON.stringify(row), { expirationTtl: 7 * 86400 }).catch(() => {});
+}
+async function strayReports(env) {
+  const l = await env.DB.list({ prefix: 'mq:', limit: 200 }).catch(() => ({ keys: [] }));
+  return (await Promise.all(l.keys.map((k) => env.DB.get(k.name, 'json')))).filter(Boolean);
+}
+/* The rows of `strays` that the list does not know of, put in. */
+function takeStrays(q, strays) {
+  let took = false;
+  for (const r of strays) {
+    const i = q.findIndex((x) => x.postId === r.postId), x = q[i];
+    if (x && !((r.at || 0) > (x.at || 0))) continue;
+    if (x) {
+      for (const w of x.reasons || []) if (!(r.reasons || []).includes(w)) addReason(r, w);
+      r.by = [...new Set((x.by || []).concat(r.by || []))].slice(0, 25); r.count = Math.max(r.count || 1, x.count || 1, r.by.length);
+      if (x.state === 'hidden') r.state = 'hidden';
+      q.splice(i, 1);
+    }
+    q.unshift(r); took = true;
+  }
+  return took;
+}
 async function modRow(env, row) {
-  const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
-  queue.unshift({ postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', ...row });
-  await env.DB.put('mod:queue', JSON.stringify(trimQueue(queue)));
+  const made = { postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', ...row };
+  await changeQueue(env, (q) => { if (!q.some((r) => r.postId === made.postId)) q.unshift({ ...made }); return q; }, (q) => (q || []).some((r) => r.postId === made.postId));
+  await besideQueue(env, made);
 }
 
 /* Null when it may be posted, or the answer to send back. */
@@ -1775,6 +2019,14 @@ async function suspendedFor(env, code) {
   return until > Date.now() ? until : 0;
 }
 
+/* An appeal is about ONE pause: the end of that pause is kept with it. After a pause
+   was lifted, the next one could not be appealed, for the old mark was still there.
+   '' not asked, 'yes' asked, 'no' read and the pause stays. */
+async function appealOf(env, code, until) {
+  const v = (await env.DB.get('appeal:' + code)) || '', [end, no] = v.split('|');
+  return !v || (end !== '1' && end !== String(until)) ? '' : no ? 'no' : 'yes';
+}
+
 async function suspend(env, code, reason) {
   const until = Date.now() + SUSPEND_MS;
   /* The TTL is the suspension: KV drops the key when it expires, so nothing
@@ -1796,6 +2048,50 @@ async function wrongKey(env, key) {
     return json({ error: 'signed_out', detail: 'This account was secured with a new key. Sign in again with your username, or with a new recovery code.' }, 401);
   }
   return json({ error: 'that code and key do not match' }, 403);
+}
+
+/* Out of one group. The owner's place goes to the next one, and an empty group is
+   deleted rather than left as a ghost somebody can still join by guessing the code.
+   Gives back what is left of it, or null. */
+async function outOfGroup(env, id, code) {
+  const g = await change(env, 'grp:' + id, (grp) => {
+    if (!grp || !grp.members.includes(code)) return undefined;
+    grp.members = grp.members.filter((m) => m !== code);
+    if (!grp.members.length) return null;
+    if (grp.names) delete grp.names[code];
+    if (grp.owner === code) grp.owner = grp.members[0];
+    return grp;
+  }, (grp) => !grp || !grp.members.includes(code));
+  if (!g) await env.DB.delete('feed:g-' + id);
+  return g;
+}
+/* WHAT THEY WROTE STAYS, SO IT HAS TO BE FINDABLE LATER. Leaving a group does not
+   take your words out of it, and deleting the account only looked in the groups it
+   was still in: a post or a reply from before stayed in the room for good, with the
+   account's code on it. So the room is remembered (only when something of theirs is
+   in it), and /account/delete walks that list too. */
+async function leftGroup(env, id, code) {
+  if (!((await env.DB.get('feed:g-' + id, 'json')) || []).some((p) => p.code === code || (p.replies || []).some((r) => r.code === code))) return;
+  const was = (await env.DB.get('wasgrp:' + code, 'json')) || [];
+  if (!was.includes(id)) await env.DB.put('wasgrp:' + code, JSON.stringify(was.concat(id).slice(-60)));
+}
+/* NOT A TEENAGER AFTER ALL. Somebody whose age became 19 or more, or under 13, went
+   on reading the private groups they were in, and the members could not tell. */
+const notTeen = (rec) => !!rec && (!!rec.blocked || rec.age >= ADULT_AGE);
+async function leaveTeens(env, code) {
+  for (const id of (await env.DB.get('mygrp:' + code, 'json')) || []) if (await outOfGroup(env, id, code)) await leftGroup(env, id, code);
+  for (const f of (await env.DB.get('fr:' + code, 'json')) || []) await thin(env, 'fr:' + f.code, (x) => x.code !== code);
+  for (const k of ['mygrp:', 'fr:', 'frq:']) if (await env.DB.get(k + code)) await env.DB.delete(k + code);
+}
+const adultSays = () => json({ error: 'adult', why: 'Community, groups, friends and the Academy are for teen creators (13-18). The editor and the AI tools are all yours.' }, 403);
+
+/* A LINE FOR SOMEBODY ABOUT SOMETHING OF THEIRS: what a moderator decided, a lesson
+   that was taken down. The last ten, for a month; /me sends them, and the page puts
+   them in words (`kind`). Never who reported or who decided. */
+async function tell(env, code, item) {
+  if (!code || !(await env.DB.get('code:' + code))) return;
+  const made = { id: newId(), at: Date.now(), ...item };
+  await change(env, 'news:' + code, (l) => [made].concat((l || []).filter((x) => x.id !== made.id && made.at - x.at < 30 * 86400000)).slice(0, 10), (l) => (l || []).some((x) => x.id === made.id));
 }
 
 /* Every write goes through this. Returns null when the caller may proceed, or
@@ -2113,13 +2409,104 @@ async function keepLesson(env, code, id) {
 }
 const coinsOnSale = (env) => /^on$/i.test(String(env.SELL_COINS || ''));
 async function wallet(env, code) {
-  return (await env.DB.get('wal:' + code, 'json')) ||
-         { bal: 0, bought: 0, earned: 0, spent: 0 };
+  return (await env.DB.get('wal:' + code, 'json')) || { ...EMPTY_WALLET };
 }
-async function walletPut(env, code, w) {
-  await env.DB.put('wal:' + code, JSON.stringify(w));
-  return w;
+/* `ev`: the last payments that were counted, so that none is counted twice. `owe`: what
+   a teacher still has to give back. Neither is anything to show. */
+const showWallet = ({ ev, owe, paid, back, ...w }) => w;
+const EMPTY_WALLET = { bal: 0, bought: 0, earned: 0, spent: 0 };
+const EV_KEPT = 80;
+/* THE TEACHER'S TOTALS, for one order. Read, added to and written back by two buyers
+   at once, one of them was not counted. Each row remembers which orders are in it.
+   `sale` false: given away, so it buys no level (tstats) and is counted apart. */
+async function paySeller(env, seller, ref, { net, fee, sale }) {
+  const has = (r) => !!r && (r.ev || []).includes(ref), note = (r) => { r.ev = [ref, ...(r.ev || [])].slice(0, EV_KEPT); return r; };
+  if (net > 0) await change(env, 'wal:' + seller, (w) => {
+    if (has(w)) return undefined;
+    w = w || { ...EMPTY_WALLET };
+    const back = Math.min(w.owe || 0, net);
+    if (back) w.owe -= back;
+    w.bal += net - back; w.earned += net;
+    return note(w);
+  }, has);
+  await change(env, 'earn:' + seller, (e) => {
+    if (has(e)) return undefined;
+    e = e || { coins: 0, fee: 0, money: 0, sales: 0 };
+    e.coins += net; e.fee = (e.fee || 0) + fee;
+    if (sale) e.sales += 1; else e.free = (e.free || 0) + 1;
+    return note(e);
+  }, has);
+  if (sale) await change(env, 'tstats:' + seller, (t) => { if (has(t)) return undefined; t = t || { sales: 0, sum: 0, n: 0 }; t.sales += 1; return note(t); }, has);
 }
+const orderRef = async (code, id, ord) => (await sha256Hex('order|' + code + '|' + id + '|' + ord.at)).slice(0, 12);
+/* A MODERATOR TOOK THE LESSON DOWN: the buyers get their coins back, and they come
+   from the teacher. They used to come from nowhere: the teacher kept them, and two
+   friends could make coins that way. What the teacher has already spent is owed, and
+   taken from the next sales. An order says when it was paid back (`back`), and it does
+   not open the lesson any more, also when the lesson returns. */
+async function refundOrders(env, lesson, codes) {
+  const orders = [];
+  for (const code of codes) {
+    const ord = await env.DB.get('ord:' + code + ':' + lesson.id, 'json');
+    if (ord && !ord.back) orders.push({ code, ord, ref: 'b' + await orderRef(code, lesson.id, ord) });
+  }
+  if (!orders.length) return 0;
+  const some = (r) => orders.filter((o) => !((r && r.ev) || []).includes(o.ref)), note = (r, l) => { r.ev = l.map((o) => o.ref).concat(r.ev || []).slice(0, EV_KEPT); return r; };
+  const sum = (l, k) => l.reduce((n, o) => n + (o.ord[k] || 0), 0), all = (r) => !!r && !some(r).length;
+  if (await env.DB.get('code:' + lesson.code)) {
+    if (sum(orders, 'net')) await change(env, 'wal:' + lesson.code, (w) => {
+      const l = some(w); if (!l.length) return undefined;
+      w = w || { ...EMPTY_WALLET };
+      const n = sum(l, 'net'), now = Math.min(w.bal, n);
+      w.bal -= now; w.earned = Math.max(0, w.earned - n); if (n > now) w.owe = (w.owe || 0) + n - now;
+      return note(w, l);
+    }, all);
+    const sold = (l) => l.filter((o) => o.ord.coins > 0).length;
+    await change(env, 'earn:' + lesson.code, (e) => {
+      const l = some(e); if (!e || !l.length) return undefined;
+      e.coins = Math.max(0, e.coins - sum(l, 'net')); e.fee = Math.max(0, (e.fee || 0) - sum(l, 'fee')); e.sales = Math.max(0, e.sales - sold(l));
+      return note(e, l);
+    }, all);
+    if (sold(orders)) await change(env, 'tstats:' + lesson.code, (t) => { const l = some(t); if (!t || !l.length) return undefined; t.sales = Math.max(0, t.sales - sold(l)); return note(t, l); }, all);
+  }
+  let given = 0;
+  for (const { code, ord, ref } of orders) {
+    if (await env.DB.get('code:' + code)) {
+      const has = (w) => !!w && (w.ev || []).includes(ref);
+      if (ord.coins > 0) {
+        await change(env, 'wal:' + code, (w) => {
+          if (has(w)) return undefined;
+          w = w || { ...EMPTY_WALLET };
+          w.bal += ord.coins; w.spent = Math.max(0, w.spent - ord.coins); w.ev = [ref, ...(w.ev || [])].slice(0, EV_KEPT);
+          if (w.paid) w.paid = w.paid.filter((x) => x !== lesson.id);
+          return w;
+        }, has);
+        given += ord.coins;
+      }
+      /* and somebody's one free first lesson, if this is what it went on */
+      const spent = await env.DB.get('free:' + code, 'json');
+      if (spent && spent.id === lesson.id) await env.DB.delete('free:' + code);
+      if (ord.coins > 0) await tell(env, code, { kind: 'lesson_back', text: cleanLine(lesson.title, 70), coins: ord.coins });
+    }
+    await env.DB.put('ord:' + code + ':' + lesson.id, JSON.stringify({ ...ord, back: Date.now() }));
+  }
+  return given;
+}
+/* Who has it, so that they can be paid back at once. Forty at a time; anybody after
+   that, and who bought before there was a list, is paid back when they open it. */
+const boughtBy = (env, id, code) => change(env, 'buyers:' + id, (l) => (l || []).includes(code) ? undefined : (l || []).concat(code).slice(-500), (l) => (l || []).includes(code));
+
+/* THE SHELF'S LIST: a lesson's number and its kind ("Lxyz:sound"), only for the ones
+   that are up. One that was taken down used to keep its place, and the shelf looked at
+   the newest hundred and twenty places only: thirty lessons were up and twenty shown. */
+const shelfId = (x) => String(x).split(':')[0];
+const onShelf = (env, row) => change(env, 'lstidx', (l) => {
+  const as = row.id + ':' + row.cat, i = (l || []).findIndex((x) => shelfId(x) === row.id);
+  if (i >= 0 && l[i] === as) return undefined;
+  if (i >= 0) { l[i] = as; return l; }
+  return [as].concat(l || []).slice(0, 2000);
+}, (l) => (l || []).some((x) => shelfId(x) === row.id));
+const offShelf = (env, id) => thin(env, 'lstidx', (x) => shelfId(x) !== id);
 
 /* Whether this account has cleared the age threshold, and how. */
 async function ageProof(env, code) {
@@ -2293,8 +2680,30 @@ function phoneInProse(text) {
    which passed "WA aku ya kalau bingung" and refused "discord server is fun". In
    a lesson, long runs of digits are taken out first (phoneInProse has looked at
    them), and so are the things on a page that are called a line. */
+/* A HEADING IS NOT A USER NAME. "Opening line: never say hello" and "TikTok: pakai rasio
+   9:16" are how a lesson about videos is written, and were refused as a name on another
+   app. Only what plainly goes on as an instruction is let through: "tiktok: budi99"
+   and "line: budi99" are still what they look like. */
+const LESSON_GOES_ON = '(?=(?:use|set|make|keep|start|stop|never|always|do|don.?t|say|show|write|put|cut|post|upload|export|record|film|choose|pick|add (?:a|an|the|some|text|music)|the|a|an|vertical|square|short|max|ratio|size|videos?|hashtags?|captions?|pakai|pake|gunakan|rasio|ukuran|rekam|buat|bikin|tulis|taruh|potong|pilih|jangan|selalu|mulai|datang|unggah|tampilkan|maksimal|durasi|video|format|resolusi) \\S|\\d+ ?(?:[:x\u00d7] ?\\d+|fps|p|px|s|sec|seconds?|detik|menit|minutes?|huruf|kata|words?|characters?|karakter)\\b)';
+const LESSON_APP = new RegExp('\\b(?:tik ?tok|instagram|insta|ig|youtube|yt|shorts|reels|twitter|snapchat|snap|discord|facebook|fb|whats ?app|telegram) ?[:=] ?' + LESSON_GOES_ON, 'gi');
+const LESSON_LINE = /\b(?:first|second|third|last|opening|closing|punch|hook|story|key|top|bottom|next|every|one|each|title|baris|judul|pertama|kedua|terakhir) ?line ?[:=] ?(?=[\p{L}'\u2019]+[ ,!?.]|[\p{L}'\u2019]+$)/giu;
+const LESSON_TEXT = new RegExp('\\btext me ?: ?' + LESSON_GOES_ON, 'gi');
+const headings = (t) => t.replace(LESSON_APP, 'clip ').replace(LESSON_LINE, 'clip ').replace(LESSON_TEXT, 'clip ');
+/* WHICH WORDS, for the one who wrote six thousand letters: the shortest run of words that
+   is refused by itself, and what follows it. */
+function contactWords(text, checkDigits) {
+  const line = String(text || '').split(/\n+/).find((l) => contactIn(l, checkDigits)) || '';
+  let w = (checkDigits === undefined ? line : headings(line)).split(/\s+/).filter(Boolean).slice(0, 400);
+  let hi = 1; while (hi < w.length && !contactIn(w.slice(0, hi).join(' '), checkDigits)) hi++;
+  const next = w.slice(hi, hi + 2);          /* and the two after it, or "line" is all it says */
+  w = w.slice(0, hi);
+  while (w.length > 1 && contactIn(w.slice(1).join(' '), checkDigits)) w = w.slice(1);
+  w = w.concat(next);
+  return cleanLine(w.join(' '), 80);
+}
 function contactIn(text, checkDigits) {
-  const t = String(text || '');
+  /* a lesson says which (true or false); a profile does not, and has no headings */
+  const t = checkDigits === undefined ? String(text || '') : headings(String(text || ''));
   if (!t) return '';
   if (checkDigits !== false) return screen(t).kind === 'contact' ? 'a way to be reached outside NovaClip' : '';
   if (phoneInProse(t)) return 'a phone number';
@@ -2668,7 +3077,7 @@ async function kidRefresh(env, sessionId, parentSeen) {
 async function kidFor(env, code) {
   const sid = await env.DB.get('kid:a:' + code);
   if (!sid) return null;
-  return (await env.DB.get('kid:s:' + sid, 'json')) || null;
+  return (await env.DB.get('kid:s:' + sid, 'json')) || { withdrawn: true };
 }
 /* IS A PARENT CONNECTED TO THIS ACCOUNT? k-ID answers "off" for anything
    that needs a grown-up's yes whether or not there is a grown-up to give it,
@@ -2696,7 +3105,7 @@ export default {
     /* Everything this request writes, counted: see NOBODY GETS TO USE UP. */
     const tally = { n: 0, shares: [] };
     const plain = env;
-    if (env.DB) { env = Object.assign({}, env); env.DB = countedDB(plain.DB, tally); }
+    if (env.DB) { env = Object.assign({}, env); env.DB = countedDB(plain.DB, tally, env.ROWS); if (ctx && typeof ctx.waitUntil === 'function') env.later = (p) => ctx.waitUntil(p); }
     try {
       return await handle(request, env, ctx, tally);
     } catch (e) {
@@ -2751,6 +3160,8 @@ async function handle(request, env, ctx, tally) {
         aiModerator: env.AI ? 'on' : 'off — add a Workers AI binding called AI, and messages the word rules let through are read by Llama Guard too',
         limiter: env.METER ? 'durable object (exact, no KV writes)'
           : 'memory, with a KV lock after too many tries — bind METER to make it exact (see wrangler.server.toml)',
+        sharedRows: env.ROWS ? 'durable object (nothing written at the same moment is lost)'
+          : 'KV, with a second look after writing — bind ROWS to make it exact (see wrangler.server.toml)',
         agePasses: (typeof env.OWNER_PASS === 'string' && env.OWNER_PASS.length >= 8)
           ? 'ready'
           : 'not set — add a Worker secret called OWNER_PASS here, the same phrase as on the AI worker, '
@@ -2811,7 +3222,10 @@ async function handle(request, env, ctx, tally) {
       const data = (ev && ev.data) || {};
       const sid = kidId(data.sessionId);
       if (sid && await env.DB.get('kid:s:' + sid)) {
-        if (type === 'Session.Delete') await env.DB.delete('kid:s:' + sid);
+        /* TAKEN BACK IS NOT "NEVER ASKED". What k-ID said is deleted, and a mark stays, or
+           the child would have the AI back the moment a parent withdrew everything. */
+        if (type === 'Session.Delete') await env.DB.put('kid:s:' + sid, JSON.stringify({ withdrawn: true, at: Date.now() }), { expirationTtl: KID_TTL });
+        else if (((await env.DB.get('kid:s:' + sid, 'json')) || {}).withdrawn) return json({ ok: true });
         /* An approval that names an approver is a grown-up connecting. The
            address itself is not kept. */
         else await kidRefresh(env, sid, type === 'Challenge.StateChange' && data.status === 'PASS' && !!data.approverEmail);
@@ -2966,7 +3380,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/kid/session' && request.method === 'POST') {
       if (!kidReady(env)) return json({ error: 'the k-ID server step is not switched on' }, 503);
       const sid = kidId(body.sessionId);
-      if (!sid || !(await env.DB.get('kid:s:' + sid))) return json({ error: 'not a session this server knows' }, 404);
+      if (!sid || ((await env.DB.get('kid:s:' + sid, 'json')) || { withdrawn: true }).withdrawn) return json({ error: 'not a session this server knows' }, 404);
       const fresh = (await rateLimited(env, 'kidsess:' + sid, 8000)) ? null : await kidRefresh(env, sid);
       const rec = fresh || (await env.DB.get('kid:s:' + sid, 'json'));
       return json({ ok: true, sessionId: sid, sessionStatus: rec.status, ageStatus: rec.ageStatus,
@@ -3028,7 +3442,11 @@ async function handle(request, env, ctx, tally) {
          empty one and orphaning everything they have done — which is what
          handing back a fresh key would do. */
       let key = validKey(body.key) ? body.key : null;
-      let code = null;
+      let code = null, fresh = false;
+      /* TWO PEOPLE, ONE NAME, ONE MOMENT. Both were told it was theirs, and the first
+         one's password never worked again. */
+      const first = await claim(env, 'user:' + user, (await sha256Hex('take|' + body.authKey)).slice(0, 24));      /* the same person may press again */
+      if (first === false) return json({ error: 'that username is taken' }, 409);
       if (key && !(await env.DB.get('save:' + key))) key = null;   // key we have never seen
 
       if (key) {
@@ -3036,7 +3454,7 @@ async function handle(request, env, ctx, tally) {
         code = (await proves(env, { code: body.code, key })) ? String(body.code).toUpperCase() : null;
         if (!code) { const c = await env.DB.get('k2c:' + key); if (c && (await env.DB.get('code:' + c)) === key) code = spell(c); }
       } else {
-        key = newKey();
+        key = newKey(); fresh = true;
         code = newCode();
         let tries = 0;
         while (await env.DB.get('code:' + cleanCode(code)) && tries++ < 5) code = newCode();
@@ -3049,6 +3467,14 @@ async function handle(request, env, ctx, tally) {
       await env.DB.put('user:' + user, JSON.stringify({
         key, code: code ? cleanCode(code) : undefined, salt, rounds: PBKDF2_ROUNDS, hash, at: Date.now()
       }));
+      if (first === null) {
+        await pause(env, 1000 + Math.random() * 500);
+        const now = await env.DB.get('user:' + user, 'json');
+        if (now && now.hash !== hash) {
+          if (fresh) { await env.DB.delete('code:' + cleanCode(code)); await env.DB.delete('save:' + key); }
+          return json({ error: 'that username is taken' }, 409);
+        }
+      }
       return json({ ok: true, key, code, username: user });
     }
 
@@ -3266,43 +3692,45 @@ async function handle(request, env, ctx, tally) {
 
       /* out of other people's lists, and off the walls */
       for (const f of (await get('fr:' + code)) || []) {
-        const was = (await get('fr:' + f.code)) || [];
-        await env.DB.put('fr:' + f.code, JSON.stringify(was.filter((x) => x.code !== code)));
+        await thin(env, 'fr:' + f.code, (x) => x.code !== code);
       }
       const rooms = ['main'];
       for (const id of (await get('mygrp:' + code)) || []) {
-        const g = await get('grp:' + id);
-        if (!g) continue;
-        rooms.push('g-' + id);
-        g.members = g.members.filter((m) => m !== code);
-        if (!g.members.length) { await drop('grp:' + id); await drop('feed:g-' + id); rooms.pop(); continue; }
-        if (g.owner === code) g.owner = g.members[0];
-        await env.DB.put('grp:' + id, JSON.stringify(g));
+        const g = await outOfGroup(env, id, code);
+        if (g) rooms.push('g-' + id);
       }
       /* and the groups it left with something of its own still in them */
       for (const id of (await get('wasgrp:' + code)) || []) if (!rooms.includes('g-' + id)) rooms.push('g-' + id);
       for (const r of rooms) {
-        const posts = (await get('feed:' + r)) || [], left = posts.filter((p) => p.code !== code);
         /* and what they said under other people's posts */
-        let cut = left.length !== posts.length;
-        for (const p of left) {
-          if (!p.replies || !p.replies.some((x) => x.code === code)) continue;
-          p.replies = p.replies.filter((x) => x.code !== code); cut = true;
-          if (!p.replies.length) delete p.replies;
-        }
-        if (cut) await env.DB.put('feed:' + r, JSON.stringify(left));
+        await change(env, 'feed:' + r, (posts) => {
+          const left = (posts || []).filter((p) => p.code !== code);
+          let cut = left.length !== (posts || []).length;
+          for (const p of left) {
+            if (!p.replies || !p.replies.some((x) => x.code === code)) continue;
+            p.replies = p.replies.filter((x) => x.code !== code); cut = true;
+            if (!p.replies.length) delete p.replies;
+          }
+          return cut ? left : undefined;
+        }, (posts) => !(posts || []).some((p) => p.code === code || (p.replies || []).some((x) => x.code === code)));
       }
-      const queue = (await get('mod:queue')) || [], rest = queue.filter((r) => r.code !== code);
-      if (rest.length !== queue.length) await env.DB.put('mod:queue', JSON.stringify(rest));
+      /* DELETING THE ACCOUNT DOES NOT DELETE THE REPORT. Somebody who was reported
+         could do it before anybody had looked, and the child who asked for help was
+         told a person would. An open row stays for 30 days at most: the words and the
+         reason, without the name or the account. What was dealt with goes, and so do
+         this person's own appeals. */
+      const about = (r) => r && r.code === code, nobody = (r) => { const { code: c, name, face, ...left } = r; return { ...left, gone: Date.now() }; };
+      const stays = (r) => r.state === 'open' && r.kind !== 'appeal';
+      await changeQueue(env, (q) => q.some(about) ? q.filter((r) => !about(r) || stays(r)).map((r) => about(r) ? nobody(r) : r) : undefined, (q) => !(q || []).some(about));
+      for (const r of (await strayReports(env)).filter(about)) {
+        if (stays(r)) await env.DB.put('mq:' + r.postId, JSON.stringify(nobody(r)), { expirationTtl: 7 * 86400 }); else await drop('mq:' + r.postId);
+      }
 
       /* friend requests it sent, waiting on other people's lists */
       const asked = (await env.DB.list({ prefix: 'frq:', limit: 200 })).keys.map((k) => k.name).filter((k) => k !== 'frq:' + code);
       for (let i = 0; i < asked.length; i += 50) {
         const part = asked.slice(i, i + 50), lists = await Promise.all(part.map(get));
-        for (let j = 0; j < part.length; j++) {
-          const l = lists[j] || [], left = l.filter((x) => x.code !== code);
-          if (left.length !== l.length) await env.DB.put(part[j], JSON.stringify(left));
-        }
+        for (let j = 0; j < part.length; j++) if ((lists[j] || []).some((x) => x.code === code)) await thin(env, part[j], (x) => x.code !== code);
       }
 
       /* names on the score boards, this one and any it used before */
@@ -3328,12 +3756,12 @@ async function handle(request, env, ctx, tally) {
       /* lessons: off the shelf, and the author's name off the ones people have */
       const prof = await get('prof:' + code);
       if (prof && prof.name) await drop('tname:' + prof.name.toLowerCase());
-      const idx = (await get('lstidx')) || [], mine = (await get('mine:' + code)) || [];
+      const mine = (await get('mine:' + code)) || [];
       for (const id of mine) {
         const l = await get('lst:' + (id.id || id));
-        if (l && l.code === code) await env.DB.put('lst:' + l.id, JSON.stringify({ ...l, hidden: true, by: '', serial: '', code: 'deleted' }));
+        if (l && l.code === code) await change(env, 'lst:' + l.id, (x) => x && x.code === code ? { ...x, hidden: true, by: '', serial: '', code: 'deleted' } : undefined, (x) => !x || x.code !== code);
       }
-      if (mine.length) await env.DB.put('lstidx', JSON.stringify(idx.filter((id) => !mine.some((m) => (m.id || m) === id))));
+      if (mine.length) await thin(env, 'lstidx', (x) => !mine.some((m) => (m.id || m) === shelfId(x)));
 
       const cert = await get('certof:' + key), numbers = new Set(certsOf(cert).map((x) => x.serial));
       /* Numbers from before the list was kept are only in the browser's own copy,
@@ -3351,7 +3779,7 @@ async function handle(request, env, ctx, tally) {
       if (kid) await drop('kid:s:' + kid);
       for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
       for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'got:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
-        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'code:']) await drop(k + code);
+        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'no:', 'news:', 'code:']) await drop(k + code);
       /* so that another device that was signed in can say what happened */
       await env.DB.put('gone:' + (await sha256Hex('nc-gone|' + key)), '1', { expirationTtl: 180 * 86400 }).catch(() => {});
       return json({ ok: true, deleted: true, paying });
@@ -3495,7 +3923,8 @@ async function handle(request, env, ctx, tally) {
       const code = await proves(env, body);
       const pro = code ? await env.DB.get('pro:' + code, 'json') : null;
       const plan = tier.split(' ')[0].toLowerCase();
-      if (!had && livePlans(pro).indexOf(plan) < 0) {
+      /* One that was taken back with its course is not to be had again under another name. */
+      if (livePlans(pro).indexOf(plan) < 0 && (!had || ((await env.DB.get('cert:' + had.serial, 'json')) || {}).off)) {
         return json({ error: 'this account is not enrolled for that certificate' }, 402);
       }
       const missing = certMissing(credited(row), tier);
@@ -3507,7 +3936,7 @@ async function handle(request, env, ctx, tally) {
       /* A DATE, not a timestamp: it is what the certificate prints, and asking
          twice on the same day has to give the same number back rather than
          minting a second credential for the same work. */
-      const iso = new Date().toISOString().slice(0, 10);
+      const iso = localDay(code ? await env.DB.get('rules:' + code, 'json') : null, request);
       const tc = CERT_TIERS[tier].code;
       /* WHOSE is in the signed text as well. From the name and the day alone, two
          people called the same shared one number, and either could take it down.
@@ -3635,7 +4064,7 @@ async function handle(request, env, ctx, tally) {
       for (const field of [[title, true], [blurb, true], [desc, true], [content, false]]) {
         const c = contactIn(field[0], field[1]);
         if (c) {
-          return json({ error: 'a lesson cannot carry ' + c,
+          return json({ error: 'a lesson cannot carry ' + c, found: contactWords(field[0], field[1]),
             detail: 'there is no messaging in the Academy on purpose. What is sold here is the lesson '
                   + 'itself, delivered when it is bought, and nothing that sends a buyer somewhere '
                   + 'else to be contacted can go on the shelf' }, 400);
@@ -3676,9 +4105,6 @@ async function handle(request, env, ctx, tally) {
       if (!mine.includes(id)) {
         mine.push(id);
         await env.DB.put('mine:' + g.code, JSON.stringify(mine));
-        const idx = (await env.DB.get('lstidx', 'json')) || [];
-        idx.unshift(id);
-        await env.DB.put('lstidx', JSON.stringify(idx.slice(0, 500)));
       }
       const row = {
         id, code: g.code, title, blurb, desc, content,
@@ -3693,13 +4119,15 @@ async function handle(request, env, ctx, tally) {
         at: Date.now(), hidden: false,
         /* The lesson's own stars, kept on the row so the shelf does not have to
            read a second record for every card it draws. */
-        sum: (await env.DB.get('lst:' + id, 'json') || {}).sum || 0,
-        n: (await env.DB.get('lst:' + id, 'json') || {}).n || 0
+        sum: 0, n: 0
       };
-      await env.DB.put('lst:' + id, JSON.stringify(row));
+      let pulled = false;
+      const up = await change(env, 'lst:' + id, (x) => { pulled = !!(x && x.pulled); return pulled ? undefined : { ...row, sum: (x && x.sum) || 0, n: (x && x.n) || 0, ...(x && x.was ? { was: 1 } : {}) }; }, (x) => !!x && x.at === row.at);
+      if (pulled) return json({ error: 'a moderator took that lesson down', detail: 'write to us from the Report page if you think that was wrong' }, 403);
+      await onShelf(env, up);
       return json({ ok: true, id, price, coinsOnly, level: st.stats.level, levelMax,
         note: coinsOnly
-          ? 'under ' + ACADEMY_WORK_AGE + ', so this earns coins rather than money'
+          ? (st.age < ACADEMY_WORK_AGE ? 'under ' + ACADEMY_WORK_AGE + ', so this earns coins rather than money' : 'your age has not been checked yet, so this earns coins rather than money')
           : (asked > levelMax
              ? 'a ' + st.stats.levelName.toLowerCase() + ' can ask up to \u20ac' + levelMax +
                ', so the price was set to that'
@@ -3712,8 +4140,8 @@ async function handle(request, env, ctx, tally) {
       const id = cleanLine(body.id, 24);
       const row = await env.DB.get('lst:' + id, 'json');
       if (!row || row.code !== g.code) return json({ error: 'not yours' }, 403);
-      row.hidden = true;
-      await env.DB.put('lst:' + id, JSON.stringify(row));
+      await change(env, 'lst:' + id, (x) => x && !x.hidden ? { ...x, hidden: true } : undefined, (x) => !x || x.hidden);
+      await offShelf(env, id);
       return json({ ok: true });
     }
 
@@ -3721,17 +4149,20 @@ async function handle(request, env, ctx, tally) {
        a browse answer that carried every lesson would be a shop that gives
        its stock away. */
     if (path === '/academy/list' && request.method === 'GET') {
-      const idx = (await env.DB.get('lstidx', 'json')) || [];
-      const cat = url.searchParams.get('cat');
+      const cat = ACADEMY_CATS.includes(url.searchParams.get('cat')) ? url.searchParams.get('cat') : '';
+      /* The next page starts after the last lesson of this one. */
+      const after = cleanLine(url.searchParams.get('after'), 24);
+      let idx = (await env.DB.get('lstidx', 'json')) || [];
+      if (after) idx = idx.slice(idx.findIndex((x) => shelfId(x) === after) + 1);
+      if (cat) idx = idx.filter((x) => !String(x).includes(':') || String(x).split(':')[1] === cat);
       const out = [];
       /* One lookup per teacher rather than one per card. A shelf of sixty
          lessons from six teachers used to be sixty reads of the same two
          records; now it is six. */
       const seen = new Map(), firsts = new Map();
-      for (const id of idx.slice(0, 120)) {
-        const row = await env.DB.get('lst:' + id, 'json');
-        if (!row || row.hidden) continue;
-        if (cat && ACADEMY_CATS.includes(cat) && row.cat !== cat) continue;
+      for (let i = 0; i < Math.min(idx.length, 400) && out.length < 60; i += 40) for (const row of await Promise.all(idx.slice(i, i + 40).map((x) => env.DB.get('lst:' + shelfId(x), 'json')))) {
+        if (!row || row.hidden || out.length >= 60) continue;
+        if (cat && row.cat !== cat) continue;
         if (!seen.has(row.code)) seen.set(row.code, await publicTeacher(env, row.code));
         if (!firsts.has(row.code)) firsts.set(row.code, await firstLessonOf(env, row.code));
         const t = seen.get(row.code);
@@ -3745,7 +4176,6 @@ async function handle(request, env, ctx, tally) {
                       anybody may take for nothing. */
                    firstFree: firsts.get(row.code) === row.id,
                    length: row.content ? row.content.length : 0 });
-        if (out.length >= 60) break;
       }
       return json(out);
     }
@@ -3761,21 +4191,12 @@ async function handle(request, env, ctx, tally) {
       const code = await proves(env, body);
       const owner = code && code === row.code;
       const ord = code ? await env.DB.get('ord:' + code + ':' + id, 'json') : null;
-      const bought = !!ord;
+      const bought = !!ord && !ord.back;
       /* TAKEN DOWN IS NOT TAKEN BACK. The teacher stopped selling it; whoever has
          it keeps it. It used to vanish for them as well, coins and all. When a
          moderator took it down nobody reads it again, and the coins go back, once. */
-      if (row.hidden && bought && row.pulled) {
-        let back = 0;
-        if (ord.coins > 0 && !ord.back) {
-          back = ord.coins; ord.back = Date.now();
-          await env.DB.put('ord:' + code + ':' + id, JSON.stringify(ord));
-          const w = await wallet(env, code); w.bal += back; w.spent = Math.max(0, w.spent - back);
-          await walletPut(env, code, w);
-        }
-        /* and somebody's one free first lesson, if this is what it went on */
-        const spent = await env.DB.get('free:' + code, 'json');
-        if (spent && spent.id === id) await env.DB.delete('free:' + code);
+      if (row.hidden && ord && row.pulled) {
+        const back = ord.back ? 0 : await refundOrders(env, row, [code]);
         return json({ error: 'that lesson was taken down', detail: ord.coins > 0 ? 'the ' + ord.coins + ' NovaCoins you paid for it are back in your wallet' : '', refunded: back }, 410);
       }
       if (row.hidden && !(bought || owner)) return json({ error: 'no such lesson' }, 404);
@@ -3833,7 +4254,13 @@ async function handle(request, env, ctx, tally) {
       const row = await env.DB.get('lst:' + id, 'json');
       if (!row || row.hidden) return json({ error: 'no such lesson' }, 404);
       if (row.code === g.code) return json({ error: 'that is your own lesson' }, 400);
-      if (await env.DB.get('ord:' + g.code + ':' + id)) return json({ ok: true, already: true });
+      const old = await env.DB.get('ord:' + g.code + ':' + id, 'json');
+      if (old && !old.back) return json({ ok: true, already: true });
+      /* WHAT THE BUYER SAW IS WHAT THE BUYER PAYS. The teacher can change the price
+         while the page is open. */
+      if (!row.price && Number.isFinite(body.coins) && body.coins !== row.coins && !((await wallet(env, g.code)).paid || []).includes(id)) {
+        return json({ error: 'the price is now ' + row.coins + ' NovaCoins', detail: 'the teacher changed it while this page was open, so nothing was paid. Look at it again and decide', coins: row.coins, priceChanged: true }, 409);
+      }
       if (row.price > 0) {
         const w = await wallet(env, g.code);
         const split = priceSplit(row.price, w.bal);
@@ -3864,34 +4291,29 @@ async function handle(request, env, ctx, tally) {
       }
       if (await rateLimited(env, 'buy:' + g.code, 2000)) return json({ error: 'slow down' }, 429);
       if (row.coins > 0 && !paid) {
-        buyerW.bal -= row.coins;
-        buyerW.spent += row.coins;
-        buyerW.paid = [id, ...(buyerW.paid || [])].slice(0, 20);
-        await walletPut(env, g.code, buyerW);
+        const has = (w) => !!w && (w.paid || []).includes(id);
+        let have = -1;
+        await change(env, 'wal:' + g.code, (w) => {
+          w = w || { ...EMPTY_WALLET }; have = -1;
+          if (has(w)) return undefined;
+          if (w.bal < row.coins) { have = w.bal; return undefined; }
+          w.bal -= row.coins; w.spent += row.coins; w.paid = [id, ...(w.paid || [])].slice(0, 20);
+          return w;
+        }, has);
+        if (have >= 0) return json({ error: 'not enough NovaCoins', need: row.coins, have }, 402);
       }
 
       /* The fee, taken where the sale happens so the seller's page can show
          arithmetic rather than an assertion. */
       const fee = Math.round(row.coins * ACADEMY_FEE);
       const net = row.coins - fee;
-      await env.DB.put('ord:' + g.code + ':' + id,
-        JSON.stringify({ at: Date.now(), coins: row.coins, fee, net, price: 0 }));
-      await keepLesson(env, g.code, id);
-      if (net > 0) {
-        const sellerW = await wallet(env, row.code);
-        sellerW.bal += net;
-        sellerW.earned += net;
-        await walletPut(env, row.code, sellerW);
-      }
-      const earned = (await env.DB.get('earn:' + row.code, 'json')) ||
-                     { coins: 0, fee: 0, money: 0, sales: 0 };
-      earned.coins += net; earned.fee = (earned.fee || 0) + fee; earned.sales += 1;
-      await env.DB.put('earn:' + row.code, JSON.stringify(earned));
+      const ord = { at: Date.now(), coins: row.coins, fee, net, price: 0 };
+      await env.DB.put('ord:' + g.code + ':' + id, JSON.stringify(ord));
+      await keepLesson(env, g.code, id); await boughtBy(env, id, g.code);
       /* Sales are half of what a level is made of; the stars are the other
-         half and arrive later, if the buyer thinks it was worth saying. */
-      const t = (await env.DB.get('tstats:' + row.code, 'json')) || { sales: 0, sum: 0, n: 0 };
-      t.sales += 1;
-      await env.DB.put('tstats:' + row.code, JSON.stringify(t));
+         half and arrive later, if the buyer thinks it was worth saying.
+         A lesson for nothing is not a sale. */
+      await paySeller(env, row.code, await orderRef(g.code, id, ord), { net, fee, sale: row.coins > 0 });
       return json({ ok: true, coins: row.coins, toSeller: net, fee });
     }
 
@@ -3928,6 +4350,7 @@ async function handle(request, env, ctx, tally) {
         age, blocked: age < MIN_AGE, at: Date.now(), n: again
       }));
       if (age < MIN_AGE) await setBarred(env, code, true);
+      if (age < MIN_AGE || age >= ADULT_AGE) await leaveTeens(env, code);
       return json({ ok: true, blocked: age < MIN_AGE, adult: age >= ADULT_AGE });
     }
 
@@ -3981,6 +4404,13 @@ async function handle(request, env, ctx, tally) {
         if (by && COURSES.includes(by)) return json({ error: 'you already have that course', detail: 'it was paid for once and stays on this account, so nothing was charged', have: by }, 409);
         if (by) return json({ error: by === plan ? 'you already have that plan' : 'you already pay for part of that', detail: 'it renews by itself on this account, so nothing was charged. Buying it again would charge you twice every month', have: by }, 409);
       }
+      /* PAID UP TO A DAY ALREADY, and now a card. A card plan starts today and charges
+         every month from today, for time that was paid for with a wallet (which adds its
+         days instead). Said once; `anyway` is the buyer who has read it. */
+      if (body.how === 'card' && !body.anyway) for (const plan of (Array.isArray(body.plans) ? body.plans : []).slice(0, 20).map(String)) {
+        const till = prepaidTo(pro0, plan);
+        if (till) return json({ error: 'prepaid', detail: 'this is already paid until ' + new Date(till).toISOString().slice(0, 10) + '. A card plan starts today and is charged from today', have: plan, until: till }, 409);
+      }
       /* SIGNED, so the pay worker can tell a ticket this worker made from 32
          random characters without asking. It refuses to open a checkout
          without one: that is what stops a script opening thousands of them on
@@ -4033,7 +4463,7 @@ async function handle(request, env, ctx, tally) {
       let m; try { m = JSON.parse(p); } catch (e) { return json({ error: 'bad json' }, 400); }
       if (Math.abs(Date.now() - Number(m.ts)) > GRANT_SKEW) return json({ error: 'stale' }, 400);
       const event = cleanLine(m.event, 90), at = Number(m.at) || 0;
-      if (!event || !['paid', 'prepaid', 'end', 'link'].includes(m.kind)) return json({ error: 'incomplete' }, 400);
+      if (!event || !['paid', 'prepaid', 'end', 'link', 'back'].includes(m.kind)) return json({ error: 'incomplete' }, 400);
       if (await env.DB.get('gsess:' + event)) return json({ ok: true, already: true });
       const done = () => env.DB.put('gsess:' + event, '1', { expirationTtl: 60 * 60 * 24 * 90 });
 
@@ -4095,6 +4525,15 @@ async function handle(request, env, ctx, tally) {
 
       const pro = (await env.DB.get('pro:' + code, 'json')) || { plans: [], updated: 0 };
       pro.until = pro.until || {}; pro.src = pro.src || {}; pro.by = pro.by || {}; pro.at = pro.at || {};
+      /* ONE OLD MONTH GIVEN BACK is not the end of the month that was paid after it. The
+         payment's own record says up to when it paid (four days for a guessed end). */
+      if (m.kind === 'end' && !sub && known && known.until && plans.length && plans.every((x) => ((pro.by[x] || {})[main] || 0) > known.until + 4 * 86400000)) {
+        await done();
+        return json({ ok: true, applied: false, reason: 'that was an older period' });
+      }
+      /* A DISPUTE THAT WAS WON: what it took away comes back, with the end it had. */
+      const took = m.kind === 'back' ? (pro.took || {})[pi] : null;
+      if (m.kind === 'back' && !took) { await done(); return json({ ok: true, applied: false, reason: 'nothing was taken away for it' }); }
       if (at && Math.max(pro.at[main] || 0, (known && known.at) || 0) > at) return json({ ok: true, applied: false, reason: 'older than what is already known' });
 
       /* COINS are counted, not held. */
@@ -4102,23 +4541,30 @@ async function handle(request, env, ctx, tally) {
       if (packs.length) {
         /* The wallet remembers which payments it has counted, in the same write. Marked
            anywhere else, coins were lost or given twice when writes ran out between. */
-        const w = await wallet(env, code), n = packs.reduce((a, c) => a + c.coins, 0);
-        if (!(w.ev || []).includes(event)) {
-          if (m.kind === 'end') { w.bal = Math.max(0, w.bal - n); w.bought = Math.max(0, w.bought - n); }
-          else { w.bal += n; w.bought += n; }
-          w.ev = [event, ...(w.ev || [])].slice(0, 20);
-          await walletPut(env, code, w);
-        }
+        const n = packs.reduce((a, c) => a + c.coins, 0), has = (w) => !!w && (w.ev || []).includes(event);
+        await change(env, 'wal:' + code, (w) => {
+          if (has(w)) return undefined;
+          w = w || { ...EMPTY_WALLET };
+          if (m.kind === 'end') {
+            if (pi) w.back = { [pi]: Math.min(w.bal, n), ...Object.fromEntries(Object.entries(w.back || {}).slice(0, 4)) };
+            w.bal = Math.max(0, w.bal - n); w.bought = Math.max(0, w.bought - n);
+          } else { w.bal += m.kind === 'back' ? (w.back || {})[pi] || 0 : n; w.bought += n; if (m.kind === 'back' && w.back) delete w.back[pi]; }
+          w.ev = [event, ...(w.ev || [])].slice(0, EV_KEPT);
+          return w;
+        }, has);
       }
 
+      if (m.kind === 'end' && !sub && pi) pro.took = { [pi]: { ...Object.fromEntries(plans.filter((x) => main in (pro.by[x] || {})).map((x) => [x, pro.by[x][main]])) }, ...Object.fromEntries(Object.entries(pro.took || {}).filter(([k]) => k !== pi).slice(0, 4)) };
       for (const plan of plans) {
         const had = pro.plans.includes(plan), was = pro.until[plan] || 0;
         if (m.kind === 'end') payer(pro, plan, main, null);
+        else if (m.kind === 'back') { const now = (pro.by[plan] || {})[main]; if (plan in took && now !== 0 && (!took[plan] || took[plan] > Math.max(Date.now(), now || 0))) payer(pro, plan, main, took[plan]); }
         else if (m.kind === 'prepaid') {
           /* one payment, one period, also when Xendit has to tell us twice */
           if (!(had && !was) && !((pro.by[plan] || {})[main] > 0)) payer(pro, plan, main, Math.max(Date.now(), was) + Math.max(1, Math.min(400, parseInt(m.days, 10) || 30)) * 86400000);
         } else payer(pro, plan, main, Number(m.until) > 0 ? Number(m.until) : 0);
       }
+      if (took) { delete pro.took[pi]; if (!Object.keys(pro.took).length) delete pro.took; }
       pro.at[main] = at || Date.now();
       /* Cancelled, but paid up to a day: may be bought again. */
       if (m.kind === 'end' || 'stops' in m) pro.stops = (pro.stops || []).filter((x) => x !== main);
@@ -4148,7 +4594,10 @@ async function handle(request, env, ctx, tally) {
         }
       }
       const all = plans.concat(packs.map((c) => c.id)), rec = JSON.stringify({ code, plans: all, main });
-      for (const x of [sub, pi, inv]) if (x && !(known && known.main === main && (await env.DB.get('src:' + x)) === rec)) await env.DB.put('src:' + x, rec, x === sub ? {} : { expirationTtl: 400 * 86400 });
+      /* the payment and its invoice also say up to when they paid */
+      const upTo = m.kind === 'paid' && sub && Number(m.until) > 0 ? Number(m.until) : (known && known.main === main && known.until) || 0;
+      const recOf = (x) => x === sub || !upTo ? rec : JSON.stringify({ code, plans: all, main, until: upTo });
+      for (const x of [sub, pi, inv]) if (x && !(known && known.main === main && (await env.DB.get('src:' + x)) === recOf(x))) await env.DB.put('src:' + x, recOf(x), x === sub ? {} : { expirationTtl: 400 * 86400 });
       if (cus) {
         const c = await src(cus);
         if (!c) await env.DB.put('src:' + cus, rec);
@@ -4209,6 +4658,10 @@ async function handle(request, env, ctx, tally) {
          not "no". */
       if (kidReady(env)) {
         const kid = await kidFor(env, code);
+        if (kid && kid.withdrawn) {
+          return json({ error: 'the AI tools are switched off for this account',
+            detail: 'the permission was taken back. Do the age check again to switch them on', kid: 'withdrawn' }, 403);
+        }
         if (kid && kid.permissions && kid.permissions['ai-chat'] === false && await kidParent(env, code, kid)) {
           return json({ error: 'the AI tools are switched off for this account',
             detail: 'a parent or guardian can turn them on from the Permissions screen', kid: 'ai-chat' }, 403);
@@ -4302,7 +4755,7 @@ async function handle(request, env, ctx, tally) {
       /* A DAY'S WORTH, COUNTED HERE. Six is enough for a parent who mistypes
          their address twice and still cannot find the message; it is not
          enough to be worth using this as a way to bother somebody. */
-      const dayKey = 'pmailday:' + g.code + ':' + new Date().toISOString().slice(0, 10);
+      const dayKey = 'pmailday:' + g.code + ':' + localDay(await env.DB.get('rules:' + g.code, 'json'), request);
       const sent = parseInt((await env.DB.get(dayKey)) || '0', 10);
       if (sent >= MAIL_DAY_CAP) {
         return json({ error: 'that is as many codes as one account can send in a day',
@@ -4436,7 +4889,7 @@ async function handle(request, env, ctx, tally) {
       if (g.stop) return g.stop;
       const pts = Math.floor(Number(body.pts));
       if (!(pts >= 1 && pts <= 200)) return json({ error: 'a gift can hold 1 to 200 NovaCoins' }, 400);
-      const day = 'giftday:' + g.code + ':' + new Date().toISOString().slice(0, 10);
+      const day = 'giftday:' + g.code + ':' + localDay(await env.DB.get('rules:' + g.code, 'json'), request);
       const n = parseInt((await env.DB.get(day)) || '0', 10);
       if (n >= 3) return json({ error: 'three gifts with coins a day' }, 429);
       if (await rateLimited(env, 'gift:' + g.code, 2000)) return json({ error: 'slow down' }, 429);
@@ -4457,9 +4910,18 @@ async function handle(request, env, ctx, tally) {
       const word = /^[a-z0-9]{12}$/.test(String(body.word || '')) ? String(body.word) : '';
       if (row.to === g.code && word && row.word === word) return json({ ok: true, pts: row.pts });
       if (row.to) return json({ error: row.to === g.code ? 'already yours' : 'somebody opened this first', mine: row.to === g.code }, 409);
-      row.to = g.code;
+      /* Two people opening it together: the coins are for one of them, and it is asked
+         before anything is paid. */
+      const mark = newId(), first = await claim(env, 'gift:' + id, word ? g.code + word : mark);
+      if (first === false) return json({ error: 'somebody opened this first', mine: false }, 409);
+      row.to = g.code; row.mark = mark;
       if (word) row.word = word;
       await env.DB.put('gift:' + id, JSON.stringify(row), { expirationTtl: 90 * 86400 });
+      if (first === null) {
+        await pause(env, 1000 + Math.random() * 500);
+        const now = await env.DB.get('gift:' + id, 'json');
+        if (now && now.mark && now.mark !== mark && !(now.to === g.code && word && now.word === word)) return json({ error: now.to === g.code ? 'already yours' : 'somebody opened this first', mine: now.to === g.code }, 409);
+      }
       return json({ ok: true, pts: row.pts });
     }
 
@@ -4472,7 +4934,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/coins/balance' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      return json(await wallet(env, g.code));
+      return json(showWallet(await wallet(env, g.code)));
     }
 
     /* COINS GO THROUGH THE SAME TILL AS EVERYTHING ELSE. They used to have
@@ -4553,7 +5015,8 @@ async function handle(request, env, ctx, tally) {
       const row = await env.DB.get('lst:' + id, 'json');
       if (!row) return json({ error: 'no such lesson' }, 404);
       if (row.code === g.code) return json({ error: 'you cannot rate your own lesson' }, 400);
-      if (!(await env.DB.get('ord:' + g.code + ':' + id))) {
+      const ord = await env.DB.get('ord:' + g.code + ':' + id, 'json');
+      if (!ord || ord.back) {
         return json({ error: 'only somebody who has the lesson can rate it' }, 403);
       }
       const had = await env.DB.get('rate:' + g.code + ':' + id, 'json');
@@ -4561,14 +5024,11 @@ async function handle(request, env, ctx, tally) {
       if (await rateLimited(env, 'rate:' + g.code, 1500)) return json({ error: 'slow down' }, 429);
 
       await env.DB.put('rate:' + g.code + ':' + id, JSON.stringify({ stars, at: Date.now() }));
-      row.sum = (row.sum || 0) + stars;
-      row.n = (row.n || 0) + 1;
-      await env.DB.put('lst:' + id, JSON.stringify(row));
+      const ref = 'r' + await orderRef(g.code, id, { at: 'rate' }), has = (x) => !!x && (x.ev || []).includes(ref);
+      const now = (await change(env, 'lst:' + id, (x) => !x || has(x) ? undefined : { ...x, sum: (x.sum || 0) + stars, n: (x.n || 0) + 1, ev: [ref, ...(x.ev || [])].slice(0, 20) }, (x) => !x || has(x))) || row;
       /* And on the teacher, which is what the level is read from. */
-      const t = (await env.DB.get('tstats:' + row.code, 'json')) || { sales: 0, sum: 0, n: 0 };
-      t.sum += stars; t.n += 1;
-      await env.DB.put('tstats:' + row.code, JSON.stringify(t));
-      return json({ ok: true, stars, lesson: { stars: Math.round((row.sum / row.n) * 10) / 10, n: row.n } });
+      await change(env, 'tstats:' + row.code, (t) => { if (has(t)) return undefined; t = t || { sales: 0, sum: 0, n: 0 }; t.sum += stars; t.n += 1; t.ev = [ref, ...(t.ev || [])].slice(0, EV_KEPT); return t; }, has);
+      return json({ ok: true, stars, lesson: { stars: now.n ? Math.round((now.sum / now.n) * 10) / 10 : 0, n: now.n || 0 } });
     }
 
     /* ---------- the teacher's own profile ---------- */
@@ -4661,7 +5121,8 @@ async function handle(request, env, ctx, tally) {
       const row = await env.DB.get('lst:' + id, 'json');
       if (!row || row.hidden) return json({ error: 'no such lesson' }, 404);
       if (row.code === g.code) return json({ error: 'that is your own lesson' }, 400);
-      if (await env.DB.get('ord:' + g.code + ':' + id)) return json({ ok: true, already: true });
+      const old = await env.DB.get('ord:' + g.code + ':' + id, 'json');
+      if (old && !old.back) return json({ ok: true, already: true });
       if ((await firstLessonOf(env, row.code)) !== id) {
         return json({ error: 'that is not this creator\'s first lesson',
           detail: 'what is free is the first lesson a teacher put up. This one is not it' }, 403);
@@ -4682,13 +5143,10 @@ async function handle(request, env, ctx, tally) {
       /* An order, so the lesson opens and can be rated — and marked free, so
          the seller's page can tell the difference between a sale and a
          sample. */
-      await env.DB.put('ord:' + g.code + ':' + id,
-        JSON.stringify({ at: Date.now(), coins: 0, fee: 0, net: 0, price: 0, free: true }));
-      await keepLesson(env, g.code, id);
-      const earned = (await env.DB.get('earn:' + row.code, 'json')) ||
-                     { coins: 0, fee: 0, money: 0, sales: 0 };
-      earned.free = (earned.free || 0) + 1;
-      await env.DB.put('earn:' + row.code, JSON.stringify(earned));
+      const ord = { at: Date.now(), coins: 0, fee: 0, net: 0, price: 0, free: true };
+      await env.DB.put('ord:' + g.code + ':' + id, JSON.stringify(ord));
+      await keepLesson(env, g.code, id); await boughtBy(env, id, g.code);
+      await paySeller(env, row.code, await orderRef(g.code, id, ord), { net: 0, fee: 0, sale: false });
       /* And deliberately nothing written to tstats: a lesson given away is not
          a sale, so it buys no level and unlocks no price. */
       return json({ ok: true, free: true, id, title: row.title });
@@ -4699,9 +5157,11 @@ async function handle(request, env, ctx, tally) {
       if (g.stop) return g.stop;
       const mine = (await env.DB.get('mine:' + g.code, 'json')) || [];
       const first = await firstLessonOf(env, g.code);
-      const rows = [];
+      const rows = [], shelf = (await env.DB.get('lstidx', 'json')) || [];
       for (const id of mine) {
         const row = await env.DB.get('lst:' + id, 'json');
+        /* Up, and on nobody's shelf: two teachers who published at the same moment. */
+        if (row && !row.hidden && !shelf.some((x) => shelfId(x) === row.id)) await onShelf(env, row);
         if (row) rows.push({ id: row.id, title: row.title, price: row.price, coins: row.coins,
                              coinsOnly: row.coinsOnly, cat: row.cat, hidden: !!row.hidden, pulled: !!row.pulled, at: row.at,
                              /* Which one of yours is the shop window. Worth
@@ -4715,9 +5175,10 @@ async function handle(request, env, ctx, tally) {
       const mineToo = [];
       for (const id of (await lessonsOf(env, g.code)).slice(0, 60)) {
         const row = await env.DB.get('lst:' + id, 'json');
+        if (row && row.was && !row.pulled) { const ord = await env.DB.get('ord:' + g.code + ':' + id, 'json'); if (ord && ord.back) continue; }
         if (row) mineToo.push({ id: row.id, title: row.pulled ? '' : row.title, cat: row.cat, down: !!row.hidden });
       }
-      return json({ listings: rows, bought: mineToo, earned, wallet: await wallet(env, g.code), fee: ACADEMY_FEE,
+      return json({ listings: rows, bought: mineToo, earned: (({ ev, ...e }) => e)(earned), wallet: showWallet(await wallet(env, g.code)), fee: ACADEMY_FEE,
                     profile: await profileOf(env, g.code) });
     }
 
@@ -4935,7 +5396,36 @@ async function handle(request, env, ctx, tally) {
     /* Anybody may report. A report is a request for a human to look, so it is
        deliberately cheap to make and rate limited rather than gated. */
     if (path === '/report' && request.method === 'POST') {
-      if (await rateLimited(env, 'rep:' + who, 10000)) return json({ error: 'slow down' }, 429);
+      /* WHO IS ASKING: the account when it proves itself, and only without one the
+         internet address. A school, a family and an Indonesian mobile network are
+         one address, and there the second child's report was thrown away. */
+      const mine = await proves(env, body), by = mine ? (await sha256Hex('rep|' + mine)).slice(0, 24) : who;
+      const wait = burst('rep:' + by, mine ? 10 : 30, 5 * 60000);
+      if (wait) return json({ error: 'slow down', wait, why: 'That was a lot of reports in a short time. This one was not sent yet: wait ' + wait + ' seconds and press Report again.' }, 429);
+      const reason = cleanLine(body.reason, REASON_MAX) || 'Not specified';
+      const file = async (find, made) => {
+        const row = { postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', by: [by], ...made };
+        addReason(row, reason);
+        let same = false, now = row;
+        await changeQueue(env, (q) => {
+          const i = q.findIndex(find), had = q[i];
+          same = false; now = row;
+          if (!had) { q.unshift({ ...row }); return q; }
+          now = had;
+          const closed = had.state !== 'open' && had.state !== 'hidden';
+          same = !reportAgain(had, by, reason);
+          if (same) return undefined;
+          if (closed) {
+            /* A message the model held and a moderator let through is on the wall now,
+               so this is an ordinary report about it. */
+            if (had.kind === 'held') { delete had.kind; had.reasons = []; addReason(had, reason); had.room = row.room; if (row.re) had.re = row.re; }
+            q.splice(i, 1); q.unshift(had);
+          }
+          return q;
+        }, (q) => { const had = (q || []).find(find); return !!had && (had.by || []).includes(by); });
+        if (!same) await besideQueue(env, now);
+        return json(same ? { ok: true, already: true } : { ok: true });
+      };
       /* An id this server made, for a post that is there. It used to be any 64
          characters, printed into a moderator's page; and a report about
          nothing is a write and a row in somebody's queue for nothing. */
@@ -4944,32 +5434,23 @@ async function handle(request, env, ctx, tally) {
       if (body.lesson) {
         const l = await env.DB.get('lst:' + cleanLine(body.lesson, 24), 'json');
         if (!l || l.hidden) return json({ error: 'that lesson is not there any more' }, 404);
-        const q = liveQueue(await env.DB.get('mod:queue', 'json')), had = q.find((x) => x.lesson === l.id && x.state === 'open');
-        if (had) {
-          had.by = Array.isArray(had.by) ? had.by : [];
-          if (had.by.includes(who) || had.by.length >= 25) return json({ ok: true, already: true });
-          had.by.push(who); addReason(had, body.reason); had.count = (had.count || 1) + 1; had.at = Date.now();
-          await env.DB.put('mod:queue', JSON.stringify(q));
-          return json({ ok: true });
-        }
-        await modRow(env, { kind: 'lesson', lesson: l.id, room: 'academy', reason: cleanLine(body.reason, REASON_MAX) || 'Not specified', code: l.code,
-          text: (l.title + ' \u2014 ' + (l.blurb || '') + '\n' + (l.desc || '') + '\n' + (l.content || '')).slice(0, 1500), name: (await publicTeacher(env, l.code)).by, by: [who] });
-        return json({ ok: true });
+        return file((x) => x.lesson === l.id, { kind: 'lesson', lesson: l.id, room: 'academy', reason: '', code: l.code,
+          text: (l.title + ' \u2014 ' + (l.blurb || '') + '\n' + (l.desc || '') + '\n' + (l.content || '')).slice(0, 1500), name: (await publicTeacher(env, l.code)).by });
       }
       /* A friend request, which is a line from a stranger to one child. */
       if (body.friend) {
-        const me = await proves(env, body), them = me && await env.DB.get('hnd:' + cleanHandle(body.friend));
+        const me = mine, them = me && await env.DB.get('hnd:' + cleanHandle(body.friend));
         const q = them ? (await env.DB.get('frq:' + me, 'json')) || [] : [], asked = q.find((x) => x.code === them);
         if (!asked) return json({ error: 'that request is not there any more' }, 404);
-        await modRow(env, { kind: 'request', room: 'friends', reason: cleanLine(body.reason, REASON_MAX) || 'Not specified', text: asked.name, name: asked.name, code: them, by: [who] });
-        await env.DB.put('frq:' + me, JSON.stringify(q.filter((x) => x.code !== them)));
-        return json({ ok: true });
+        const sent = await file(() => false, { kind: 'request', room: 'friends', reason: '', text: asked.name, name: asked.name, code: them });
+        await change(env, 'frq:' + me, (l) => (l || []).filter((x) => x.code !== them));
+        return sent;
       }
       const id = String(body.postId || '');
       if (!POST_ID.test(id)) return json({ error: 'which post?' }, 400);
       const room = roomOf(body.room);
       if (room.startsWith('g-')) {
-        const me = await proves(env, body), grp = await env.DB.get('grp:' + room.slice(2), 'json');
+        const me = mine, grp = await env.DB.get('grp:' + room.slice(2), 'json');
         if (!grp || !me || !grp.members.includes(me)) return json({ error: 'only members of a group can report a post in it' }, 403);
       }
       const inPost = ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === id);
@@ -4983,44 +5464,16 @@ async function handle(request, env, ctx, tally) {
       if (!post) return json({ error: 'that reply is not there any more' }, 404);
       const about = rid || id;
 
-      const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
       /* One row per post. Ten people reporting the same thing is one job for a
          moderator, not ten — but the count is what tells them it is urgent.
-         Ten people, not one person ten times. */
-      const found = queue.find((r) => r.postId === about);
-      if (found) {
-        found.by = Array.isArray(found.by) ? found.by : [];
-        if (found.by.includes(who) || found.by.length >= 25) return json({ ok: true, already: true });
-        found.by.push(who);
-        found.count = (found.count || 1) + 1;
-        addReason(found, body.reason);
-        found.at = Date.now();
-        /* SOMEBODY NEW IS ASKING, SO SOMEBODY HAS TO LOOK AGAIN. The count went
-           up and the row stayed closed: dismissed once, a second child's report
-           was never seen, and the child was told "a moderator will look". A
-           row that is hidden stays hidden; anything else is open again.
-           A message the model held and a moderator let through keeps its row
-           as "held", which the moderator's page reads as "waiting to be
-           posted". Reported now, it is an ordinary report about something
-           that is on the wall, so that is what the row becomes. */
-        if (found.state !== 'open' && found.state !== 'hidden') {
-          found.state = 'open';
-          if (found.kind === 'held') { delete found.kind; found.reason = cleanLine(body.reason, REASON_MAX) || 'Not specified'; found.room = room; if (rid) found.re = id; }
-        }
-      } else {
-        queue.unshift({
-          postId: about, room, ...(rid ? { re: id } : {}),
-          reason: cleanLine(body.reason, REASON_MAX) || 'Not specified',
-          note: String(body.note || '').replace(/[\x00-\x1f]/g, '').slice(0, 200),
-          /* What was reported, as it was: deleting the post does not empty the
-             report. `code` stays on this side (see /mod/queue): without it, taking
-             the post down was a way out of being paused for it. */
-          code: post.code, text: String(post.text || '').slice(0, POST_MAX), name: post.name,
-          by: [who], count: 1, at: Date.now(), state: 'open'
-        });
-      }
-      await env.DB.put('mod:queue', JSON.stringify(trimQueue(queue)));
-      return json({ ok: true });
+         Ten people, not one person ten times.
+         What was reported is kept as it was: deleting the post does not empty the
+         report. `code` stays on this side (see /mod/queue): without it, taking
+         the post down was a way out of being paused for it. A reply comes with the
+         words it answered. */
+      return file((r) => r.postId === about, { postId: about, room, ...(rid ? { re: id, reText: String(inPost.text || '').slice(0, 200) } : {}), reason: '',
+        note: String(body.note || '').replace(/[\x00-\x1f]/g, '').slice(0, 200),
+        code: post.code, text: String(post.text || '').slice(0, POST_MAX), name: post.name });
     }
 
     if (path === '/mod/queue' && request.method === 'POST') {
@@ -5031,11 +5484,12 @@ async function handle(request, env, ctx, tally) {
         }
         return json({ error: 'not_a_moderator' }, 403);
       }
-      const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
+      const queue = liveQueue(await freshRow(env, 'mod:queue'));
+      takeStrays(queue, await strayReports(env));
       const log = (await env.DB.get('mod:log', 'json')) || [];
       const hidden = (await env.DB.get('mod:hidden', 'json')) || [];
       /* Rows from before ids were checked are left out rather than shown. */
-      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).sort((a, b) => inDanger(b) - inDanger(a)).map(({ by, code, ...r }) => r),
+      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).sort(queueOrder).map(({ by, code, thanked, ...r }) => ({ ...r, reasons: r.reasons || [r.reason].filter(Boolean) })),
                     log: log.slice(0, 50), hidden });
     }
 
@@ -5046,8 +5500,29 @@ async function handle(request, env, ctx, tally) {
       const id = String(body.postId || '').slice(0, 64);
       const who = mod;
 
-      const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
+      const queue = liveQueue(await freshRow(env, 'mod:queue')), strays = await strayReports(env);
+      takeStrays(queue, strays);
       const row = queue.find((r) => r.postId === id);
+
+      /* Out of sight, or back, and whoever wrote it is told. */
+      const hidePost = async (on) => {
+        let what = null;
+        await change(env, 'mod:hidden', (l) => (l || []).includes(id) === on ? undefined : on ? (l || []).concat(id).slice(-500) : l.filter((x) => x !== id), (l) => (l || []).includes(id) === on);
+        /* And on the post itself, which does not run out after five hundred. */
+        const find = (feed) => {
+        /* A reply is looked for under the post its row names, and when there
+           is no row (it fell off the end of the queue) under every post in the
+           room. Without that only the list of ids had it, and that list
+           forgets after five hundred: the reply came back. */
+          const under = row && row.re ? feed.find((x) => x.id === row.re) : null;
+          let it = under ? (under.replies || []).find((x) => x.id === id) : feed.find((x) => x.id === id);
+          if (!it) for (const p of feed) { it = (p.replies || []).find((x) => x.id === id); if (it) break; }
+          return it && !!it.hidden !== on ? it : null;
+        };
+        await change(env, 'feed:' + ((row && row.room) || 'main'), (feed) => { const it = feed && find(feed); if (!it) return undefined; it.hidden = on; what = { code: it.code, text: it.text }; return feed; }, (feed) => !find(feed || []));
+        if (what) await tell(env, what.code, { kind: on ? 'hidden' : 'shown', text: cleanLine(what.text, 80) });
+      };
+      const was = row ? row.state : '';
 
       /* It was written in trust. It is not posted, and its writer is not paused for it. */
       if (row && row.kind === 'danger' && act !== 'dismiss') return json({ error: 'this one can only be marked as dealt with' }, 400);
@@ -5055,54 +5530,58 @@ async function handle(request, env, ctx, tally) {
         const l = await env.DB.get('lst:' + row.lesson, 'json');
         if (!l) return json({ error: 'that lesson is not there any more' }, 404);
         /* `pulled` is a moderator's; `hidden` alone is the teacher's own doing. */
-        l.hidden = act === 'hide'; l.pulled = act === 'hide';
-        await env.DB.put('lst:' + l.id, JSON.stringify(l));
+        const on = act === 'hide';
+        await change(env, 'lst:' + l.id, (x) => x ? { ...x, hidden: on, pulled: on, ...(on ? { was: 1 } : {}) } : undefined, (x) => !x || !!x.pulled === on);
+        if (on) {
+          await offShelf(env, l.id);
+          await refundOrders(env, l, ((await env.DB.get('buyers:' + l.id, 'json')) || []).slice(-40));
+        } else await onShelf(env, l);
         row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'hide' || act === 'unhide') {
-        let hidden = (await env.DB.get('mod:hidden', 'json')) || [];
-        if (act === 'hide') { if (!hidden.includes(id)) hidden.push(id); }
-        else hidden = hidden.filter((x) => x !== id);
-        await env.DB.put('mod:hidden', JSON.stringify(hidden.slice(-500)));
-        /* And on the post itself, which does not run out after five hundred. */
-        const inRoom = 'feed:' + ((row && row.room) || 'main'), feed = (await env.DB.get(inRoom, 'json')) || [];
-        /* A reply is looked for under the post its row names, and when there
-           is no row (it fell off the end of the queue) under every post in the
-           room. Without that only the list of ids had it, and that list
-           forgets after five hundred: the reply came back. */
-        const under = row && row.re ? feed.find((x) => x.id === row.re) : null;
-        let it = under ? (under.replies || []).find((x) => x.id === id) : feed.find((x) => x.id === id);
-        if (!it) for (const p of feed) { it = (p.replies || []).find((x) => x.id === id); if (it) break; }
-        if (it && !!it.hidden !== (act === 'hide')) { it.hidden = act === 'hide'; await env.DB.put(inRoom, JSON.stringify(feed)); }
+        await hidePost(act === 'hide');
         if (row) row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'dismiss') {
         if (row) row.state = 'dismissed';
       } else if (act === 'post') {
         /* A message the model held back, and a person says is fine. */
         if (!row || row.kind !== 'held' || row.state !== 'open' || !row.code) return json({ error: 'that one is not waiting' }, 400);
+        /* WHAT THE DOOR ASKS, ASKED AGAIN. It waited here, and meanwhile a parent may have
+           switched Community off, or the writer been paused. The row stays open. */
+        const [rec, rules, until] = await Promise.all([env.DB.get('minor:' + row.code, 'json'), env.DB.get('rules:' + row.code, 'json'), suspendedFor(env, row.code)]);
+        if ((rec && rec.blocked) || notTeen(rec)) return json({ error: 'the writer is not 13 to 18, so it cannot be posted' }, 409);
+        if (rules && rules.locks && rules.locks[LOCK_OF['/post']]) return json({ error: 'a parent has switched Community off for this account' }, 409);
+        if (until) return json({ error: 'posting is paused for this account' }, 409);
         if (String(row.room).startsWith('g-')) {
           const grp = await env.DB.get('grp:' + String(row.room).slice(2), 'json');
           if (!grp || !grp.members.includes(row.code)) return json({ error: 'they are not in that group any more' }, 400);
         }
-        const key = 'feed:' + row.room, feed = (await env.DB.get(key, 'json')) || [];
-        if (row.re) {
-          /* It was a reply, so it becomes a reply. If the post has gone or the
-             thread filled up while it waited, there is nowhere to put it. */
-          const under = feed.find((x) => x.id === row.re && !x.hidden);
-          if (!under) return json({ error: 'the post it answered is not there any more' }, 404);
-          under.replies = under.replies || [];
-          if (threadFull(under, await goneNow(env))) return json({ error: 'full', max: REPLIES_MAX }, 409);
-          under.replies.push({ id: row.postId, code: row.code, name: row.name, text: String(row.text || '').slice(0, REPLY_MAX), at: Date.now() });
-          await env.DB.put(key, JSON.stringify(fitFeed(feed, under.id)));
-        } else {
-        feed.unshift({ id: row.postId, code: row.code, name: row.name, face: row.face || '⭐', text: row.text, at: Date.now(),
-                       ...(cleanChannel(row.channel) !== 'general' ? { channel: row.channel } : {}), ...(cleanTags(row.tags).length ? { tags: cleanTags(row.tags) } : {}) });
-        await env.DB.put(key, JSON.stringify(fitFeed(feed, row.postId)));
-        }
+        let no = null;
+        const gone = await goneNow(env), at = Date.now();
+        await change(env, 'feed:' + row.room, (feed) => {
+          feed = feed || []; no = null;
+          if (row.re) {
+            /* It was a reply, so it becomes a reply. If the post has gone or the
+               thread filled up while it waited, there is nowhere to put it. */
+            const under = feed.find((x) => x.id === row.re && !x.hidden);
+            if (!under) { no = json({ error: 'the post it answered is not there any more' }, 404); return undefined; }
+            under.replies = under.replies || [];
+            if (under.replies.some((x) => x.id === row.postId)) return undefined;
+            if (threadFull(under, gone)) { no = json({ error: 'full', max: REPLIES_MAX }, 409); return undefined; }
+            under.replies.push({ id: row.postId, code: row.code, name: row.name, text: String(row.text || '').slice(0, REPLY_MAX), at });
+            return fitFeed(feed, under.id);
+          }
+          if (feed.some((x) => x.id === row.postId)) return undefined;
+          feed.unshift({ id: row.postId, code: row.code, name: row.name, face: row.face || '⭐', text: row.text, at,
+                         ...(cleanChannel(row.channel) !== 'general' ? { channel: row.channel } : {}), ...(cleanTags(row.tags).length ? { tags: cleanTags(row.tags) } : {}) });
+          return fitFeed(feed, row.postId);
+        }, (feed) => JUST_GONE.has(row.postId) || (feed || []).some((p) => p.id === row.postId || (p.replies || []).some((r) => r.id === row.postId)));
+        if (no) return no;
         row.state = 'posted';
       } else if (act === 'lift') {
         const code = (row && row.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend))) || '';
         if (!code) return json({ error: 'which account?' }, 400);
-        for (const k of ['susp:', 'suspwhy:', 'warn:']) await env.DB.delete(k + code);
+        for (const k of ['susp:', 'suspwhy:', 'warn:', 'appeal:']) await env.DB.delete(k + code);
+        await tell(env, code, { kind: 'lifted' });
         if (row) row.state = 'lifted';
       } else if (act === 'suspend') {
         /* By the reported post, or by a friend code. A moderator never needs
@@ -5112,19 +5591,50 @@ async function handle(request, env, ctx, tally) {
         const code = (row && row.code) || (post && post.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend || body.code))) || '';
         if (!code) return json({ error: 'which account? Use the post, or their NC- friend code.' }, 400);
         await suspend(env, code, 'Moderator review: ' + (body.reason || 'community guidelines'));
+        /* `hide`: the page asks whether the message goes too. It used to stay up for
+           everybody with nothing said about it. */
+        if (body.hide && row && !row.kind) await hidePost(true);
         if (row) row.state = 'actioned';
       } else {
         return json({ error: 'unknown action' }, 400);
       }
 
-      await env.DB.put('mod:queue', JSON.stringify(queue));
+      /* WHAT WAS DECIDED IS SAID, to whoever wrote it, to whoever appealed and to whoever
+         reported it: never by whom, and to a reporter not what. */
+      if (row) {
+        const kind = act === 'hide' && was !== 'hidden' && row.lesson ? 'lesson_down' : act === 'unhide' && was === 'hidden' && row.lesson ? 'lesson_up'
+          : act === 'post' ? 'posted' : act === 'dismiss' && row.kind === 'held' && was === 'open' ? 'not_posted' : act === 'dismiss' && row.kind === 'appeal' && was === 'open' ? 'appeal_no' : '';
+        if (kind) await tell(env, row.code, { kind, ...(row.kind === 'appeal' ? {} : { text: cleanLine(row.text, 80) }) });
+        if (kind === 'appeal_no') {
+          const [asked, until] = await Promise.all([env.DB.get('appeal:' + row.code), suspendedFor(env, row.code)]);
+          if (asked && until) await env.DB.put('appeal:' + row.code, until + '|no', { expirationTtl: Math.max(60, Math.ceil((until - Date.now()) / 1000)) });
+        }
+        const by = act === 'unhide' || row.thanked ? [] : row.by || [];
+        if (by.length) {
+          const at = Date.now(), note = { id, by, at };
+          await change(env, 'mod:thanks', (l) => (l || []).some((x) => x.id === id) ? undefined : [note].concat((l || []).filter((x) => at - x.at < 14 * 86400000)).slice(0, 200), (l) => (l || []).some((x) => x.id === id));
+          row.thanked = 1;
+        }
+      }
+
+      /* Only this row, on the list as it is now: whatever came in while the button
+         was being pressed stays. */
+      if (row) {
+        const state = row.state, done = state === 'open' ? 0 : Date.now();
+        await changeQueue(env, (q) => {
+          takeStrays(q, strays);
+          const r = q.find((x) => x.postId === id);
+          if (r) { r.state = state; if (row.thanked) r.thanked = 1; if (done) r.done = done; else delete r.done; }
+          return q;
+        }, (q) => { const r = (q || []).find((x) => x.postId === id); return !r || r.state === state; });
+        if (strays.some((r) => r.postId === id)) await env.DB.delete('mq:' + id).catch(() => {});
+      }
 
       /* The log is append-only from here. A moderator who hides something and
          then quietly unhides it still leaves both lines. */
-      const log = (await env.DB.get('mod:log', 'json')) || [];
-      log.unshift({ act: act, postId: id || null, by: who, at: Date.now(),
-                    reason: String(body.reason || '').slice(0, 80) });
-      await env.DB.put('mod:log', JSON.stringify(log.slice(0, 200)));
+      const line = { act: act, postId: id || null, by: who, at: Date.now(),
+                     reason: String(body.reason || '').slice(0, 80) };
+      await change(env, 'mod:log', (l) => [line].concat(l || []).slice(0, 200), (l) => (l || []).some((x) => x.at === line.at && x.act === act && x.postId === line.postId));
 
       return json({ ok: true });
     }
@@ -5146,16 +5656,24 @@ async function handle(request, env, ctx, tally) {
       if (text.length < 5) return json({ error: 'write a few words about what happened' }, 400);
       const reply = String(body.reply || '').trim().slice(0, 90);
       if (reply && !validEmail(reply)) return json({ error: 'that email address does not look right' }, 400);
-      if (await rateLimited(env, 'msg:' + who, 20000)) return json({ error: 'slow down', detail: 'wait a few seconds and send it again' }, 429);
-      const day = 'msgday:' + who + ':' + new Date().toISOString().slice(0, 10);
-      const n = parseInt((await env.DB.get(day)) || '0', 10);
-      if (n >= 6) return json({ error: 'that is a lot for one day', detail: 'write to novacliptools@gmail.com instead' }, 429);
-      const old = Date.now() - 90 * 86400000;
-      const box = ((await env.DB.get('inbox', 'json')) || []).filter((m) => m.at > old);
+      /* COUNTED BY PERSON, like a report. A school or an Indonesian mobile network is one
+         address: there the seventh person a day could not write to anybody. "Unsafe" is
+         never sent away: past the limit it is kept and marked, up to a hard end. */
+      const code = await proves(env, body), by = code ? (await sha256Hex('msg|' + code)).slice(0, 24) : who, most = code ? 6 : 60;
       const about = ['age', 'bug', 'unsafe', 'account', 'other'].includes(body.about) ? body.about : 'other';
-      box.unshift({ id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), about, text, reply,
-                    page: /^[a-z0-9-]{1,40}\.html$/i.test(body.page || '') ? body.page : '', at: Date.now() });
-      await env.DB.put('inbox', JSON.stringify(box.slice(0, 300)));
+      if (await rateLimited(env, 'msg:' + by, code ? 20000 : 3000)) return json({ error: 'slow down', detail: 'wait a few seconds and send it again' }, 429);
+      const day = 'msgday:' + by + ':' + localDay(null, request);
+      const n = parseInt((await env.DB.get(day)) || '0', 10), many = n >= most;
+      if (n >= most * 3 || (many && about !== 'unsafe')) return json({ error: 'that is a lot for one day', detail: 'write to novacliptools@gmail.com instead' }, 429);
+      const old = Date.now() - 90 * 86400000;
+      const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), about, text, reply, ...(many ? { many: true } : {}),
+                     page: /^[a-z0-9-]{1,40}\.html$/i.test(body.page || '') ? body.page : '', at: Date.now() };
+      /* When the box is full the oldest goes, but not one about something unsafe while there is another. */
+      await change(env, 'inbox', (l) => {
+        const box = [made].concat((l || []).filter((m) => m.at > old && m.id !== made.id));
+        while (box.length > 300) { const i = box.findLastIndex((m) => m.about !== 'unsafe'); box.splice(i > 0 ? i : box.length - 1, 1); }
+        return box;
+      }, (l) => (l || []).some((m) => m.id === made.id));
       await env.DB.put(day, String(n + 1), { expirationTtl: 26 * 3600 });
       const care = screen(text), hurt = care.kind === 'care' ? '' : ncHurt(text);
       return json({ ok: true, care: care.kind === 'care' ? { lang: care.lang, text: CARE_SAYS[care.lang] || CARE_SAYS.en }
@@ -5166,9 +5684,9 @@ async function handle(request, env, ctx, tally) {
         if (await rateLimited(env, 'owner:' + who, 500)) return json({ error: 'wait ten minutes' }, 429);
         return json({ error: 'that is not the owner' }, 403);
       }
-      let box = (await env.DB.get('inbox', 'json')) || [];
-      if (body.done) { box = box.filter((m) => m.id !== body.done); await env.DB.put('inbox', JSON.stringify(box)); }
-      const open = ((await env.DB.get('mod:queue', 'json')) || []).filter((r) => r.state === 'open').length;
+      if (body.done) await thin(env, 'inbox', (m) => m.id !== body.done);
+      const box = (await freshRow(env, 'inbox')) || [];
+      const open = ((await freshRow(env, 'mod:queue')) || []).filter((r) => r.state === 'open').length;
       return json({ ok: true, messages: box, reports: open });
     }
 
@@ -5179,10 +5697,11 @@ async function handle(request, env, ctx, tally) {
       if (!code) return wrongKey(env, String(body.key || ''));
       const until = await suspendedFor(env, code);
       if (!until) return json({ error: 'nothing to appeal: this account can post' }, 400);
-      if (await env.DB.get('appeal:' + code)) return json({ ok: true, already: true });
+      const asked = await appealOf(env, code, until);
+      if (asked) return json({ ok: true, already: true });
       const text = cleanText(body.text, 400);
       if (text.length < 5) return json({ error: 'say in a few words what happened' }, 400);
-      await env.DB.put('appeal:' + code, '1', { expirationTtl: Math.max(60, Math.ceil((until - Date.now()) / 1000)) });
+      await env.DB.put('appeal:' + code, String(until), { expirationTtl: Math.max(60, Math.ceil((until - Date.now()) / 1000)) });
       await modRow(env, { kind: 'appeal', room: 'main', reason: 'Appeal: ' + ((await env.DB.get('suspwhy:' + code)) || ''), text, name: cleanName(body.name), code });
       return json({ ok: true });
     }
@@ -5190,10 +5709,16 @@ async function handle(request, env, ctx, tally) {
     // ---------- suspension status ----------
     if (path === '/me' && request.method === 'POST') {
       const code = await proves(env, body);
-      const until = code ? await suspendedFor(env, code) : 0;
+      const until = code ? await suspendedFor(env, code) : 0, asked = until ? await appealOf(env, code, until) : '';
+      let news = [];
+      if (code) {
+        const [own, thanks, h] = await Promise.all([env.DB.get('news:' + code, 'json'), env.DB.get('mod:thanks', 'json'), sha256Hex('rep|' + code)]);
+        news = (own || []).concat((thanks || []).filter((x) => (x.by || []).includes(h.slice(0, 24))).map((x) => ({ id: 't' + x.id, kind: 'thanks', at: x.at })))
+          .filter((x) => Date.now() - x.at < 30 * 86400000).sort((a, b) => b.at - a.at).slice(0, 10);
+      }
       return json({ ok: true, suspended: !!until, until,
                     why: until ? (await env.DB.get('suspwhy:' + code)) || '' : '',
-                    appealed: until ? !!(await env.DB.get('appeal:' + code)) : false });
+                    ...(asked ? { appealed: true, ...(asked === 'no' ? { answer: 'no' } : {}) } : { appealed: false }), news });
     }
 
     // ---------- comments ----------
@@ -5208,10 +5733,11 @@ async function handle(request, env, ctx, tally) {
         const grp = await env.DB.get('grp:' + room.slice(2), 'json');
         if (!grp) return json({ error: 'no such group' }, 404);
         if (!me || !grp.members.includes(me)) return json({ error: 'join the group first' }, 403);
+        if (!(await mayRead(env, room, me))) return adultSays();
       }
       /* Taken out here. It used to be sent to everybody with a list of the ids
          the page should please not show. */
-      const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), goneNow(env)]);
+      const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), goneFor(env, me)]);
       return json({ ok: true, room, posts: showAll(posts, gone, me) });
     }
 
@@ -5263,18 +5789,23 @@ async function handle(request, env, ctx, tally) {
         if (!grp) return json({ error: 'no such group' }, 404);
         if (!grp.members.includes(g.code)) return json({ error: 'join the group first' }, 403);
       }
-      const posts = (await env.DB.get('feed:' + room, 'json')) || [];
-      /* Two taps on Post, or a phone sending again because the answer got lost:
-         the same words in the same place within a minute are one post. */
-      if (posts.some((p) => p.code === g.code && p.text === text && Date.now() - p.at < 60000 && cleanChannel(p.channel) === channel && (p.tags || []).join() === tags.join())) {
-        return json({ ok: true, same: true, posts: showAll(posts, await goneNow(env), g.code) });
-      }
-      if (flooding(posts, g.code, text, Date.now())) return json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429);
-      const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), code: g.code, name, face, text, at: Date.now(), ...where };
-      posts.unshift(made);
-      const kept = fitFeed(posts, made.id);
-      await env.DB.put('feed:' + room, JSON.stringify(kept));
-      return json({ ok: true, posts: showAll(kept, await goneNow(env), g.code) });
+      const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), code: g.code, name, face, text, at: Date.now(), ...where }, gone = await goneFor(env, g.code);
+      let out = null, tries = 0;
+      await change(env, 'feed:' + room, async (posts) => {
+        posts = posts || [];
+        /* Put back a moment later (see changeRow), but not for an account that was deleted meanwhile. */
+        if (tries++ && !(await env.DB.get('code:' + g.code))) return undefined;
+        /* Two taps on Post, or a phone sending again because the answer got lost:
+           the same words in the same place within a minute are one post. */
+        if (posts.some((p) => p.code === g.code && p.text === text && Date.now() - p.at < 60000 && cleanChannel(p.channel) === channel && (p.tags || []).join() === tags.join())) {
+          out = json({ ok: true, same: true, posts: showAll(posts, gone, g.code) }); return undefined;
+        }
+        if (flooding(posts, g.code, text, Date.now())) { out = json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429); return undefined; }
+        const kept = fitFeed([made].concat(posts), made.id);
+        out = json({ ok: true, posts: showAll(kept, gone, g.code) });
+        return kept;
+      }, (posts) => JUST_GONE.has(made.id) || (posts || []).some((p) => p.id === made.id));
+      return out;
     }
 
     /* ---------- replies ----------
@@ -5309,7 +5840,8 @@ async function handle(request, env, ctx, tally) {
       if (threadFull(early.post, early.gone)) return full();
       const noName = await nameStop(body, name);
       if (noName) return noName;
-      const no = await judge(env, g.code, text, name, room, '', { row: { re: id } });
+      const answers = { re: id, reText: String(early.post.text || '').slice(0, 200) };
+      const no = await judge(env, g.code, text, name, room, '', { row: answers });
       if (no) return no;
       /* A REPLY IS READ WITH WHAT IS ROUND IT. Each one used to be read alone,
          so a phone number went through as three replies, "kamu" / "jelek" /
@@ -5329,7 +5861,7 @@ async function handle(request, env, ctx, tally) {
         return json({ error: 'not_sent', kind: 'abuse', why: STOP_SAYS.bare }, 400);
       }
       const before = (own ? [early.post.text] : []).concat(showing(early.post, early.gone).filter((r) => r.code === g.code).slice(-5).map((r) => r.text)).join('\n').slice(-400);
-      const cut = before && screen(before).ok ? await together(env, g.code, before + '\n' + text, text, name, room, '', { row: { re: id } }) : null;
+      const cut = before && screen(before).ok ? await together(env, g.code, before + '\n' + text, text, name, room, '', { row: answers }) : null;
       if (cut) return cut;
       /* THE ROOM IS READ AGAIN, NOW, AND THAT COPY IS THE ONE WRITTEN.
          The checks above can take seconds (the model is given four). Writing
@@ -5337,16 +5869,20 @@ async function handle(request, env, ctx, tally) {
          somebody's new post was lost, a post its writer had deleted came
          back, a moderator's hidden mark was wiped, and an account deleted in
          those seconds had its posts and its code written into the room again
-         with nobody left who could remove them. One more read, no more
-         writes, and the gap is the same few milliseconds a post has. */
-      const { posts, gone, post } = await find();
-      if (!post) return json({ error: 'that post is not there any more' }, 404);
-      if (threadFull(post, gone)) return full();
-      if (flooding(posts, g.code, text, Date.now(), post)) return json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429);
-      post.replies = post.replies || [];
-      post.replies.push({ id: newId(), code: g.code, name, text, at: Date.now() });
-      await env.DB.put('feed:' + room, JSON.stringify(fitFeed(posts, id)));
-      return json({ ok: true, post: showPost(post, g.code, gone) });
+         with nobody left who could remove them. */
+      const gone = await goneNow(env), hers = await goneFor(env, g.code), made = { id: newId(), code: g.code, name, text, at: Date.now() };
+      let out = null, tries = 0;
+      await change(env, 'feed:' + room, async (posts) => {
+        if (tries++ && !(await env.DB.get('code:' + g.code))) return undefined;
+        const post = seen(posts, gone).find((p) => p.id === id);
+        out = !post ? json({ error: 'that post is not there any more' }, 404) : threadFull(post, gone) ? full()
+          : flooding(posts, g.code, text, Date.now(), post) ? json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429) : null;
+        if (out) return undefined;
+        post.replies = (post.replies || []).concat(made);
+        out = json({ ok: true, post: showPost(post, g.code, hers) });
+        return fitFeed(posts, id);
+      }, (posts) => { const post = (posts || []).find((p) => p.id === id); return !post || JUST_GONE.has(made.id) || (post.replies || []).some((r) => r.id === made.id); });
+      return out;
     }
 
     /* Your own, and nobody else's: not the writer of the post, not another
@@ -5356,18 +5892,22 @@ async function handle(request, env, ctx, tally) {
       if (g.stop) return g.stop;
       const room = roomOf(body.room), id = typeof body.id === 'string' ? body.id : '', rid = typeof body.reply === 'string' ? body.reply : '';
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
-      const posts = (await env.DB.get('feed:' + room, 'json')) || [];
-      const post = posts.find((p) => p.id === id);
-      const mine = post && (post.replies || []).find((r) => r.id === rid && r.code === g.code);
-      if (!mine) return json({ error: 'that reply is not yours to delete, or is not there any more' }, 404);
-      post.replies = post.replies.filter((r) => r !== mine);
-      if (!post.replies.length) delete post.replies;
-      await env.DB.put('feed:' + room, JSON.stringify(posts));
+      let post = null;
+      const theirs = (posts) => ((posts || []).find((p) => p.id === id && (p.replies || []).some((r) => r.id === rid && r.code === g.code)) || null);
+      await change(env, 'feed:' + room, (posts) => {
+        const had = theirs(posts);
+        if (!had) return undefined;
+        gone1(rid); post = had;
+        post.replies = post.replies.filter((r) => r.id !== rid);
+        if (!post.replies.length) delete post.replies;
+        return posts;
+      }, (posts) => !theirs(posts));
+      if (!post) return json({ error: 'that reply is not yours to delete, or is not there any more' }, 404);
       /* Your reply is gone either way. The post comes back with the answer
          only if you could read it by asking /feed: not one a moderator has
          hidden, and not a group's after you have left the group. It used to
          come back whatever it was, with everything said under it. */
-      const gone = await goneNow(env);
+      const gone = await goneFor(env, g.code);
       if (!seen([post], gone).length || !(await mayRead(env, room, g.code))) return json({ ok: true });
       return json({ ok: true, post: showPost(post, g.code, gone) });
     }
@@ -5377,17 +5917,22 @@ async function handle(request, env, ctx, tally) {
       if (g.stop) return g.stop;
       const room = roomOf(body.room);
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
-      const posts = (await env.DB.get('feed:' + room, 'json')) || [];
       // you can delete your own; nobody else's
-      const left = posts.filter(p => !(p.id === body.id && p.code === g.code));
-      if (left.length !== posts.length) await env.DB.put('feed:' + room, JSON.stringify(left));
+      let left = [];
+      const theirs = (p) => p.id === body.id && p.code === g.code;
+      await change(env, 'feed:' + room, (posts) => {
+        left = (posts || []).filter((p) => !theirs(p));
+        if (left.length === (posts || []).length) return undefined;
+        gone1(body.id);
+        return left;
+      }, (posts) => !(posts || []).some(theirs));
       /* THE ANSWER IS THE ROOM, SO IT IS ONLY FOR SOMEBODY WHO MAY READ THE ROOM.
          This route never asked. Anybody signed in, an adult included, named a
          group and any id and was sent every post in it and every reply. Taking
          your own post down is still allowed after you have left a group; being
          sent what the group says is not. */
       if (!(await mayRead(env, room, g.code))) return json({ ok: true });
-      return json({ ok: true, posts: showAll(left, await goneNow(env), g.code) });
+      return json({ ok: true, posts: showAll(left, await goneFor(env, g.code), g.code) });
     }
 
     // ---------- friends ----------
@@ -5396,6 +5941,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/friends' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
+      if (notTeen(await env.DB.get('minor:' + g.code, 'json'))) return adultSays();
       return json({ ok: true, handle: showHandle(await handleOf(env, g.code).catch(() => '')),      /* no writes left today: the list is still theirs to see */
         friends: await showFriends(env, 'fr:' + g.code, (await env.DB.get('fr:' + g.code, 'json')) || []),
         requests: await showFriends(env, 'frq:' + g.code, (await env.DB.get('frq:' + g.code, 'json')) || []) });
@@ -5418,13 +5964,25 @@ async function handle(request, env, ctx, tally) {
 
       /* A request, not an add. Being added to a stranger's friends list without
          agreeing is how a "friends" feature becomes a way to bother someone. */
-      const theirQ = (await env.DB.get('frq:' + them, 'json')) || [];
       const mine = (await env.DB.get('fr:' + g.code, 'json')) || [];
       if (mine.some(f => f.code === them)) return json({ error: 'already friends' }, 400);
-      if (theirQ.some(f => f.code === g.code)) return json({ ok: true, already: true });
-      theirQ.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() });
-      await env.DB.put('frq:' + them, JSON.stringify(theirQ.slice(-40)));
-      return json({ ok: true, sent: true });
+      if (mine.length >= FRIENDS_MAX) return json({ error: 'your friends list is full (' + FRIENDS_MAX + '). Remove somebody first.' }, 409);
+      const [myNo, theirNo] = await Promise.all([env.DB.get('no:' + g.code, 'json'), env.DB.get('no:' + them, 'json')]);
+      if ((myNo || []).some((x) => x.code === them && x.block)) return json({ error: 'you blocked them. Unblock them first.' }, 409);
+      /* You turned them down before, and now you are the one who asks: they may answer. */
+      if ((myNo || []).some((x) => x.code === them)) await thin(env, 'no:' + g.code, (x) => x.code !== them);
+      /* They said no to this account, or blocked it. It is told what everybody is told,
+         and nothing arrives: "they blocked you" is a reason to make another account. */
+      if ((theirNo || []).some((x) => x.code === g.code)) return json({ ok: true, sent: true });
+      const made = { code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() };
+      let out = null;
+      await change(env, 'frq:' + them, (q) => {
+        q = q || []; out = null;
+        if (q.some((f) => f.code === g.code)) { out = json({ ok: true, already: true }); return undefined; }
+        if (q.length >= REQUESTS_MAX) { out = json({ error: 'they have too many requests waiting. Ask them to look at those first.' }, 409); return undefined; }
+        return q.concat(made);
+      }, (q) => (q || []).some((f) => f.code === g.code));
+      return out || json({ ok: true, sent: true });
     }
 
     if (path === '/friends/accept' && request.method === 'POST') {
@@ -5439,37 +5997,72 @@ async function handle(request, env, ctx, tally) {
 
       const mine = (await env.DB.get('fr:' + g.code, 'json')) || [];
       const theirs = (await env.DB.get('fr:' + them, 'json')) || [];
-      if (!mine.some(f => f.code === them)) mine.push({ code: them, h: req.h, name: req.name, face: req.face, at: Date.now() });
-      if (!theirs.some(f => f.code === g.code))
-        theirs.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() });
-      await env.DB.put('fr:' + g.code, JSON.stringify(mine.slice(-100)));
-      await env.DB.put('fr:' + them, JSON.stringify(theirs.slice(-100)));
-      await env.DB.put('frq:' + g.code, JSON.stringify(q.filter(f => f.code !== them)));
+      /* The 101st used to push the oldest one off, without a word, and only on one side. */
+      if (mine.length >= FRIENDS_MAX && !mine.some((f) => f.code === them)) return json({ error: 'your friends list is full (' + FRIENDS_MAX + '). Remove somebody first.' }, 409);
+      if (theirs.length >= FRIENDS_MAX && !theirs.some((f) => f.code === g.code)) return json({ error: 'their friends list is full, so they have to remove somebody first' }, 409);
+      const add = (key, f) => change(env, key, (l) => (l || []).some((x) => x.code === f.code) ? undefined : (l || []).concat(f), (l) => (l || []).some((x) => x.code === f.code));
+      await add('fr:' + g.code, { code: them, h: req.h, name: req.name, face: req.face, at: Date.now() });
+      await add('fr:' + them, { code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() });
+      await thin(env, 'frq:' + g.code, (f) => f.code !== them);
       /* They had asked each other: the answer to one is the answer to both. */
-      const theirQ = (await env.DB.get('frq:' + them, 'json')) || [];
-      if (theirQ.some(f => f.code === g.code)) await env.DB.put('frq:' + them, JSON.stringify(theirQ.filter(f => f.code !== g.code)));
+      await thin(env, 'frq:' + them, (f) => f.code !== g.code);
       return json({ ok: true });
     }
 
-    if (path === '/friends/remove' && request.method === 'POST') {
+    /* BLOCKED: no requests, and none of their posts or replies in what you are sent.
+       By friend code, or by a post or a reply of theirs. They are not told. */
+    if (path === '/friends/blocked' && request.method === 'POST') {
+      const g = await gate(env, body, true);
+      if (g.stop) return g.stop;
+      return json({ ok: true, blocked: ((await env.DB.get('no:' + g.code, 'json')) || []).filter((x) => x.block).map((x) => ({ id: x.k || (x.h ? showHandle(x.h) : ''), name: x.name || '', at: x.at })) });
+    }
+    if (path === '/friends/unblock' && request.method === 'POST') {
+      const g = await gate(env, body, true);
+      if (g.stop) return g.stop;
+      const h = cleanHandle(body.friend), k = String(body.friend || '');
+      if (!k) return json({ error: 'nobody has that friend code' }, 404);
+      await thin(env, 'no:' + g.code, (x) => x.k ? x.k !== k : !h || x.h !== h);
+      return json({ ok: true });
+    }
+
+    if ((path === '/friends/remove' || path === '/friends/block') && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
+      const block = path === '/friends/block';
       const h = cleanHandle(body.friend);
-      let them = h && await env.DB.get('hnd:' + h);
+      let them = h && await env.DB.get('hnd:' + h), as = '';
+      if (block && !h && POST_ID.test(String(body.postId || ''))) {
+        const room = roomOf(body.room), post = (await mayRead(env, room, g.code)) ? ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === body.postId) : null;
+        const it = post && body.reply ? (post.replies || []).find((r) => r.id === body.reply) : post;
+        if (!it) return json({ error: 'that post is not there any more' }, 404);
+        them = it.code; as = it.name;
+      }
+      if (them === g.code) return json({ error: 'that is your own code' }, 400);
       if (h && !them) {
         /* An account that is gone can still be on a list, under the ID it had. */
         const rows = [...((await env.DB.get('fr:' + g.code, 'json')) || []), ...((await env.DB.get('frq:' + g.code, 'json')) || [])];
         them = (rows.find((f) => f.h === h) || {}).code;
       }
       if (!them) return json({ error: 'nobody has that friend code' }, 404);
+      /* NO IS AN ANSWER THAT LASTS. Somebody who was ignored or removed could ask again
+         at once, as often as they liked, with a name of their own choosing. */
+      const was = [...((await env.DB.get('fr:' + g.code, 'json')) || []), ...((await env.DB.get('frq:' + g.code, 'json')) || [])].find((f) => f.code === them);
+      if (block || was) {
+        const no = { code: them, h: (was && was.h) || h || await handleOf(env, them), name: as || (was && was.name) || '', at: Date.now(), ...(block ? { block: true } : {}),
+                     /* blocked from a post: a friend code is not something a post gives away */
+                     ...(as && !was ? { k: 'p' + newId() } : {}) };
+        const there = (l) => (l || []).some((x) => x.code === them && !!x.block >= block);
+        await change(env, 'no:' + g.code, (l) => {
+          if (there(l)) return undefined;
+          /* A hundred blocked, and a hundred of the others: a "no" never pushes out a block. */
+          const all = (l || []).filter((x) => x.code !== them).concat(no);
+          return all.filter((x) => !x.block).slice(-100).concat(all.filter((x) => x.block).slice(-100));
+        }, there);
+      }
       /* Removed from BOTH sides. A one-sided unfriend leaves the other person
          still seeing you on their list, which is worse than not having it.
          Only the lists they were actually on are written. */
-      for (const [k, drop] of [['fr:' + g.code, them], ['fr:' + them, g.code], ['frq:' + g.code, them]]) {
-        const was = (await env.DB.get(k, 'json')) || [];
-        const left = was.filter(f => f.code !== drop);
-        if (left.length !== was.length) await env.DB.put(k, JSON.stringify(left));
-      }
+      for (const [k, drop] of [['fr:' + g.code, them], ['fr:' + them, g.code], ['frq:' + g.code, them]]) await thin(env, k, (f) => f.code !== drop);
       return json({ ok: true });
     }
 
@@ -5477,6 +6070,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/groups' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
+      if (notTeen(await env.DB.get('minor:' + g.code, 'json'))) return adultSays();
       const ids = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
       const out = [];
       for (const id of ids) {
@@ -5517,8 +6111,12 @@ async function handle(request, env, ctx, tally) {
       const mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
       if (!mine.includes(id) && mine.length >= 30) return json({ error: 'you are in 30 groups, which is the most. Leave one first.' }, 400);
       if (!grp.members.includes(g.code)) {
-        grp.members.push(g.code);
-        await env.DB.put('grp:' + id, JSON.stringify(grp));
+        let full = false;
+        await change(env, 'grp:' + id, (x) => {
+          full = !x || x.members.length >= 40;
+          return full || x.members.includes(g.code) ? undefined : { ...x, members: x.members.concat(g.code) };
+        }, (x) => !x || x.members.includes(g.code));
+        if (full) return json({ error: 'that group is full' }, 400);
       }
       if (!mine.includes(id)) { mine.push(id); await env.DB.put('mygrp:' + g.code, JSON.stringify(mine)); }
       return json({ ok: true, id, name: grp.name });
@@ -5530,32 +6128,13 @@ async function handle(request, env, ctx, tally) {
       const id = String(body.group || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
       const grp = await env.DB.get('grp:' + id, 'json'), had = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
       if (!had.includes(id) && !(grp && grp.members.includes(g.code))) return json({ ok: true });      /* not in it: nothing to write */
-      if (grp) {
-        grp.members = grp.members.filter(m => m !== g.code);
-        /* An empty group is deleted rather than left as a ghost somebody can
-           still join by guessing the code. */
-        if (!grp.members.length) { await env.DB.delete('grp:' + id); await env.DB.delete('feed:g-' + id); }
-        else {
-          await env.DB.put('grp:' + id, JSON.stringify(grp));
-          /* WHAT THEY WROTE STAYS, SO IT HAS TO BE FINDABLE LATER. Leaving a
-             group does not take your words out of it, and deleting the account
-             only looked in the groups it was still in: a post or a reply from
-             before stayed in the room for good, with the account's code on it.
-             So the room is remembered (only when something of theirs is in
-             it), and /account/delete walks that list too. */
-          const wrote = ((await env.DB.get('feed:g-' + id, 'json')) || []).some((p) => p.code === g.code || (p.replies || []).some((r) => r.code === g.code));
-          if (wrote) {
-            const was = (await env.DB.get('wasgrp:' + g.code, 'json')) || [];
-            if (!was.includes(id)) await env.DB.put('wasgrp:' + g.code, JSON.stringify(was.concat(id).slice(-60)));
-          }
-        }
-      }
+      if (grp && await outOfGroup(env, id, g.code)) await leftGroup(env, id, g.code);
       await env.DB.put('mygrp:' + g.code, JSON.stringify(had.filter(x => x !== id)));
       return json({ ok: true });
     }
 
     return json({ error: 'not found', endpoints: ['/account', '/account/resolve', '/account/recovery', '/account/handle', '/save', '/board',
-      '/me', '/feed', '/post', '/post/delete', '/post/reply', '/post/reply/delete', '/friends', '/friends/add', '/friends/accept',
+      '/me', '/feed', '/post', '/post/delete', '/post/reply', '/post/reply/delete', '/friends', '/friends/add', '/friends/accept', '/friends/block', '/friends/unblock', '/friends/blocked',
       '/friends/remove', '/groups', '/groups/create', '/groups/join', '/groups/leave'] }, 404);
   }
 };
@@ -5662,6 +6241,13 @@ function renewing(pro, plan) {
     for (const [who, until] of Object.entries((pro.by || {})[p] || {})) if (/^sub_/.test(who) && on(who) && until > old) return p;
   }
   return '';
+}
+/* Until when this plan is paid for without a card that renews, when that is more than
+   three days away. */
+function prepaidTo(pro, plan) {
+  if (!pro || !SUB_PLANS.includes(plan)) return 0;
+  const till = Math.max(0, ...[plan, 'bundle'].flatMap((p) => Object.values((pro.by || {})[p] || {}).concat((pro.until || {})[p] || 0)));
+  return till > Date.now() + 3 * 86400000 ? till : 0;
 }
 function livePlans(pro) {
   const plans = (pro && Array.isArray(pro.plans)) ? pro.plans : [];

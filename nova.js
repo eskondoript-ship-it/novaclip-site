@@ -9594,7 +9594,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const $ = (id) => document.getElementById(id);
     try { $('ncpuntil').textContent = new Date(st.until).toLocaleString(); } catch (e) {}
     $('ncpwhy').textContent = st.why || '';
-    const asked = () => { $('ncpask').remove(); $('ncpsend').remove(); $('ncpsay').textContent = 'Sent. A moderator will read it.'; };
+    const asked = () => { $('ncpask').remove(); $('ncpsend').remove(); $('ncpsay').textContent = st.answer === 'no' ? 'A moderator read it. The pause stays until then.' : 'Sent. A moderator will read it.'; };
     if (st.appealed) asked();
     else $('ncpsend').onclick = function () {
       const text = $('ncptext').value.trim();
@@ -9603,6 +9603,31 @@ window.addEventListener('DOMContentLoaded', () => {
     };
     $('ncpx').onclick = function () { o.remove(); };
     $('ncpx').focus();
+  };
+  /* WHAT A MODERATOR DECIDED, for whoever it is about, and a thank you for whoever
+     reported something. /me sends the last ten; the ones that were put away on this
+     device stay away. `where` is an empty element of the page. */
+  window.ncNews = function (where, list) {
+    if (!where || !Array.isArray(list)) return;
+    let seen = 0; try { seen = +localStorage.getItem('nc_news_seen') || 0; } catch (e) {}
+    const id = document.documentElement.lang === 'id', L = (a, b) => id ? b : a;
+    const says = { hidden: L('A moderator took your post down', 'Moderator menurunkan postinganmu'), shown: L('A moderator put your post back', 'Moderator mengembalikan postinganmu'),
+      posted: L('A moderator read your message, and it is posted now', 'Moderator sudah membaca pesanmu, dan sekarang sudah diposting'), not_posted: L('A moderator read your message, and it will not be posted', 'Moderator sudah membaca pesanmu, dan pesan itu tidak akan diposting'),
+      lesson_down: L('A moderator took your lesson down', 'Moderator menurunkan pelajaranmu'), lesson_up: L('A moderator put your lesson back', 'Moderator mengembalikan pelajaranmu'),
+      lesson_back: L('A lesson you have was taken down, and your coins are back', 'Pelajaran yang kamu punya diturunkan, dan koinmu sudah kembali'),
+      appeal_no: L('A moderator read what you sent. The pause stays until it ends.', 'Moderator sudah membaca pesanmu. Jeda tetap berlaku sampai habis.'), lifted: L('A moderator lifted your pause. You can post again.', 'Moderator mencabut jedamu. Kamu bisa posting lagi.'),
+      thanks: L('Thank you for your report. A moderator looked at it.', 'Terima kasih atas laporanmu. Moderator sudah memeriksanya.') };
+    const now = list.filter((n) => n && says[n.kind] && n.at > seen).slice(0, 5);
+    where.textContent = '';
+    if (!now.length) return;
+    const box = document.createElement('div');
+    box.setAttribute('role', 'status'); box.setAttribute('translate', 'no');
+    box.style.cssText = 'margin:0 0 16px;padding:14px 16px;border-radius:15px;border:1px solid rgba(124,92,255,.45);background:rgba(124,92,255,.08);color:inherit;font-size:14px;line-height:1.55';
+    now.forEach((n) => { const p = document.createElement('p'); p.style.cssText = 'margin:0 0 8px;overflow-wrap:anywhere'; p.textContent = says[n.kind] + (n.text ? ': \u201C' + n.text + '\u201D' : '') + (n.coins ? ' (' + n.coins + ')' : ''); box.appendChild(p); });
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = L('OK, got it', 'Oke, mengerti'); b.style.cssText = 'min-height:40px;padding:0 18px;border-radius:20px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;cursor:pointer';
+    b.onclick = function () { try { localStorage.setItem('nc_news_seen', String(now[0].at)); } catch (e) {} where.textContent = ''; };
+    box.appendChild(b); where.appendChild(box);
   };
   /* What the server said about a message it did not post. True when a card of
      its own was shown and there is nothing more for the page to say. */

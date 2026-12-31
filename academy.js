@@ -106,6 +106,7 @@
     var cat = $('cat').value, turn = ++asked.shelf;
     var note = $('shelfnote');
     $('shelf').innerHTML = '';
+    if ($('shelfmore')) $('shelfmore').parentNode.remove();
     note.textContent = 'Loading…';
     window.ncApi('/academy/list' + (cat ? '?cat=' + encodeURIComponent(cat) : ''))
       .then(function (rows) {
@@ -117,7 +118,7 @@
         }
         note.textContent = '';
         acTiles(rows.length);
-        $('shelf').innerHTML = rows.map(function (r) {
+        function cards(rows) { return rows.map(function (r) {
           return '<article class="lesson">' +
             (r.firstFree && FREE_ON
               ? (FREE.used
@@ -135,10 +136,31 @@
             '<div class="foot"><span class="pill">' + esc(LEVELS[r.level] || r.level) + '</span>' +
             money(r) + '<button data-id="' + esc(r.id) + '">Open</button></div>' +
             '</article>';
-        }).join('');
-        [].forEach.call($('shelf').querySelectorAll('button'), function (b) {
+        }).join(''); }
+        $('shelf').innerHTML = cards(rows);
+        function wire() { [].forEach.call($('shelf').querySelectorAll('button[data-id]'), function (b) {
           b.onclick = function () { read(b.getAttribute('data-id')); };
-        });
+        }); }
+        wire(); more(rows);
+        /* Sixty to a page. A server from before there were pages answers with the same
+           ones again, and then there is no more. */
+        function more(page) {
+          var had = $('shelfmore'); if (had) had.parentNode.remove();
+          if (page.length < 60) return;
+          $('shelf').insertAdjacentHTML('afterend', '<p style="text-align:center"><button class="go" id="shelfmore" type="button">Show more lessons</button></p>');
+          var b = $('shelfmore'), box = b.parentNode;
+          b.onclick = function () {
+            b.disabled = true;
+            window.ncApi('/academy/list?after=' + encodeURIComponent(page[page.length - 1].id) + (cat ? '&cat=' + encodeURIComponent(cat) : '')).then(function (next) {
+              if (turn !== asked.shelf) return;
+              var there = [].map.call($('shelf').querySelectorAll('button[data-id]'), function (x) { return x.getAttribute('data-id'); });
+              var fresh = next.filter(function (r) { return there.indexOf(r.id) < 0; });
+              box.remove();
+              $('shelf').insertAdjacentHTML('beforeend', cards(fresh)); wire(); acTiles(there.length + fresh.length);
+              if (fresh.length) more(next);
+            }).catch(function (e) { b.disabled = false; note.textContent = e.unreachable ? e.message : 'Could not reach the Academy: ' + e.message; });
+          };
+        }
       })
       .catch(function (e) { if (turn === asked.shelf) note.textContent = (e.unreachable ? e.message : 'Could not reach the Academy: ' + e.message); });
   }
@@ -174,7 +196,7 @@
           kb.className = 'go'; kb.id = 'r-keep'; kb.textContent = 'Keep it';
           kb.onclick = function () {
             kb.disabled = true;
-            api('/academy/buy', { id: id }).then(function () { read(id); }).catch(function (e) {
+            api('/academy/buy', { id: id, coins: 0 }).then(function () { read(id); }).catch(function (e) {
               kb.disabled = false; out.insertAdjacentHTML('beforeend', '<p class="muted">' + esc(e.message) + '</p>');
             });
           };
@@ -302,9 +324,15 @@
     if (row.price > 0) return toCheckout(row, id, btn);
     btn.disabled = true;
     btn.textContent = 'One moment…';
-    api('/academy/buy', { id: id }).then(function () {
+    /* With the price that is on the screen: the teacher may have changed it since. */
+    api('/academy/buy', { id: id, coins: row.coins }).then(function () {
       read(id);
     }).catch(function (e) {
+      if (e.body && e.body.priceChanged) {
+        row.coins = e.body.coins; btn.disabled = false; btn.textContent = 'Get it for ' + row.coins + ' coins';
+        $('r-out').insertAdjacentHTML('beforeend', '<p class="muted" style="margin-top:10px">The teacher changed the price while this page was open. It is ' + row.coins + ' coins now, and nothing was paid.</p>');
+        return;
+      }
       btn.disabled = false;
       btn.textContent = 'Try again';
       $('r-out').insertAdjacentHTML('beforeend', why(e));
@@ -421,7 +449,7 @@
       } else if (!st.cert) {
         bits.push('<b>Earn a certificate first</b>Teaching here is something you earn. Any certificate ' +
           'opens it &mdash; see the Pricing page for what each one asks for.');
-      } else if (!st.mayCharge) {
+      } else if (!st.mayCharge && st.age < st.workAge) {
         bits.push('<b>You can teach, for coins</b>You are under ' + st.workAge + ', and in Portugal that is ' +
           'below the age anybody may be paid for work. So your lessons earn NovaCoins instead of money. ' +
           'On your ' + st.workAge + 'th birthday your parent can set a price.');
@@ -488,10 +516,14 @@
       cat: $('t-cat').value, level: $('t-level').value,
       price: parseFloat($('t-price').value) || 0, coins: parseInt($('t-coins').value, 10) || 0
     }).then(function (r) {
-      out.innerHTML = '<p class="muted">Up on the shelf.' + (r.note ? ' ' + esc(r.note) + '.' : '') + '</p>';
+      out.innerHTML = '<p class="muted">Up on the shelf.</p>' + (r.note ? '<p class="muted">' + esc(r.note.charAt(0).toUpperCase() + r.note.slice(1)) + '.</p>' : '');
       $('t-title').value = ''; $('t-blurb').value = ''; $('t-desc').value = ''; $('t-body').value = '';
       mine(); shelf();
-    }).catch(function (e) { out.innerHTML = why(e); });
+    }).catch(function (e) {
+      out.innerHTML = why(e);
+      /* which words: in six thousand letters nobody finds them otherwise */
+      if (e.body && e.body.found) out.insertAdjacentHTML('beforeend', '<p class="muted"><span>These are the words we mean:</span> <b translate="no">\u201C' + esc(e.body.found) + '\u201D</b></p>');
+    });
   }
 
   function mine() {

@@ -286,9 +286,13 @@ html.nc-co-open #cartbtn { display: none; }
 .certmini .cissuer { margin-top:12px; font-size:.66rem; line-height:1.5; color:var(--nc-dim,#7E8AA6); }
 .certmini .cfoot b { color:var(--nc-text,#EAF2FF); display:block; font-size:.76rem; }
 .certmini .ccode { font-family:monospace; color:var(--ac); letter-spacing:.5px; }
-.certmini .cseal { width:50px; height:50px; border-radius:50%; border:2px solid var(--ac);
-  display:flex; align-items:center; justify-content:center; font-size:1.2rem; flex-shrink:0;
-  background:radial-gradient(circle, rgba(255,255,255,.08), transparent); }
+.certmini .cqr { width:86px; height:86px; border-radius:6px; flex-shrink:0; }
+@media (max-width:560px) { .certmini .cfoot { flex-wrap:wrap; } }
+.mtname { width:100%; margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+.mtname label { flex:1 1 240px; font-size:.84rem; line-height:1.55; color:var(--nc-dim,#7E8AA6); }
+.mtname input { display:block; width:100%; box-sizing:border-box; margin-top:6px; min-height:44px; padding:0 14px; border-radius:12px; font:inherit; font-size:16px;
+  color:var(--nc-text,#EAF2FF); background:rgba(127,127,127,.12); border:1px solid rgba(127,127,127,.45); }
+.mtname p { flex-basis:100%; margin:0; font-size:.84rem; color:#ff6b8b; }
 /* "My training" panel */
 .mtbox { text-align:left; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.12);
   border-radius:16px; padding:20px; margin-bottom:30px; }
@@ -318,10 +322,18 @@ html.nc-co-open #cartbtn { display: none; }
 .certacts button { flex:1; padding:10px; border-radius:22px; cursor:pointer; font-weight:700; font-family:inherit;
   font-size:.82rem; background:rgba(255,255,255,.07); color:var(--nc-text,#EAF2FF); border:1px solid rgba(255,255,255,.16); }
 .certacts button:hover { border-color:var(--cyan,var(--nc-cyan,#00F0FF)); }
+@page { size:A4 landscape; margin:12mm; }
 @media print {
   html body > *:not(#checkout), html body > #ncpts:not(#checkout) { display:none !important; }
-  html::before, body::before { display:none !important; }
-  html, body { background:#fff !important; }
+  html::before, html::after, body::before, body::after { display:none !important; }
+  /* the room kept for the menu, and the picture behind the page */
+  html, body { background:#fff none !important; border:0 !important; margin:0 !important; padding:0 !important; min-height:0 !important; width:auto !important; }
+  #checkout, #checkout .cobox, #coStep2 { display:block !important; width:100% !important; max-width:none !important; max-height:none !important; padding:0 !important; overflow:visible !important; box-sizing:border-box; }
+  .certmini { margin:0 !important; padding:14mm !important; font-size:16pt; print-color-adjust:exact; -webkit-print-color-adjust:exact; break-inside:avoid; }
+  .certmini .cbrand, .certmini .cfor { font-size:11pt !important; } .certmini .ctitle { font-size:26pt !important; } .certmini .clevel { font-size:13pt !important; margin-bottom:9mm !important; }
+  .certmini .cname { font-size:32pt !important; margin:2mm 0 8mm !important; background:none !important; } .certmini .cskills span { font-size:11pt !important; }
+  .certmini .cfoot b { font-size:13pt !important; } .certmini .cfoot div, .certmini .cissuer { font-size:10.5pt !important; } .certmini .cqr { width:34mm !important; height:34mm !important; }
+  .certmini .cbrand, .certmini .ccode { color:#00616b !important; } .certmini .cfor { color:#333 !important; }
   .cobox { background:#fff !important; margin:0 auto !important; }
   .certmini::after { display:none !important; }
   #checkout { position:static !important; background:#fff !important; backdrop-filter:none !important; }
@@ -1117,22 +1129,46 @@ function certCode(name, tier, iso) {
   return 'NC-' + tier + '-' + Math.abs(hsh).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
 }
 
-/* The name on a credential has to be the name of the channel that did the work,
-   not whatever was typed at the till. The checkout field is only a fallback for
-   learners who have not connected YouTube yet. */
+/* A name to begin with, for the box where they write the name themselves: the channel's
+   or the one they go by here. It used to be put on the certificate without asking, in
+   capitals, and "NOVACLIP CREATOR" when there was neither. */
 function holderName() {
   try {
     const y = JSON.parse(localStorage.getItem('nc_yt') || 'null');
-    if (y && y.channel) return String(y.channel).toUpperCase();
+    if (y && y.channel) return String(y.channel).slice(0, 48);
   } catch (e) {}
-  /* There is no cardholder field any more — the name is typed on Stripe's
-     page. The channel name is the better source anyway, and the fallback is
-     what it always was. */
-  try {
-    const n = localStorage.getItem('nc_name');
-    if (n) return String(n).toUpperCase();
-  } catch (e) {}
-  return 'NOVACLIP CREATOR';
+  try { return String(localStorage.getItem('nc_name') || '').slice(0, 48); } catch (e) { return ''; }
+}
+
+/* THE CODE THAT OPENS THE CHECK PAGE. One size of QR code (version 4, level M: up to 62
+   letters, and the address is 54), drawn here so that no other site is asked for it. */
+function certQr(text) {
+  const N = 33, bytes = [...new TextEncoder().encode(text)];
+  if (bytes.length > 62) return '';
+  const bits = [], put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >> i) & 1); };
+  put(4, 4); put(bytes.length, 8); bytes.forEach((b) => put(b, 8)); put(0, Math.min(4, 512 - bits.length)); while (bits.length % 8) bits.push(0);
+  const data = []; for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+  for (let i = 0; data.length < 64; i++) data.push(i % 2 ? 17 : 236);
+  const exp = [], log = []; for (let i = 0, x = 1; i < 255; i++) { exp[i] = x; log[x] = i; x = x * 2 ^ (x > 127 ? 285 : 0); }
+  const mul = (a, b) => (a && b ? exp[(log[a] + log[b]) % 255] : 0);
+  let gen = [1]; for (let i = 0; i < 18; i++) { const g = gen.concat(0); gen.forEach((c, j) => { g[j + 1] ^= mul(c, exp[i]); }); gen = g; }
+  const ecc = (d) => { const r = d.concat(Array(18).fill(0)); for (let i = 0; i < d.length; i++) { const f = r[i]; gen.forEach((c, j) => { r[i + j] ^= mul(c, f); }); } return r.slice(d.length); };
+  const d1 = data.slice(0, 32), d2 = data.slice(32), e1 = ecc(d1), e2 = ecc(d2), all = [];
+  d1.forEach((x, i) => all.push(x, d2[i])); e1.forEach((x, i) => all.push(x, e2[i]));
+  const m = Array.from({ length: N }, () => Array(N).fill(null)), set = (r, c, v) => { if (r >= 0 && c >= 0 && r < N && c < N) m[r][c] = v ? 1 : 0; };
+  [[3, 3], [3, N - 4], [N - 4, 3]].forEach(([r, c]) => { for (let y = -4; y < 5; y++) for (let x = -4; x < 5; x++) { const k = Math.max(Math.abs(x), Math.abs(y)); set(r + y, c + x, k !== 2 && k !== 4); } });
+  for (let y = -2; y < 3; y++) for (let x = -2; x < 3; x++) set(26 + y, 26 + x, Math.max(Math.abs(x), Math.abs(y)) !== 1);
+  for (let i = 8; i < N - 8; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  /* level M with mask 0 is always these fifteen */
+  '101010000010010'.split('').forEach((b, i) => { b = +b;
+    if (i < 6) set(8, i, b); else if (i < 8) set(8, i + 1, b); else if (i < 9) set(7, 8, b); else set(14 - i, 8, b);
+    if (i < 7) set(N - 1 - i, 8, b); else set(8, N - 15 + i, b); });
+  set(N - 8, 8, 1);
+  let k = 0;
+  for (let c = N - 1, up = true; c > 0; c -= 2, up = !up) { if (c === 6) c--; for (let i = 0; i < N; i++) for (const x of [c, c - 1]) { const r = up ? N - 1 - i : i; if (m[r][x] !== null) continue;
+    const bit = k < all.length * 8 ? (all[k >> 3] >> (7 - k % 8)) & 1 : 0; k++; m[r][x] = bit ^ ((r + x) % 2 === 0 ? 1 : 0); } }
+  let d = ''; m.forEach((row, r) => row.forEach((v, c) => { if (v) d += 'M' + (c + 4) + ' ' + (r + 4) + 'h1v1h-1z'; }));
+  return '<svg class="cqr" viewBox="0 0 41 41" role="img" aria-label="' + L('QR code that opens the check page', 'Kode QR yang membuka halaman pemeriksaan') + '" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h41v41H0z"/><path fill="#000" d="' + d + '"/></svg>';
 }
 
 function certKeyFor(name) {
@@ -1151,24 +1187,26 @@ function certKeyFor(name) {
 function enrolled() { try { return JSON.parse(localStorage.getItem('nc_cert_enrolled') || '[]') || []; } catch (e) { return []; } }
 function ownedCerts() { try { return JSON.parse(localStorage.getItem('nc_certs') || '[]') || []; } catch (e) { return []; } }
 
-/* Issues every enrolled tier whose requirements are now met. Safe to call on
-   every page load — it is idempotent, keyed on the tier. */
+/* Certificates are made when their holder has said which name goes on them (makeCert),
+   and are theirs when the server has signed them (signEarned). Nothing is made by itself:
+   opening this page used to put a nickname on a paid certificate for good. */
 function issueEarned() {
-  const owned = ownedCerts();
-  let changed = false;
-  enrolled().forEach(tier => {
-    if (owned.some(x => x.tier === (CERTS[tier] || {}).tier)) return;   // already issued
-    if (typeof certEarned !== 'function' || !certEarned(tier)) return;  // not earned yet
-    const c = CERTS[tier];
-    const name = holderName(), iso = new Date().toISOString();
-    owned.push({ title: c.title, name: name, iso: iso, code: certCode(name, c.tier, iso), tier: c.tier });
-    changed = true;
-  });
-  if (changed) localStorage.setItem('nc_certs', JSON.stringify(owned));
-  /* And then ask the server to sign it — see signEarned(). */
+  /* One from before that nobody was asked about, and that the server never signed. */
+  const owned = ownedCerts().filter((x) => x && (x.serial || x.asked));
   signEarned();
   return owned;
 }
+const certSay = {};
+function makeCert(tier) {
+  const box = document.querySelector('[data-certname="' + tier + '"]'), name = box ? box.value.replace(/\s+/g, ' ').trim().slice(0, 48) : '';
+  if (name.length < 2) { certSay[tier] = L('Write the name first.', 'Tulis namanya dulu.'); renderMyTraining(); return; }
+  const c = CERTS[tier], owned = ownedCerts(), had = owned.find((x) => x && x.tier === c.tier && x.serial), iso = new Date().toISOString();
+  delete certSay[tier]; delete certFix[tier];
+  if (had) { if (had.fixed || had.name === name) { renderMyTraining(); return; } had.want = name; }
+  localStorage.setItem('nc_certs', JSON.stringify(had ? owned : owned.filter((x) => x && x.tier !== c.tier).concat({ title: c.title, name: name, iso: iso, code: certCode(name, c.tier, iso), tier: c.tier, asked: 1 })));
+  signEarned(); renderMyTraining();
+}
+const certFix = {};
 
 /* ---------------------------------------------------------------------------
    A NUMBER ANYBODY CAN CHECK, AND WHY THE ONE ABOVE IS NOT IT
@@ -1195,27 +1233,34 @@ function signEarned() {
   if (signing) return;
   if (typeof ncApi !== 'function' || typeof ncKey !== 'function' || !ncKey()) return;
   const owned = ownedCerts();
-  const unsigned = owned.filter(r => !r.serial);
+  const unsigned = owned.filter(r => r && (r.want || (r.asked && !r.serial)));
   if (!unsigned.length) return;
   signing = true;
   (async () => {
-    let changed = false;
+    let changed = false, first = true;
     for (const rec of unsigned) {
       const tier = Object.keys(CERTS).find(t => CERTS[t].tier === rec.tier);
       if (!tier) continue;
+      /* one signature in five seconds, says the server */
+      if (!first) await new Promise((ok) => setTimeout(ok, 5500));
+      first = false;
       try {
         const out = await ncApi('/cert/issue', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key: ncKey(), code: ncCode(), tier: tier, name: rec.name })
+          body: JSON.stringify({ key: ncKey(), code: ncCode(), tier: tier, name: rec.want || rec.name })
         });
         /* The paper says what the server's record says, name and day included, or
            somebody checking the number is told it is a different document. */
-        if (out && out.serial) { rec.serial = out.serial; rec.signedOn = out.issued; if (out.name) rec.name = out.name; if (out.issued) rec.iso = out.issued; changed = true; }
+        if (out && out.serial) { rec.serial = out.serial; rec.signedOn = out.issued; if (out.name) rec.name = out.name; if (out.issued) rec.iso = out.issued; if (rec.want) { delete rec.want; rec.fixed = 1; } changed = true; }
       } catch (e) {
-        /* Not an error worth a dialog: the certificate is already issued and
-           already shown. It is the verifiable number that is missing, and the
-           next page load tries again. */
-        console.warn('certificate not signed yet — ' + (e && e.message));
+        /* "Not earned yet" is said to somebody who has done the work: only so much of it
+           is counted in one day. The next visit asks again. A name that cannot go on it
+           is asked for again now. */
+        if (e && e.message === 'that name cannot go on a certificate') {
+          certSay[tier] = L('That name cannot go on a certificate. Write another one.', 'Nama itu tidak bisa dipakai di sertifikat. Tulis nama lain.');
+          if (rec.want) { delete rec.want; certFix[tier] = 1; } else owned.splice(owned.indexOf(rec), 1);
+          changed = true;
+        } else console.warn('certificate not signed yet \u2014 ' + (e && e.message));
       }
     }
     if (changed) {
@@ -1247,9 +1292,9 @@ function renderCert(tier, rec) {
       /* The signed number when the worker has given us one, the local
          reference when it has not — and labelled differently, because one of
          them can be checked by a stranger and the other cannot. */
-      '<div><b class="ccode">' + esc(rec.serial || code) + '</b>' +
+      '<div><b class="ccode" translate="no">' + esc(rec.serial || code) + '</b>' +
         '<span>' + (rec.serial ? 'Verify at novaclip.org/verify.html' : 'Reference (not yet verifiable)') + '</span></div>' +
-      (c.icon ? '<div class="cseal">' + c.icon + '</div>' : '') +
+      (rec.serial ? certQr('https://novaclip.org/verify.html?c=' + rec.serial) : '') +
     '</div>' +
     /* It says "certifies" and "credential", so it also says by whom, on the
        screen and on the paper that is printed from it. */
@@ -1291,11 +1336,19 @@ function renderMyTraining() {
   const rows = mine.slice().sort((a,b) => order.indexOf(a) - order.indexOf(b)).map(tier => {
     const c = CERTS[tier] || { icon:'', accent:'#00F0FF' };
     const rec = owned.find(x => x.tier === (CERTS[tier] || {}).tier);
+    const ask = (why, name, go) => '<div class="mtname"><label><span>' + why + '</span><input type="text" maxlength="48" autocomplete="name" data-certname="' + tier + '" value="' + esc(name) + '"></label>' +
+      '<button type="button" class="mtsee" data-make="' + tier + '">' + go + '</button>' + (certSay[tier] ? '<p role="alert">' + certSay[tier] + '</p>' : '') + '</div>';
+    if (rec && !rec.serial) {
+      return '<div class="mtrow"><span><b>' + tier + '</b></span><div class="mtleft">' + L('Being checked, for ', 'Sedang diperiksa, untuk ') + '<b translate="no">' + esc(rec.name) + '</b>. ' +
+        L('Our server counts a limited amount of work a day, so this can take until tomorrow. Open this page again then and the certificate is here.', 'Server kami menghitung pekerjaan dalam jumlah terbatas per hari, jadi ini bisa sampai besok. Buka halaman ini lagi besok dan sertifikatnya ada di sini.') + '</div></div>';
+    }
     if (rec) {
-      return '<div class="mtrow done"><span>' + c.icon + ' <b>' + tier + '</b></span>' +
-             '<span class="mtok">' + (rec.serial ? L('Issued', 'Terbit') + ' · ' + esc(rec.serial)
-               : L('Issued', 'Terbit') + ' · ' + L('reference', 'referensi') + ' ' + esc(rec.code) + ' <small>' + L('(not yet verifiable; the number that can be checked comes when this page reaches our server)', '(belum bisa diperiksa; nomor resminya muncul setelah halaman ini terhubung ke server kami)') + '</small>') + '</span>' +
-             '<button type="button" class="mtsee" data-cert="' + tier + '">' + L('See and print', 'Lihat dan cetak') + '</button></div>';
+      return '<div class="mtrow done"><span><b>' + tier + '</b></span>' +
+             '<span class="mtok">' + L('Issued', 'Terbit') + ' · ' + esc(rec.serial) + '</span>' +
+             '<button type="button" class="mtsee" data-cert="' + tier + '">' + L('See and print', 'Lihat dan cetak') + '</button>' +
+             (rec.fixed || rec.want ? '' : certFix[tier]
+               ? ask(L('The right name. You can do this once, and the certificate gets a new number: the old one stops being valid.', 'Nama yang benar. Ini hanya bisa sekali, dan sertifikatnya mendapat nomor baru: nomor yang lama tidak berlaku lagi.'), rec.name, L('Change the name', 'Ganti namanya'))
+               : '<button type="button" class="mtsee" data-fix="' + tier + '">' + L('The name is wrong', 'Namanya salah') + '</button>') + '</div>';
     }
     /* Paid for before plans were kept by the account. The server does not know of it,
        so the certificate would be refused at the end: say so now and not then. */
@@ -1304,6 +1357,7 @@ function renderMyTraining() {
         'Kamu mendaftar di browser ini sebelum akun menyimpan daftar kursus, jadi akunmu belum memilikinya. Tulis ke kami dan akan kami pindahkan. Kamu tidak perlu membayar lagi. ') +
       '<a href="report.html">' + L('Ask us to move this', 'Minta kami memindahkannya') + '</a></div></div>';
     const p = certProgress(tier);
+    if (certEarned(tier)) return '<div class="mtrow"><span><b>' + tier + '</b></span>' + ask(L('You have done everything. Which name must be on the certificate?', 'Kamu sudah menyelesaikan semuanya. Nama apa yang harus ada di sertifikat?'), holderName(), L('Make my certificate', 'Buat sertifikatku')) + '</div>';
     const left = p.missing.map(m => m.icon + ' ' + m.label + ' <b>' + m.have + '/' + m.need + '</b>').join(' · ');
     return '<div class="mtrow"><span>' + c.icon + ' <b>' + tier + '</b></span>' +
            '<span class="mtpct">' + p.done + '/' + p.total + ' ' + L('done', 'selesai') + '</span>' +
@@ -1311,11 +1365,16 @@ function renderMyTraining() {
            '<div class="mtleft">' + L('Still to do: ', 'Yang masih harus dilakukan: ') + left + '</div></div>';
   }).join('');
 
+  /* somebody is writing the name, and this is drawn again when the plan arrives */
+  const typing = host.querySelector('input[data-certname]:focus'), kept = typing && [typing.dataset.certname, typing.value];
   host.style.display = 'block';
   host.innerHTML = '<div class="mtbox"><div class="mthead">' + L('My training', 'Pelatihanku') + '</div>' +
-    '<div class="mtsub">' + (!mine.some(known) ? '' : L('You are enrolled. Certificates issue automatically the moment you meet the requirements — there is nothing more to pay.',
-      'Kamu sudah terdaftar. Sertifikat terbit otomatis begitu semua syarat terpenuhi. Tidak ada lagi yang harus dibayar.')) + '</div>' +
+    '<div class="mtsub">' + (!mine.some(known) ? '' : L('You are enrolled. When you have done everything, you write the name for your certificate here. There is nothing more to pay.',
+      'Kamu sudah terdaftar. Setelah semuanya selesai, kamu menulis nama untuk sertifikatmu di sini. Tidak ada lagi yang harus dibayar.')) + '</div>' +
     rows + '</div>';
+  if (kept) { const i = host.querySelector('[data-certname="' + kept[0] + '"]'); if (i) { i.value = kept[1]; i.focus(); } }
+  host.querySelectorAll('[data-make]').forEach((b) => { b.onclick = () => makeCert(b.dataset.make); });
+  host.querySelectorAll('[data-fix]').forEach((b) => { b.onclick = () => { certFix[b.dataset.fix] = 1; renderMyTraining(); const i = host.querySelector('[data-certname]'); if (i) i.focus(); }; });
   host.querySelectorAll('[data-cert]').forEach((b) => { b.onclick = () => openCert(b.dataset.cert); });
 }
 window.addEventListener('nc-lang', renderMyTraining);
@@ -1440,7 +1499,7 @@ async function payForLesson() {
   try {
     await window.ncApi('/academy/buy', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: code, key: key, id: id })
+      body: JSON.stringify({ code: code, key: key, id: id, coins: 0 })      /* this lesson had a price in euros: never coins instead */
     });
     /* Paid for. Out of the cart, and said in the one place that matters —
        the lesson itself is read in the Academy, not here. */
@@ -1571,6 +1630,7 @@ function haveIt(e, err) {
 /* WHY IT DID NOT OPEN, IN WORDS. Every refusal used to read "check the
    connection", also when the connection was fine and the server had said why. */
 function payFailed(e, err) {
+  if (e && e.plain) { err.textContent = e.message; return; }
   if (needsParent(e) || haveIt(e, err)) return;
   const st = (e && e.status) || 0, no = L(' Nothing was charged.', ' Tidak ada yang ditagih.');
   err.textContent = !st ? L('Could not reach the payment service. Check the connection and try again.', 'Tidak bisa menghubungi layanan pembayaran. Periksa koneksi lalu coba lagi.')
@@ -1590,10 +1650,21 @@ function payRefusal(out) {
   if (payLang() !== 'id') return out.message || 'The payment service refused the request. Nothing was charged.';
   return id || 'Layanan pembayaran menolak permintaan ini. Tidak ada yang ditagih.' + (out.message ? ' (' + out.message + ')' : '');
 }
-async function payTicket(plans) {
+async function payTicket(plans, how, anyway) {
   const a = await window.ncNeedAccount(true);
-  const t = await window.ncApi('/entitlement/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: a.code, key: a.key, pass: pinPassed, plans: plans }) });
+  let t;
+  try {
+    t = await window.ncApi('/entitlement/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: a.code, key: a.key, pass: pinPassed, plans: plans, how: how, anyway: anyway || undefined }) });
+  } catch (e) {
+    /* Paid for already, up to a day: a card plan would charge for the same time again. */
+    if (!e.body || e.body.error !== 'prepaid') throw e;
+    const day = new Date(e.body.until).toLocaleDateString(payLang() === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    if (!confirm(L('This plan is already paid until ' + day + '. A card plan starts today and is charged every month from today, so you would pay twice for that time. It is better to wait until ' + day + '. Buy it now anyway?',
+      'Paket ini sudah dibayar sampai ' + day + '. Paket dengan kartu mulai hari ini dan ditagih tiap bulan mulai hari ini, jadi kamu membayar dua kali untuk waktu itu. Lebih baik tunggu sampai ' + day + '. Tetap beli sekarang?')))
+      throw Object.assign(new Error(L('Nothing was charged. Your plan is paid until ' + day + '.', 'Tidak ada yang ditagih. Paketmu sudah dibayar sampai ' + day + '.')), { plain: true });
+    return payTicket(plans, how, true);
+  }
   if (!t || !t.ticket) throw new Error('no ticket');
   return t.ticket;
 }
@@ -1658,7 +1729,7 @@ async function openStripeCheckout() {
     /* A TICKET SAYS WHICH ACCOUNT THIS IS FOR. The payment worker will not
        open a checkout without one: a purchase with nowhere to go is money
        taken for nothing. It is not the account's code; it opens nothing. */
-    const ticket = await payTicket(CART.length ? cartPlans() : [plan]);
+    const ticket = await payTicket(CART.length ? cartPlans() : [plan], 'card');
 
     const res = await fetch(NC_PAY.replace(/\/$/, '') + '/checkout', {
       method: 'POST',

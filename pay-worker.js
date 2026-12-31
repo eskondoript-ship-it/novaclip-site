@@ -102,6 +102,7 @@
             customer.subscription.deleted
             charge.refunded
             charge.dispute.created
+            charge.dispute.closed
         Stripe shows a signing secret (whsec_...). Then:
             wrangler secret put STRIPE_WEBHOOK_SECRET
         Press "Send test webhook" and look for a 200.
@@ -752,6 +753,8 @@ function meaningOf(event) {
   /* The whole amount back is the end of it. Part of it is not. */
   if (event.type === 'charge.refunded') return o.refunded === true ? say('end', null, { pi: idOf(o.payment_intent), cus: idOf(o.customer) }) : null;
   if (event.type === 'charge.dispute.created') return idOf(o.payment_intent) ? say('end', null, { pi: idOf(o.payment_intent) }) : null;
+  /* Won, or it never became one: what the dispute took away is given back. */
+  if (event.type === 'charge.dispute.closed') return idOf(o.payment_intent) && ['won', 'warning_closed'].includes(o.status) ? say('back', null, { pi: idOf(o.payment_intent) }) : null;
   return null;
 }
 
