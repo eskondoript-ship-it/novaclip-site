@@ -43,7 +43,8 @@ test('R4SITE-17 a handled report leaves the moderators\' list after 90 days, an 
   assert.equal(ids([{ id: 'open', state: 'open', at: 1 }, { id: 'old', state: 'dismissed', done: now - 91 * d }, { id: 'new', state: 'hidden', done: now - 89 * d }]), 'open,new');
   const legacy = live([{ id: 'x', state: 'dismissed', at: 1 }], now); assert.equal(legacy[0].done, now, 'handled before there was a date: the clock starts now');
   assert.equal(live([{ id: 'x', state: 'open', done: 5 }], now)[0].done, undefined, 'opened again'); assert.equal(live([{ id: 'l', state: 'hidden', lesson: 'a', done: 5 }], now).length, 1, 'a hidden lesson can still be put back');
-  assert.equal(w.match(/await env\.DB\.get\('mod:queue', 'json'\)/g).length, w.match(/liveQueue\(await env\.DB\.get\('mod:queue', 'json'\)\)|\(\(await env\.DB\.get\('mod:queue', 'json'\)\) \|\| \[\]\)\.filter/g).length);
+  assert.doesNotMatch(w, /env\.DB\.(get|put)\('mod:queue'/, 'the list is read fresh and changed in one place');
+  for (const l of w.split('\n')) if (/freshRow\(env, 'mod:queue'\)/.test(l)) assert.match(l, /liveQueue\(|\.filter\(/, 'read through liveQueue, or only counted');
 });
 test('the mark kept after an account is deleted is in the policy, with the days the worker uses', () => {
   const days = /'gone:'[^\n]*expirationTtl: (\d+) \* 86400/.exec(read('leaderboard-worker.js'))[1];

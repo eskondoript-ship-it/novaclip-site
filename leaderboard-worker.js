@@ -666,11 +666,161 @@ async function daySpend(env, shares, n) {
     } catch (e) {}
   }
 }
-/* The same database, counting what is written to it. */
-function countedDB(db, tally) {
-  return { get: (...a) => db.get(...a), list: (...a) => db.list(...a),
+/* The same database, counting what is written to it. A shared row that is written
+   by an ordinary put() goes through ROWS all the same, so that no route can leave
+   the two out of step (see ROWS THAT MANY PEOPLE WRITE). */
+function countedDB(db, tally, rows) {
+  const raw = { put: (...a) => { tally.n++; return db.put(...a); }, delete: (...a) => { tally.n++; return db.delete(...a); } };
+  const whole = (key, text) => changeRow({ DB: out, ROWS: rows }, key, () => text);
+  const out = { get: (...a) => db.get(...a), list: (...a) => db.list(...a), raw,
            getWithMetadata: typeof db.getWithMetadata === 'function' ? (...a) => db.getWithMetadata(...a) : undefined,
-           put: (...a) => { tally.n++; return db.put(...a); }, delete: (...a) => { tally.n++; return db.delete(...a); } };
+           put: (k, v, o) => rows && SHARED_ROW.test(k) ? whole(k, String(v)) : raw.put(...(o === undefined ? [k, v] : [k, v, o])),
+           delete: (k) => rows && SHARED_ROW.test(k) ? whole(k, null) : raw.delete(k) };
+  return out;
+}
+
+/* ---------------------------------------------------------------------------
+   ROWS THAT MANY PEOPLE WRITE
+   ---------------------------------------------------------------------------
+   A room, the moderators' list, a teacher's totals: each is one KV value that is
+   read, changed and written back whole. KV may show another place a copy up to a
+   minute old, so of two people who did that at the same time the second undid the
+   first, and both had been told it was done.
+
+   changeRow(env, key, fn, holds) is the only way such a row is changed.
+     fn(text)     gets the row as text (null when there is none) and gives back the
+                  new text, null to delete it, or undefined to leave it alone. It
+                  can be run again, on a newer copy, so it changes nothing else
+                  but its own variables.
+     holds(text)  says whether the change is in there.
+   change() is the same with the JSON read and written for you.
+
+   ROWS bound      (a Durable Object, free plan, see wrangler.server.toml) one
+                   object per row, and it holds the row. A change is handed in with
+                   the number of the copy it was made from; when somebody was
+                   faster it is made again on the newer one. KV is still written
+                   after every change, with that number beside it, so everything
+                   that reads KV, and every backup of it, goes on working.
+   ROWS not bound  KV alone, as before, and a look a moment later: a change that is
+                   not there any more is made again.
+
+   SWITCHING IT ON OR OFF LOSES NOTHING. An object that starts takes the row from
+   KV; a KV copy without a number was written while ROWS was off, so it is the
+   newer one. A write KV refused (its 1,000 a day were used up) is kept in the
+   object and brought to KV later.
+   --------------------------------------------------------------------------- */
+const SHARED_ROW = /^(?:feed:.+|mod:(?:queue|hidden|log)|inbox|barred|lstidx|(?:lst|buyers|wal|earn|tstats|grp|mygrp|fr|frq|no|news):.+)$/;
+const JUST_GONE = new Map();       /* ids taken away a moment ago: not to be put back by the look afterwards */
+const gone1 = (id) => { JUST_GONE.set(id, Date.now()); if (JUST_GONE.size > 500) for (const [k, t] of JUST_GONE) if (Date.now() - t > 60000 || JUST_GONE.size > 1000) JUST_GONE.delete(k); };
+/* Long enough for KV, which takes one write a second for a key. Without a worker
+   that can go on after its answer (the tests) there is nobody to wait for. */
+const pause = (env, ms) => new Promise((ok) => setTimeout(ok, env.later ? ms : ms / 40));
+async function askRow(env, name, q) {
+  const r = await env.ROWS.get(env.ROWS.idFromName(name)).fetch('https://rows/', { method: 'POST', body: JSON.stringify(q) });
+  if (!r.ok) throw new Error('the shared rows could not be reached (' + r.status + ')');
+  return r.json();
+}
+async function changeRow(env, key, fn, holds) {
+  if (env.ROWS) {
+    let at = await askRow(env, key, { key });
+    for (let i = 0; i < 60; i++) {
+      const next = await fn(at.row);
+      if (next === undefined || next === at.row) return at.row;
+      const got = await askRow(env, key, { key, base: at.v, row: next });
+      if (!got.clash) {
+        /* From here, so that whoever wrote it sees it at once. */
+        try {
+          const db = env.DB.raw || env.DB;
+          if (next === null) await db.delete(key); else await db.put(key, next, { metadata: { v: got.v } });
+          await askRow(env, key, { key, ack: got.v });
+        } catch (e) { /* the object brings it to KV later */ }
+        return next;
+      }
+      at = got;
+    }
+    throw new Error('too many people at once');
+  }
+  const write = (text) => text === null ? env.DB.delete(key) : env.DB.put(key, text);
+  const was = await env.DB.get(key), next = await fn(was);
+  if (next === undefined || next === was) return was;
+  await write(next);
+  let last = next;
+  const look = async () => {
+    for (let i = 0; i < 6; i++) {
+      await pause(env, 1000 + Math.random() * 1500);
+      try {
+        const now = await env.DB.get(key);
+        if (holds(now)) return;
+        const again = await fn(now);
+        if (again === undefined || again === now) return;
+        await write(again); last = again;
+      } catch (e) {}
+    }
+  };
+  if (holds) { if (env.later) env.later(look()); else await look(); }
+  return last;
+}
+const readRow = (text) => { try { return text == null ? null : JSON.parse(text); } catch (e) { return null; } };
+async function change(env, key, fn, holds) {
+  return readRow(await changeRow(env, key, async (t) => { const n = await fn(readRow(t)); return n === undefined ? undefined : n === null ? null : JSON.stringify(n); }, holds && ((t) => holds(readRow(t)))));
+}
+/* The row as it is this second, for the few places where a minute old is wrong. */
+const freshRow = async (env, key) => env.ROWS ? readRow((await askRow(env, key, { key })).row) : env.DB.get(key, 'json');
+/* Everything out of a list that `keep` does not want to keep. */
+const thin = (env, key, keep) => change(env, key, (l) => { const left = (l || []).filter(keep); return left.length === (l || []).length ? undefined : left; }, (l) => (l || []).every(keep));
+/* THE FIRST ONE GETS IT. True for one asker only, and for the same one again.
+   null: nobody can say (ROWS is not bound), and the caller looks a moment later
+   whether what it wrote is still there. */
+async function claim(env, name, by, seconds = 300) {
+  return env.ROWS ? (await askRow(env, 'claim:' + name, { claim: by, ttl: seconds })).ok : null;
+}
+
+/* One shared row, changed in one place in the world. Bound as ROWS. */
+export class Rows {
+  constructor(state, env) { this.state = state; this.env = env; this.cur = null; }
+  async load(key) {
+    const st = this.state.storage, own = await st.get('row');
+    if (own && (own.dirty || Date.now() - own.at < 120000)) { this.cur = own; return; }
+    const kv = await this.env.DB.getWithMetadata(key), text = kv && kv.value != null ? kv.value : null;
+    /* No number beside it: written while ROWS was off, or before it existed. */
+    this.cur = own && text !== null && kv.metadata && kv.metadata.v ? own
+      : { key, v: own ? own.v + 1 : 1, row: text, at: 0, dirty: false };
+  }
+  async fetch(request) {
+    const q = await request.json(), st = this.state.storage, now = Date.now(), say = (x) => new Response(JSON.stringify(x));
+    if (q.claim) {
+      const c = await st.get('claim');
+      if (c && c.until > now && c.by !== q.claim) return say({ ok: false });
+      await st.put('claim', { by: q.claim, until: now + q.ttl * 1000 }); await st.setAlarm(now + q.ttl * 1000 + 1000);
+      return say({ ok: true });
+    }
+    if (!this.cur) await this.state.blockConcurrencyWhile(async () => { if (!this.cur) await this.load(q.key); });
+    if (q.ack) {
+      /* In KV, and nobody else was writing at the same time: nothing is left to do. */
+      if (q.ack === this.cur.v && this.cur.dirty && !this.cur.busy) { this.cur = { ...this.cur, dirty: false }; await st.put('row', this.cur); await st.deleteAlarm(); }
+      return say({ ok: true });
+    }
+    if (!('base' in q)) return say({ v: this.cur.v, row: this.cur.row });
+    if (q.base !== this.cur.v) return say({ clash: true, v: this.cur.v, row: this.cur.row });
+    /* Two writes close together can reach KV in the wrong order, so then the last
+       word there is this object's (alarm). */
+    this.cur = { key: q.key, v: Math.max(now, this.cur.v + 1), row: q.row, at: now, dirty: true, busy: this.cur.dirty || now - this.cur.at < 5000 };
+    const v = this.cur.v;
+    await st.put('row', this.cur); await st.setAlarm(now + 5000);
+    return say({ v });
+  }
+  async alarm() {
+    const st = this.state.storage, own = this.cur || await st.get('row');
+    if (!own) return st.deleteAll();
+    if (!own.dirty) return;
+    try {
+      if (own.row === null) await this.env.DB.delete(own.key); else await this.env.DB.put(own.key, own.row, { metadata: { v: own.v } });
+    } catch (e) { await st.setAlarm(Date.now() + 10 * 60000); return; }
+    if (this.cur && this.cur.v !== own.v) return;      /* changed meanwhile, and that set an alarm of its own */
+    if (own.row === null) { this.cur = null; return st.deleteAll(); }
+    this.cur = { ...own, dirty: false, busy: false };
+    await st.put('row', this.cur);
+  }
 }
 
 async function visitorHash(env, ip) {
@@ -742,6 +892,17 @@ async function rateLimited(env, bucket, ms) {
     for (const [k, t] of RL_MEM) if (now - t > 120000) RL_MEM.delete(k);
   }
   return false;
+}
+
+/* So many in so long, and then the seconds to wait. In this isolate's memory: for
+   things a person may do quickly a few times, like reporting three posts. */
+const BURSTS = new Map();
+function burst(bucket, most, ms) {
+  const now = Date.now(), had = (BURSTS.get(bucket) || []).filter((t) => now - t < ms);
+  if (had.length >= most) return Math.max(1, Math.ceil((ms - (now - had[0])) / 1000));
+  BURSTS.set(bucket, had.concat(now));
+  if (BURSTS.size > 5000) for (const [k, l] of BURSTS) if (now - l[l.length - 1] > ms) BURSTS.delete(k);
+  return 0;
 }
 
 /* One bucket, counted in one place in the world. Bound as METER. */
@@ -1504,7 +1665,7 @@ const hurtSays = (lang, told) => ({
 async function hurtCard(env, lang, row) {
   let told = false;
   try {
-    const mine = ((await env.DB.get('mod:queue', 'json')) || []).filter((r) => r && r.kind === 'danger' && r.state === 'open' && r.code === row.code);
+    const mine = ((await freshRow(env, 'mod:queue')) || []).filter((r) => r && r.kind === 'danger' && r.state === 'open' && r.code === row.code);
     if (mine.length < 5 && !mine.some((r) => r.text === row.text)) await modRow(env, { ...row, kind: 'danger', reason: 'may be in danger' });
     told = true;
   } catch (e) {}
@@ -1540,8 +1701,8 @@ const roomOf = (v) => String(v || 'main').replace(/[^a-z0-9_-]/gi, '').slice(0, 
    by its members and nobody else. */
 async function mayRead(env, room, code) {
   if (!room.startsWith('g-')) return knownRoom(room);
-  const grp = await env.DB.get('grp:' + room.slice(2), 'json');
-  return !!(grp && code && grp.members.includes(code));
+  const [grp, rec] = await Promise.all([env.DB.get('grp:' + room.slice(2), 'json'), code ? env.DB.get('minor:' + code, 'json') : null]);
+  return !!(grp && code && grp.members.includes(code) && !notTeen(rec));
 }
 const seen = (posts, gone) => (posts || []).filter((p) => p && !p.hidden && !(gone || []).includes(p.id) && !(gone || []).includes('by:' + p.code));
 const showAll = (posts, gone, me) => seen(posts, gone).map((p) => showPost(p, me, gone));
@@ -1580,6 +1741,7 @@ const TAGS_MAX = 5, TAG_MAX = 20;
    is a conversation under a post, not a second feed, and the room is still
    one value that a phone downloads whole. */
 const REPLY_MAX = 300, REPLIES_MAX = 20;
+const FRIENDS_MAX = 100, REQUESTS_MAX = 40;
 const newId = () => randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10);
 const FEED_POSTS = 120, FEED_CHARS = 150000;
 const cleanChannel = (v) => POST_CHANNELS.includes(v) ? v : 'general';
@@ -1620,6 +1782,8 @@ function fitFeed(posts, keep) {
 function liveQueue(q, now = Date.now()) {
   return (q || []).filter((r) => {
     if (!r) return false;
+    /* About an account that was deleted: a month for somebody to read it. */
+    if (r.gone && now - r.gone > 30 * 86400000) return false;
     if (r.state === 'open') { delete r.done; return true; }
     if (!r.done) r.done = now;
     return (r.lesson && r.state === 'hidden') || now - r.done < 90 * 86400000;
@@ -1636,25 +1800,98 @@ async function goneNow(env) {
   if (Date.now() - barredMem.at > 60000) barredMem = { at: Date.now(), list: (await env.DB.get('barred', 'json')) || [] };
   return ((await env.DB.get('mod:hidden', 'json')) || []).concat(barredMem.list.map((c) => 'by:' + c));
 }
+/* The same, and what is written by the people this reader blocked. */
+async function goneFor(env, me) {
+  const [gone, no] = await Promise.all([goneNow(env), me ? env.DB.get('no:' + me, 'json') : null]);
+  return gone.concat((no || []).filter((x) => x.block).map((x) => 'by:' + x.code));
+}
 async function setBarred(env, code, on) {
-  const was = (await env.DB.get('barred', 'json')) || [], has = was.includes(code);
-  const list = on === has ? was : on ? was.concat(code) : was.filter((c) => c !== code);
-  if (list !== was) await env.DB.put('barred', JSON.stringify(list));
+  const list = (await change(env, 'barred', (l) => (l || []).includes(code) === on ? undefined : on ? (l || []).concat(code) : l.filter((c) => c !== code), (l) => (l || []).includes(code) === on)) || [];
   barredMem = { at: Date.now(), list };
 }
 
-/* Two hundred rows, and never at the cost of a child in danger nobody has read yet. */
+/* Two hundred rows, and never at the cost of one that nobody has read: the ones
+   dealt with go first. (A lesson that was taken down keeps its row, see above.)
+   Past six hundred unread, what was stopped before anybody saw it makes room for
+   what somebody asked us to look at. */
 const inDanger = (r) => !!r && r.kind === 'danger' && r.state === 'open';
-const trimQueue = (q) => { let left = 200 - q.filter(inDanger).length; return q.filter((r) => inDanger(r) || left-- > 0); };
+const mustStay = (r) => r.state === 'open' || (r.lesson && r.state === 'hidden');
+const trimQueue = (q) => {
+  let left = 200 - q.filter(mustStay).length, over = q.filter(mustStay).length - 600;
+  const kept = q.filter((r) => mustStay(r) || left-- > 0);
+  for (let i = kept.length - 1; i >= 0 && over > 0; i--) if (kept[i].state === 'open' && kept[i].kind === 'stopped') { kept.splice(i, 1); over--; }
+  return kept;
+};
+/* What a moderator should read first: somebody in danger, then what is open and
+   sounds unsafe, then what most people reported, then the newest. */
+const URGENT = /\b(?:unsafe|danger|bully\w*|threat\w*|blackmail|photos?|pictures?|pics?|nudes?|naked|meet|sex\w*|address|touch\w*|suicide|self.?harm|(?:tidak|ngg?ak|ga|gak) aman|bahaya|foto\w*|ancam\w*|ngancam|diancam|mengancam|telanjang|bugil|ketemu\w*|alamat|bunuh|perundungan|dibully|perigos\w*|ameac\w*|ameaça\w*|fotos|peligro\w*|amenaz\w*|inseguro)\b/i;
+const queueOrder = (a, b) => inDanger(b) - inDanger(a) || (b.state === 'open') - (a.state === 'open')
+  || (a.state === 'open' ? !!b.urgent - !!a.urgent || (b.count || 1) - (a.count || 1) : 0) || (b.at || 0) - (a.at || 0);
 
 /* What a reporter wrote, whole. It was cut at 24 letters, the length of a name:
-   "dia terus menerus menghina adik saya dan minta foto" lost the photos. */
+   "dia terus menerus menghina adik saya dan minta foto" lost the photos. Every
+   different reason is kept, the last ten of them. */
 const REASON_MAX = 200;
-const addReason = (row, words) => { const w = cleanLine(words, REASON_MAX); if (w && !String(row.reason || '').includes(w)) row.reason = (row.reason ? row.reason + ' / ' : '').concat(w).slice(0, 600); };
+function addReason(row, words) {
+  const w = cleanLine(words, REASON_MAX);
+  if (!w) return false;
+  row.reasons = Array.isArray(row.reasons) ? row.reasons : [row.reason].filter(Boolean);
+  if (URGENT.test(shown(w))) row.urgent = true;
+  if (row.reasons.includes(w) || (w === 'Not specified' && row.reasons.length)) return false;
+  row.reasons = row.reasons.filter((x) => x !== 'Not specified').concat(w).slice(-10);
+  row.reason = row.reasons.join(' / ').slice(0, 600);
+  return true;
+}
+/* ANOTHER REPORT ABOUT A ROW THAT IS THERE. One person counts once. SOMEBODY IS
+   ASKING, SO SOMEBODY HAS TO LOOK AGAIN: a row that was dealt with opens, whoever
+   asks, and goes to the front. One that is hidden stays hidden. Answers whether
+   anything changed. */
+function reportAgain(row, by, reason) {
+  const list = Array.isArray(row.by) ? row.by : [], closed = row.state !== 'open' && row.state !== 'hidden';
+  const fresh = !list.includes(by) && list.length < 25;
+  if (fresh) row.count = (row.count || 1) + 1;
+  row.by = fresh ? list.concat(by) : list;
+  const more = addReason(row, reason);
+  if (!fresh && !closed && !more) return false;
+  row.at = Date.now();
+  if (closed) { row.state = 'open'; delete row.done; }
+  return true;
+}
+/* THE MODERATORS' LIST IS CHANGED HERE AND NOWHERE ELSE.
+   Without ROWS a moderator's press can still write back a copy of the list from a
+   minute ago, and a child's report in it was gone. So then every report is also
+   put down by itself for a week (`mq:`), and the list takes back what it is
+   missing when a moderator opens it. */
+async function changeQueue(env, fn, holds) {
+  return change(env, 'mod:queue', async (q) => { const list = liveQueue(q), next = await fn(list); return next === undefined ? undefined : trimQueue(next || list); }, holds);
+}
+async function besideQueue(env, row) {
+  if (!env.ROWS) await env.DB.put('mq:' + row.postId, JSON.stringify(row), { expirationTtl: 7 * 86400 }).catch(() => {});
+}
+async function strayReports(env) {
+  const l = await env.DB.list({ prefix: 'mq:', limit: 200 }).catch(() => ({ keys: [] }));
+  return (await Promise.all(l.keys.map((k) => env.DB.get(k.name, 'json')))).filter(Boolean);
+}
+/* The rows of `strays` that the list does not know of, put in. */
+function takeStrays(q, strays) {
+  let took = false;
+  for (const r of strays) {
+    const i = q.findIndex((x) => x.postId === r.postId), x = q[i];
+    if (x && !((r.at || 0) > (x.at || 0))) continue;
+    if (x) {
+      for (const w of x.reasons || []) if (!(r.reasons || []).includes(w)) addReason(r, w);
+      r.by = [...new Set((x.by || []).concat(r.by || []))].slice(0, 25); r.count = Math.max(r.count || 1, x.count || 1, r.by.length);
+      if (x.state === 'hidden') r.state = 'hidden';
+      q.splice(i, 1);
+    }
+    q.unshift(r); took = true;
+  }
+  return took;
+}
 async function modRow(env, row) {
-  const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
-  queue.unshift({ postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', ...row });
-  await env.DB.put('mod:queue', JSON.stringify(trimQueue(queue)));
+  const made = { postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', ...row };
+  await changeQueue(env, (q) => { if (!q.some((r) => r.postId === made.postId)) q.unshift({ ...made }); return q; }, (q) => (q || []).some((r) => r.postId === made.postId));
+  await besideQueue(env, made);
 }
 
 /* Null when it may be posted, or the answer to send back. */
@@ -1796,6 +2033,49 @@ async function wrongKey(env, key) {
     return json({ error: 'signed_out', detail: 'This account was secured with a new key. Sign in again with your username, or with a new recovery code.' }, 401);
   }
   return json({ error: 'that code and key do not match' }, 403);
+}
+
+/* Out of one group. The owner's place goes to the next one, and an empty group is
+   deleted rather than left as a ghost somebody can still join by guessing the code.
+   Gives back what is left of it, or null. */
+async function outOfGroup(env, id, code) {
+  const g = await change(env, 'grp:' + id, (grp) => {
+    if (!grp || !grp.members.includes(code)) return undefined;
+    grp.members = grp.members.filter((m) => m !== code);
+    if (!grp.members.length) return null;
+    if (grp.owner === code) grp.owner = grp.members[0];
+    return grp;
+  }, (grp) => !grp || !grp.members.includes(code));
+  if (!g) await env.DB.delete('feed:g-' + id);
+  return g;
+}
+/* WHAT THEY WROTE STAYS, SO IT HAS TO BE FINDABLE LATER. Leaving a group does not
+   take your words out of it, and deleting the account only looked in the groups it
+   was still in: a post or a reply from before stayed in the room for good, with the
+   account's code on it. So the room is remembered (only when something of theirs is
+   in it), and /account/delete walks that list too. */
+async function leftGroup(env, id, code) {
+  if (!((await env.DB.get('feed:g-' + id, 'json')) || []).some((p) => p.code === code || (p.replies || []).some((r) => r.code === code))) return;
+  const was = (await env.DB.get('wasgrp:' + code, 'json')) || [];
+  if (!was.includes(id)) await env.DB.put('wasgrp:' + code, JSON.stringify(was.concat(id).slice(-60)));
+}
+/* NOT A TEENAGER AFTER ALL. Somebody whose age became 19 or more, or under 13, went
+   on reading the private groups they were in, and the members could not tell. */
+const notTeen = (rec) => !!rec && (!!rec.blocked || rec.age >= ADULT_AGE);
+async function leaveTeens(env, code) {
+  for (const id of (await env.DB.get('mygrp:' + code, 'json')) || []) if (await outOfGroup(env, id, code)) await leftGroup(env, id, code);
+  for (const f of (await env.DB.get('fr:' + code, 'json')) || []) await thin(env, 'fr:' + f.code, (x) => x.code !== code);
+  for (const k of ['mygrp:', 'fr:', 'frq:']) if (await env.DB.get(k + code)) await env.DB.delete(k + code);
+}
+const adultSays = () => json({ error: 'adult', why: 'Community, groups, friends and the Academy are for teen creators (13-18). The editor and the AI tools are all yours.' }, 403);
+
+/* A LINE FOR SOMEBODY ABOUT SOMETHING OF THEIRS: what a moderator decided, a lesson
+   that was taken down. The last ten, for a month; /me sends them, and the page puts
+   them in words (`kind`). Never who reported or who decided. */
+async function tell(env, code, item) {
+  if (!code || !(await env.DB.get('code:' + code))) return;
+  const made = { id: newId(), at: Date.now(), ...item };
+  await change(env, 'news:' + code, (l) => [made].concat((l || []).filter((x) => x.id !== made.id && made.at - x.at < 30 * 86400000)).slice(0, 10), (l) => (l || []).some((x) => x.id === made.id));
 }
 
 /* Every write goes through this. Returns null when the caller may proceed, or
@@ -2696,7 +2976,7 @@ export default {
     /* Everything this request writes, counted: see NOBODY GETS TO USE UP. */
     const tally = { n: 0, shares: [] };
     const plain = env;
-    if (env.DB) { env = Object.assign({}, env); env.DB = countedDB(plain.DB, tally); }
+    if (env.DB) { env = Object.assign({}, env); env.DB = countedDB(plain.DB, tally, env.ROWS); if (ctx && typeof ctx.waitUntil === 'function') env.later = (p) => ctx.waitUntil(p); }
     try {
       return await handle(request, env, ctx, tally);
     } catch (e) {
@@ -2751,6 +3031,8 @@ async function handle(request, env, ctx, tally) {
         aiModerator: env.AI ? 'on' : 'off — add a Workers AI binding called AI, and messages the word rules let through are read by Llama Guard too',
         limiter: env.METER ? 'durable object (exact, no KV writes)'
           : 'memory, with a KV lock after too many tries — bind METER to make it exact (see wrangler.server.toml)',
+        sharedRows: env.ROWS ? 'durable object (nothing written at the same moment is lost)'
+          : 'KV, with a second look after writing — bind ROWS to make it exact (see wrangler.server.toml)',
         agePasses: (typeof env.OWNER_PASS === 'string' && env.OWNER_PASS.length >= 8)
           ? 'ready'
           : 'not set — add a Worker secret called OWNER_PASS here, the same phrase as on the AI worker, '
@@ -3266,43 +3548,45 @@ async function handle(request, env, ctx, tally) {
 
       /* out of other people's lists, and off the walls */
       for (const f of (await get('fr:' + code)) || []) {
-        const was = (await get('fr:' + f.code)) || [];
-        await env.DB.put('fr:' + f.code, JSON.stringify(was.filter((x) => x.code !== code)));
+        await thin(env, 'fr:' + f.code, (x) => x.code !== code);
       }
       const rooms = ['main'];
       for (const id of (await get('mygrp:' + code)) || []) {
-        const g = await get('grp:' + id);
-        if (!g) continue;
-        rooms.push('g-' + id);
-        g.members = g.members.filter((m) => m !== code);
-        if (!g.members.length) { await drop('grp:' + id); await drop('feed:g-' + id); rooms.pop(); continue; }
-        if (g.owner === code) g.owner = g.members[0];
-        await env.DB.put('grp:' + id, JSON.stringify(g));
+        const g = await outOfGroup(env, id, code);
+        if (g) rooms.push('g-' + id);
       }
       /* and the groups it left with something of its own still in them */
       for (const id of (await get('wasgrp:' + code)) || []) if (!rooms.includes('g-' + id)) rooms.push('g-' + id);
       for (const r of rooms) {
-        const posts = (await get('feed:' + r)) || [], left = posts.filter((p) => p.code !== code);
         /* and what they said under other people's posts */
-        let cut = left.length !== posts.length;
-        for (const p of left) {
-          if (!p.replies || !p.replies.some((x) => x.code === code)) continue;
-          p.replies = p.replies.filter((x) => x.code !== code); cut = true;
-          if (!p.replies.length) delete p.replies;
-        }
-        if (cut) await env.DB.put('feed:' + r, JSON.stringify(left));
+        await change(env, 'feed:' + r, (posts) => {
+          const left = (posts || []).filter((p) => p.code !== code);
+          let cut = left.length !== (posts || []).length;
+          for (const p of left) {
+            if (!p.replies || !p.replies.some((x) => x.code === code)) continue;
+            p.replies = p.replies.filter((x) => x.code !== code); cut = true;
+            if (!p.replies.length) delete p.replies;
+          }
+          return cut ? left : undefined;
+        }, (posts) => !(posts || []).some((p) => p.code === code || (p.replies || []).some((x) => x.code === code)));
       }
-      const queue = (await get('mod:queue')) || [], rest = queue.filter((r) => r.code !== code);
-      if (rest.length !== queue.length) await env.DB.put('mod:queue', JSON.stringify(rest));
+      /* DELETING THE ACCOUNT DOES NOT DELETE THE REPORT. Somebody who was reported
+         could do it before anybody had looked, and the child who asked for help was
+         told a person would. An open row stays for 30 days at most: the words and the
+         reason, without the name or the account. What was dealt with goes, and so do
+         this person's own appeals. */
+      const about = (r) => r && r.code === code, nobody = (r) => { const { code: c, name, face, ...left } = r; return { ...left, gone: Date.now() }; };
+      const stays = (r) => r.state === 'open' && r.kind !== 'appeal';
+      await changeQueue(env, (q) => q.some(about) ? q.filter((r) => !about(r) || stays(r)).map((r) => about(r) ? nobody(r) : r) : undefined, (q) => !(q || []).some(about));
+      for (const r of (await strayReports(env)).filter(about)) {
+        if (stays(r)) await env.DB.put('mq:' + r.postId, JSON.stringify(nobody(r)), { expirationTtl: 7 * 86400 }); else await drop('mq:' + r.postId);
+      }
 
       /* friend requests it sent, waiting on other people's lists */
       const asked = (await env.DB.list({ prefix: 'frq:', limit: 200 })).keys.map((k) => k.name).filter((k) => k !== 'frq:' + code);
       for (let i = 0; i < asked.length; i += 50) {
         const part = asked.slice(i, i + 50), lists = await Promise.all(part.map(get));
-        for (let j = 0; j < part.length; j++) {
-          const l = lists[j] || [], left = l.filter((x) => x.code !== code);
-          if (left.length !== l.length) await env.DB.put(part[j], JSON.stringify(left));
-        }
+        for (let j = 0; j < part.length; j++) if ((lists[j] || []).some((x) => x.code === code)) await thin(env, part[j], (x) => x.code !== code);
       }
 
       /* names on the score boards, this one and any it used before */
@@ -3328,12 +3612,12 @@ async function handle(request, env, ctx, tally) {
       /* lessons: off the shelf, and the author's name off the ones people have */
       const prof = await get('prof:' + code);
       if (prof && prof.name) await drop('tname:' + prof.name.toLowerCase());
-      const idx = (await get('lstidx')) || [], mine = (await get('mine:' + code)) || [];
+      const mine = (await get('mine:' + code)) || [];
       for (const id of mine) {
         const l = await get('lst:' + (id.id || id));
-        if (l && l.code === code) await env.DB.put('lst:' + l.id, JSON.stringify({ ...l, hidden: true, by: '', serial: '', code: 'deleted' }));
+        if (l && l.code === code) await change(env, 'lst:' + l.id, (x) => x && x.code === code ? { ...x, hidden: true, by: '', serial: '', code: 'deleted' } : undefined, (x) => !x || x.code !== code);
       }
-      if (mine.length) await env.DB.put('lstidx', JSON.stringify(idx.filter((id) => !mine.some((m) => (m.id || m) === id))));
+      if (mine.length) await thin(env, 'lstidx', (x) => !mine.some((m) => (m.id || m) === shelfId(x)));
 
       const cert = await get('certof:' + key), numbers = new Set(certsOf(cert).map((x) => x.serial));
       /* Numbers from before the list was kept are only in the browser's own copy,
@@ -3351,7 +3635,7 @@ async function handle(request, env, ctx, tally) {
       if (kid) await drop('kid:s:' + kid);
       for (const k of ['save:', 'k2c:', 'certof:']) await drop(k + key);
       for (const k of ['recof:', 'hof:', 'fr:', 'frq:', 'mygrp:', 'prof:', 'teach:', 'mine:', 'got:', 'earn:', 'tstats:', 'wal:', 'free:', 'age:',
-        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'code:']) await drop(k + code);
+        'rules:', 'rpin:', 'pintry:', 'pmail:', 'pmailok:', 'aitrial:', 'pro:', 'minor:', 'rdone:', 'uok:', 'rate:', 'warn:', 'appeal:', 'kid:a:', 'wasgrp:', 'no:', 'news:', 'code:']) await drop(k + code);
       /* so that another device that was signed in can say what happened */
       await env.DB.put('gone:' + (await sha256Hex('nc-gone|' + key)), '1', { expirationTtl: 180 * 86400 }).catch(() => {});
       return json({ ok: true, deleted: true, paying });
@@ -3928,6 +4212,7 @@ async function handle(request, env, ctx, tally) {
         age, blocked: age < MIN_AGE, at: Date.now(), n: again
       }));
       if (age < MIN_AGE) await setBarred(env, code, true);
+      if (age < MIN_AGE || age >= ADULT_AGE) await leaveTeens(env, code);
       return json({ ok: true, blocked: age < MIN_AGE, adult: age >= ADULT_AGE });
     }
 
@@ -4935,7 +5220,36 @@ async function handle(request, env, ctx, tally) {
     /* Anybody may report. A report is a request for a human to look, so it is
        deliberately cheap to make and rate limited rather than gated. */
     if (path === '/report' && request.method === 'POST') {
-      if (await rateLimited(env, 'rep:' + who, 10000)) return json({ error: 'slow down' }, 429);
+      /* WHO IS ASKING: the account when it proves itself, and only without one the
+         internet address. A school, a family and an Indonesian mobile network are
+         one address, and there the second child's report was thrown away. */
+      const mine = await proves(env, body), by = mine ? (await sha256Hex('rep|' + mine)).slice(0, 24) : who;
+      const wait = burst('rep:' + by, mine ? 10 : 30, 5 * 60000);
+      if (wait) return json({ error: 'slow down', wait, why: 'That was a lot of reports in a short time. This one was not sent yet: wait ' + wait + ' seconds and press Report again.' }, 429);
+      const reason = cleanLine(body.reason, REASON_MAX) || 'Not specified';
+      const file = async (find, made) => {
+        const row = { postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', by: [by], ...made };
+        addReason(row, reason);
+        let same = false, now = row;
+        await changeQueue(env, (q) => {
+          const i = q.findIndex(find), had = q[i];
+          same = false; now = row;
+          if (!had) { q.unshift({ ...row }); return q; }
+          now = had;
+          const closed = had.state !== 'open' && had.state !== 'hidden';
+          same = !reportAgain(had, by, reason);
+          if (same) return undefined;
+          if (closed) {
+            /* A message the model held and a moderator let through is on the wall now,
+               so this is an ordinary report about it. */
+            if (had.kind === 'held') { delete had.kind; had.reasons = []; addReason(had, reason); had.room = row.room; if (row.re) had.re = row.re; }
+            q.splice(i, 1); q.unshift(had);
+          }
+          return q;
+        }, (q) => { const had = (q || []).find(find); return !!had && (had.by || []).includes(by); });
+        if (!same) await besideQueue(env, now);
+        return json(same ? { ok: true, already: true } : { ok: true });
+      };
       /* An id this server made, for a post that is there. It used to be any 64
          characters, printed into a moderator's page; and a report about
          nothing is a write and a row in somebody's queue for nothing. */
@@ -4944,32 +5258,23 @@ async function handle(request, env, ctx, tally) {
       if (body.lesson) {
         const l = await env.DB.get('lst:' + cleanLine(body.lesson, 24), 'json');
         if (!l || l.hidden) return json({ error: 'that lesson is not there any more' }, 404);
-        const q = liveQueue(await env.DB.get('mod:queue', 'json')), had = q.find((x) => x.lesson === l.id && x.state === 'open');
-        if (had) {
-          had.by = Array.isArray(had.by) ? had.by : [];
-          if (had.by.includes(who) || had.by.length >= 25) return json({ ok: true, already: true });
-          had.by.push(who); addReason(had, body.reason); had.count = (had.count || 1) + 1; had.at = Date.now();
-          await env.DB.put('mod:queue', JSON.stringify(q));
-          return json({ ok: true });
-        }
-        await modRow(env, { kind: 'lesson', lesson: l.id, room: 'academy', reason: cleanLine(body.reason, REASON_MAX) || 'Not specified', code: l.code,
-          text: (l.title + ' \u2014 ' + (l.blurb || '') + '\n' + (l.desc || '') + '\n' + (l.content || '')).slice(0, 1500), name: (await publicTeacher(env, l.code)).by, by: [who] });
-        return json({ ok: true });
+        return file((x) => x.lesson === l.id, { kind: 'lesson', lesson: l.id, room: 'academy', reason: '', code: l.code,
+          text: (l.title + ' \u2014 ' + (l.blurb || '') + '\n' + (l.desc || '') + '\n' + (l.content || '')).slice(0, 1500), name: (await publicTeacher(env, l.code)).by });
       }
       /* A friend request, which is a line from a stranger to one child. */
       if (body.friend) {
-        const me = await proves(env, body), them = me && await env.DB.get('hnd:' + cleanHandle(body.friend));
+        const me = mine, them = me && await env.DB.get('hnd:' + cleanHandle(body.friend));
         const q = them ? (await env.DB.get('frq:' + me, 'json')) || [] : [], asked = q.find((x) => x.code === them);
         if (!asked) return json({ error: 'that request is not there any more' }, 404);
-        await modRow(env, { kind: 'request', room: 'friends', reason: cleanLine(body.reason, REASON_MAX) || 'Not specified', text: asked.name, name: asked.name, code: them, by: [who] });
-        await env.DB.put('frq:' + me, JSON.stringify(q.filter((x) => x.code !== them)));
-        return json({ ok: true });
+        const sent = await file(() => false, { kind: 'request', room: 'friends', reason: '', text: asked.name, name: asked.name, code: them });
+        await change(env, 'frq:' + me, (l) => (l || []).filter((x) => x.code !== them));
+        return sent;
       }
       const id = String(body.postId || '');
       if (!POST_ID.test(id)) return json({ error: 'which post?' }, 400);
       const room = roomOf(body.room);
       if (room.startsWith('g-')) {
-        const me = await proves(env, body), grp = await env.DB.get('grp:' + room.slice(2), 'json');
+        const me = mine, grp = await env.DB.get('grp:' + room.slice(2), 'json');
         if (!grp || !me || !grp.members.includes(me)) return json({ error: 'only members of a group can report a post in it' }, 403);
       }
       const inPost = ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === id);
@@ -4983,44 +5288,16 @@ async function handle(request, env, ctx, tally) {
       if (!post) return json({ error: 'that reply is not there any more' }, 404);
       const about = rid || id;
 
-      const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
       /* One row per post. Ten people reporting the same thing is one job for a
          moderator, not ten — but the count is what tells them it is urgent.
-         Ten people, not one person ten times. */
-      const found = queue.find((r) => r.postId === about);
-      if (found) {
-        found.by = Array.isArray(found.by) ? found.by : [];
-        if (found.by.includes(who) || found.by.length >= 25) return json({ ok: true, already: true });
-        found.by.push(who);
-        found.count = (found.count || 1) + 1;
-        addReason(found, body.reason);
-        found.at = Date.now();
-        /* SOMEBODY NEW IS ASKING, SO SOMEBODY HAS TO LOOK AGAIN. The count went
-           up and the row stayed closed: dismissed once, a second child's report
-           was never seen, and the child was told "a moderator will look". A
-           row that is hidden stays hidden; anything else is open again.
-           A message the model held and a moderator let through keeps its row
-           as "held", which the moderator's page reads as "waiting to be
-           posted". Reported now, it is an ordinary report about something
-           that is on the wall, so that is what the row becomes. */
-        if (found.state !== 'open' && found.state !== 'hidden') {
-          found.state = 'open';
-          if (found.kind === 'held') { delete found.kind; found.reason = cleanLine(body.reason, REASON_MAX) || 'Not specified'; found.room = room; if (rid) found.re = id; }
-        }
-      } else {
-        queue.unshift({
-          postId: about, room, ...(rid ? { re: id } : {}),
-          reason: cleanLine(body.reason, REASON_MAX) || 'Not specified',
-          note: String(body.note || '').replace(/[\x00-\x1f]/g, '').slice(0, 200),
-          /* What was reported, as it was: deleting the post does not empty the
-             report. `code` stays on this side (see /mod/queue): without it, taking
-             the post down was a way out of being paused for it. */
-          code: post.code, text: String(post.text || '').slice(0, POST_MAX), name: post.name,
-          by: [who], count: 1, at: Date.now(), state: 'open'
-        });
-      }
-      await env.DB.put('mod:queue', JSON.stringify(trimQueue(queue)));
-      return json({ ok: true });
+         Ten people, not one person ten times.
+         What was reported is kept as it was: deleting the post does not empty the
+         report. `code` stays on this side (see /mod/queue): without it, taking
+         the post down was a way out of being paused for it. A reply comes with the
+         words it answered. */
+      return file((r) => r.postId === about, { postId: about, room, ...(rid ? { re: id, reText: String(inPost.text || '').slice(0, 200) } : {}), reason: '',
+        note: String(body.note || '').replace(/[\x00-\x1f]/g, '').slice(0, 200),
+        code: post.code, text: String(post.text || '').slice(0, POST_MAX), name: post.name });
     }
 
     if (path === '/mod/queue' && request.method === 'POST') {
@@ -5031,11 +5308,12 @@ async function handle(request, env, ctx, tally) {
         }
         return json({ error: 'not_a_moderator' }, 403);
       }
-      const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
+      const queue = liveQueue(await freshRow(env, 'mod:queue'));
+      takeStrays(queue, await strayReports(env));
       const log = (await env.DB.get('mod:log', 'json')) || [];
       const hidden = (await env.DB.get('mod:hidden', 'json')) || [];
       /* Rows from before ids were checked are left out rather than shown. */
-      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).sort((a, b) => inDanger(b) - inDanger(a)).map(({ by, code, ...r }) => r),
+      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).sort(queueOrder).map(({ by, code, ...r }) => ({ ...r, reasons: r.reasons || [r.reason].filter(Boolean) })),
                     log: log.slice(0, 50), hidden });
     }
 
@@ -5046,7 +5324,8 @@ async function handle(request, env, ctx, tally) {
       const id = String(body.postId || '').slice(0, 64);
       const who = mod;
 
-      const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
+      const queue = liveQueue(await freshRow(env, 'mod:queue')), strays = await strayReports(env);
+      takeStrays(queue, strays);
       const row = queue.find((r) => r.postId === id);
 
       /* It was written in trust. It is not posted, and its writer is not paused for it. */
@@ -5059,20 +5338,20 @@ async function handle(request, env, ctx, tally) {
         await env.DB.put('lst:' + l.id, JSON.stringify(l));
         row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'hide' || act === 'unhide') {
-        let hidden = (await env.DB.get('mod:hidden', 'json')) || [];
-        if (act === 'hide') { if (!hidden.includes(id)) hidden.push(id); }
-        else hidden = hidden.filter((x) => x !== id);
-        await env.DB.put('mod:hidden', JSON.stringify(hidden.slice(-500)));
+        const on = act === 'hide';
+        await change(env, 'mod:hidden', (l) => (l || []).includes(id) === on ? undefined : on ? (l || []).concat(id).slice(-500) : l.filter((x) => x !== id), (l) => (l || []).includes(id) === on);
         /* And on the post itself, which does not run out after five hundred. */
-        const inRoom = 'feed:' + ((row && row.room) || 'main'), feed = (await env.DB.get(inRoom, 'json')) || [];
+        const find = (feed) => {
         /* A reply is looked for under the post its row names, and when there
            is no row (it fell off the end of the queue) under every post in the
            room. Without that only the list of ids had it, and that list
            forgets after five hundred: the reply came back. */
-        const under = row && row.re ? feed.find((x) => x.id === row.re) : null;
-        let it = under ? (under.replies || []).find((x) => x.id === id) : feed.find((x) => x.id === id);
-        if (!it) for (const p of feed) { it = (p.replies || []).find((x) => x.id === id); if (it) break; }
-        if (it && !!it.hidden !== (act === 'hide')) { it.hidden = act === 'hide'; await env.DB.put(inRoom, JSON.stringify(feed)); }
+          const under = row && row.re ? feed.find((x) => x.id === row.re) : null;
+          let it = under ? (under.replies || []).find((x) => x.id === id) : feed.find((x) => x.id === id);
+          if (!it) for (const p of feed) { it = (p.replies || []).find((x) => x.id === id); if (it) break; }
+          return it && !!it.hidden !== on ? it : null;
+        };
+        await change(env, 'feed:' + ((row && row.room) || 'main'), (feed) => { const it = feed && find(feed); if (!it) return undefined; it.hidden = on; return feed; }, (feed) => !find(feed || []));
         if (row) row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'dismiss') {
         if (row) row.state = 'dismissed';
@@ -5083,21 +5362,27 @@ async function handle(request, env, ctx, tally) {
           const grp = await env.DB.get('grp:' + String(row.room).slice(2), 'json');
           if (!grp || !grp.members.includes(row.code)) return json({ error: 'they are not in that group any more' }, 400);
         }
-        const key = 'feed:' + row.room, feed = (await env.DB.get(key, 'json')) || [];
-        if (row.re) {
-          /* It was a reply, so it becomes a reply. If the post has gone or the
-             thread filled up while it waited, there is nowhere to put it. */
-          const under = feed.find((x) => x.id === row.re && !x.hidden);
-          if (!under) return json({ error: 'the post it answered is not there any more' }, 404);
-          under.replies = under.replies || [];
-          if (threadFull(under, await goneNow(env))) return json({ error: 'full', max: REPLIES_MAX }, 409);
-          under.replies.push({ id: row.postId, code: row.code, name: row.name, text: String(row.text || '').slice(0, REPLY_MAX), at: Date.now() });
-          await env.DB.put(key, JSON.stringify(fitFeed(feed, under.id)));
-        } else {
-        feed.unshift({ id: row.postId, code: row.code, name: row.name, face: row.face || '⭐', text: row.text, at: Date.now(),
-                       ...(cleanChannel(row.channel) !== 'general' ? { channel: row.channel } : {}), ...(cleanTags(row.tags).length ? { tags: cleanTags(row.tags) } : {}) });
-        await env.DB.put(key, JSON.stringify(fitFeed(feed, row.postId)));
-        }
+        let no = null;
+        const gone = await goneNow(env), at = Date.now();
+        await change(env, 'feed:' + row.room, (feed) => {
+          feed = feed || []; no = null;
+          if (row.re) {
+            /* It was a reply, so it becomes a reply. If the post has gone or the
+               thread filled up while it waited, there is nowhere to put it. */
+            const under = feed.find((x) => x.id === row.re && !x.hidden);
+            if (!under) { no = json({ error: 'the post it answered is not there any more' }, 404); return undefined; }
+            under.replies = under.replies || [];
+            if (under.replies.some((x) => x.id === row.postId)) return undefined;
+            if (threadFull(under, gone)) { no = json({ error: 'full', max: REPLIES_MAX }, 409); return undefined; }
+            under.replies.push({ id: row.postId, code: row.code, name: row.name, text: String(row.text || '').slice(0, REPLY_MAX), at });
+            return fitFeed(feed, under.id);
+          }
+          if (feed.some((x) => x.id === row.postId)) return undefined;
+          feed.unshift({ id: row.postId, code: row.code, name: row.name, face: row.face || '⭐', text: row.text, at,
+                         ...(cleanChannel(row.channel) !== 'general' ? { channel: row.channel } : {}), ...(cleanTags(row.tags).length ? { tags: cleanTags(row.tags) } : {}) });
+          return fitFeed(feed, row.postId);
+        }, (feed) => JUST_GONE.has(row.postId) || (feed || []).some((p) => p.id === row.postId || (p.replies || []).some((r) => r.id === row.postId)));
+        if (no) return no;
         row.state = 'posted';
       } else if (act === 'lift') {
         const code = (row && row.code) || (await env.DB.get('hnd:' + cleanHandle(body.friend))) || '';
@@ -5117,14 +5402,24 @@ async function handle(request, env, ctx, tally) {
         return json({ error: 'unknown action' }, 400);
       }
 
-      await env.DB.put('mod:queue', JSON.stringify(queue));
+      /* Only this row, on the list as it is now: whatever came in while the button
+         was being pressed stays. */
+      if (row) {
+        const state = row.state, done = state === 'open' ? 0 : Date.now();
+        await changeQueue(env, (q) => {
+          takeStrays(q, strays);
+          const r = q.find((x) => x.postId === id);
+          if (r) { r.state = state; if (done) r.done = done; else delete r.done; }
+          return q;
+        }, (q) => { const r = (q || []).find((x) => x.postId === id); return !r || r.state === state; });
+        if (strays.some((r) => r.postId === id)) await env.DB.delete('mq:' + id).catch(() => {});
+      }
 
       /* The log is append-only from here. A moderator who hides something and
          then quietly unhides it still leaves both lines. */
-      const log = (await env.DB.get('mod:log', 'json')) || [];
-      log.unshift({ act: act, postId: id || null, by: who, at: Date.now(),
-                    reason: String(body.reason || '').slice(0, 80) });
-      await env.DB.put('mod:log', JSON.stringify(log.slice(0, 200)));
+      const line = { act: act, postId: id || null, by: who, at: Date.now(),
+                     reason: String(body.reason || '').slice(0, 80) };
+      await change(env, 'mod:log', (l) => [line].concat(l || []).slice(0, 200), (l) => (l || []).some((x) => x.at === line.at && x.act === act && x.postId === line.postId));
 
       return json({ ok: true });
     }
@@ -5168,7 +5463,7 @@ async function handle(request, env, ctx, tally) {
       }
       let box = (await env.DB.get('inbox', 'json')) || [];
       if (body.done) { box = box.filter((m) => m.id !== body.done); await env.DB.put('inbox', JSON.stringify(box)); }
-      const open = ((await env.DB.get('mod:queue', 'json')) || []).filter((r) => r.state === 'open').length;
+      const open = ((await freshRow(env, 'mod:queue')) || []).filter((r) => r.state === 'open').length;
       return json({ ok: true, messages: box, reports: open });
     }
 
@@ -5208,10 +5503,11 @@ async function handle(request, env, ctx, tally) {
         const grp = await env.DB.get('grp:' + room.slice(2), 'json');
         if (!grp) return json({ error: 'no such group' }, 404);
         if (!me || !grp.members.includes(me)) return json({ error: 'join the group first' }, 403);
+        if (!(await mayRead(env, room, me))) return adultSays();
       }
       /* Taken out here. It used to be sent to everybody with a list of the ids
          the page should please not show. */
-      const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), goneNow(env)]);
+      const [posts, gone] = await Promise.all([env.DB.get('feed:' + room, 'json'), goneFor(env, me)]);
       return json({ ok: true, room, posts: showAll(posts, gone, me) });
     }
 
@@ -5263,18 +5559,23 @@ async function handle(request, env, ctx, tally) {
         if (!grp) return json({ error: 'no such group' }, 404);
         if (!grp.members.includes(g.code)) return json({ error: 'join the group first' }, 403);
       }
-      const posts = (await env.DB.get('feed:' + room, 'json')) || [];
-      /* Two taps on Post, or a phone sending again because the answer got lost:
-         the same words in the same place within a minute are one post. */
-      if (posts.some((p) => p.code === g.code && p.text === text && Date.now() - p.at < 60000 && cleanChannel(p.channel) === channel && (p.tags || []).join() === tags.join())) {
-        return json({ ok: true, same: true, posts: showAll(posts, await goneNow(env), g.code) });
-      }
-      if (flooding(posts, g.code, text, Date.now())) return json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429);
-      const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), code: g.code, name, face, text, at: Date.now(), ...where };
-      posts.unshift(made);
-      const kept = fitFeed(posts, made.id);
-      await env.DB.put('feed:' + room, JSON.stringify(kept));
-      return json({ ok: true, posts: showAll(kept, await goneNow(env), g.code) });
+      const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), code: g.code, name, face, text, at: Date.now(), ...where }, gone = await goneFor(env, g.code);
+      let out = null, tries = 0;
+      await change(env, 'feed:' + room, async (posts) => {
+        posts = posts || [];
+        /* Put back a moment later (see changeRow), but not for an account that was deleted meanwhile. */
+        if (tries++ && !(await env.DB.get('code:' + g.code))) return undefined;
+        /* Two taps on Post, or a phone sending again because the answer got lost:
+           the same words in the same place within a minute are one post. */
+        if (posts.some((p) => p.code === g.code && p.text === text && Date.now() - p.at < 60000 && cleanChannel(p.channel) === channel && (p.tags || []).join() === tags.join())) {
+          out = json({ ok: true, same: true, posts: showAll(posts, gone, g.code) }); return undefined;
+        }
+        if (flooding(posts, g.code, text, Date.now())) { out = json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429); return undefined; }
+        const kept = fitFeed([made].concat(posts), made.id);
+        out = json({ ok: true, posts: showAll(kept, gone, g.code) });
+        return kept;
+      }, (posts) => JUST_GONE.has(made.id) || (posts || []).some((p) => p.id === made.id));
+      return out;
     }
 
     /* ---------- replies ----------
@@ -5309,7 +5610,8 @@ async function handle(request, env, ctx, tally) {
       if (threadFull(early.post, early.gone)) return full();
       const noName = await nameStop(body, name);
       if (noName) return noName;
-      const no = await judge(env, g.code, text, name, room, '', { row: { re: id } });
+      const answers = { re: id, reText: String(early.post.text || '').slice(0, 200) };
+      const no = await judge(env, g.code, text, name, room, '', { row: answers });
       if (no) return no;
       /* A REPLY IS READ WITH WHAT IS ROUND IT. Each one used to be read alone,
          so a phone number went through as three replies, "kamu" / "jelek" /
@@ -5329,7 +5631,7 @@ async function handle(request, env, ctx, tally) {
         return json({ error: 'not_sent', kind: 'abuse', why: STOP_SAYS.bare }, 400);
       }
       const before = (own ? [early.post.text] : []).concat(showing(early.post, early.gone).filter((r) => r.code === g.code).slice(-5).map((r) => r.text)).join('\n').slice(-400);
-      const cut = before && screen(before).ok ? await together(env, g.code, before + '\n' + text, text, name, room, '', { row: { re: id } }) : null;
+      const cut = before && screen(before).ok ? await together(env, g.code, before + '\n' + text, text, name, room, '', { row: answers }) : null;
       if (cut) return cut;
       /* THE ROOM IS READ AGAIN, NOW, AND THAT COPY IS THE ONE WRITTEN.
          The checks above can take seconds (the model is given four). Writing
@@ -5337,16 +5639,20 @@ async function handle(request, env, ctx, tally) {
          somebody's new post was lost, a post its writer had deleted came
          back, a moderator's hidden mark was wiped, and an account deleted in
          those seconds had its posts and its code written into the room again
-         with nobody left who could remove them. One more read, no more
-         writes, and the gap is the same few milliseconds a post has. */
-      const { posts, gone, post } = await find();
-      if (!post) return json({ error: 'that post is not there any more' }, 404);
-      if (threadFull(post, gone)) return full();
-      if (flooding(posts, g.code, text, Date.now(), post)) return json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429);
-      post.replies = post.replies || [];
-      post.replies.push({ id: newId(), code: g.code, name, text, at: Date.now() });
-      await env.DB.put('feed:' + room, JSON.stringify(fitFeed(posts, id)));
-      return json({ ok: true, post: showPost(post, g.code, gone) });
+         with nobody left who could remove them. */
+      const gone = await goneNow(env), hers = await goneFor(env, g.code), made = { id: newId(), code: g.code, name, text, at: Date.now() };
+      let out = null, tries = 0;
+      await change(env, 'feed:' + room, async (posts) => {
+        if (tries++ && !(await env.DB.get('code:' + g.code))) return undefined;
+        const post = seen(posts, gone).find((p) => p.id === id);
+        out = !post ? json({ error: 'that post is not there any more' }, 404) : threadFull(post, gone) ? full()
+          : flooding(posts, g.code, text, Date.now(), post) ? json({ error: 'not_sent', kind: 'spam', why: /(.)\1{9,}/.test(text) ? STOP_SAYS.wall : STOP_SAYS.spam }, 429) : null;
+        if (out) return undefined;
+        post.replies = (post.replies || []).concat(made);
+        out = json({ ok: true, post: showPost(post, g.code, hers) });
+        return fitFeed(posts, id);
+      }, (posts) => { const post = (posts || []).find((p) => p.id === id); return !post || JUST_GONE.has(made.id) || (post.replies || []).some((r) => r.id === made.id); });
+      return out;
     }
 
     /* Your own, and nobody else's: not the writer of the post, not another
@@ -5356,18 +5662,22 @@ async function handle(request, env, ctx, tally) {
       if (g.stop) return g.stop;
       const room = roomOf(body.room), id = typeof body.id === 'string' ? body.id : '', rid = typeof body.reply === 'string' ? body.reply : '';
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
-      const posts = (await env.DB.get('feed:' + room, 'json')) || [];
-      const post = posts.find((p) => p.id === id);
-      const mine = post && (post.replies || []).find((r) => r.id === rid && r.code === g.code);
-      if (!mine) return json({ error: 'that reply is not yours to delete, or is not there any more' }, 404);
-      post.replies = post.replies.filter((r) => r !== mine);
-      if (!post.replies.length) delete post.replies;
-      await env.DB.put('feed:' + room, JSON.stringify(posts));
+      let post = null;
+      const theirs = (posts) => ((posts || []).find((p) => p.id === id && (p.replies || []).some((r) => r.id === rid && r.code === g.code)) || null);
+      await change(env, 'feed:' + room, (posts) => {
+        const had = theirs(posts);
+        if (!had) return undefined;
+        gone1(rid); post = had;
+        post.replies = post.replies.filter((r) => r.id !== rid);
+        if (!post.replies.length) delete post.replies;
+        return posts;
+      }, (posts) => !theirs(posts));
+      if (!post) return json({ error: 'that reply is not yours to delete, or is not there any more' }, 404);
       /* Your reply is gone either way. The post comes back with the answer
          only if you could read it by asking /feed: not one a moderator has
          hidden, and not a group's after you have left the group. It used to
          come back whatever it was, with everything said under it. */
-      const gone = await goneNow(env);
+      const gone = await goneFor(env, g.code);
       if (!seen([post], gone).length || !(await mayRead(env, room, g.code))) return json({ ok: true });
       return json({ ok: true, post: showPost(post, g.code, gone) });
     }
@@ -5377,17 +5687,22 @@ async function handle(request, env, ctx, tally) {
       if (g.stop) return g.stop;
       const room = roomOf(body.room);
       if (!knownRoom(room)) return json({ error: 'no such room' }, 404);
-      const posts = (await env.DB.get('feed:' + room, 'json')) || [];
       // you can delete your own; nobody else's
-      const left = posts.filter(p => !(p.id === body.id && p.code === g.code));
-      if (left.length !== posts.length) await env.DB.put('feed:' + room, JSON.stringify(left));
+      let left = [];
+      const theirs = (p) => p.id === body.id && p.code === g.code;
+      await change(env, 'feed:' + room, (posts) => {
+        left = (posts || []).filter((p) => !theirs(p));
+        if (left.length === (posts || []).length) return undefined;
+        gone1(body.id);
+        return left;
+      }, (posts) => !(posts || []).some(theirs));
       /* THE ANSWER IS THE ROOM, SO IT IS ONLY FOR SOMEBODY WHO MAY READ THE ROOM.
          This route never asked. Anybody signed in, an adult included, named a
          group and any id and was sent every post in it and every reply. Taking
          your own post down is still allowed after you have left a group; being
          sent what the group says is not. */
       if (!(await mayRead(env, room, g.code))) return json({ ok: true });
-      return json({ ok: true, posts: showAll(left, await goneNow(env), g.code) });
+      return json({ ok: true, posts: showAll(left, await goneFor(env, g.code), g.code) });
     }
 
     // ---------- friends ----------
@@ -5396,6 +5711,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/friends' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
+      if (notTeen(await env.DB.get('minor:' + g.code, 'json'))) return adultSays();
       return json({ ok: true, handle: showHandle(await handleOf(env, g.code).catch(() => '')),      /* no writes left today: the list is still theirs to see */
         friends: await showFriends(env, 'fr:' + g.code, (await env.DB.get('fr:' + g.code, 'json')) || []),
         requests: await showFriends(env, 'frq:' + g.code, (await env.DB.get('frq:' + g.code, 'json')) || []) });
@@ -5418,13 +5734,25 @@ async function handle(request, env, ctx, tally) {
 
       /* A request, not an add. Being added to a stranger's friends list without
          agreeing is how a "friends" feature becomes a way to bother someone. */
-      const theirQ = (await env.DB.get('frq:' + them, 'json')) || [];
       const mine = (await env.DB.get('fr:' + g.code, 'json')) || [];
       if (mine.some(f => f.code === them)) return json({ error: 'already friends' }, 400);
-      if (theirQ.some(f => f.code === g.code)) return json({ ok: true, already: true });
-      theirQ.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() });
-      await env.DB.put('frq:' + them, JSON.stringify(theirQ.slice(-40)));
-      return json({ ok: true, sent: true });
+      if (mine.length >= FRIENDS_MAX) return json({ error: 'your friends list is full (' + FRIENDS_MAX + '). Remove somebody first.' }, 409);
+      const [myNo, theirNo] = await Promise.all([env.DB.get('no:' + g.code, 'json'), env.DB.get('no:' + them, 'json')]);
+      if ((myNo || []).some((x) => x.code === them && x.block)) return json({ error: 'you blocked them. Unblock them first.' }, 409);
+      /* You turned them down before, and now you are the one who asks: they may answer. */
+      if ((myNo || []).some((x) => x.code === them)) await thin(env, 'no:' + g.code, (x) => x.code !== them);
+      /* They said no to this account, or blocked it. It is told what everybody is told,
+         and nothing arrives: "they blocked you" is a reason to make another account. */
+      if ((theirNo || []).some((x) => x.code === g.code)) return json({ ok: true, sent: true });
+      const made = { code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() };
+      let out = null;
+      await change(env, 'frq:' + them, (q) => {
+        q = q || []; out = null;
+        if (q.some((f) => f.code === g.code)) { out = json({ ok: true, already: true }); return undefined; }
+        if (q.length >= REQUESTS_MAX) { out = json({ error: 'they have too many requests waiting. Ask them to look at those first.' }, 409); return undefined; }
+        return q.concat(made);
+      }, (q) => (q || []).some((f) => f.code === g.code));
+      return out || json({ ok: true, sent: true });
     }
 
     if (path === '/friends/accept' && request.method === 'POST') {
@@ -5439,37 +5767,70 @@ async function handle(request, env, ctx, tally) {
 
       const mine = (await env.DB.get('fr:' + g.code, 'json')) || [];
       const theirs = (await env.DB.get('fr:' + them, 'json')) || [];
-      if (!mine.some(f => f.code === them)) mine.push({ code: them, h: req.h, name: req.name, face: req.face, at: Date.now() });
-      if (!theirs.some(f => f.code === g.code))
-        theirs.push({ code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() });
-      await env.DB.put('fr:' + g.code, JSON.stringify(mine.slice(-100)));
-      await env.DB.put('fr:' + them, JSON.stringify(theirs.slice(-100)));
-      await env.DB.put('frq:' + g.code, JSON.stringify(q.filter(f => f.code !== them)));
+      /* The 101st used to push the oldest one off, without a word, and only on one side. */
+      if (mine.length >= FRIENDS_MAX && !mine.some((f) => f.code === them)) return json({ error: 'your friends list is full (' + FRIENDS_MAX + '). Remove somebody first.' }, 409);
+      if (theirs.length >= FRIENDS_MAX && !theirs.some((f) => f.code === g.code)) return json({ error: 'their friends list is full, so they have to remove somebody first' }, 409);
+      const add = (key, f) => change(env, key, (l) => (l || []).some((x) => x.code === f.code) ? undefined : (l || []).concat(f), (l) => (l || []).some((x) => x.code === f.code));
+      await add('fr:' + g.code, { code: them, h: req.h, name: req.name, face: req.face, at: Date.now() });
+      await add('fr:' + them, { code: g.code, h: await handleOf(env, g.code), name: cleanName(body.name), face: cleanFace(body.face), at: Date.now() });
+      await thin(env, 'frq:' + g.code, (f) => f.code !== them);
       /* They had asked each other: the answer to one is the answer to both. */
-      const theirQ = (await env.DB.get('frq:' + them, 'json')) || [];
-      if (theirQ.some(f => f.code === g.code)) await env.DB.put('frq:' + them, JSON.stringify(theirQ.filter(f => f.code !== g.code)));
+      await thin(env, 'frq:' + them, (f) => f.code !== g.code);
       return json({ ok: true });
     }
 
-    if (path === '/friends/remove' && request.method === 'POST') {
-      const g = await gate(env, body);
+    /* BLOCKED: no requests, and none of their posts or replies in what you are sent.
+       By friend code, or by a post or a reply of theirs. They are not told. */
+    if (path === '/friends/blocked' && request.method === 'POST') {
+      const g = await gate(env, body, true);
+      if (g.stop) return g.stop;
+      return json({ ok: true, blocked: ((await env.DB.get('no:' + g.code, 'json')) || []).filter((x) => x.block).map((x) => ({ id: x.h ? showHandle(x.h) : '', name: x.name || '', at: x.at })) });
+    }
+    if (path === '/friends/unblock' && request.method === 'POST') {
+      const g = await gate(env, body, true);
       if (g.stop) return g.stop;
       const h = cleanHandle(body.friend);
-      let them = h && await env.DB.get('hnd:' + h);
+      if (!h) return json({ error: 'nobody has that friend code' }, 404);
+      await thin(env, 'no:' + g.code, (x) => x.h !== h);
+      return json({ ok: true });
+    }
+
+    if ((path === '/friends/remove' || path === '/friends/block') && request.method === 'POST') {
+      const g = await gate(env, body);
+      if (g.stop) return g.stop;
+      const block = path === '/friends/block';
+      const h = cleanHandle(body.friend);
+      let them = h && await env.DB.get('hnd:' + h), as = '';
+      if (block && !h && POST_ID.test(String(body.postId || ''))) {
+        const room = roomOf(body.room), post = (await mayRead(env, room, g.code)) ? ((await env.DB.get('feed:' + room, 'json')) || []).find((p) => p.id === body.postId) : null;
+        const it = post && body.reply ? (post.replies || []).find((r) => r.id === body.reply) : post;
+        if (!it) return json({ error: 'that post is not there any more' }, 404);
+        them = it.code; as = it.name;
+      }
+      if (them === g.code) return json({ error: 'that is your own code' }, 400);
       if (h && !them) {
         /* An account that is gone can still be on a list, under the ID it had. */
         const rows = [...((await env.DB.get('fr:' + g.code, 'json')) || []), ...((await env.DB.get('frq:' + g.code, 'json')) || [])];
         them = (rows.find((f) => f.h === h) || {}).code;
       }
       if (!them) return json({ error: 'nobody has that friend code' }, 404);
+      /* NO IS AN ANSWER THAT LASTS. Somebody who was ignored or removed could ask again
+         at once, as often as they liked, with a name of their own choosing. */
+      const was = [...((await env.DB.get('fr:' + g.code, 'json')) || []), ...((await env.DB.get('frq:' + g.code, 'json')) || [])].find((f) => f.code === them);
+      if (block || was) {
+        const no = { code: them, h: (was && was.h) || h || await handleOf(env, them), name: as || (was && was.name) || '', at: Date.now(), ...(block ? { block: true } : {}) };
+        const there = (l) => (l || []).some((x) => x.code === them && !!x.block >= block);
+        await change(env, 'no:' + g.code, (l) => {
+          if (there(l)) return undefined;
+          /* A hundred blocked, and a hundred of the others: a "no" never pushes out a block. */
+          const all = (l || []).filter((x) => x.code !== them).concat(no);
+          return all.filter((x) => !x.block).slice(-100).concat(all.filter((x) => x.block).slice(-100));
+        }, there);
+      }
       /* Removed from BOTH sides. A one-sided unfriend leaves the other person
          still seeing you on their list, which is worse than not having it.
          Only the lists they were actually on are written. */
-      for (const [k, drop] of [['fr:' + g.code, them], ['fr:' + them, g.code], ['frq:' + g.code, them]]) {
-        const was = (await env.DB.get(k, 'json')) || [];
-        const left = was.filter(f => f.code !== drop);
-        if (left.length !== was.length) await env.DB.put(k, JSON.stringify(left));
-      }
+      for (const [k, drop] of [['fr:' + g.code, them], ['fr:' + them, g.code], ['frq:' + g.code, them]]) await thin(env, k, (f) => f.code !== drop);
       return json({ ok: true });
     }
 
@@ -5477,6 +5838,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/groups' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
+      if (notTeen(await env.DB.get('minor:' + g.code, 'json'))) return adultSays();
       const ids = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
       const out = [];
       for (const id of ids) {
@@ -5517,8 +5879,12 @@ async function handle(request, env, ctx, tally) {
       const mine = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
       if (!mine.includes(id) && mine.length >= 30) return json({ error: 'you are in 30 groups, which is the most. Leave one first.' }, 400);
       if (!grp.members.includes(g.code)) {
-        grp.members.push(g.code);
-        await env.DB.put('grp:' + id, JSON.stringify(grp));
+        let full = false;
+        await change(env, 'grp:' + id, (x) => {
+          full = !x || x.members.length >= 40;
+          return full || x.members.includes(g.code) ? undefined : { ...x, members: x.members.concat(g.code) };
+        }, (x) => !x || x.members.includes(g.code));
+        if (full) return json({ error: 'that group is full' }, 400);
       }
       if (!mine.includes(id)) { mine.push(id); await env.DB.put('mygrp:' + g.code, JSON.stringify(mine)); }
       return json({ ok: true, id, name: grp.name });
@@ -5530,26 +5896,7 @@ async function handle(request, env, ctx, tally) {
       const id = String(body.group || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
       const grp = await env.DB.get('grp:' + id, 'json'), had = (await env.DB.get('mygrp:' + g.code, 'json')) || [];
       if (!had.includes(id) && !(grp && grp.members.includes(g.code))) return json({ ok: true });      /* not in it: nothing to write */
-      if (grp) {
-        grp.members = grp.members.filter(m => m !== g.code);
-        /* An empty group is deleted rather than left as a ghost somebody can
-           still join by guessing the code. */
-        if (!grp.members.length) { await env.DB.delete('grp:' + id); await env.DB.delete('feed:g-' + id); }
-        else {
-          await env.DB.put('grp:' + id, JSON.stringify(grp));
-          /* WHAT THEY WROTE STAYS, SO IT HAS TO BE FINDABLE LATER. Leaving a
-             group does not take your words out of it, and deleting the account
-             only looked in the groups it was still in: a post or a reply from
-             before stayed in the room for good, with the account's code on it.
-             So the room is remembered (only when something of theirs is in
-             it), and /account/delete walks that list too. */
-          const wrote = ((await env.DB.get('feed:g-' + id, 'json')) || []).some((p) => p.code === g.code || (p.replies || []).some((r) => r.code === g.code));
-          if (wrote) {
-            const was = (await env.DB.get('wasgrp:' + g.code, 'json')) || [];
-            if (!was.includes(id)) await env.DB.put('wasgrp:' + g.code, JSON.stringify(was.concat(id).slice(-60)));
-          }
-        }
-      }
+      if (grp && await outOfGroup(env, id, g.code)) await leftGroup(env, id, g.code);
       await env.DB.put('mygrp:' + g.code, JSON.stringify(had.filter(x => x !== id)));
       return json({ ok: true });
     }
