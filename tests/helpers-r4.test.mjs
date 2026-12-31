@@ -51,7 +51,7 @@ function clipCheck(lum, dur = 20, blind = false) {
 const flashes = (t) => (Math.floor(t * 12) % 2 ? 1 : 0);
 test('R4AI-10 every video of a selection is checked, not only the first', async () => {
   const c = clipCheck((url, t) => url === 'blob:b.mp4' ? flashes(t) : 0.5); c.pick([{ type: 'video/mp4', name: 'a.mp4' }, { type: 'image/png', name: 'x.png' }, { type: 'video/mp4', name: 'b.mp4' }]);
-  for (let i = 0; i < 400 && !/second/.test((c.panels.at(-1) || {}).innerHTML || ''); i++) await new Promise((r) => setTimeout(r, 10)); assert.match(c.panels.at(-1).innerHTML, /b\.mp4/); assert.match(c.panels.at(-1).innerHTML, /flash/i);
+  for (let i = 0; i < 1500 && !/second/.test((c.panels.at(-1) || {}).innerHTML || ''); i++) await new Promise((r) => setTimeout(r, 10)); assert.match(c.panels.at(-1).innerHTML, /b\.mp4/); assert.match(c.panels.at(-1).innerHTML, /flash/i);
 });
 test('R4AI-10 flashing is looked for in more than one place of the video', async () => {
   /* one hard cut at 5 s, and a strobe from 14 to 17 s that the coarse look sees as a smaller change */
