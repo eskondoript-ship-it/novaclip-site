@@ -422,6 +422,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       if (asked === room) drawPosts(got);
     } catch (e) {
       if (asked !== room) return;
+      if (e && (e.__status === 403 || e.__status === 404) && asked !== 'main') loadGroups();
       $('posts').innerHTML = '<div class="empty">' + (e && e.__status === 403 ? 'Only people in this group can read it.' : 'Could not reach the server.') + '</div>';
     }
   }
@@ -446,15 +447,20 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     $('postBtn').disabled = false;
   };
   $('refresh').onclick = loadFeed;
-  $('room').onchange = () => {
-    room = $('room').value;
-    const opt = $('room').selectedOptions[0];
-    $('feedTitle').textContent = opt.textContent;
+  /* THE ROOM CHANGES HERE AND NOWHERE ELSE: the picker, the title and the line under it
+     go with it. Leaving a group changed the room alone, so a message meant for the group
+     went to everybody under "Only people in this group can read or post here". */
+  function setRoom(id) {
+    const opt = [...$('room').options].find(o => o.value === id);
+    room = opt ? id : 'main';
+    $('room').value = room;
+    $('feedTitle').textContent = opt ? opt.textContent : 'Everyone';
     $('feedSub').textContent = room === 'main'
       ? 'Anyone on NovaClip can read this.'
       : 'Only people in this group can read or post here.';
     loadFeed();
-  };
+  }
+  $('room').onchange = () => setRoom($('room').value);
 
   /* ---- friends ----------------------------------------------------------- */
   /* A list that did not come is not an empty list. */
@@ -528,7 +534,9 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
          can never offer a feed the server would refuse you. */
       $('room').innerHTML = '<option value="main">Everyone</option>' +
         out.groups.map(g => '<option value="g-' + esc(g.id) + '">' + esc(g.name) + '</option>').join('');
-      $('room').value = room;
+      /* The open group may be gone: left on another device, closed, or somebody was taken out. */
+      if (out.groups.some(g => 'g-' + g.id === room) || room === 'main') $('room').value = room;
+      else { setRoom('main'); say('postSay', 'wait', 'You are not in that group any more.', ' This is the feed everybody can read.'); }
 
       /* Sent here from the Clubs tab in Socials, for one of them. */
       const club = /^#g-([a-z0-9]+)$/i.exec(location.hash);
@@ -537,15 +545,13 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         setTimeout(() => { const b = document.querySelector('[data-open="' + club[1] + '"]'); if (b) b.click(); }, 0);
       }
       document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
-        room = 'g-' + b.getAttribute('data-open');
-        $('room').value = room;
-        $('room').dispatchEvent(new Event('change'));
+        setRoom('g-' + b.getAttribute('data-open'));
         $('tabs').querySelector('.tab[data-p="feed"]').click();
       });
       document.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => {
         try {
           await api('/groups/leave', { group: b.getAttribute('data-leave') });
-          if (room === 'g-' + b.getAttribute('data-leave')) { room = 'main'; loadFeed(); }
+          if (room === 'g-' + b.getAttribute('data-leave')) setRoom('main');
           loadGroups();
         } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not leave', e.error || ''); }
       });
