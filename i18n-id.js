@@ -676,6 +676,8 @@
  "Hex iris": "Iris heksagon",
  "Hide": "Sembunyikan",
  "Dismiss": "Abaikan",
+ "That post is not there any more.": "Postingan itu sudah tidak ada.",
+ "Your reply is in the box above. You can post it by itself or copy it.": "Balasanmu ada di kotak di atas. Kamu bisa mempostingnya sendiri atau menyalinnya.",
  "Small groups with their own feed. Join one, or start the one that should exist.": "Grup kecil dengan feed sendiri. Gabung ke salah satunya, atau buat yang seharusnya ada.",
  "replied to your post": "membalas postinganmu",
  "Everybody in this list can read what is written in the group.": "Semua orang di daftar ini bisa membaca yang ditulis di grup.",
