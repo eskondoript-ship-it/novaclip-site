@@ -368,6 +368,7 @@ body.tv ::-webkit-scrollbar-thumb:hover { background: var(--tv-green); }
 .tv-drop .hd b svg { width: 16px; height: 16px; color: var(--tv-green); }
 .tv-drop .list { max-height: 288px; overflow-y: auto; }
 .tv-drop .row { padding: 14px; display: flex; gap: 12px; border-bottom: 1px solid var(--tv-n900); }
+button.row { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .tv-drop .row.unread { background: rgba(23,23,23,.9); box-shadow: inset 2px 0 0 var(--tv-green); }
 .tv-drop .row .dot {
   width: 8px; height: 8px; border-radius: 50%; background: var(--tv-green);

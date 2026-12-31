@@ -237,6 +237,47 @@
     if (sf) sf.onclick = function () { mob.hidden = true; openSafety(); };
   }
 
+  /* THE BELL RINGS FOR REPLIES UNDER YOUR OWN POSTS. They are in the feed that is already
+     loaded, so it costs nothing to know; what was looked at last is kept with the account. */
+  function news() {
+    var out = [];
+    S_.posts.forEach(function (p) {
+      if (p.mine) (p.replies || []).forEach(function (r) { if (!r.mine) out.push({ id: p.id, name: r.name, text: r.text, at: r.at || 0, on: p.title || p.text || '' }); });
+    });
+    return out.sort(function (a, b) { return b.at - a.at; }).slice(0, 20);
+  }
+  function paintBell() {
+    var last = ls('nc_tv_seen', 0), pip = $('tvPip');
+    if (pip) pip.hidden = !news().some(function (n) { return n.at > last; });
+  }
+  function openBell(d) {
+    var list = news(), last = ls('nc_tv_seen', 0);
+    d.innerHTML = "<div class='hd'><b>" + I.bell + 'Notifications</b></div>' +
+      "<div class='list'>" + (list.length ? list.map(function (n) {
+        return "<button type='button' class='row" + (n.at > last ? ' unread' : '') + "' data-news='" + esc(n.id) + "'><span class='w'>" +
+          '<b><span translate="no">' + esc(n.name || L('Someone', 'Seseorang')) + '</span> <span>' + L('replied to your post', 'membalas postinganmu') + '</span></b>' +
+          '<p translate="no">' + esc(String(n.text || '').slice(0, 120)) + '</p><time>' + ago(n.at) + '</time></span></button>';
+      }).join('') : "<div class='none'>" + L('Nothing yet. This fills in when somebody replies to one of your posts.', 'Belum ada. Ini terisi saat ada yang membalas salah satu postinganmu.') + '</div>') + '</div>';
+    [].forEach.call(d.querySelectorAll('[data-news]'), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-news');
+        d.hidden = true;
+        S_.open = S_.open || {}; S_.open[id] = true;
+        S_.channel = 'all'; clearSearch(); go('feed');
+        var el = document.querySelector("[data-p='" + id + "']");
+        if (el) el.scrollIntoView({ block: 'start' });
+        refocus("[data-rp='" + id + "']");
+      };
+    });
+    if (list.length) set('nc_tv_seen', Math.max(last, list[0].at));
+    $('tvPip').hidden = true;
+  }
+  function clearSearch() {
+    S_.q = '';
+    ['tvQ', 'tvQ2'].forEach(function (id) { if ($(id)) $(id).value = ''; });
+    if ($('tvQX')) $('tvQX').hidden = true;
+  }
+
   /* ======================================================================
      FEED
      ====================================================================== */
@@ -944,6 +985,7 @@
   function render() {
     $('tvMain').innerHTML = VIEWS[S_.tab]();
     paintLinks();
+    paintBell();
     wire();
     if (S_.tab === 'study') { paintPom(); paintGoals(); }
     if (S_.tab === 'gifts') paintMod();
@@ -1200,12 +1242,7 @@
     $('tvBell').onclick = function () {
       var d = $('tvNotifs');
       d.hidden = !d.hidden;
-      if (!d.hidden) {
-        d.innerHTML = "<div class='hd'><b>" + I.bell + 'Notifications</b></div>' +
-          "<div class='list'><div class='none'>Nothing yet. This fills in when somebody replies " +
-          'to you or a club you are in posts.</div></div>';
-        $('tvPip').hidden = true;
-      }
+      if (!d.hidden) openBell(d);
     };
     /* Once for the page: these were added again each time the page drew itself. */
     if (!boot.on) document.addEventListener('click', function (e) {
@@ -1225,10 +1262,7 @@
       });
     }
     onQ($('tvQ')); onQ($('tvQ2'));
-    $('tvQX').onclick = function () {
-      S_.q = ''; $('tvQ').value = ''; if ($('tvQ2')) $('tvQ2').value = '';
-      $('tvQX').hidden = true; render();
-    };
+    $('tvQX').onclick = function () { clearSearch(); render(); };
 
     /* modals */
     [].forEach.call(document.querySelectorAll('.tv-modal'), function (m) {
