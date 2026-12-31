@@ -42,6 +42,23 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
     say(await p.locator('#mine [data-back]').count() === 0 && await p.locator('#mine [data-edit]').count() === 0 && await p.locator('#mine [data-see]').count() === 1, 'LEARN-06 one a moderator took down can be read, not changed or put back');
     say(!!(await call('/academy/publish', { ...budi, id, title: 'The window lesson', content: text })).error, 'and the server says no as well'); await put('lst:' + id, x); });
 
+  await tryit('LEARN-07', async () => {
+    await teach(); await p.fill('#t-title', 'Half a lesson'); await p.fill('#t-body', 'x '.repeat(900)); await p.selectOption('#t-cat', 'filming');
+    await p.goto('https://novaclip.org/tools.html'); await teach();
+    say(await p.inputValue('#t-title') === 'Half a lesson' && (await p.inputValue('#t-body')).length === 1800 && await p.inputValue('#t-cat') === 'filming', 'LEARN-07 a lesson being written is there after another page', await p.inputValue('#t-title'));
+    await p.click('#mine [data-edit]'); await p.waitForFunction(() => /nearest one/.test(document.getElementById('t-body').value)); await p.fill('#t-desc', 'Mark beats, twice.'); await teach();
+    say(await p.inputValue('#t-desc') === 'Mark beats, twice.' && await p.locator('#t-editing').count() === 1, 'LEARN-07 and so is a change that was not saved, as a change'); await p.click('#t-editing button').catch(() => {});
+    say(await p.inputValue('#t-title') === 'Half a lesson', 'LEARN-07 with the new one behind it');
+    await p.fill('#t-body', text); await p.fill('#t-title', 'Now a whole lesson'); await p.waitForTimeout(4100); await p.click('#publish'); await p.waitForFunction(() => /whole/.test(document.getElementById('mine').textContent)); await teach();
+    say(await p.inputValue('#t-title') === '' && await p.inputValue('#t-body') === '', 'LEARN-07 once it is up the draft is gone', await p.inputValue('#t-title')); });
+  await tryit('LEARN-08', async () => {
+    const long = 'langkah 12 '.repeat(700), was = await r.senv.DB.get('mine:' + bare(budi.code));
+    await p.fill('#t-title', 'A very long lesson'); await p.evaluate((t) => { const b = document.getElementById('t-body'); b.focus(); document.execCommand('insertText', false, t); }, long);
+    const has = (await p.inputValue('#t-body')).length; say(has === 7700, 'LEARN-08 nothing is cut off the end of a pasted lesson', has);
+    say(/7[.,]700/.test(await p.innerText('#n-body').catch(() => '')), 'LEARN-08 and the counter says how long it is');
+    if (process.env.SHOT) await p.locator('#makecard').screenshot({ path: process.env.SHOT + '-long.png' });
+    await p.click('#publish'); await p.waitForTimeout(600); say(await r.senv.DB.get('mine:' + bare(budi.code)) === was && /6[.,]000/.test(await p.innerText('#t-out')), 'LEARN-08 it is not put up, and it says why', await p.innerText('#t-out')); });
+
   say(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'fits 360 pixels'); say(!errs.length, 'no errors on the page', errs.join());
   await r.b.close(); console.log(fails ? fails + ' FAILED' : 'all ok'); process.exit(fails ? 1 : 0);
 })();

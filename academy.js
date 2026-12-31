@@ -482,18 +482,37 @@
   /* The form is for a new lesson, or for one that is up already (`editing` is its
      id). What was being written for a new one waits in `aside` meanwhile. */
   var FORM = { title: 't-title', blurb: 't-blurb', desc: 't-desc', content: 't-body', cat: 't-cat', level: 't-level', price: 't-price', coins: 't-coins' };
-  var editing = '', aside = null;
+  var editing = '', editName = '', aside = null;
   function form(v) {
     var o = {};
     Object.keys(FORM).forEach(function (k) { if (v) { if (v[k] != null) $(FORM[k]).value = v[k]; } else o[k] = $(FORM[k]).value; });
     return o;
+  }
+  /* Written down while it is typed, next to Studio's drafts, which are put aside with
+     the account when somebody else signs in here. Gone once the lesson is up. */
+  var KEPT = 'nc_studio_drafts';
+  function keep() {
+    var v = form();
+    try {
+      var all = JSON.parse(localStorage.getItem(KEPT) || '{}') || {};
+      if (editing || v.title || v.blurb || v.desc || v.content) all.academy = { now: v, id: editing, name: editName, aside: aside }; else delete all.academy;
+      localStorage.setItem(KEPT, JSON.stringify(all));
+    } catch (e) {}
+  }
+  function putBack() {
+    var d = null;
+    try { d = (JSON.parse(localStorage.getItem(KEPT) || '{}') || {}).academy; } catch (e) {}
+    if (!d || !d.now) return;
+    if (d.id) { change(d.id, d.name || ''); aside = d.aside; }
+    form(d.now);
   }
   function change(id, title) {
     var b = $('publish'), was = $('t-editing');
     if (was) was.remove();
     if (id && !editing) aside = form();
     if (!id && editing) form(Object.assign({ title: '', blurb: '', desc: '', content: '' }, aside));
-    editing = id || '';
+    editing = id || ''; editName = title || '';
+    keep();
     b.textContent = id ? 'Save the change' : 'Put it up';
     if (id) b.removeAttribute('data-t'); else b.setAttribute('data-t', 'ac_publish');
     if (!id) return;
@@ -513,7 +532,7 @@
     send(form(), id).then(function (r) {
       out.innerHTML = '<p class="muted"><span>' + (id ? 'Changed. Its stars and the people who have it stay.' : 'Up on the shelf.') + '</span>' + (r.note ? ' ' + esc(r.note) + '.' : '') + '</p>';
       if (id && editing === id) change('');
-      else if (!id) { form({ title: '', blurb: '', desc: '', content: '' }); }
+      else if (!id) { form({ title: '', blurb: '', desc: '', content: '' }); keep(); }
       mine(); shelf();
     }).catch(function (e) { out.innerHTML = why(e); });
   }
@@ -555,7 +574,7 @@
       each('see', function (id) { read(id); });
       each('edit', function (id, b) {
         b.disabled = true;
-        api('/academy/item', { id: id }).then(function (row) { b.disabled = false; change(id, row.title); form(row); }).catch(failed(b, 'Could not open that lesson:'));
+        api('/academy/item', { id: id }).then(function (row) { b.disabled = false; change(id, row.title); form(row); keep(); }).catch(failed(b, 'Could not open that lesson:'));
       });
       /* The same lesson under the same id, so its stars come back with it. The
          server refuses this for one that a moderator took down. */
@@ -766,6 +785,8 @@
     };
     balance();
     $('publish').onclick = publish;
+    putBack();
+    $('makecard').addEventListener('input', keep); $('makecard').addEventListener('change', keep);
     acCats();
     /* The phrase layer rewrites the <option> text after load, so the list is
        rebuilt once the labels have settled rather than pinned to English. */
