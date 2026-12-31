@@ -151,6 +151,22 @@ const A = 'https://novaclip.org/', PW = 'correct horse 9';
     const [a, b] = await pair(pc, 'anna.av'), face = (p) => p.evaluate(() => ncAvatarRaw()), shop = await a.evaluate(() => NC_AVATAR_SHOP[0].m); await a.evaluate((v) => { localStorage.setItem('nc_avatars', JSON.stringify([v])); localStorage.setItem('nc_avatar', v); }, shop); await sync(a); await b.evaluate(() => ncPull()); say(await face(b) === shop, 'REST-03 the face somebody wears goes along', await face(b));
     await b.evaluate(() => localStorage.setItem('nc_avatar', '\u{1F98A}')); await sync(b); await sync(a); say(await face(a) === '\u{1F98A}', 'REST-03 the newest choice wins', await face(a)); await a.evaluate(() => localStorage.setItem('nc_avatar', 'data:image/jpeg;base64,AAAA')); await sync(a); await sync(b); say(!JSON.stringify([...r.DB.map]).includes('base64,AAAA') && /^data:/.test(await face(a)), 'control REST-03: a picture of their own is never sent');
   });
+  /* WHAT IS BEING TYPED: a lesson among Studio's drafts, a box with a key of its own, news that was read. */
+  await part('typed', async (pc) => {
+    const p = await pc(), lesson = (t) => JSON.stringify({ academy: { now: { title: t }, id: '', name: '' } });
+    const put = (v, news) => p.evaluate(([l, v, news]) => { const it = JSON.stringify({ v, of: localStorage.nc_data_of || '', at: Date.now() }); localStorage.setItem('nc_studio_drafts', l); localStorage.setItem('nc_news_seen', news); localStorage.setItem('nc_draft_later', it); sessionStorage.setItem('nc_draft_later', it); }, [lesson(v), v, news]);
+    const got = () => p.evaluate(() => { const j = (x) => JSON.parse(x || 'null'), a = j(localStorage.nc_draft_later), d = j(localStorage.nc_studio_drafts); return [d && d.academy ? d.academy.now.title : '', a ? a.v : '', a ? a.of === (localStorage.nc_data_of || '') : null, localStorage.nc_news_seen || '', sessionStorage.nc_draft_later ? 1 : 0].join('|'); });
+    await reg(p, 'anna.y'); await put('anna', '900'); say(await got() === 'anna|anna|true|900|1', 'control: it is hers', await got());
+    await out(p); say(await got() === '||||0', 'SHARE-02 signed out: no lesson, no text, no news of hers', await got());
+    await reg(p, 'budi.y'); say(await got() === '||||0', 'SHARE-02 and none for the next one', await got()); await put('budi', '5'); await out(p);
+    await login(p, 'anna.y'); say(await got() === 'anna|anna|true|900|0', 'SHARE-02 hers come back', await got()); await out(p);
+    /* without an account, only a lesson half written: asked about, and kept */
+    await p.evaluate((l) => { localStorage.setItem('nc_studio_drafts', l); }, lesson('nobody')); await go(p, 'profile.html');
+    const l = await login(p, 'budi.y', false); say(/1 note/.test(l.asked), 'SHARE-01 a lesson alone is work too', l); say((await got()).startsWith('budi|budi|true'), 'and "not mine" leaves his alone', await got());
+    const q = await pc(); await q.evaluate(() => localStorage.setItem('nc_studio_drafts', JSON.stringify({ script: { a: 'mine' } }))); await login(q, 'anna.y', true); say(/mine/.test(await q.evaluate(() => localStorage.nc_studio_drafts || '')), 'control: "mine" takes it along');
+    say(await p.evaluate(() => { const o = ncJoinVal('nc_studio_drafts', '{"script":{"a":"x"}}', '{"academy":{"now":{"title":"t"}}}', true); return Object.keys(JSON.parse(o)).sort().join(); }) === 'academy,script', 'SHARE-14 two sets of drafts are put together, not one over the other');
+    await p.evaluate(() => { localStorage.setItem('nc_draft_x', JSON.stringify({ v: 'z', of: 'old', at: 1 })); ncOwnMove('old', localStorage.nc_data_of); }); say(await p.evaluate(() => JSON.parse(localStorage.nc_draft_x).of === localStorage.nc_data_of), 'and a text goes along when the work moves to another account');
+  });
   /* THE AGE IS THE ACCOUNT'S. */
   const minor = (c) => { const v = JSON.parse(r.DB.map.get('minor:' + c.replace(/^NOVA|-/g, '')) || '{}'); return v.age; }, setAge = (p, n) => p.evaluate((n) => { localStorage.setItem('nc_user_age', String(n)); localStorage.removeItem('nc_age_at'); }, n);
   const soc = async (p) => { await go(p, 'socials.html'); await p.waitForTimeout(700); return p.evaluate(() => [ncAge(), !!document.getElementById('ncRuleWall')]); };

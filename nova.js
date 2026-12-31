@@ -5750,7 +5750,7 @@ function ncJoinVal(k, mine, old, theirs) {
   const no = (v) => v === null || v === undefined || /^\s*(|\[\]|\{\}|null|0|"")\s*$/.test(String(v));
   if (no(mine)) return old; if (no(old) || mine === old) return mine;
   const win = theirs ? old : mine, lose = theirs ? mine : old;
-  if (/^nc_(flap_best|aim_best|st_used|st_seen|typing_best|typing_fair|focus_done)$/.test(k) && +mine >= 0 && +old >= 0) return String(Math.max(+mine, +old));
+  if (/^nc_(flap_best|aim_best|st_used|st_seen|typing_best|typing_fair|focus_done|news_seen)$/.test(k) && +mine >= 0 && +old >= 0) return String(Math.max(+mine, +old));
   if (k === 'nc_reaction_best') return String(Math.min(+mine || 1e9, +old || 1e9));
   let a, b; try { a = JSON.parse(win); b = JSON.parse(lose); } catch (e) { return win; }
   const both = (x, y) => x && y && typeof x === 'object' && typeof y === 'object' && Array.isArray(x) === Array.isArray(y);
@@ -5768,9 +5768,12 @@ function ncJoinVal(k, mine, old, theirs) {
   if (k === 'nc_streak') return JSON.stringify(Object.assign({}, a, { best: Math.max(+a.best || 0, +b.best || 0), paid: String(a.paid || '') > String(b.paid || '') ? a.paid : b.paid || '' }));
   if (Array.isArray(a)) return ncMergeSet(k, win, lose) || win;
   /* maps of separate things; a draft or a setting is one thing and is not mixed */
-  if (/^nc_(xpost|video_marks|proj_gone|proj_sent|timelines|key_at|unlocked|earn_log|media_credits|life_owned|tv_up)$/.test(k)) return JSON.stringify(Object.assign({}, b, a));
+  if (/^nc_(xpost|video_marks|proj_gone|proj_sent|timelines|key_at|unlocked|earn_log|media_credits|life_owned|tv_up|studio_drafts)$/.test(k)) return JSON.stringify(Object.assign({}, b, a));
   return win;
 }
+/* What is being typed, one box to a key: { v, of, at }. `of` is whose it is, and moves along. */
+const NC_TYPED = /^nc_draft_/;
+function ncTypedOf(v, from, to) { try { const d = JSON.parse(v); if (d && (d.of || '') === from) { d.of = to; return JSON.stringify(d); } } catch (e) {} return v; }
 const NC_AGE = /^nc_(user_age|age_at)$/;
 const NC_PTS = ['nc_points', 'nc_points_lifetime', 'nc_points_spent', 'nc_skills', 'nc_pts_by'];
 function ncPtsLines(get, d) {
@@ -5799,7 +5802,8 @@ function ncBringBack(tag, theirs, apart) {
   } else if (apart && mine) { const t = ncBySum(ncRead('nc_pts_by', {})); ncPut('nc_points_lifetime', String(t.e)); ncPut('nc_points_spent', String(Math.min(t.e, t.s))); ncPut('nc_points', String(Math.max(0, t.e - t.s))); }
   /* the small things first, so one big project does not keep the rest out */
   Object.keys(was).sort((a, b) => was[a].length - was[b].length).forEach((k) => {
-    const packed = ncGet(pre + k), out = NC_STAYS.test(k) && theirs ? was[k] : ncJoinVal(k, ncGet(k), was[k], theirs);
+    const packed = ncGet(pre + k); let out = NC_STAYS.test(k) && theirs ? was[k] : ncJoinVal(k, ncGet(k), was[k], theirs);
+    if (NC_TYPED.test(k)) out = ncTypedOf(out, tag, ncGet('nc_data_of') || '');
     ncDel(pre + k);
     /* put together out of two: neither copy on another device is as new */
     if (out !== was[k] && NC_SYNC_KEYS.indexOf(k) >= 0) newer.push(k);
@@ -5845,11 +5849,12 @@ function ncWhere(k) {
   return 'nc_was:' + (ncMe.of || 'guest') + ':' + k;
 }
 /* THE PASSES OF THIS TAB. A sign-in to YouTube, and words on their way from one page to the next. */
-const NC_SES = ['nc_yt_up', 'nc_yt_t', 'nc_yt_ask', 'nc_yt_way', 'nc_publish_about', 'nc_publish_script', 'nc_trend_seed', 'nc_trend_niche', 'nc_seed_for', 'nc_shape_seed', 'nc_thumb_text', 'nc_gate_ok', 'nc_after_signin', 'nc_paid_here', 'nc_pulled_at', 'ncphoto_tab'];
+const NC_SES = ['nc_yt_up', 'nc_yt_t', 'nc_yt_ask', 'nc_yt_way', 'nc_publish_about', 'nc_publish_script', 'nc_trend_seed', 'nc_trend_niche', 'nc_seed_for', 'nc_shape_seed', 'nc_thumb_text', 'nc_gate_ok', 'nc_after_signin', 'nc_paid_here', 'nc_pulled_at', 'ncphoto_tab', 'nc_tv_draft'];
 function ncEndPasses() {
   try {
     ['nc_yt_up', 'nc_yt_t'].forEach((k) => { let v = null; try { v = JSON.parse(sessionStorage.getItem(k) || 'null'); } catch (e) {} if (v && v.t) ncYtRevoke(v.t); });
-    NC_SES.forEach((k) => sessionStorage.removeItem(k));
+    if (window.ncDraftDone) window.ncDraftDone();                             /* and the boxes stop writing */
+    Object.keys(sessionStorage).forEach((k) => { if (NC_SES.indexOf(k) >= 0 || NC_TYPED.test(k)) sessionStorage.removeItem(k); });
   } catch (e) {}
 }
 window.ncEndPasses = ncEndPasses;
@@ -5881,6 +5886,9 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 function ncOwnMove(from, to) {
   if (from === to) return;
   const m = ncRead('nc_moves', []); m.push([from, to]); ncPut('nc_moves', JSON.stringify(m.slice(-20))); ncOwnRun();
+  if (to === null) return;
+  ncKeys().filter((k) => NC_TYPED.test(k)).forEach((k) => ncPut(k, ncTypedOf(ncGet(k), from, to)));
+  try { Object.keys(sessionStorage).filter((k) => NC_TYPED.test(k)).forEach((k) => sessionStorage.setItem(k, ncTypedOf(sessionStorage.getItem(k), from, to))); } catch (e) {}
 }
 function ncBase(name, store, mode, fn) {
   return new Promise(function (ok) {
@@ -6009,7 +6017,11 @@ window.ncGuestBack = ncGuestBack;
 async function ncWork(tag) {
   const get = (k) => tag === null ? ncGet(k) : ncUnpack(ncGet('nc_was:' + tag + ':' + k));
   const n = (k) => { try { const v = JSON.parse(get(k) || 'null'); return Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.values(v).reduce((s, x) => s + (Array.isArray(x) ? x.length : 1), 0) : 0; } catch (e) { return 0; } };
-  const w = { projects: n('novaclip_projects'), points: ncInt(get('nc_points')), ideas: n('nc_ideas'), chats: n('nc_history'), notes: n('nc_study_goals') + n('nc_studio_drafts') + n('nc_queue'), photos: 0, posts: 0 };
+  const said = (x) => typeof x === 'string' ? !!x.trim() : !!x && typeof x === 'object' && Object.values(x).some(said);
+  const pre = tag === null ? '' : 'nc_was:' + tag + ':';
+  const typed = ncKeys().filter((k) => k.indexOf(pre) === 0 && NC_TYPED.test(k.slice(pre.length))).filter((k) => { try { return said(JSON.parse(ncUnpack(ncGet(k))).v); } catch (e) { return false; } }).length;
+  let half = 0; try { half = Object.values(JSON.parse(get('nc_studio_drafts') || '{}') || {}).filter(said).length; } catch (e) {}
+  const w = { projects: n('novaclip_projects'), points: ncInt(get('nc_points')), ideas: n('nc_ideas'), chats: n('nc_history'), notes: n('nc_study_goals') + half + typed + n('nc_queue'), photos: 0, posts: 0 };
   const own = tag === null ? ncGet('nc_data_of') || '' : tag;
   await ncOwning;
   await Promise.all([ncBase('ncphoto', 'docs', 'readonly', (s) => ncEach(s, (v, k) => { if ((k === 'doc:' + own || String(k).indexOf('doc:' + own + '|') === 0) && v && v.layers) w.photos++; })),
