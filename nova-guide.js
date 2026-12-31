@@ -540,8 +540,10 @@
       render(shown || guideFor());
       var nr = nova.getBoundingClientRect();
       var top = Math.round(nr.bottom + 18);
+      /* A phone on its side has no room under her: then the card has the screen. */
+      if (innerHeight - top < 260) { top = 12; nova.classList.remove('on'); }
       card.style.top = top + 'px';
-      card.style.maxHeight = Math.max(180, innerHeight - top - 22) + 'px';
+      card.style.maxHeight = (innerHeight - top - (top === 12 ? 12 : 22)) + 'px';
       card.classList.add('on');
       var ok = document.getElementById('ncg-ok');
       if (ok) try { ok.focus({ preventScroll: true }); } catch (e) { ok.focus(); }
