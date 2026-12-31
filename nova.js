@@ -3863,7 +3863,7 @@ function ncPatternPhrase(key, cur) {
     const m = key.match(PA[i].re);
     if (!m) continue;
     const t = PA[i][cur];
-    if (!t) return null;
+    if (!t) continue;                    /* a later rule may have this language */
     return t.replace(/\$(\d)/g, (s, d) => {
       const g = m[+d];
       if (g == null) return s;
@@ -3925,6 +3925,14 @@ function ncUnphrase() {
     });
   } catch (e) {}
 }
+/* One message, in the language of the site: whole, by a rule when there is a name or
+   a number in it, or paragraph by paragraph. What it does not know stays as it is. */
+window.ncSay = function (msg) {
+  const raw = String(msg), cur = lang();
+  if (cur === 'en') return raw;
+  const one = t => { const k = t.trim().replace(/\s+/g, ' '), row = ncLookup(t) || ncLookup(k); return (row && row[cur]) || ncPatternPhrase(k, cur); };
+  return one(raw) || raw.split('\n\n').map(t => one(t) || t).join('\n\n');
+};
 /* The browser's own boxes are not on the page, so nothing below ever reached
    them: "are you sure" was asked in English whatever the language. */
 ['confirm', 'alert', 'prompt'].forEach(function (k) {
@@ -3932,7 +3940,7 @@ function ncUnphrase() {
   if (typeof real !== 'function') return;
   window[k] = function (msg) {
     const args = [].slice.call(arguments);
-    try { const row = ncLookup(String(msg)); if (row && row[lang()]) args[0] = row[lang()]; } catch (e) {}
+    try { if (args.length) args[0] = window.ncSay(msg); } catch (e) {}
     return real.apply(window, args);
   };
 });
@@ -8373,6 +8381,14 @@ function ncSayWhy(reason, status) {
     return 'The AI is overloaded right now. Wait a moment and try again.';
   return r;
 }
+/* A visitor cannot open a server or replace a key. What only the owner can act on
+   goes to the console; the page says what the visitor can do. */
+function ncPlainWhy(why, status) {
+  const owners = /\bworkers?\b|secret|nova\.js|key this site|binding|malformed|payload|adapter/i.test(why);
+  if (!owners && (status < 500 || /overloaded/.test(why))) return why;
+  try { console.warn('[NovaClip AI] ' + status + ': ' + why); } catch (e) {}
+  return 'The AI is having trouble. Try again in a few minutes.';
+}
 
 /* ============================================================================
    WHEN ONE AI RUNS OUT, ASK THE NEXT ONE
@@ -8901,6 +8917,7 @@ async function ncAsk(prompt, opts) {
         why = 'The AI service answered ' + r.status + '. That usually means the ' +
               'NovaClip worker is misconfigured — open ' + NC_AI_WORKER + '/health to see.';
       }
+      if (route.kind === 'worker') why = ncPlainWhy(why, r.status);
       /* WHICH ALLOWANCE RAN OUT, NOT JUST THAT ONE DID.
          ai-worker.js sets X-NC-Budget-Kind to 'grounded' when the monthly
          live-scan cap is what refused, and to 'credits' when it is the whole
