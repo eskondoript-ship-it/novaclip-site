@@ -641,6 +641,12 @@
   var pom = { mode: 'focus', endsAt: 0, running: false, tick: 0 };
   var POM = { focus: 25 * 60, short: 5 * 60, long: 15 * 60 };
 
+  /* The button says what the clock is doing, also after a look at another tab. */
+  function pomGo() {
+    return pom.running ? '<span>' + I.pause + '</span><span>Pause</span>'
+      : '<span>' + I.play + '</span><span>' + (pom.left ? L('Resume', 'Lanjutkan') : 'Start') + '</span>';
+  }
+  function paintGo() { var b = $('tvPomGo'); if (b) b.innerHTML = pomGo(); }
   function viewStudy() {
     return (
       "<div style='margin-bottom:20px'>" +
@@ -657,11 +663,11 @@
             "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-pom='long'><span>Long · 15</span></button>" +
           '</div>' +
           "<div id='tvClock' style='font-family:var(--tv-mono);font-size:clamp(2.6rem,9vw,3.6rem);" +
-          "font-weight:900;color:var(--tv-green);letter-spacing:-.02em;line-height:1'>25:00</div>" +
+          "font-weight:900;color:var(--tv-green);letter-spacing:-.02em;line-height:1'></div>" +
           "<div id='tvPhase' class='tv-mono' style='margin:6px 0 18px;letter-spacing:.16em'>FOCUS</div>" +
           "<div style='display:flex;gap:8px;justify-content:center'>" +
             "<button class='tv-btn tv-btn-green tv-skew6' id='tvPomGo' type='button'>" +
-              '<span>' + I.play + '</span><span>Start</span></button>' +
+              pomGo() + '</button>' +
             "<button class='tv-btn tv-btn-ghost' id='tvPomReset' type='button'>" +
               '<span>' + I.reset + '</span><span>Reset</span></button>' +
           '</div>' +
@@ -693,8 +699,7 @@
       toast(pom.mode === 'focus' ? 'Time. Take the five.' : 'Break over.', 'success');
       /* a finished break is not a finished piece of work */
       try { if (pom.mode === 'focus' && typeof logSkill === 'function') logSkill('focus'); } catch (e) {}
-      var go = $('tvPomGo');
-      if (go) go.innerHTML = '<span>' + I.play + '</span><span>Start</span>';
+      paintGo();
     }
   }
   function paintGoals() {
@@ -1199,7 +1204,7 @@
         pom.mode = b.getAttribute('data-pom');
         pom.running = false; pom.left = 0;
         clearInterval(pom.tick);
-        paintPom();
+        paintPom(); paintGo();
       };
     });
     var pg = $('tvPomGo');
@@ -1208,21 +1213,18 @@
         pom.running = false;
         pom.left = Math.max(1, Math.round((pom.endsAt - Date.now()) / 1000));
         clearInterval(pom.tick);
-        pg.innerHTML = '<span>' + I.play + '</span><span>Start</span>';
       } else {
         /* Wall clock, not a counter: a background tab has its timers throttled
            and a counted-down pomodoro comes back minutes wrong. */
         pom.endsAt = Date.now() + (pom.left || POM[pom.mode]) * 1000;
         pom.running = true; pom.left = 0;
         pom.tick = setInterval(paintPom, 250);
-        pg.innerHTML = '<span>' + I.pause + '</span><span>Pause</span>';
       }
-      paintPom();
+      paintPom(); paintGo();
     };
     var pr = $('tvPomReset');
     if (pr) pr.onclick = function () {
-      pom.running = false; pom.left = 0; clearInterval(pom.tick); paintPom();
-      if (pg) pg.innerHTML = '<span>' + I.play + '</span><span>Start</span>';
+      pom.running = false; pom.left = 0; clearInterval(pom.tick); paintPom(); paintGo();
     };
     var ga = $('tvGoalAdd');
     if (ga) ga.onclick = addGoal;
