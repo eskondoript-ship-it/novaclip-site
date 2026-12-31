@@ -350,6 +350,11 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
     'a placeholder rather than a working feature. Never describe a placeholder as if it works. ' +
     'Write clean, commented, accessible code. Use a dark theme by default.';
 
+  /* The four words above are read by this page, so they stay English. */
+  const inTheirs = () => (typeof langInstruction === 'function' ? '\n\n' + langInstruction().trim() +
+    ' That goes for the sentences after CAN, CANNOT, INSTEAD and NOTES and for the words people read on the page, unless the request asks for another language. ' +
+    'Keep those four words and the code itself in English.' : '');
+
   /* What came back, taken apart: a refusal, or a file with its notes. The answer
      is allowed an empty first line and stars or a # in front of the verdict. No
      closing ``` means it ran out of room, and what there is of it is kept. */
@@ -494,7 +499,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
       return;
     }
 
-    await ask(q, SYS + '\n\nREQUEST: ' + q, '');
+    await ask(q, SYS + inTheirs() + '\n\nREQUEST: ' + q, '');
   }
 
   /* `before` is the first part of a file that did not fit in one answer. */
@@ -547,7 +552,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
   $('more').onclick = () => ask(wish, 'You were writing one self-contained HTML file and ran out of room. ' +
     'THE REQUEST: ' + wish + '\n\nWHAT YOU HAVE WRITTEN SO FAR:\n' + file +
     '\n\nWrite ONLY the rest, starting at the exact character where it stops. Repeat nothing. Put it in one ```html code block, ' +
-    'keep it short, close every tag, then add the NOTES: section, under 60 words, saying how to use it.', file);
+    'keep it short, close every tag, then add the NOTES: section, under 60 words, saying how to use it.' + inTheirs(), file);
 
   $('go').onclick = build;
   $('ask').addEventListener('keydown', e => {
