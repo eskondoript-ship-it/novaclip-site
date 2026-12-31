@@ -137,6 +137,16 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   background:rgba(0,229,255,.16);color:var(--cyan)}
 .post .when{font-size:11.5px;color:var(--nc-dim,#5C6883)}
 .post .tx{margin-top:5px;font-size:14.5px;line-height:1.6;overflow-wrap:anywhere}
+.post .thb{margin-top:8px;min-height:40px}
+.th{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.th .re{padding:8px 0 10px}
+.th .mini{min-height:40px;margin-top:6px}
+.th p,.th .left{font-size:13px;color:var(--dim)}
+.th textarea{margin-top:6px;font-size:16px;background:transparent}
+.th .row{margin-top:8px}
+.post{position:relative}.post .del{position:absolute;top:4px;right:4px;min-width:40px;min-height:40px}
+.post:has(.del) .bd>.hd{padding-right:30px}
+@media(max-width:560px){.post{flex-wrap:wrap}.post .bd{flex:1 1 calc(100% - 100px)}.post:has(.th) .bd{flex:1 1 calc(100% - 55px)}}
 .post .del{background:none;border:0;color:var(--nc-dim,#5C6883);cursor:pointer;font-size:15px;padding:0 3px}
 .post .del:hover{color:var(--pink)}
 
@@ -152,6 +162,12 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 .blk{display:none}
 .can-block .blk{display:inline-block}
 .post .acts{display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+.grbox{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:-3px 0 12px;font-size:14px}
+.grbox p{margin:0 0 10px;overflow-wrap:anywhere}
+.grbox .who{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--line)}
+.grbox .who .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.grbox .mini{min-height:40px}
+.grbox .row{margin-top:10px}
 .empty{padding:30px 18px;text-align:center;color:var(--dim);font-size:14px;
   border:1px dashed var(--line);border-radius:15px}
 
@@ -243,6 +259,11 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 
       <h2 style='margin-top:26px'>Requests <span class='cnt' id='reqCount'></span></h2>
       <div id='reqs'></div>
+      <div id='sentBox' hidden>
+        <h2 style='margin-top:22px'>Requests you sent</h2>
+        <p>Not answered yet. You can take one back.</p>
+        <div id='sent'></div>
+      </div>
       <h2 style='margin-top:22px'>Friends</h2>
       <div id='friends'></div>
       <div class='blk' style='width:100%'><h2 style='margin-top:22px'>Blocked</h2>
@@ -304,11 +325,20 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   'use strict';
   const $ = id => document.getElementById(id);
   const esc = t => window.ncEscape(t);
+  /* For a line with a name or a number in it, which the list of fixed sentences cannot hold. */
+  const L = (en, id) => { try { return localStorage.getItem('nc_lang') === 'id' ? id : en; } catch (e) { return en; } };
 
   const SERVER = (typeof ncServer === 'function') ? ncServer() : '';
   const code = (typeof ncCode === 'function' && ncCode()) || '';
   const key = (typeof ncKey === 'function' && ncKey()) || '';
-  const me = () => ({ code: code, key: key,
+  /* WHO IS SIGNED IN IS ASKED ONCE PER MESSAGE, ALL OF IT. The name was read fresh and the
+     account was the one from when the page opened, so after somebody else signed in in another
+     tab a message went out under their name from the first one's account. A page that
+     belongs to an account that is not the one signed in any more starts again. */
+  const nowCode = () => (typeof ncCode === 'function' && ncCode()) || '';
+  if (code) addEventListener('storage', e => { if ((e.key === 'nc_code' || e.key === null) && nowCode() !== code) location.reload(); });
+  const mine = () => { if (nowCode() === code) return true; location.reload(); return false; };
+  const me = () => ({ code: code, key: (typeof ncKey === 'function' && ncKey()) || key,
                       name: (window.ncName && ncName()) || 'Someone',
                       face: (window.ncAvatar && ncAvatar()) || '⭐' });
 
@@ -349,6 +379,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
   }
 
   async function api(path, body) {
+    if (!mine()) throw { error: 'Somebody else is signed in now.', __status: 409 };
     const r = await fetch(SERVER + path, body
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(me(), body)) }
       : undefined);
@@ -362,6 +393,9 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     s.className = 'say ' + kind; s.style.display = 'block';
     s.innerHTML = '<b>' + esc(title) + '</b>' + esc(body || '');
   }
+
+  /* `why` is a sentence, but for the day's limit it is one word and the sentence is in `detail`. */
+  const whyOf = e => (e && ((/\s/.test(e.why || '') && e.why) || e.detail || e.why || (e.error !== 'not_sent' && e.error))) || '';
 
   /* A pause, or somebody who is not all right, gets a card of its own. */
   function handleSuspension(e) { return !!(window.ncNotPosted && ncNotPosted(e)); }
@@ -383,44 +417,119 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 
   function drawPosts(posts) {
     if (!posts || !posts.length) {
+      shown = [];
       $('posts').innerHTML = '<div class="empty">Nothing here yet. Say the first thing.</div>';
       return;
     }
+    shown = posts;
     $('posts').innerHTML = posts.map(p => {
-      const ago = (() => {
-        const m = Math.round((Date.now() - p.at) / 60000);
-        if (m < 1) return 'just now';
-        if (m < 60) return m + ' min ago';
-        const h = Math.round(m / 60);
-        return h < 24 ? h + 'h ago' : Math.round(h / 24) + 'd ago';
-      })();
-      const face = '<span class="face">' + faceOf(p.face) + '</span>';
-      return '<div class="post">' + face + '<div class="bd"><div class="hd">' +
-        '<span class="nm">' + esc(p.name) + '</span>' +
+      const face = '<span class="face">' + faceOf(p.face) + '</span>', n = (p.replies || []).length;
+      return '<div class="post" data-post="' + esc(p.id) + '">' + face + '<div class="bd"><div class="hd">' +
+        '<span class="nm" translate="no">' + esc(p.name) + '</span>' +
         (p.mine ? '<span class="tag">YOU</span>' : '') +
-        '<span class="when">' + ago + '</span></div>' +
-        '<div class="tx" translate="no">' + esc(p.text) + '</div></div>' +
-        (p.mine ? '<button class="del" data-id="' + esc(p.id) + '" title="Delete">×</button>'
+        '<span class="when">' + ago(p.at) + '</span></div>' +
+        '<div class="tx" translate="no">' + esc(p.text) + '</div>' +
+        '<button class="mini thb" type="button" data-th="' + esc(p.id) + '" aria-expanded="' + !!open[p.id] + '">' + (n ? L('Replies (', 'Balasan (') + n + ')' : L('Reply', 'Balas')) + '</button>' +
+        (open[p.id] ? thread(p) : '') + '</div>' +
+        (p.mine ? '<button class="del" data-id="' + esc(p.id) + '" title="Delete" aria-label="Delete">×</button>'
           : '<span class="acts"><button class="mini rep" data-id="' + esc(p.id) + '">Report</button>' +
             '<button class="mini bad blk" data-block="' + esc(p.id) + '">Block</button></span>') +
         '</div>';
     }).join('');
     $('posts').querySelectorAll('.del').forEach(b => b.onclick = async () => {
-      const here = room;
+      const here = room, p = shown.find(x => x.id === b.dataset.id), n = p ? (p.replies || []).length : 0;
+      if (!confirm(L('Delete your post?', 'Hapus postinganmu?') + (n ? '\n\n' + L('The replies under it go too (', 'Balasan di bawahnya ikut terhapus (') + n + ').' : ''))) return;
       try { const left = (await api('/post/delete', { room: here, id: b.dataset.id })).posts; if (here === room) drawPosts(left); }
-      catch (e) { if (!handleSuspension(e)) say('postSay', 'no', 'Could not delete', e.error || ''); }
+      catch (e) { if (!handleSuspension(e)) say('postSay', 'no', 'Could not delete', whyOf(e)); }
     });
     $('posts').querySelectorAll('[data-block]').forEach(b => b.onclick = () =>
       block(b.closest('.post').querySelector('.nm').textContent, { postId: b.dataset.block, room: room }, 'postSay'));
     /* A group is where bullying happens out of sight, and it had no way to tell
        anybody. The room goes with the report, so a group post can be found. */
-    $('posts').querySelectorAll('.rep').forEach(b => b.onclick = async () => {
+    const report = (b, what) => async () => {
       const why = prompt('What is wrong with this post?', '');
       if (why === null) return;
       b.disabled = true;
-      try { await api('/report', { postId: b.dataset.id, room: room, reason: why || 'Not specified' }); b.textContent = 'Reported'; }
-      catch (e) { b.disabled = false; if (!handleSuspension(e)) say('postSay', 'no', 'Could not report it', e.error || ''); }
+      try { await api('/report', Object.assign({ room: room, reason: why || 'Not specified' }, what)); b.textContent = 'Reported'; }
+      catch (e) { b.disabled = false; if (!handleSuspension(e)) say('postSay', 'no', 'Could not report it', whyOf(e)); }
+    };
+    $('posts').querySelectorAll('.rep').forEach(b => { b.onclick = report(b, { postId: b.dataset.id }); });
+    $('posts').querySelectorAll('[data-rrep]').forEach(b => { b.onclick = report(b, { postId: b.dataset.in, reply: b.dataset.rrep }); });
+    $('posts').querySelectorAll('[data-th]').forEach(b => b.onclick = () => { open[b.dataset.th] = !open[b.dataset.th]; again('[data-th="' + b.dataset.th + '"]'); });
+    $('posts').querySelectorAll('.th textarea').forEach(t => t.oninput = () => {
+      drafts[t.dataset.to] = t.value;
+      t.closest('.th').querySelector('.left').textContent = left(t.value.length);
     });
+    $('posts').querySelectorAll('[data-rsend]').forEach(b => b.onclick = () => sendReply(b.dataset.rsend, b));
+    $('posts').querySelectorAll('[data-rdel]').forEach(b => b.onclick = async () => {
+      if (!confirm(L('Delete your reply?', 'Hapus balasanmu?'))) return;
+      const here = room;
+      try { const out = await api('/post/reply/delete', { room: here, id: b.dataset.in, reply: b.dataset.rdel }); if (here === room) taken(out.post) ? again('[data-th="' + b.dataset.in + '"]') : loadFeed(); }
+      catch (e) { if (!handleSuspension(e)) { say('postSay', 'no', 'Could not delete', whyOf(e)); loadFeed(); } }
+    });
+  }
+
+  /* REPLIES. They were kept with the post and shown on Socials only: somebody who asked
+     here never saw that the answer had come, and in a group nobody could answer at all. */
+  let shown = [];
+  const open = {}, drafts = {}, REPLY_MAX = 300, REPLIES_MAX = 20;
+  const left = n => L((REPLY_MAX - n) + ' left', 'sisa ' + (REPLY_MAX - n));
+  function ago(at) {
+    const m = Math.floor((Date.now() - at) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.floor(m / 60);
+    return h < 24 ? h + 'h ago' : Math.floor(h / 24) + 'd ago';
+  }
+  function thread(p) {
+    const list = p.replies || [], d = drafts[p.id] || '', id = esc(p.id);
+    return '<div class="th"><div class="list">' + (list.length ? list.map(r =>
+      '<div class="re"><div class="hd"><span class="nm" translate="no">' + esc(r.name) + '</span>' +
+      (r.mine ? '<span class="tag">YOU</span>' : r.op ? '<span class="tag">' + L('WROTE THE POST', 'PENULIS POSTINGAN') + '</span>' : '') +
+      '<span class="when">' + ago(r.at) + '</span></div><div class="tx" translate="no">' + esc(r.text) + '</div>' +
+      (r.mine ? '<button class="mini" type="button" data-rdel="' + esc(r.id) + '" data-in="' + id + '">Delete</button>'
+        : '<button class="mini" type="button" data-rrep="' + esc(r.id) + '" data-in="' + id + '">Report</button>') + '</div>').join('')
+      : '<p>' + L('No replies yet. Say something kind or useful.', 'Belum ada balasan. Tulis sesuatu yang baik atau berguna.') + '</p>') + '</div>' +
+      (list.length >= REPLIES_MAX ? '<p>' + L('This post has ' + REPLIES_MAX + ' replies, which is as many as one post can hold.', 'Postingan ini sudah punya ' + REPLIES_MAX + ' balasan, dan itu batasnya.') + '</p>'
+        : '<textarea translate="no" rows="2" maxlength="' + REPLY_MAX + '" data-to="' + id + '" aria-label="' + L('Write a reply', 'Tulis balasan') + '" placeholder="' + L('Write a reply', 'Tulis balasan') + '">' + esc(d) + '</textarea>' +
+          '<div class="row"><button class="go" type="button" data-rsend="' + id + '">' + L('Send reply', 'Kirim balasan') + '</button><span class="left">' + left(d.length) + '</span></div>') + '</div>';
+  }
+  /* Drawn again with what is being typed still in the boxes, and the keyboard where it was. */
+  function again(sel) {
+    drawPosts(shown);
+    const el = sel && $('posts').querySelector(sel);
+    if (el) el.focus({ preventScroll: true });
+  }
+  function taken(post) {
+    const p = post && shown.find(x => x.id === post.id);
+    if (p) p.replies = post.replies || [];
+    return !!p;
+  }
+  async function sendReply(id, b) {
+    const text = (drafts[id] || '').trim(), here = room;
+    if (!text) return;
+    b.disabled = true;
+    try {
+      const out = await api('/post/reply', { room: here, id: id, text: text });
+      /* Only what was sent: something may have been typed while it was on its way. */
+      if ((drafts[id] || '').trim() === text) drafts[id] = '';
+      if (here === room) { taken(out.post); again('textarea[data-to="' + id + '"]'); }
+      if (window.logSkill) logSkill('community');
+    } catch (e) {
+      b.disabled = false;
+      if (e && e.about === 'hurt') { drafts[id] = ''; again(); }
+      if (handleSuspension(e)) return;
+      if (e && e.__status === 404 && here === room) {
+        /* The post went while the reply was being written. The words are not lost with it. */
+        const keep = drafts[id] || text;
+        if (!$('say').value.trim()) { $('say').value = keep; $('say').oninput(); drafts[id] = ''; say('postSay', 'no', 'That post is not there any more.', 'Your reply is in the box above. You can post it by itself or copy it.'); }
+        else say('postSay', 'no', 'That post is not there any more.', keep);
+        $('say').focus();
+        return loadFeed();
+      }
+      say('postSay', 'no', 'Not posted', whyOf(e) || 'Could not reach the server.');
+      $('postSay').scrollIntoView({ block: 'center' });
+    }
   }
 
   async function loadFeed() {
@@ -432,43 +541,74 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       if (asked === room) drawPosts(got);
     } catch (e) {
       if (asked !== room) return;
+      if (e && (e.__status === 403 || e.__status === 404) && asked !== 'main') loadGroups();
+      if (e && e.error === 'parent_off') { handleSuspension(e); $('posts').innerHTML = '<div class="empty">' + esc(whyOf(e)) + '</div>'; return; }
       $('posts').innerHTML = '<div class="empty">' + (e && e.__status === 403 ? 'Only people in this group can read it.' : 'Could not reach the server.') + '</div>';
     }
   }
 
+  /* THE ANSWER CAN GET LOST AFTER THE POST ARRIVED: a train, a lift. It said "Not posted",
+     and pressing again posted it twice. So the feed is looked at: a post of mine with these
+     words that was not there before is this one. `unsure` is one that could not be looked
+     up yet; pressing Post again looks first. */
+  let unsure = null;
+  const same = t => String(t || '').replace(/\s+/g, ' ').trim();
+  async function landed(u) {
+    const got = (await api('/feed', { room: u.room })).posts;
+    return got.some(p => p.mine && same(p.text) === same(u.text) && !u.before.includes(p.id)) ? got : null;
+  }
   $('postBtn').onclick = async () => {
     const text = $('say').value.trim();
     if (!text) return;
     $('postBtn').disabled = true;
     say('postSay', 'wait', 'Posting…', '');
-    try {
-      const here = room, out = await api('/post', { room: here, text: text });
-      $('say').value = ''; $('cSay').textContent = '0 / 400';
+    const here = room, done = posts => {
+      unsure = null;
+      if (same($('say').value) === same(text)) { $('say').value = ''; $('say').oninput(); }
       say('postSay', 'yes', 'Posted', '');
-      if (here === room) drawPosts(out.posts);
+      if (here === room) drawPosts(posts);
       if (window.addPts) addPts(2);
       if (window.logSkill) logSkill('community');
+    };
+    const again = unsure && unsure.room === here && same(unsure.text) === same(text), u = again ? unsure : { room: here, text: text, before: shown.map(p => p.id) };
+    try {
+      const there = again && await landed(u);
+      done(there || (await api('/post', { room: here, text: text })).posts);
     } catch (e) {
+      if (!e || !e.__status) {
+        unsure = u;
+        const there = await landed(u).catch(() => null);
+        if (there) done(there);
+        else say('postSay', 'no', 'Not sure if it was posted', 'The connection was lost. Your words are still in the box. Press Post again in a moment: if it did arrive, it is not posted twice.');
+        $('postBtn').disabled = false;
+        return;
+      }
       if (e && e.about === 'hurt') { $('say').value = ''; $('say').oninput(); }
-      if (!handleSuspension(e)) say('postSay', 'no', 'Not posted', e.why || e.detail || e.error || 'The server refused it.');
+      if (!handleSuspension(e)) say('postSay', 'no', 'Not posted', whyOf(e) || 'The server refused it.');
       else say('postSay', 'no', 'Not posted', '');
     }
     $('postBtn').disabled = false;
   };
   $('refresh').onclick = loadFeed;
-  $('room').onchange = () => {
-    room = $('room').value;
-    const opt = $('room').selectedOptions[0];
-    $('feedTitle').textContent = opt.textContent;
+  /* THE ROOM CHANGES HERE AND NOWHERE ELSE: the picker, the title and the line under it
+     go with it. Leaving a group changed the room alone, so a message meant for the group
+     went to everybody under "Only people in this group can read or post here". */
+  function setRoom(id) {
+    const opt = [...$('room').options].find(o => o.value === id);
+    room = opt ? id : 'main';
+    $('room').value = room;
+    $('feedTitle').textContent = opt ? opt.textContent : 'Everyone';
+    $('feedTitle').translate = room === 'main';
     $('feedSub').textContent = room === 'main'
       ? 'Anyone on NovaClip can read this.'
       : 'Only people in this group can read or post here.';
     loadFeed();
-  };
+  }
+  $('room').onchange = () => setRoom($('room').value);
 
   /* ---- friends ----------------------------------------------------------- */
   /* A list that did not come is not an empty list. */
-  const notNow = e => '<div class="empty">Could not load this. ' + esc((e && (e.why || e.detail || e.error)) || 'Check your connection and open this page again.') + '</div>';
+  const notNow = e => '<div class="empty">Could not load this. ' + esc(whyOf(e) || 'Check your connection and open this page again.') + '</div>';
   /* BLOCKING. Before this there was only Ignore, and somebody who was ignored could ask
      again the same second. Nobody is told that they were blocked. */
   const sayAsk = (en, id) => confirm(document.documentElement.lang === 'id' ? id : en);
@@ -506,7 +646,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 
       $('reqs').innerHTML = out.requests.length ? out.requests.map(f =>
         '<div class="fr"><span class="face">' + faceOf(f.face) + '</span>' +
-        '<span class="nm">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
+        '<span class="nm" translate="no">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
         '<button class="mini" data-ok="' + esc(f.id) + '">Accept</button>' +
         '<button class="mini bad" data-no="' + esc(f.id) + '">Ignore</button>' +
         '<button class="mini" data-rq="' + esc(f.id) + '">Report</button>' +
@@ -515,15 +655,16 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 
       $('friends').innerHTML = out.friends.length ? out.friends.map(f =>
         '<div class="fr"><span class="face">' + faceOf(f.face) + '</span>' +
-        '<span class="nm">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
+        '<span class="nm" translate="no">' + esc(f.name) + '</span><span class="cd">' + esc(f.id) + '</span>' +
         '<button class="mini bad" data-rm="' + esc(f.id) + '">Remove</button>' +
         '<button class="mini bad blk" data-bl="' + esc(f.id) + '" data-nm="' + esc(f.name) + '">Block</button></div>').join('')
         : '<div class="empty">Nobody yet. Swap friend codes with someone you know.</div>';
 
+      drawSent(out.friends.concat(out.requests));
       const wire = (attr, fn) => document.querySelectorAll('[' + attr + ']').forEach(b =>
         b.onclick = async () => {
           try { await fn(b.getAttribute(attr)); loadFriends(); }
-          catch (e) { if (!handleSuspension(e)) say('frSay', 'no', 'Did not work', e.error || ''); }
+          catch (e) { if (!handleSuspension(e)) say('frSay', 'no', 'Did not work', whyOf(e)); }
         });
       document.querySelectorAll('[data-bl]').forEach(b => b.onclick = () => block(b.dataset.nm, { friend: b.dataset.bl }, 'frSay'));
       wire('data-ok', c => api('/friends/accept', { friend: c }));
@@ -535,7 +676,21 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
           say('frSay', 'yes', 'Reported', 'A moderator will look at it. The request is gone from your list.'));
       });
       wire('data-rm', c => api('/friends/remove', { friend: c }));
+      wire('data-back', c => api('/friends/remove', { friend: c }).then(() => keepSent(sent().filter(x => x !== c))));
     } catch (e) { if (!handleSuspension(e)) $('reqs').innerHTML = notNow(e); }
+  }
+
+  /* THE ONES YOU ASKED YOURSELF. The server keeps a request with the person who was asked,
+     so the one who sent it could not see it or change their mind. This browser remembers. */
+  const plain = h => String(h).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  function sent() { try { const a = JSON.parse(localStorage.getItem('nc_fr_sent') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function keepSent(a) { try { localStorage.setItem('nc_fr_sent', JSON.stringify(a.slice(-40))); } catch (e) {} }
+  function drawSent(known) {
+    const now = known.map(f => plain(f.id)), a = sent().filter(h => !now.includes(plain(h)));
+    if (a.length !== sent().length) keepSent(a);
+    $('sentBox').hidden = !a.length;
+    $('sent').innerHTML = a.map(h => '<div class="fr"><span class="face">⏳</span><span class="nm" translate="no">' + esc(h) + '</span>' +
+      '<button class="mini" data-back="' + esc(h) + '">Take back</button></div>').join('');
   }
 
   $('frAdd').onclick = async () => {
@@ -544,32 +699,119 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
     try {
       const out = await api('/friends/add', { friend: them });
       $('frCode').value = '';
+      keepSent(sent().filter(h => plain(h) !== plain(them)).concat(them));
       say('frSay', 'yes', out.already ? 'Already asked' : 'Request sent',
         'They will see it next time they open this page. Nothing happens until they accept.');
       loadFriends();
     } catch (e) {
-      if (!handleSuspension(e)) say('frSay', 'no', 'Could not send it', e.error || '');
+      if (!handleSuspension(e)) say('frSay', 'no', 'Could not send it', whyOf(e));
     }
   };
 
   /* ---- groups ------------------------------------------------------------ */
+  /* What is asked or shown about one group stands under its row. */
+  function grBox(id, html) {
+    document.querySelectorAll('.grbox').forEach(x => x.remove());
+    const row = document.querySelector('.fr[data-gr="' + id + '"]');
+    if (!row) return null;
+    const d = document.createElement('div');
+    d.className = 'grbox'; d.innerHTML = html; row.after(d);
+    return d;
+  }
+  const called = t => '<b translate="no">' + esc(t) + '</b>';
+  const failed = (id, title) => e => { if (!handleSuspension(e)) { const d = grBox(id, ''); if (d) d.innerHTML = '<p>' + esc(title) + '</p><p>' + esc(whyOf(e) || 'Could not reach the server.') + '</p>'; } };
+
+  /* Who is reading along. The maker can also take somebody out, change a code that has
+     gone round, and delete the group. */
+  async function showMembers(g) {
+    grBox(g.id, '<p>Loading…</p>');
+    try {
+      const out = await api('/groups/members', { group: g.id });
+      const d = grBox(g.id, '<p>Everybody in this list can read what is written in the group.</p>' + out.members.map((m, i) =>
+        '<div class="who"><span class="nm">' + (m.name ? '<span translate="no">' + esc(m.name) + '</span>' : '<i>Has not written anything here yet</i>') + (m.you ? ' <span class="tag">YOU</span>' : '') +
+        (m.owner ? ' <span class="tag">MADE THE GROUP</span>' : '') + '</span>' + (m.id && !m.you ? '<button class="mini bad" data-out="' + i + '">Take out</button>' : '') + '</div>').join('') +
+        (g.owner ? '<div class="row"><button class="mini" data-newcode>New code</button><button class="mini bad" data-close>Delete the group</button></div>'
+                 : '<div class="row"><button class="mini" data-tell>' + L('Report this group', 'Laporkan grup ini') + '</button></div>'));
+      if (!d) return;
+      if (!g.owner) d.querySelector('[data-tell]').onclick = async () => {
+        const why = prompt(L('What is wrong with this group?', 'Apa yang salah dengan grup ini?'), '');
+        if (why === null) return;
+        try { await api('/report', { group: g.id, reason: why || 'Not specified' }); const x = grBox(g.id, ''); if (x) x.innerHTML = '<p>' + L('Reported. A moderator will look at it.', 'Sudah dilaporkan. Moderator akan melihatnya.') + '</p>'; }
+        catch (e) { failed(g.id, L('Did not work', 'Tidak berhasil'))(e); }
+      };
+      d.querySelectorAll('[data-out]').forEach(b => b.onclick = async () => {
+        const m = out.members[+b.dataset.out], n = m.name || L('this person', 'orang ini');
+        if (!confirm(L('Take ' + n + ' out of the group? They cannot read or write in it any more, and the code will not let them back in.',
+                       'Keluarkan ' + n + ' dari grup? Dia tidak bisa membaca atau menulis di sini lagi, dan kodenya tidak bisa dipakai untuk masuk lagi.'))) return;
+        try { await api('/groups/remove', { group: g.id, member: m.id }); await loadGroups(); showMembers(g); } catch (e) { failed(g.id, 'Did not work')(e); }
+      });
+      if (g.owner) {
+        d.querySelector('[data-newcode]').onclick = async () => {
+          if (!confirm(L('Make a new code? The old one stops working. Everybody who is in the group stays in it.', 'Buat kode baru? Kode lama tidak berlaku lagi. Semua yang sudah di grup tetap di dalamnya.'))) return;
+          try { await api('/groups/code', { group: g.id }); await loadGroups(); showMembers(g); } catch (e) { failed(g.id, 'Did not work')(e); }
+        };
+        d.querySelector('[data-close]').onclick = async () => {
+          if (!confirm(L('Delete ' + g.name + '? The group and everything everybody wrote in it is gone for good.', 'Hapus ' + g.name + '? Grup dan semua yang ditulis di dalamnya hilang selamanya.'))) return;
+          try { await api('/groups/delete', { group: g.id }); if (room === 'g-' + g.id) setRoom('main'); loadGroups(); } catch (e) { failed(g.id, 'Did not work')(e); }
+        };
+      }
+    } catch (e) { failed(g.id, 'Could not load this.')(e); }
+  }
+
+  /* LEAVING IS ASKED ABOUT. One tap beside "Open feed" ended it: the last person out
+     deleted the whole group, and anybody else left messages behind in a room they could
+     not see any more. */
+  async function askLeave(g) {
+    const last = g.members < 2;
+    let mine = 0;
+    if (!last) {
+      grBox(g.id, '<p>Loading…</p>');
+      try { (await api('/feed', { room: 'g-' + g.id })).posts.forEach(p => { mine += (p.mine ? 1 : 0) + (p.replies || []).filter(x => x.mine).length; }); } catch (e) {}
+    }
+    const d = grBox(g.id, last
+      ? '<p>' + L('Leave ' + called(g.name) + '? You are the last person in it, so the group and everything in it is deleted.',
+                  'Keluar dari ' + called(g.name) + '? Kamu orang terakhir di sini, jadi grup dan semua isinya akan dihapus.') + '</p>' +
+        '<div class="row"><button class="mini bad" data-go="">Leave and delete it</button><button class="mini" data-stay>Stay</button></div>'
+      : '<p>' + L('Leave ' + called(g.name) + '? The code to come back in is ' + called(g.code || g.id) + '.',
+                  'Keluar dari ' + called(g.name) + '? Kode untuk masuk lagi: ' + called(g.code || g.id) + '.') + '</p>' +
+        (mine ? '<p>' + L('You have ' + mine + (mine === 1 ? ' message' : ' messages') + ' in it. Left there, the others can go on reading ' + (mine === 1 ? 'it' : 'them') + ' under your name.',
+                          'Ada ' + mine + ' pesan darimu di sini. Kalau dibiarkan, yang lain tetap bisa membacanya dengan namamu.') + '</p>' : '') +
+        (g.owner && g.code ? '<p>The person who has been in it longest looks after the group then.</p>' : '') +
+        '<div class="row">' + (mine && g.code ? '<button class="mini bad" data-go="mine">Leave and take my messages down</button>' : '') +
+        '<button class="mini bad" data-go="">Leave</button><button class="mini" data-stay>Stay</button></div>');
+    if (!d) return;
+    d.querySelector('[data-stay]').onclick = () => d.remove();
+    d.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => {
+      d.querySelectorAll('button').forEach(x => { x.disabled = true; });
+      try {
+        await api('/groups/leave', Object.assign({ group: g.id }, b.dataset.go ? { mine: true } : {}));
+        if (room === 'g-' + g.id) setRoom('main');
+        loadGroups();
+      } catch (e) { failed(g.id, 'Could not leave')(e); }
+    });
+  }
+
   async function loadGroups() {
     try {
       const out = await api('/groups', {});
       $('nGr').textContent = out.groups.length ? out.groups.length : '';
       $('groups').innerHTML = out.groups.length ? out.groups.map(g =>
-        '<div class="fr"><span class="face">👥</span><span class="nm">' + esc(g.name) +
+        '<div class="fr" data-gr="' + esc(g.id) + '"><span class="face">👥</span><span class="nm"><span translate="no">' + esc(g.name) + '</span>' +
         (g.owner ? ' <span class="tag" style="font-size:10px">YOURS</span>' : '') + '</span>' +
-        '<span class="cd">' + esc(g.id) + ' · ' + g.members + '</span>' +
+        '<span class="cd" translate="no">' + esc(g.code || g.id) + ' · ' + g.members + '</span>' +
         '<button class="mini" data-open="' + esc(g.id) + '">Open feed</button>' +
+        /* a server from before these does not send the code by itself */
+        (g.code ? '<button class="mini" data-who="' + esc(g.id) + '">Members</button>' : '') +
         '<button class="mini bad" data-leave="' + esc(g.id) + '">Leave</button></div>').join('')
         : '<div class="empty">No groups yet.</div>';
 
       /* The room picker is rebuilt from the groups you are actually in, so it
          can never offer a feed the server would refuse you. */
       $('room').innerHTML = '<option value="main">Everyone</option>' +
-        out.groups.map(g => '<option value="g-' + esc(g.id) + '">' + esc(g.name) + '</option>').join('');
-      $('room').value = room;
+        out.groups.map(g => '<option value="g-' + esc(g.id) + '" translate="no">' + esc(g.name) + '</option>').join('');
+      /* The open group may be gone: left on another device, closed, or somebody was taken out. */
+      if (out.groups.some(g => 'g-' + g.id === room) || room === 'main') $('room').value = room;
+      else { setRoom('main'); say('postSay', 'wait', 'You are not in that group any more.', ' This is the feed everybody can read.'); }
 
       /* Sent here from the Clubs tab in Socials, for one of them. */
       const club = /^#g-([a-z0-9]+)$/i.exec(location.hash);
@@ -578,18 +820,12 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
         setTimeout(() => { const b = document.querySelector('[data-open="' + club[1] + '"]'); if (b) b.click(); }, 0);
       }
       document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
-        room = 'g-' + b.getAttribute('data-open');
-        $('room').value = room;
-        $('room').dispatchEvent(new Event('change'));
+        setRoom('g-' + b.getAttribute('data-open'));
         $('tabs').querySelector('.tab[data-p="feed"]').click();
       });
-      document.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => {
-        try {
-          await api('/groups/leave', { group: b.getAttribute('data-leave') });
-          if (room === 'g-' + b.getAttribute('data-leave')) { room = 'main'; loadFeed(); }
-          loadGroups();
-        } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not leave', e.error || ''); }
-      });
+      const which = id => out.groups.find(g => g.id === id);
+      document.querySelectorAll('[data-leave]').forEach(b => b.onclick = () => askLeave(which(b.dataset.leave)));
+      document.querySelectorAll('[data-who]').forEach(b => b.onclick = () => showMembers(which(b.dataset.who)));
     } catch (e) { if (!handleSuspension(e)) $('groups').innerHTML = notNow(e); }
   }
 
@@ -605,7 +841,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       say('grSay', 'yes', 'Created — the code is ' + out.id,
         'Give that code to the people you want in it. Up to 40.');
       loadGroups();
-    } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not create it', e.error || ''); }
+    } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not create it', whyOf(e)); }
   };
 
   $('grJoinBtn').onclick = async () => {
@@ -616,7 +852,7 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
       $('grJoin').value = '';
       say('grSay', 'yes', 'Joined', 'Its feed is in the dropdown on the Comments tab.');
       loadGroups();
-    } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not join', e.error || ''); }
+    } catch (e) { if (!handleSuspension(e)) say('grSay', 'no', 'Could not join', whyOf(e)); }
   };
 
   /* ---- go ---------------------------------------------------------------- */

@@ -120,6 +120,8 @@
 
   /* ---- helpers ----------------------------------------------------------- */
   function esc(t) { return window.ncEscape(t); }
+  /* What a person wrote is not one of our labels: "Rain" stays Rain in every language. */
+  function own(t) { return "<span translate='no'>" + esc(t) + '</span>'; }
   function ls(k, d) { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } }
   function set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function server() { try { return typeof ncServer === 'function' ? ncServer() : ''; } catch (e) { return ''; } }
@@ -147,16 +149,35 @@
   }
 
   /* ---- toasts ------------------------------------------------------------ */
-  function toast(msg, kind) {
+  function toast(msg, kind, link) {
     var wrap = $('tvToasts');
     if (!wrap) return;
     kind = kind || 'info';
     var el = document.createElement('div');
     el.className = 'tv-toast ' + kind;
     el.innerHTML = (kind === 'success' ? I.check : kind === 'error' ? I.warn : I.spark) +
-                   '<span>' + esc(msg) + '</span>';
+                   '<span>' + esc(msg) + '</span>' + (link || '');
     wrap.appendChild(el);
-    setTimeout(function () { el.remove(); }, 4200);
+    setTimeout(function () { el.remove(); }, link ? 12000 : 4200);
+  }
+  /* Somebody new gets an account at the first thing that needs one, as on the Community
+     page. They wrote a whole post here and were told "sign in first". `go` runs with the
+     account there; `no` when there is none, with what was typed still in its box. */
+  function account(go, no) {
+    if (!window.ncNeedAccount) return go();
+    var had = myCode();
+    Promise.resolve().then(ncNeedAccount).then(function () {
+      ACC = myCode();
+      /* The server lets nobody write whose age it does not know. nova.js tells it, but a
+         moment later than the post of somebody whose account is one second old. */
+      var age = ls('nc_user_age', 0);
+      return had || !age ? true : api('/account/age', { key: myKey(), code: myCode(), age: age }).then(function () { return true; }, function () { return true; });
+    }).then(null, function (e) {
+      if (no) no();
+      toast(String((e && e.message) || '') || L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error',
+        " <a href='profile.html' style='color:inherit;text-decoration:underline;white-space:nowrap'>" + L('Open Profile', 'Buka Profil') + '</a>');
+      return false;
+    }).then(function (ok) { if (ok) go(); });
   }
 
   /* ======================================================================
@@ -237,6 +258,47 @@
     if (sf) sf.onclick = function () { mob.hidden = true; openSafety(); };
   }
 
+  /* THE BELL RINGS FOR REPLIES UNDER YOUR OWN POSTS. They are in the feed that is already
+     loaded, so it costs nothing to know; what was looked at last is kept with the account. */
+  function news() {
+    var out = [];
+    S_.posts.forEach(function (p) {
+      if (p.mine) (p.replies || []).forEach(function (r) { if (!r.mine) out.push({ id: p.id, name: r.name, text: r.text, at: r.at || 0, on: p.title || p.text || '' }); });
+    });
+    return out.sort(function (a, b) { return b.at - a.at; }).slice(0, 20);
+  }
+  function paintBell() {
+    var last = ls('nc_tv_seen', 0), pip = $('tvPip');
+    if (pip) pip.hidden = !news().some(function (n) { return n.at > last; });
+  }
+  function openBell(d) {
+    var list = news(), last = ls('nc_tv_seen', 0);
+    d.innerHTML = "<div class='hd'><b>" + I.bell + 'Notifications</b></div>' +
+      "<div class='list'>" + (list.length ? list.map(function (n) {
+        return "<button type='button' class='row" + (n.at > last ? ' unread' : '') + "' data-news='" + esc(n.id) + "'><span class='w'>" +
+          '<b><span translate="no">' + esc(n.name || L('Someone', 'Seseorang')) + '</span> <span>' + L('replied to your post', 'membalas postinganmu') + '</span></b>' +
+          '<p translate="no">' + esc(String(n.text || '').slice(0, 120)) + '</p><time>' + ago(n.at) + '</time></span></button>';
+      }).join('') : "<div class='none'>" + L('Nothing yet. This fills in when somebody replies to one of your posts.', 'Belum ada. Ini terisi saat ada yang membalas salah satu postinganmu.') + '</div>') + '</div>';
+    [].forEach.call(d.querySelectorAll('[data-news]'), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-news');
+        d.hidden = true;
+        S_.open = S_.open || {}; S_.open[id] = true;
+        S_.channel = 'all'; clearSearch(); go('feed');
+        var el = document.querySelector("[data-p='" + id + "']");
+        if (el) el.scrollIntoView({ block: 'start' });
+        refocus("[data-rp='" + id + "']");
+      };
+    });
+    if (list.length) set('nc_tv_seen', Math.max(last, list[0].at));
+    $('tvPip').hidden = true;
+  }
+  function clearSearch() { S_.q = ''; showQ(); }
+  function showQ() {
+    ['tvQ', 'tvQ2'].forEach(function (id) { if ($(id)) $(id).value = S_.q; });
+    if ($('tvQX')) $('tvQX').hidden = !S_.q;
+  }
+
   /* ======================================================================
      FEED
      ====================================================================== */
@@ -251,18 +313,23 @@
       }).join('') + '</div></div>';
   }
 
+  /* What is in the search box, on every tab with posts. "#hujan" is the tag and nothing else. */
+  function fits(p) {
+    var q = S_.q.toLowerCase(), tag = q.charAt(0) === '#';
+    if (tag) q = q.slice(1);
+    if (!q) return true;
+    if (tag) return (p.tags || []).some(function (t) { return String(t).toLowerCase().indexOf(q) === 0; });
+    return ((p.title || '') + ' ' + (p.text || '') + ' ' + (p.tags || []).join(' ') +
+            ' ' + (p.name || '')).toLowerCase().indexOf(q) >= 0;
+  }
   function visible() {
     var out = S_.posts.filter(function (p) { return S_.hidden.indexOf(String(p.id)) < 0; });
+    if (S_.sort === 'saved') { var kept = ls('nc_tv_up', {}); out = out.filter(function (p) { return kept[p.id]; }); }
     if (S_.channel !== 'all') out = out.filter(function (p) { return (p.channel || 'general') === S_.channel; });
-    if (S_.q) {
-      var q = S_.q.toLowerCase();
-      out = out.filter(function (p) {
-        return ((p.title || '') + ' ' + (p.text || '') + ' ' + (p.tags || []).join(' ') +
-                ' ' + (p.name || '')).toLowerCase().indexOf(q) >= 0;
-      });
-    }
-    if (S_.sort === 'new') out.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
-    else out.sort(function (a, b) { return (b.up || 0) - (a.up || 0) || (b.at || 0) - (a.at || 0); });
+    out = out.filter(fits);
+    /* "Hot" is what was talked about last, which is the same for everybody who looks. */
+    function heat(p) { return S_.sort === 'hot' ? (p.replies || []).reduce(function (t, r) { return Math.max(t, r.at || 0); }, p.at || 0) : p.at || 0; }
+    out.sort(function (a, b) { return heat(b) - heat(a); });
     return out;
   }
 
@@ -298,10 +365,10 @@
     return (
       "<div class='tv-thread' data-th='" + esc(p.id) + "'>" +
         (list.length ? list.map(function (r) {
-          return "<div class='tv-reply'><div class='rh'><b>" + esc(r.name || L('Someone', 'Seseorang')) + '</b>' +
+          return "<div class='tv-reply'><div class='rh'><b translate='no'>" + esc(r.name || L('Someone', 'Seseorang')) + '</b>' +
             (r.mine ? "<span class='tv-chip'>" + L('YOU', 'KAMU') + '</span>' : r.op ? "<span class='tv-chip'>" + L('WROTE THE POST', 'PENULIS POSTINGAN') + '</span>' : '') +
             "<span class='when'>" + ago(r.at) + '</span></div>' +
-            "<p>" + esc(r.text || '') + '</p>' +
+            "<p translate='no'>" + esc(r.text || '') + '</p>' +
             "<div class='ra'>" +
               (r.mine ? "<button type='button' data-rdel='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>" + L('Delete', 'Hapus') + '</button>' : '') +
               "<button type='button' data-rflag='" + esc(r.id) + "' data-in='" + esc(p.id) + "'>" + L('Report', 'Laporkan') + '</button>' +
@@ -312,7 +379,7 @@
                                    'Postingan ini sudah punya ' + REPLIES_MAX + ' balasan, dan itu batasnya. Buat postingan baru untuk melanjutkan.') + '</p>'
           : "<div class='tv-replybox'>" +
               "<label class='tv-sr' for='tvR" + esc(p.id) + "'>" + L('Write a reply', 'Tulis balasan') + '</label>' +
-              "<textarea id='tvR" + esc(p.id) + "' rows='2' maxlength='" + REPLY_MAX + "' data-rt='" + esc(p.id) +
+              "<textarea translate='no' id='tvR" + esc(p.id) + "' rows='2' maxlength='" + REPLY_MAX + "' data-rt='" + esc(p.id) +
                 "' placeholder='" + L('Write a reply', 'Tulis balasan') + "'>" + esc(draft) + '</textarea>' +
               "<div class='row'><span class='left' data-rc='" + esc(p.id) + "'>" + left(draft.length) + '</span>' +
               "<button class='tv-btn tv-btn-mag' type='button' data-rs='" + esc(p.id) + "'>" + L('Send reply', 'Kirim balasan') + '</button></div>' +
@@ -326,7 +393,6 @@
     var open = !!(S_.open && S_.open[p.id]), nReplies = (p.replies || []).length;
     var ups = ls('nc_tv_up', {});
     var up = !!ups[p.id];
-    var reacts = p.reactions || {};
     return (
       "<article class='tv-post" + (p.pinned ? ' pin' : '') + "' data-p='" + esc(p.id) + "'>" +
         (p.pinned ? "<div class='pinbar'><span>📌 PINNED</span>" +
@@ -334,35 +400,40 @@
         "<div class='body'>" +
           "<div class='top'><div class='who'>" +
             "<span class='av'>" + avatarOf(p) + '</span>' +
-            "<div><div class='nm'><b>" + esc(p.name || 'Someone') + '</b>' +
+            "<div><div class='nm'><b translate='no'>" + esc(p.name || L('Someone', 'Seseorang')) + '</b>' +
               (mine ? "<span class='tv-chip'>YOU</span>" : '') + '</div>' +
               "<div class='meta'><span>" + ago(p.at) + '</span>' +
-              (p.club ? "<span>•</span><span style='color:var(--tv-magenta);font-weight:700'>" +
+              (p.club ? "<span>•</span><span style='color:var(--tv-magenta);font-weight:700' translate='no'>" +
                         esc(p.club) + '</span>' : '') + '</div>' +
             '</div></div>' +
             "<span class='tv-chip grey'>" + esc(p.channel || 'general') + '</span>' +
           '</div>' +
-          (p.title ? '<h3>' + esc(p.title) + '</h3>' : '') +
-          "<p class='txt'>" + esc(p.text || '') + '</p>' +
+          (p.title ? "<h3 translate='no'>" + esc(p.title) + '</h3>' : '') +
+          "<p class='txt' translate='no'>" + esc(p.text || '') + '</p>' +
           ((p.tags || []).length
             ? "<div class='tags'>" + p.tags.map(function (t) {
-                return "<button type='button' data-tag='" + esc(t) + "'>#" + esc(t) + '</button>';
+                return "<button type='button' translate='no' data-tag='" + esc(t) + "'>#" + esc(t) + '</button>';
               }).join('') + '</div>'
             : '') +
           "<div class='bar'><div class='l'>" +
-            "<button class='tv-act" + (up ? ' on' : '') + "' type='button' data-up='" + esc(p.id) + "'>" +
-              I.heart + "<span class='c'>" + (p.up || 0) + '</span></button>' +
+            /* THE HEART KEEPS A POST FOR YOU, and says so. It showed a number that was made up
+               in this browser: nobody else ever saw it, the writer neither. Counting hearts for
+               real would be a write to the store for each tap, and there are 1,000 a day for the
+               whole site. An emoji goes into the reply box, where the writer does see it. */
+            "<button class='tv-act" + (up ? ' on' : '') + "' type='button' data-up='" + esc(p.id) + "' aria-pressed='" + up + "'>" +
+              I.heart + "<span class='c'>" + (up ? L('Saved', 'Tersimpan') : L('Save', 'Simpan')) + '</span></button>' +
             EMOJI.map(function (e) {
-              var n = reacts[e] || 0;
-              return "<button class='tv-emoji" + (n ? ' on' : '') + "' type='button' data-re='" +
-                     esc(p.id) + "' data-e='" + e + "'>" + e + (n ? ' ' + n : '') + '</button>';
+              return "<button class='tv-emoji' type='button' data-re='" + esc(p.id) + "' data-e='" + e + "' " +
+                     "aria-label='" + L('Reply with ', 'Balas dengan ') + e + "'>" + e + '</button>';
             }).join('') +
           '</div>' +
           "<div class='r'>" +
           "<button class='tv-act" + (open ? ' on' : '') + "' type='button' data-rp='" + esc(p.id) + "' aria-expanded='" + open + "'>" +
             I.msg + '<span>' + (nReplies ? L('Replies (', 'Balasan (') + nReplies + ')' : L('Reply', 'Balas')) + '</span></button>' +
-          "<button class='tv-act' type='button' data-flag='" + esc(p.id) + "' title='Report'>" +
-            I.flag + '<span>Report</span></button>' +
+          /* What somebody put up they can take down, here too: it is the same post as on Community. */
+          (p.mine ? "<button class='tv-act' type='button' data-pdel='" + esc(p.id) + "'>" + I.x + '<span>' + L('Delete', 'Hapus') + '</span></button>'
+            : "<button class='tv-act' type='button' data-flag='" + esc(p.id) + "' title='Report'>" +
+            I.flag + '<span>Report</span></button>') +
           '</div>' +
           '</div>' +
           (open ? thread(p) : '') +
@@ -371,6 +442,15 @@
     );
   }
 
+  /* An answer that did not come is not an empty community. */
+  function failBar() {
+    return !S_.fail ? '' : "<div class='tv-empty' role='status'><p>" + esc(S_.fail === true ? L('Could not load the posts.', 'Postingan tidak bisa dimuat.') : S_.fail) + '</p>' +
+      "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-again='1'><span>" + L('Try again', 'Coba lagi') + '</span></button></div>';
+  }
+  function noneFound() {
+    return "<div class='tv-empty'><h3>" + L('Nothing found', 'Tidak ada yang cocok') + "</h3><p>" + L('Nothing found for', 'Tidak ada hasil untuk') + " <b translate='no'>" + esc(S_.q) + '</b>.</p>' +
+      "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-clear='1'><span>" + L('Clear the search', 'Hapus pencarian') + '</span></button></div>';
+  }
   function viewFeed() {
     var name = myName() || 'creator';
     var list = visible();
@@ -398,9 +478,16 @@
               I.flame + '<span>Hot</span></button>' +
             "<button type='button' data-sort='new' aria-selected='" + (S_.sort === 'new') + "'>" +
               I.clock + '<span>Newest</span></button>' +
+            "<button type='button' data-sort='saved' aria-selected='" + (S_.sort === 'saved') + "'>" +
+              I.heart + '<span>' + L('Saved', 'Tersimpan') + '</span></button>' +
           '</div>' +
+          failBar() +
           (list.length
             ? list.map(postCard).join('')
+            : S_.fail ? '' : server() && !S_.got ? "<div class='tv-empty'><p>" + L('Loading the posts…', 'Memuat postingan…') + '</p></div>'
+            : S_.q ? noneFound()
+            : S_.sort === 'saved' ? "<div class='tv-empty'><h3>" + L('Nothing saved yet', 'Belum ada yang disimpan') + '</h3><p>' +
+                L('Press the heart under a post to keep it here. Only you see what you saved.', 'Tekan hati di bawah postingan untuk menyimpannya di sini. Hanya kamu yang melihat apa yang kamu simpan.') + '</p></div>'
             : "<div class='tv-empty'><h3>Nothing here yet</h3>" +
               '<p>' + (server()
                 ? 'No posts in this channel. Be the first — that is genuinely how every one of ' +
@@ -418,6 +505,7 @@
     );
   }
 
+  function people(c) { var n = c.members || 1; return L(n + (n === 1 ? ' member' : ' members'), n + ' anggota'); }
   function widgetClubs() {
     return "<div class='tv-widget'><div class='hd'>" + I.users + '<h3>Active clubs</h3></div>' +
       "<div class='in'>" + (S_.clubs.length
@@ -427,8 +515,8 @@
               "cursor:pointer;padding:8px 0;text-align:left;color:inherit'>" +
               "<span style='font-size:22px;padding:4px;background:#000;border-radius:8px;" +
               "border:1px solid var(--tv-n800)'>" + (c.icon || '🎯') + '</span>' +
-              "<span><b style='display:block;font-size:13px;color:var(--tv-ink)'>" + esc(c.name) + '</b>' +
-              "<span class='tv-mono'>" + (c.members || 1) + ' members</span></span></button>';
+              "<span><b style='display:block;font-size:13px;color:var(--tv-ink)' translate='no'>" + esc(c.name) + '</b>' +
+              "<span class='tv-mono'>" + people(c) + '</span></span></button>';
           }).join('')
         : "<p class='none'>No clubs yet. Start one from the Clubs tab.</p>") + '</div></div>';
   }
@@ -466,7 +554,7 @@
     return "<div class='tv-widget'><div class='hd'>" + I.flame + '<h3>Trending tags</h3></div>' +
       "<div class='in'>" + (top.length
         ? "<div style='display:flex;flex-wrap:wrap;gap:6px'>" + top.map(function (t) {
-            return "<button class='tv-chip grey' type='button' data-tag='" + esc(t) + "' " +
+            return "<button class='tv-chip grey' type='button' translate='no' data-tag='" + esc(t) + "' " +
                    "style='cursor:pointer'>#" + esc(t) + ' ' + counts[t] + '</button>';
           }).join('') + '</div>'
         : "<p class='none'>Tags show up here once posts start using them.</p>") + '</div></div>';
@@ -483,8 +571,10 @@
         'font-size:clamp(1.5rem,3.6vw,2.25rem);color:var(--tv-ink);letter-spacing:-.02em">Clubs</h1>' +
         "<p style='font-size:13px;color:var(--tv-n400);margin:4px 0 0'>Small groups with their own " +
         'feed. Join one, or start the one that should exist.</p></div>' +
+        "<div style='display:flex;gap:10px;flex-wrap:wrap'><button class='tv-btn tv-btn-ghost tv-skew6' id='tvJoinClub' type='button'>" +
+        '<span>' + L('I have a code', 'Aku punya kode') + '</span></button>' +
         "<button class='tv-btn tv-btn-green tv-skew6' id='tvNewClub' type='button'>" +
-        '<span>' + I.plus + '</span><span>Start a club</span></button>' +
+        '<span>' + I.plus + '</span><span>' + L('Start a club', 'Buat klub') + '</span></button></div>' +
       '</div>' +
       (S_.clubs.length
         ? "<div style='display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))'>" +
@@ -493,10 +583,12 @@
               "<div style='display:flex;align-items:center;gap:12px;margin-bottom:10px'>" +
               "<span style='font-size:30px'>" + (c.icon || '🎯') + '</span>' +
               "<div><h3 style='font-family:var(--tv-head);font-weight:900;text-transform:uppercase;" +
-              "font-size:15px;color:var(--tv-ink)'>" + esc(c.name) + '</h3>' +
-              "<span class='tv-mono'>" + (c.members || 1) + ' members</span></div></div>' +
+              "font-size:15px;color:var(--tv-ink)' translate='no'>" + esc(c.name) + '</h3>' +
+              "<span class='tv-mono'>" + people(c) + '</span></div></div>' +
+              /* The code is the only way in, and this page never showed it. */
               "<p style='font-size:13px;color:var(--tv-n300);line-height:1.6;margin:0 0 14px'>" +
-              esc(c.about || 'No description yet.') + '</p>' +
+              L('Code to join:', 'Kode untuk bergabung:') + " <b translate='no' style='font-family:var(--tv-mono)'>" + esc(c.code || c.id || '') + '</b> ' +
+              "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-copy='" + esc(c.code || c.id || '') + "'><span>" + L('Copy', 'Salin') + '</span></button></p>' +
               "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-join='" +
               esc(c.id || c.name) + "'><span>Open</span></button></div>";
           }).join('') + '</div>'
@@ -508,7 +600,7 @@
   }
 
   function viewShowcase() {
-    var shows = S_.posts.filter(function (p) { return p.channel === 'creative' || p.showcase; });
+    var shows = S_.posts.filter(function (p) { return (p.channel === 'creative' || p.showcase) && fits(p); });
     return (
       "<div style='margin-bottom:20px'>" +
       '<h1 style="font-family:var(--tv-head);font-weight:900;text-transform:uppercase;' +
@@ -518,6 +610,7 @@
       (shows.length
         ? "<div style='display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))'>" +
           shows.map(postCard).join('') + '</div>'
+        : S_.q ? noneFound() : S_.fail || (server() && !S_.got) ? failBar()
         : "<div class='tv-empty'><h3>Nothing on the wall</h3>" +
           '<p>Post something to the Arts &amp; Creative channel and it lands here. Screenshots, ' +
           'clips, a track, half a game — all of it counts.</p>' +
@@ -527,7 +620,7 @@
   }
 
   function viewAdvice() {
-    var advice = S_.posts.filter(function (p) { return p.channel === 'advice'; });
+    var advice = S_.posts.filter(function (p) { return p.channel === 'advice' && fits(p); });
     return (
       "<div class='tv-hero' style='border-left-color:var(--tv-cyan)'><div class='g2'></div>" +
       "<div class='in'>" +
@@ -545,6 +638,7 @@
       '</div></div>' +
       (advice.length
         ? "<div class='tv-feed'>" + advice.map(postCard).join('') + '</div>'
+        : S_.q ? noneFound() : S_.fail || (server() && !S_.got) ? failBar()
         : "<div class='tv-empty'><h3>No questions yet</h3><p>Somebody has to go first, and the " +
           'first one is always the hardest. It does not have to be a big thing.</p></div>')
     );
@@ -556,6 +650,12 @@
   var pom = { mode: 'focus', endsAt: 0, running: false, tick: 0 };
   var POM = { focus: 25 * 60, short: 5 * 60, long: 15 * 60 };
 
+  /* The button says what the clock is doing, also after a look at another tab. */
+  function pomGo() {
+    return pom.running ? '<span>' + I.pause + '</span><span>Pause</span>'
+      : '<span>' + I.play + '</span><span>' + (pom.left ? L('Resume', 'Lanjutkan') : 'Start') + '</span>';
+  }
+  function paintGo() { var b = $('tvPomGo'); if (b) b.innerHTML = pomGo(); }
   function viewStudy() {
     return (
       "<div style='margin-bottom:20px'>" +
@@ -572,11 +672,11 @@
             "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-pom='long'><span>Long · 15</span></button>" +
           '</div>' +
           "<div id='tvClock' style='font-family:var(--tv-mono);font-size:clamp(2.6rem,9vw,3.6rem);" +
-          "font-weight:900;color:var(--tv-green);letter-spacing:-.02em;line-height:1'>25:00</div>" +
+          "font-weight:900;color:var(--tv-green);letter-spacing:-.02em;line-height:1'></div>" +
           "<div id='tvPhase' class='tv-mono' style='margin:6px 0 18px;letter-spacing:.16em'>FOCUS</div>" +
           "<div style='display:flex;gap:8px;justify-content:center'>" +
             "<button class='tv-btn tv-btn-green tv-skew6' id='tvPomGo' type='button'>" +
-              '<span>' + I.play + '</span><span>Start</span></button>' +
+              pomGo() + '</button>' +
             "<button class='tv-btn tv-btn-ghost' id='tvPomReset' type='button'>" +
               '<span>' + I.reset + '</span><span>Reset</span></button>' +
           '</div>' +
@@ -608,8 +708,7 @@
       toast(pom.mode === 'focus' ? 'Time. Take the five.' : 'Break over.', 'success');
       /* a finished break is not a finished piece of work */
       try { if (pom.mode === 'focus' && typeof logSkill === 'function') logSkill('focus'); } catch (e) {}
-      var go = $('tvPomGo');
-      if (go) go.innerHTML = '<span>' + I.play + '</span><span>Start</span>';
+      paintGo();
     }
   }
   function paintGoals() {
@@ -628,7 +727,7 @@
         "background:" + (g.done ? 'var(--tv-green)' : 'transparent') + ";color:#000;font-weight:900;" +
         "font-size:12px;line-height:1'>" + (g.done ? '✓' : '') + '</button>' +
         "<span style='flex:1;min-width:0;font-size:13px;color:" +
-        (g.done ? 'var(--tv-n500);text-decoration:line-through' : '#fff') + "'>" + esc(g.t) + '</span>' +
+        (g.done ? 'var(--tv-n500);text-decoration:line-through' : 'var(--tv-ink)') + "' translate='no'>" + esc(g.t) + '</span>' +
         "<button type='button' data-del='" + i + "' style='background:none;border:0;cursor:pointer;" +
         "color:var(--tv-n500);font-size:16px'>×</button></div>";
     }).join('');
@@ -710,6 +809,15 @@
     });
   }
 
+  /* Where it was written. A reply only means something under what it answers, and what
+     goes on in a group is seen by nobody else. `re` and `room` were always sent; the
+     words of the post (`reText`) come from a newer server. */
+  function whereOf(r) {
+    var out = [];
+    if (r.re) out.push(r.reText ? L('Reply to:', 'Balasan untuk:') + ' \u201C' + own(r.reText) + '\u201D' : L('This is a reply under a post.', 'Ini balasan di bawah sebuah postingan.'));
+    if (/^g-/.test(r.room || '')) out.push(L('Written in a group.', 'Ditulis di dalam grup.'));
+    return out.map(function (x) { return "<p style='white-space:pre-wrap'>" + x + '</p>'; }).join('');
+  }
   var KINDS = { appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED', danger: 'READ THIS FIRST', lesson: 'LESSON', request: 'FRIEND REQUEST' };
   function renderMod(zone, out) {
     var open = (out.queue || []).filter(function (r) { return r.state === 'open'; });
@@ -725,8 +833,9 @@
                   (r.state !== 'open' ? ' done' : '') + "'>" +
                   "<div class='l'><b>" + esc(KINDS[r.kind] ? KINDS[r.kind] + ' \u00b7 ' : '') + (r.kind === 'danger' ? L('Somebody may be in danger', 'Seseorang mungkin dalam bahaya') : esc(r.reason)) +
                     (r.count > 1 ? " <span class='tv-count'>×" + r.count + '</span>' : '') + '</b>' +
-                    (r.note ? '<p>' + esc(r.note) + '</p>' : '') +
-                    (r.text ? "<p style='white-space:pre-wrap'>\u201C" + esc(r.text) + '\u201D' + (r.name ? ' \u2014 ' + esc(r.name) : '') + '</p>' : '') +
+                    (r.note ? "<p translate='no'>" + esc(r.note) + '</p>' : '') +
+                    whereOf(r) +
+                    (r.text ? "<p style='white-space:pre-wrap'>\u201C" + own(r.text) + '\u201D' + (r.name ? ' \u2014 ' + own(r.name) : '') + '</p>' : '') +
                     (r.seen ? "<p class='none' style='white-space:pre-wrap'>" + L('Stopped because of how it reads after what they wrote before:', 'Ditahan karena terbaca begini setelah pesan mereka sebelumnya:') + ' \u201C' + esc(r.seen) + '\u201D</p>' : '') +
                     (r.kind === 'danger' && r.state === 'open' ? "<p class='none'>" + L('It was not posted. They saw the numbers to call and were told a moderator reads this. If it is serious, call the child helpline or the police and say what is written here.', 'Ini tidak diposting. Penulisnya melihat nomor bantuan dan diberi tahu bahwa moderator membaca ini. Kalau serius, telepon SAPA 129 atau polisi dan sampaikan apa yang tertulis di sini.') + '</p>' : '') +
                     (r.paused ? "<p class='none'>" + L('This was the third time, so posting is paused for them.', 'Ini yang ketiga kali, jadi mereka tidak bisa posting untuk sementara.') + '</p>' : '') +
@@ -742,6 +851,7 @@
                       "data-id='" + esc(r.postId) + "'><span>" + (r.kind === 'danger' ? L('I have dealt with it', 'Sudah saya tangani') : 'Dismiss') + "</span></button>" +
                     (r.kind === 'danger' ? '' : "<button class='tv-btn tv-btn-danger tv-btn-sm' type='button' data-act='suspend' " +
                       "data-id='" + esc(r.postId) + "'><span>Pause the author</span></button>") +
+                    (/^g-/.test(r.room || '') && r.kind !== 'danger' ? "<button class='tv-btn tv-btn-danger tv-btn-sm' type='button' data-shut='" + esc(String(r.room).slice(2)) + "'><span>" + L('Close the group', 'Tutup grupnya') + '</span></button>' : '') +
                   '</div></div>';
               }).join('')
             : "<p class='none'>Nothing reported. That is the good outcome.</p>") +
@@ -794,6 +904,18 @@
           });
       };
     });
+    [].forEach.call(zone.querySelectorAll('[data-shut]'), function (b) {
+      b.onclick = function () {
+        var why = prompt(L('Close this group? It is deleted for everybody in it, with everything written there, and that cannot be undone. Why? The reason goes in the log.',
+                           'Tutup grup ini? Grupnya dihapus untuk semua anggotanya, beserta semua yang ditulis di sana, dan tidak bisa dikembalikan. Kenapa? Alasannya masuk ke catatan.'));
+        if (why === null) return;
+        api('/groups/delete', { key: myKey(), code: myCode(), owner: ownerSes(), group: b.getAttribute('data-shut'), reason: why }).then(function (r) {
+          if (r.error) return toast(whyOf(r), 'error');
+          toast(L('The group is closed.', 'Grupnya sudah ditutup.'), 'success');
+          paintMod();
+        }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+      };
+    });
     var sus = $('tvSusGo');
     if (sus) sus.onclick = function () {
       var code = ($('tvSusCode').value || '').trim();
@@ -827,7 +949,8 @@
     var sel = $('tvPostCh');
     sel.innerHTML = CHANNELS.filter(function (c) { return c.id !== 'all'; })
       .map(function (c) { return "<option value='" + c.id + "'>" + c.emoji + ' ' + c.label + '</option>'; }).join('');
-    if (channel) sel.value = channel;
+    /* Written in Study, it belongs in Study: the first of the list used to be taken. */
+    sel.value = channel || (S_.tab === 'advice' ? 'advice' : S_.tab === 'showcase' ? 'creative' : S_.tab === 'feed' && S_.channel !== 'all' ? S_.channel : 'general');
     /* What was typed stays in the boxes until it is posted: closing this by
        accident used to throw it away. submitPost() empties them. */
     setTimeout(function () { $('tvPostTitle').focus(); }, 30);
@@ -841,7 +964,60 @@
 
   /* One tap, one post: the button waits for the answer, or a second tap while the
      first is on its way sends it again. */
-  function emptyPost() { ['tvPostTitle', 'tvPostText', 'tvPostTags'].forEach(function (id) { $(id).value = ''; }); }
+  var POST_BOXES = ['tvPostTitle', 'tvPostText', 'tvPostTags'];
+  function emptyPost() { POST_BOXES.forEach(function (id) { $(id).value = ''; }); keepPost(); }
+  /* A phone drops a tab it needs the room of, and the form came back empty. Kept for
+     this tab only, and only for the account that was typing. */
+  function keepPost() {
+    try {
+      var v = POST_BOXES.map(function (id) { return $(id).value; });
+      if (v.join('')) sessionStorage.setItem('nc_tv_draft', JSON.stringify({ of: myCode(), v: v })); else sessionStorage.removeItem('nc_tv_draft');
+    } catch (e) {}
+  }
+  function backPost() {
+    try {
+      var d = JSON.parse(sessionStorage.getItem('nc_tv_draft') || 'null');
+      if (d && d.of === myCode()) POST_BOXES.forEach(function (id, i) { if (!$(id).value) $(id).value = d.v[i] || ''; });
+    } catch (e) {}
+  }
+  /* "Posted." and a page without the post on it: go to where it is. */
+  function showPost(ch) {
+    if (S_.sort === 'saved') S_.sort = 'new';
+    if (!fits({})) clearSearch();
+    if (S_.tab === 'feed' ? S_.channel === 'all' || S_.channel === ch : (S_.tab === 'advice' && ch === 'advice') || (S_.tab === 'showcase' && ch === 'creative')) return;
+    S_.channel = ch;
+    if (S_.tab !== 'feed') go('feed');
+  }
+  /* THE ANSWER CAN GET LOST AFTER THE WORDS ARRIVED, in a train or a lift. "Could not reach
+     the server" and a second press put it up twice. So the feed is looked at: one of mine with
+     these words that was not there before is this one. S_.unsure holds what could not be
+     looked up yet, and the next press looks before it sends. */
+  function same(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
+  function mineIn(posts, re) {
+    var list = re ? ((posts.filter(function (p) { return String(p.id) === re; })[0] || {}).replies || []) : posts;
+    return list.filter(function (x) { return x.mine; });
+  }
+  function landed(u) {
+    return api('/feed', { key: myKey(), code: myCode(), room: 'main' }).then(function (f) {
+      if (!f || !Array.isArray(f.posts)) throw new Error('no feed');
+      return mineIn(f.posts, u.re).some(function (x) { return same(x.text) === same(u.text) && u.before.indexOf(x.id) < 0; });
+    });
+  }
+  /* `ask` sends it, `done` is for when it is known to be there, `end` always. */
+  function sendOnce(re, text, ask, done, end) {
+    var u = S_.unsure && S_.unsure.re === re && same(S_.unsure.text) === same(text) ? S_.unsure : null, again = !!u;
+    u = u || { re: re, text: text, before: mineIn(S_.posts, re).map(function (x) { return x.id; }) };
+    (again ? landed(u) : Promise.resolve(false)).then(function (there) {
+      S_.unsure = null;
+      return there ? done() : ask();
+    }).catch(function () {
+      S_.unsure = u;
+      return landed(u).then(function (there) { if (there) { S_.unsure = null; done(); } else throw 0; }).catch(function () {
+        toast(L('Not sure if it was sent: the connection was lost. Your words are still here. Press again in a moment: if it did arrive, it is not sent twice.',
+                'Belum pasti terkirim: koneksinya terputus. Tulisanmu masih ada. Tekan lagi sebentar lagi: kalau ternyata sudah sampai, tidak akan terkirim dua kali.'), 'error');
+      });
+    }).then(end);
+  }
   function submitPost() {
     var btn = $('tvPostGo');
     if (btn.disabled) return;
@@ -851,28 +1027,34 @@
     var tags = ($('tvPostTags').value || '').split(/[,\s]+/)
       .map(function (t) { return t.replace(/^#/, '').trim(); })
       .filter(Boolean).slice(0, 5);
-    if (!text) return toast('Write something first.', 'error');
-    if (!myName()) return toast('Set a name on your profile first.', 'error');
+    if (!text) return toast(L('Write something first.', 'Tulis sesuatu dulu.'), 'error');
+    if (!myName()) return toast(L('Set a name on your profile first.', 'Isi nama di profilmu dulu.'), 'error');
 
     var post = { id: 'p' + Date.now().toString(36), name: myName(), title: title, text: text,
                  channel: ch, tags: tags, at: Date.now(), up: 0, avatar: DEFAULT_AVATAR };
 
     if (server()) {
       btn.disabled = true;
-      api('/post', { key: myKey(), code: myCode(), name: myName(),
-                     text: (title ? title + '\n\n' : '') + text, channel: ch, tags: tags })
+      var words = (title ? title + '\n\n' : '') + text;
+      var posted = function () {
+        toast('Posted.', 'success');
+        emptyPost();
+        if (typeof logSkill === 'function') logSkill('community');
+        $('tvCreateModal').hidden = true;
+        showPost(ch);
+        load();
+      };
+      account(function () {
+      sendOnce('', words, function () { return api('/post', { key: myKey(), code: myCode(), name: myName(),
+                     text: words, channel: ch, tags: tags })
         .then(function (r) {
           /* Not left in the box: the next person to open this phone may be the one it is about. */
           if (r.about === 'hurt') emptyPost();
           if (window.ncNotPosted && ncNotPosted(r)) return;
           if (r.error) return toast(whyOf(r), 'error');
-          toast('Posted.', 'success');
-          emptyPost();
-          if (typeof logSkill === 'function') logSkill('community');
-          $('tvCreateModal').hidden = true;
-          load();
-        }).catch(function () { toast('Could not reach the server.', 'error'); })
-        .then(function () { btn.disabled = false; });
+          posted();
+        }); }, posted, function () { btn.disabled = false; });
+      }, function () { btn.disabled = false; });
       return;
     }
     /* No server: keep it on the device rather than losing what somebody typed. */
@@ -894,19 +1076,24 @@
   function loadHidden() { return Promise.resolve(); }
 
   function load() {
-    S_.posts = ls('nc_tv_posts', []);
-    if (!server()) { render(); return; }
-    Promise.all([
+    if (!server()) { S_.posts = ls('nc_tv_posts', []); render(); return Promise.resolve(); }
+    return Promise.all([
       (myKey() ? api('/feed', { key: myKey(), code: myCode(), room: 'main' }) : api('/feed')).catch(function () { return null; }),
       api('/groups', { key: myKey(), code: myCode() }).catch(function () { return null; }),
       loadHidden()
     ]).then(function (r) {
       var feed = r[0], groups = r[1];
+      if (feed && feed.error === 'parent_off' && window.ncNotPosted) ncNotPosted(feed);
+      if (feed && feed.error === 'parent_off') S_.posts = [];
+      S_.fail = !(feed && Array.isArray(feed.posts)) && ((feed && feed.error && whyOf(feed)) || true);
       if (feed && Array.isArray(feed.posts)) {
+        S_.got = true;
         S_.posts = feed.posts.map(function (p) {
-          var t = String(p.text || '').split('\n\n');
-          return { id: p.id, name: p.name, title: t.length > 1 ? t[0] : '',
-                   text: t.length > 1 ? t.slice(1).join('\n\n') : (p.text || ''),
+          /* A title is at most 80 letters here. Anything longer is a first paragraph from
+             the Community page, and it was shown as a heading in capitals. */
+          var t = String(p.text || '').split('\n\n'), head = t.length > 1 && t[0].length <= 80 && t[0].indexOf('\n') < 0;
+          return { id: p.id, name: p.name, title: head ? t[0] : '',
+                   text: head ? t.slice(1).join('\n\n') : (p.text || ''),
                    channel: p.channel || 'general', tags: p.tags || [],
                    mine: !!p.mine, replies: p.replies || [],
                    at: p.at, up: p.up || 0, avatar: '👤' };
@@ -934,6 +1121,7 @@
   function render() {
     $('tvMain').innerHTML = VIEWS[S_.tab]();
     paintLinks();
+    paintBell();
     wire();
     if (S_.tab === 'study') { paintPom(); paintGoals(); }
     if (S_.tab === 'gifts') paintMod();
@@ -953,7 +1141,13 @@
       b.onclick = function () { S_.sort = b.getAttribute('data-sort'); render(); };
     });
     [].forEach.call(m.querySelectorAll('[data-tag]'), function (b) {
-      b.onclick = function () { S_.q = b.getAttribute('data-tag'); $('tvQ').value = S_.q; render(); };
+      b.onclick = function () { S_.q = '#' + b.getAttribute('data-tag'); showQ(); render(); };
+    });
+    [].forEach.call(m.querySelectorAll('[data-again]'), function (b) {
+      b.onclick = function () { b.disabled = true; load(); };
+    });
+    [].forEach.call(m.querySelectorAll('[data-clear]'), function (b) {
+      b.onclick = function () { clearSearch(); render(); };
     });
     [].forEach.call(m.querySelectorAll('[data-goto]'), function (b) {
       b.onclick = function () { go(b.getAttribute('data-goto')); };
@@ -962,25 +1156,27 @@
       b.onclick = function () {
         var id = b.getAttribute('data-up');
         var ups = ls('nc_tv_up', {});
-        ups[id] = !ups[id];
+        if (ups[id]) delete ups[id]; else ups[id] = true;
         set('nc_tv_up', ups);
-        var p = S_.posts.filter(function (x) { return String(x.id) === id; })[0];
-        if (p) p.up = Math.max(0, (p.up || 0) + (ups[id] ? 1 : -1));
         render();
+        refocus("[data-up='" + id + "']");
       };
     });
     [].forEach.call(m.querySelectorAll('[data-re]'), function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-re'), e = b.getAttribute('data-e');
-        var p = S_.posts.filter(function (x) { return String(x.id) === id; })[0];
-        if (!p) return;
-        p.reactions = p.reactions || {};
-        p.reactions[e] = (p.reactions[e] || 0) + 1;
+        S_.open = S_.open || {}; S_.open[id] = true;
+        S_.drafts = S_.drafts || {};
+        S_.drafts[id] = ((S_.drafts[id] || '') + e).slice(0, REPLY_MAX);
         render();
+        refocus('#tvR' + id);
       };
     });
     [].forEach.call(m.querySelectorAll('[data-flag]'), function (b) {
       b.onclick = function () { report(b.getAttribute('data-flag')); };
+    });
+    [].forEach.call(m.querySelectorAll('[data-pdel]'), function (b) {
+      b.onclick = function () { deletePost(b.getAttribute('data-pdel')); };
     });
     /* replies */
     [].forEach.call(m.querySelectorAll('[data-rp]'), function (b) {
@@ -1020,6 +1216,13 @@
     var ab = $('tvAskBtn'); if (ab) ab.onclick = function () { openCreate('advice'); };
     var s2 = $('tvSafeBtn2'); if (s2) s2.onclick = openSafety;
     var nc = $('tvNewClub'); if (nc) nc.onclick = newClub;
+    var jc = $('tvJoinClub'); if (jc) jc.onclick = joinClub;
+    [].forEach.call(m.querySelectorAll('[data-copy]'), function (b) {
+      b.onclick = function () {
+        var c = b.getAttribute('data-copy'), no = function () { toast(L('Could not copy it. The code is ', 'Tidak bisa disalin. Kodenya ') + c, 'error'); };
+        try { navigator.clipboard.writeText(c).then(function () { toast(L('Copied.', 'Tersalin.'), 'success'); }, no); } catch (e) { no(); }
+      };
+    });
 
     /* study */
     [].forEach.call(m.querySelectorAll('[data-pom]'), function (b) {
@@ -1027,7 +1230,7 @@
         pom.mode = b.getAttribute('data-pom');
         pom.running = false; pom.left = 0;
         clearInterval(pom.tick);
-        paintPom();
+        paintPom(); paintGo();
       };
     });
     var pg = $('tvPomGo');
@@ -1036,21 +1239,18 @@
         pom.running = false;
         pom.left = Math.max(1, Math.round((pom.endsAt - Date.now()) / 1000));
         clearInterval(pom.tick);
-        pg.innerHTML = '<span>' + I.play + '</span><span>Start</span>';
       } else {
         /* Wall clock, not a counter: a background tab has its timers throttled
            and a counted-down pomodoro comes back minutes wrong. */
         pom.endsAt = Date.now() + (pom.left || POM[pom.mode]) * 1000;
         pom.running = true; pom.left = 0;
         pom.tick = setInterval(paintPom, 250);
-        pg.innerHTML = '<span>' + I.pause + '</span><span>Pause</span>';
       }
-      paintPom();
+      paintPom(); paintGo();
     };
     var pr = $('tvPomReset');
     if (pr) pr.onclick = function () {
-      pom.running = false; pom.left = 0; clearInterval(pom.tick); paintPom();
-      if (pg) pg.innerHTML = '<span>' + I.play + '</span><span>Start</span>';
+      pom.running = false; pom.left = 0; clearInterval(pom.tick); paintPom(); paintGo();
     };
     var ga = $('tvGoalAdd');
     if (ga) ga.onclick = addGoal;
@@ -1088,12 +1288,29 @@
     var name = prompt('What is the club called?');
     if (!name) return;
     if (!server()) return toast('Clubs need the community server.', 'error');
-    api('/groups/create', { key: myKey(), code: myCode(), groupName: name.slice(0, 40) })
+    account(function () {
+    api('/groups/create', { key: myKey(), code: myCode(), name: myName() || undefined, groupName: name })
       .then(function (r) {
-        if (r.error) return toast(r.error, 'error');
-        toast('Club started.', 'success');
+        if (window.ncNotPosted && ncNotPosted(r)) return;
+        if (r.error) return toast(whyOf(r), 'error');
+        toast(L('Club started. The code to join is ', 'Klub dibuat. Kode untuk bergabung: ') + r.id, 'success');
         load();
-      }).catch(function () { toast('Could not reach the server.', 'error'); });
+      }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+    });
+  }
+  function joinClub() {
+    var code = prompt(L('Type the code of the club. Somebody who is in it can give it to you.', 'Ketik kode klubnya. Orang yang sudah ada di klub bisa memberimu kodenya.'));
+    if (!code || !code.trim()) return;
+    if (!server()) return toast('Clubs need the community server.', 'error');
+    account(function () {
+    api('/groups/join', { key: myKey(), code: myCode(), name: myName() || undefined, group: code.trim() })
+      .then(function (r) {
+        if (window.ncNotPosted && ncNotPosted(r)) return;
+        if (r.error) return toast(whyOf(r), 'error');
+        toast(L('Joined.', 'Kamu sudah bergabung.'), 'success');
+        load();
+      }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+    });
   }
 
   /* What the server sent back for one post replaces the replies the page
@@ -1109,19 +1326,35 @@
     if (!myName()) return toast(L('Set a name on your profile first.', 'Isi nama di profilmu dulu.'), 'error');
     if (!server()) return toast(L('Replies need the community server.', 'Balasan butuh server komunitas.'), 'error');
     if (btn) btn.disabled = true;
-    api('/post/reply', { key: myKey(), code: myCode(), name: myName(), room: 'main', id: id, text: text })
+    var sent = function () {
+      /* Only what was sent: something may have been typed while it was on its way. */
+      if ((S_.drafts[id] || '').trim() === text) S_.drafts[id] = '';
+      toast(L('Reply sent.', 'Balasan terkirim.'), 'success');
+    };
+    account(function () {
+    sendOnce(id, text, function () { return api('/post/reply', { key: myKey(), code: myCode(), name: myName(), room: 'main', id: id, text: text })
       .then(function (r) {
         if (btn) btn.disabled = false;
         if (r.about === 'hurt') { S_.drafts[id] = ''; render(); }
         if (window.ncNotPosted && ncNotPosted(r)) return;
         /* The post went while the reply was being written: show what is there now. */
-        if (r.error) { toast(whyOf(r), 'error'); if (/not there/.test(r.error)) load(); return; }
-        S_.drafts[id] = '';
+        if (r.error && /not there/.test(r.error)) {
+          /* Their words are not lost with it: they can be a post of their own. */
+          var t = $('tvPostText'), keep = S_.drafts[id] || text;
+          S_.drafts[id] = '';
+          openCreate();
+          t.value = t.value.trim() ? t.value + '\n\n' + keep : keep;
+          keepPost();
+          toast(L('That post is not there any more. Your reply is here: post it by itself, or copy it.', 'Postingan itu sudah tidak ada. Balasanmu ada di sini: posting sendiri, atau salin.'), 'error');
+          return load();
+        }
+        if (r.error) return toast(whyOf(r), 'error');
+        sent();
         takeReplies(r);
-        toast(L('Reply sent.', 'Balasan terkirim.'), 'success');
         render();
         refocus('#tvR' + id);
-      }).catch(function () { if (btn) btn.disabled = false; toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+      }); }, function () { sent(); load(); }, function () { if (btn) btn.disabled = false; });
+    }, function () { if (btn) btn.disabled = false; });
   }
   function deleteReply(id, rid) {
     if (!confirm(L('Delete your reply?', 'Hapus balasanmu?'))) return;
@@ -1132,6 +1365,17 @@
         render();
         refocus("[data-rp='" + id + "']");
       }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
+  }
+
+  function deletePost(id) {
+    var p = S_.posts.filter(function (x) { return String(x.id) === id; })[0], n = p ? (p.replies || []).length : 0;
+    if (!confirm(L('Delete your post?', 'Hapus postinganmu?') + (n ? '\n\n' + L('The replies under it go too (', 'Balasan di bawahnya ikut terhapus (') + n + ').' : ''))) return;
+    api('/post/delete', { key: myKey(), code: myCode(), room: 'main', id: id }).then(function (r) {
+      if (r.error) return toast(whyOf(r), 'error');
+      S_.posts = S_.posts.filter(function (x) { return String(x.id) !== id; });
+      toast(L('Deleted.', 'Terhapus.'), 'success');
+      render(); load();
+    }).catch(function () { toast(L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error'); });
   }
 
   function report(id, reply) {
@@ -1180,12 +1424,7 @@
     $('tvBell').onclick = function () {
       var d = $('tvNotifs');
       d.hidden = !d.hidden;
-      if (!d.hidden) {
-        d.innerHTML = "<div class='hd'><b>" + I.bell + 'Notifications</b></div>' +
-          "<div class='list'><div class='none'>Nothing yet. This fills in when somebody replies " +
-          'to you or a club you are in posts.</div></div>';
-        $('tvPip').hidden = true;
-      }
+      if (!d.hidden) openBell(d);
     };
     /* Once for the page: these were added again each time the page drew itself. */
     if (!boot.on) document.addEventListener('click', function (e) {
@@ -1204,11 +1443,8 @@
         render();
       });
     }
-    onQ($('tvQ')); onQ($('tvQ2'));
-    $('tvQX').onclick = function () {
-      S_.q = ''; $('tvQ').value = ''; if ($('tvQ2')) $('tvQ2').value = '';
-      $('tvQX').hidden = true; render();
-    };
+    onQ($('tvQ')); onQ($('tvQ2')); showQ();
+    $('tvQX').onclick = function () { clearSearch(); render(); };
 
     /* modals */
     [].forEach.call(document.querySelectorAll('.tv-modal'), function (m) {
@@ -1221,9 +1457,10 @@
       [].forEach.call(document.querySelectorAll('.tv-modal'), function (m) { m.hidden = true; });
       var d = $('tvNotifs'); if (d) d.hidden = true;
     });
+    if (!boot.on) { backPost(); POST_BOXES.forEach(function (id) { $(id).addEventListener('input', keepPost); }); }
     $('tvPostGo').onclick = submitPost;
     $('tvPSave').onclick = function () {
-      var v = ($('tvPName').value || '').trim().slice(0, 24);
+      var v = Array.from(($('tvPName').value || '').trim()).slice(0, 24).join('');
       if (!v) return toast('Names cannot be blank.', 'error');
       if (window.ncModerate && !ncModerate(v).ok) return toast(L('That name cannot be used. Pick another.', 'Nama itu tidak bisa dipakai. Pilih yang lain.'), 'error');
       try { localStorage.setItem('nc_name', v); } catch (e) {}
@@ -1243,6 +1480,10 @@
 
     render();
   }
+
+  /* Somebody else signed in in another tab: what is on this page is the first one's. */
+  var ACC = myCode();
+  addEventListener('storage', function (e) { if ((e.key === 'nc_code' || e.key === null) && ACC && myCode() !== ACC) location.reload(); });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { boot(); load(); news(); });
