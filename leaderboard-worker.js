@@ -2400,13 +2400,104 @@ async function keepLesson(env, code, id) {
 }
 const coinsOnSale = (env) => /^on$/i.test(String(env.SELL_COINS || ''));
 async function wallet(env, code) {
-  return (await env.DB.get('wal:' + code, 'json')) ||
-         { bal: 0, bought: 0, earned: 0, spent: 0 };
+  return (await env.DB.get('wal:' + code, 'json')) || { ...EMPTY_WALLET };
 }
-async function walletPut(env, code, w) {
-  await env.DB.put('wal:' + code, JSON.stringify(w));
-  return w;
+/* `ev`: the last payments that were counted, so that none is counted twice. `owe`: what
+   a teacher still has to give back. Neither is anything to show. */
+const showWallet = ({ ev, owe, paid, ...w }) => w;
+const EMPTY_WALLET = { bal: 0, bought: 0, earned: 0, spent: 0 };
+const EV_KEPT = 80;
+/* THE TEACHER'S TOTALS, for one order. Read, added to and written back by two buyers
+   at once, one of them was not counted. Each row remembers which orders are in it.
+   `sale` false: given away, so it buys no level (tstats) and is counted apart. */
+async function paySeller(env, seller, ref, { net, fee, sale }) {
+  const has = (r) => !!r && (r.ev || []).includes(ref), note = (r) => { r.ev = [ref, ...(r.ev || [])].slice(0, EV_KEPT); return r; };
+  if (net > 0) await change(env, 'wal:' + seller, (w) => {
+    if (has(w)) return undefined;
+    w = w || { ...EMPTY_WALLET };
+    const back = Math.min(w.owe || 0, net);
+    if (back) w.owe -= back;
+    w.bal += net - back; w.earned += net;
+    return note(w);
+  }, has);
+  await change(env, 'earn:' + seller, (e) => {
+    if (has(e)) return undefined;
+    e = e || { coins: 0, fee: 0, money: 0, sales: 0 };
+    e.coins += net; e.fee = (e.fee || 0) + fee;
+    if (sale) e.sales += 1; else e.free = (e.free || 0) + 1;
+    return note(e);
+  }, has);
+  if (sale) await change(env, 'tstats:' + seller, (t) => { if (has(t)) return undefined; t = t || { sales: 0, sum: 0, n: 0 }; t.sales += 1; return note(t); }, has);
 }
+const orderRef = async (code, id, ord) => (await sha256Hex('order|' + code + '|' + id + '|' + ord.at)).slice(0, 12);
+/* A MODERATOR TOOK THE LESSON DOWN: the buyers get their coins back, and they come
+   from the teacher. They used to come from nowhere: the teacher kept them, and two
+   friends could make coins that way. What the teacher has already spent is owed, and
+   taken from the next sales. An order says when it was paid back (`back`), and it does
+   not open the lesson any more, also when the lesson returns. */
+async function refundOrders(env, lesson, codes) {
+  const orders = [];
+  for (const code of codes) {
+    const ord = await env.DB.get('ord:' + code + ':' + lesson.id, 'json');
+    if (ord && !ord.back) orders.push({ code, ord, ref: 'b' + await orderRef(code, lesson.id, ord) });
+  }
+  if (!orders.length) return 0;
+  const some = (r) => orders.filter((o) => !((r && r.ev) || []).includes(o.ref)), note = (r, l) => { r.ev = l.map((o) => o.ref).concat(r.ev || []).slice(0, EV_KEPT); return r; };
+  const sum = (l, k) => l.reduce((n, o) => n + (o.ord[k] || 0), 0), all = (r) => !!r && !some(r).length;
+  if (await env.DB.get('code:' + lesson.code)) {
+    if (sum(orders, 'net')) await change(env, 'wal:' + lesson.code, (w) => {
+      const l = some(w); if (!l.length) return undefined;
+      w = w || { ...EMPTY_WALLET };
+      const n = sum(l, 'net'), now = Math.min(w.bal, n);
+      w.bal -= now; w.earned = Math.max(0, w.earned - n); if (n > now) w.owe = (w.owe || 0) + n - now;
+      return note(w, l);
+    }, all);
+    const sold = (l) => l.filter((o) => o.ord.coins > 0).length;
+    await change(env, 'earn:' + lesson.code, (e) => {
+      const l = some(e); if (!e || !l.length) return undefined;
+      e.coins = Math.max(0, e.coins - sum(l, 'net')); e.fee = Math.max(0, (e.fee || 0) - sum(l, 'fee')); e.sales = Math.max(0, e.sales - sold(l));
+      return note(e, l);
+    }, all);
+    if (sold(orders)) await change(env, 'tstats:' + lesson.code, (t) => { const l = some(t); if (!t || !l.length) return undefined; t.sales = Math.max(0, t.sales - sold(l)); return note(t, l); }, all);
+  }
+  let given = 0;
+  for (const { code, ord, ref } of orders) {
+    if (await env.DB.get('code:' + code)) {
+      const has = (w) => !!w && (w.ev || []).includes(ref);
+      if (ord.coins > 0) {
+        await change(env, 'wal:' + code, (w) => {
+          if (has(w)) return undefined;
+          w = w || { ...EMPTY_WALLET };
+          w.bal += ord.coins; w.spent = Math.max(0, w.spent - ord.coins); w.ev = [ref, ...(w.ev || [])].slice(0, EV_KEPT);
+          if (w.paid) w.paid = w.paid.filter((x) => x !== lesson.id);
+          return w;
+        }, has);
+        given += ord.coins;
+      }
+      /* and somebody's one free first lesson, if this is what it went on */
+      const spent = await env.DB.get('free:' + code, 'json');
+      if (spent && spent.id === lesson.id) await env.DB.delete('free:' + code);
+      if (ord.coins > 0) await tell(env, code, { kind: 'lesson_back', text: cleanLine(lesson.title, 70), coins: ord.coins });
+    }
+    await env.DB.put('ord:' + code + ':' + lesson.id, JSON.stringify({ ...ord, back: Date.now() }));
+  }
+  return given;
+}
+/* Who has it, so that they can be paid back at once. Forty at a time; anybody after
+   that, and who bought before there was a list, is paid back when they open it. */
+const boughtBy = (env, id, code) => change(env, 'buyers:' + id, (l) => (l || []).includes(code) ? undefined : (l || []).concat(code).slice(-500), (l) => (l || []).includes(code));
+
+/* THE SHELF'S LIST: a lesson's number and its kind ("Lxyz:sound"), only for the ones
+   that are up. One that was taken down used to keep its place, and the shelf looked at
+   the newest hundred and twenty places only: thirty lessons were up and twenty shown. */
+const shelfId = (x) => String(x).split(':')[0];
+const onShelf = (env, row) => change(env, 'lstidx', (l) => {
+  const as = row.id + ':' + row.cat, i = (l || []).findIndex((x) => shelfId(x) === row.id);
+  if (i >= 0 && l[i] === as) return undefined;
+  if (i >= 0) { l[i] = as; return l; }
+  return [as].concat(l || []).slice(0, 2000);
+}, (l) => (l || []).some((x) => shelfId(x) === row.id));
+const offShelf = (env, id) => thin(env, 'lstidx', (x) => shelfId(x) !== id);
 
 /* Whether this account has cleared the age threshold, and how. */
 async function ageProof(env, code) {
@@ -3979,9 +4070,6 @@ async function handle(request, env, ctx, tally) {
       if (!mine.includes(id)) {
         mine.push(id);
         await env.DB.put('mine:' + g.code, JSON.stringify(mine));
-        const idx = (await env.DB.get('lstidx', 'json')) || [];
-        idx.unshift(id);
-        await env.DB.put('lstidx', JSON.stringify(idx.slice(0, 500)));
       }
       const row = {
         id, code: g.code, title, blurb, desc, content,
@@ -3996,13 +4084,15 @@ async function handle(request, env, ctx, tally) {
         at: Date.now(), hidden: false,
         /* The lesson's own stars, kept on the row so the shelf does not have to
            read a second record for every card it draws. */
-        sum: (await env.DB.get('lst:' + id, 'json') || {}).sum || 0,
-        n: (await env.DB.get('lst:' + id, 'json') || {}).n || 0
+        sum: 0, n: 0
       };
-      await env.DB.put('lst:' + id, JSON.stringify(row));
+      let pulled = false;
+      const up = await change(env, 'lst:' + id, (x) => { pulled = !!(x && x.pulled); return pulled ? undefined : { ...row, sum: (x && x.sum) || 0, n: (x && x.n) || 0, ...(x && x.was ? { was: 1 } : {}) }; }, (x) => !!x && x.at === row.at);
+      if (pulled) return json({ error: 'a moderator took that lesson down', detail: 'write to us from the Report page if you think that was wrong' }, 403);
+      await onShelf(env, up);
       return json({ ok: true, id, price, coinsOnly, level: st.stats.level, levelMax,
         note: coinsOnly
-          ? 'under ' + ACADEMY_WORK_AGE + ', so this earns coins rather than money'
+          ? (st.age < ACADEMY_WORK_AGE ? 'under ' + ACADEMY_WORK_AGE + ', so this earns coins rather than money' : 'your age has not been checked yet, so this earns coins rather than money')
           : (asked > levelMax
              ? 'a ' + st.stats.levelName.toLowerCase() + ' can ask up to \u20ac' + levelMax +
                ', so the price was set to that'
@@ -4015,8 +4105,8 @@ async function handle(request, env, ctx, tally) {
       const id = cleanLine(body.id, 24);
       const row = await env.DB.get('lst:' + id, 'json');
       if (!row || row.code !== g.code) return json({ error: 'not yours' }, 403);
-      row.hidden = true;
-      await env.DB.put('lst:' + id, JSON.stringify(row));
+      await change(env, 'lst:' + id, (x) => x && !x.hidden ? { ...x, hidden: true } : undefined, (x) => !x || x.hidden);
+      await offShelf(env, id);
       return json({ ok: true });
     }
 
@@ -4024,17 +4114,20 @@ async function handle(request, env, ctx, tally) {
        a browse answer that carried every lesson would be a shop that gives
        its stock away. */
     if (path === '/academy/list' && request.method === 'GET') {
-      const idx = (await env.DB.get('lstidx', 'json')) || [];
-      const cat = url.searchParams.get('cat');
+      const cat = ACADEMY_CATS.includes(url.searchParams.get('cat')) ? url.searchParams.get('cat') : '';
+      /* The next page starts after the last lesson of this one. */
+      const after = cleanLine(url.searchParams.get('after'), 24);
+      let idx = (await env.DB.get('lstidx', 'json')) || [];
+      if (after) idx = idx.slice(idx.findIndex((x) => shelfId(x) === after) + 1);
+      if (cat) idx = idx.filter((x) => !String(x).includes(':') || String(x).split(':')[1] === cat);
       const out = [];
       /* One lookup per teacher rather than one per card. A shelf of sixty
          lessons from six teachers used to be sixty reads of the same two
          records; now it is six. */
       const seen = new Map(), firsts = new Map();
-      for (const id of idx.slice(0, 120)) {
-        const row = await env.DB.get('lst:' + id, 'json');
-        if (!row || row.hidden) continue;
-        if (cat && ACADEMY_CATS.includes(cat) && row.cat !== cat) continue;
+      for (let i = 0; i < Math.min(idx.length, 400) && out.length < 60; i += 40) for (const row of await Promise.all(idx.slice(i, i + 40).map((x) => env.DB.get('lst:' + shelfId(x), 'json')))) {
+        if (!row || row.hidden || out.length >= 60) continue;
+        if (cat && row.cat !== cat) continue;
         if (!seen.has(row.code)) seen.set(row.code, await publicTeacher(env, row.code));
         if (!firsts.has(row.code)) firsts.set(row.code, await firstLessonOf(env, row.code));
         const t = seen.get(row.code);
@@ -4048,7 +4141,6 @@ async function handle(request, env, ctx, tally) {
                       anybody may take for nothing. */
                    firstFree: firsts.get(row.code) === row.id,
                    length: row.content ? row.content.length : 0 });
-        if (out.length >= 60) break;
       }
       return json(out);
     }
@@ -4064,21 +4156,12 @@ async function handle(request, env, ctx, tally) {
       const code = await proves(env, body);
       const owner = code && code === row.code;
       const ord = code ? await env.DB.get('ord:' + code + ':' + id, 'json') : null;
-      const bought = !!ord;
+      const bought = !!ord && !ord.back;
       /* TAKEN DOWN IS NOT TAKEN BACK. The teacher stopped selling it; whoever has
          it keeps it. It used to vanish for them as well, coins and all. When a
          moderator took it down nobody reads it again, and the coins go back, once. */
-      if (row.hidden && bought && row.pulled) {
-        let back = 0;
-        if (ord.coins > 0 && !ord.back) {
-          back = ord.coins; ord.back = Date.now();
-          await env.DB.put('ord:' + code + ':' + id, JSON.stringify(ord));
-          const w = await wallet(env, code); w.bal += back; w.spent = Math.max(0, w.spent - back);
-          await walletPut(env, code, w);
-        }
-        /* and somebody's one free first lesson, if this is what it went on */
-        const spent = await env.DB.get('free:' + code, 'json');
-        if (spent && spent.id === id) await env.DB.delete('free:' + code);
+      if (row.hidden && ord && row.pulled) {
+        const back = ord.back ? 0 : await refundOrders(env, row, [code]);
         return json({ error: 'that lesson was taken down', detail: ord.coins > 0 ? 'the ' + ord.coins + ' NovaCoins you paid for it are back in your wallet' : '', refunded: back }, 410);
       }
       if (row.hidden && !(bought || owner)) return json({ error: 'no such lesson' }, 404);
@@ -4136,7 +4219,13 @@ async function handle(request, env, ctx, tally) {
       const row = await env.DB.get('lst:' + id, 'json');
       if (!row || row.hidden) return json({ error: 'no such lesson' }, 404);
       if (row.code === g.code) return json({ error: 'that is your own lesson' }, 400);
-      if (await env.DB.get('ord:' + g.code + ':' + id)) return json({ ok: true, already: true });
+      const old = await env.DB.get('ord:' + g.code + ':' + id, 'json');
+      if (old && !old.back) return json({ ok: true, already: true });
+      /* WHAT THE BUYER SAW IS WHAT THE BUYER PAYS. The teacher can change the price
+         while the page is open. */
+      if (!row.price && Number.isFinite(body.coins) && body.coins !== row.coins && !((await wallet(env, g.code)).paid || []).includes(id)) {
+        return json({ error: 'the price is now ' + row.coins + ' NovaCoins', detail: 'the teacher changed it while this page was open, so nothing was paid. Look at it again and decide', coins: row.coins, priceChanged: true }, 409);
+      }
       if (row.price > 0) {
         const w = await wallet(env, g.code);
         const split = priceSplit(row.price, w.bal);
@@ -4167,34 +4256,29 @@ async function handle(request, env, ctx, tally) {
       }
       if (await rateLimited(env, 'buy:' + g.code, 2000)) return json({ error: 'slow down' }, 429);
       if (row.coins > 0 && !paid) {
-        buyerW.bal -= row.coins;
-        buyerW.spent += row.coins;
-        buyerW.paid = [id, ...(buyerW.paid || [])].slice(0, 20);
-        await walletPut(env, g.code, buyerW);
+        const has = (w) => !!w && (w.paid || []).includes(id);
+        let have = -1;
+        await change(env, 'wal:' + g.code, (w) => {
+          w = w || { ...EMPTY_WALLET }; have = -1;
+          if (has(w)) return undefined;
+          if (w.bal < row.coins) { have = w.bal; return undefined; }
+          w.bal -= row.coins; w.spent += row.coins; w.paid = [id, ...(w.paid || [])].slice(0, 20);
+          return w;
+        }, has);
+        if (have >= 0) return json({ error: 'not enough NovaCoins', need: row.coins, have }, 402);
       }
 
       /* The fee, taken where the sale happens so the seller's page can show
          arithmetic rather than an assertion. */
       const fee = Math.round(row.coins * ACADEMY_FEE);
       const net = row.coins - fee;
-      await env.DB.put('ord:' + g.code + ':' + id,
-        JSON.stringify({ at: Date.now(), coins: row.coins, fee, net, price: 0 }));
-      await keepLesson(env, g.code, id);
-      if (net > 0) {
-        const sellerW = await wallet(env, row.code);
-        sellerW.bal += net;
-        sellerW.earned += net;
-        await walletPut(env, row.code, sellerW);
-      }
-      const earned = (await env.DB.get('earn:' + row.code, 'json')) ||
-                     { coins: 0, fee: 0, money: 0, sales: 0 };
-      earned.coins += net; earned.fee = (earned.fee || 0) + fee; earned.sales += 1;
-      await env.DB.put('earn:' + row.code, JSON.stringify(earned));
+      const ord = { at: Date.now(), coins: row.coins, fee, net, price: 0 };
+      await env.DB.put('ord:' + g.code + ':' + id, JSON.stringify(ord));
+      await keepLesson(env, g.code, id); await boughtBy(env, id, g.code);
       /* Sales are half of what a level is made of; the stars are the other
-         half and arrive later, if the buyer thinks it was worth saying. */
-      const t = (await env.DB.get('tstats:' + row.code, 'json')) || { sales: 0, sum: 0, n: 0 };
-      t.sales += 1;
-      await env.DB.put('tstats:' + row.code, JSON.stringify(t));
+         half and arrive later, if the buyer thinks it was worth saying.
+         A lesson for nothing is not a sale. */
+      await paySeller(env, row.code, await orderRef(g.code, id, ord), { net, fee, sale: row.coins > 0 });
       return json({ ok: true, coins: row.coins, toSeller: net, fee });
     }
 
@@ -4406,13 +4490,15 @@ async function handle(request, env, ctx, tally) {
       if (packs.length) {
         /* The wallet remembers which payments it has counted, in the same write. Marked
            anywhere else, coins were lost or given twice when writes ran out between. */
-        const w = await wallet(env, code), n = packs.reduce((a, c) => a + c.coins, 0);
-        if (!(w.ev || []).includes(event)) {
+        const n = packs.reduce((a, c) => a + c.coins, 0), has = (w) => !!w && (w.ev || []).includes(event);
+        await change(env, 'wal:' + code, (w) => {
+          if (has(w)) return undefined;
+          w = w || { ...EMPTY_WALLET };
           if (m.kind === 'end') { w.bal = Math.max(0, w.bal - n); w.bought = Math.max(0, w.bought - n); }
           else { w.bal += n; w.bought += n; }
-          w.ev = [event, ...(w.ev || [])].slice(0, 20);
-          await walletPut(env, code, w);
-        }
+          w.ev = [event, ...(w.ev || [])].slice(0, EV_KEPT);
+          return w;
+        }, has);
       }
 
       for (const plan of plans) {
@@ -4785,7 +4871,7 @@ async function handle(request, env, ctx, tally) {
     if (path === '/coins/balance' && request.method === 'POST') {
       const g = await gate(env, body);
       if (g.stop) return g.stop;
-      return json(await wallet(env, g.code));
+      return json(showWallet(await wallet(env, g.code)));
     }
 
     /* COINS GO THROUGH THE SAME TILL AS EVERYTHING ELSE. They used to have
@@ -4866,7 +4952,8 @@ async function handle(request, env, ctx, tally) {
       const row = await env.DB.get('lst:' + id, 'json');
       if (!row) return json({ error: 'no such lesson' }, 404);
       if (row.code === g.code) return json({ error: 'you cannot rate your own lesson' }, 400);
-      if (!(await env.DB.get('ord:' + g.code + ':' + id))) {
+      const ord = await env.DB.get('ord:' + g.code + ':' + id, 'json');
+      if (!ord || ord.back) {
         return json({ error: 'only somebody who has the lesson can rate it' }, 403);
       }
       const had = await env.DB.get('rate:' + g.code + ':' + id, 'json');
@@ -4874,14 +4961,11 @@ async function handle(request, env, ctx, tally) {
       if (await rateLimited(env, 'rate:' + g.code, 1500)) return json({ error: 'slow down' }, 429);
 
       await env.DB.put('rate:' + g.code + ':' + id, JSON.stringify({ stars, at: Date.now() }));
-      row.sum = (row.sum || 0) + stars;
-      row.n = (row.n || 0) + 1;
-      await env.DB.put('lst:' + id, JSON.stringify(row));
+      const ref = 'r' + await orderRef(g.code, id, { at: 'rate' }), has = (x) => !!x && (x.ev || []).includes(ref);
+      const now = (await change(env, 'lst:' + id, (x) => !x || has(x) ? undefined : { ...x, sum: (x.sum || 0) + stars, n: (x.n || 0) + 1, ev: [ref, ...(x.ev || [])].slice(0, 20) }, (x) => !x || has(x))) || row;
       /* And on the teacher, which is what the level is read from. */
-      const t = (await env.DB.get('tstats:' + row.code, 'json')) || { sales: 0, sum: 0, n: 0 };
-      t.sum += stars; t.n += 1;
-      await env.DB.put('tstats:' + row.code, JSON.stringify(t));
-      return json({ ok: true, stars, lesson: { stars: Math.round((row.sum / row.n) * 10) / 10, n: row.n } });
+      await change(env, 'tstats:' + row.code, (t) => { if (has(t)) return undefined; t = t || { sales: 0, sum: 0, n: 0 }; t.sum += stars; t.n += 1; t.ev = [ref, ...(t.ev || [])].slice(0, EV_KEPT); return t; }, has);
+      return json({ ok: true, stars, lesson: { stars: now.n ? Math.round((now.sum / now.n) * 10) / 10 : 0, n: now.n || 0 } });
     }
 
     /* ---------- the teacher's own profile ---------- */
@@ -4974,7 +5058,8 @@ async function handle(request, env, ctx, tally) {
       const row = await env.DB.get('lst:' + id, 'json');
       if (!row || row.hidden) return json({ error: 'no such lesson' }, 404);
       if (row.code === g.code) return json({ error: 'that is your own lesson' }, 400);
-      if (await env.DB.get('ord:' + g.code + ':' + id)) return json({ ok: true, already: true });
+      const old = await env.DB.get('ord:' + g.code + ':' + id, 'json');
+      if (old && !old.back) return json({ ok: true, already: true });
       if ((await firstLessonOf(env, row.code)) !== id) {
         return json({ error: 'that is not this creator\'s first lesson',
           detail: 'what is free is the first lesson a teacher put up. This one is not it' }, 403);
@@ -4995,13 +5080,10 @@ async function handle(request, env, ctx, tally) {
       /* An order, so the lesson opens and can be rated — and marked free, so
          the seller's page can tell the difference between a sale and a
          sample. */
-      await env.DB.put('ord:' + g.code + ':' + id,
-        JSON.stringify({ at: Date.now(), coins: 0, fee: 0, net: 0, price: 0, free: true }));
-      await keepLesson(env, g.code, id);
-      const earned = (await env.DB.get('earn:' + row.code, 'json')) ||
-                     { coins: 0, fee: 0, money: 0, sales: 0 };
-      earned.free = (earned.free || 0) + 1;
-      await env.DB.put('earn:' + row.code, JSON.stringify(earned));
+      const ord = { at: Date.now(), coins: 0, fee: 0, net: 0, price: 0, free: true };
+      await env.DB.put('ord:' + g.code + ':' + id, JSON.stringify(ord));
+      await keepLesson(env, g.code, id); await boughtBy(env, id, g.code);
+      await paySeller(env, row.code, await orderRef(g.code, id, ord), { net: 0, fee: 0, sale: false });
       /* And deliberately nothing written to tstats: a lesson given away is not
          a sale, so it buys no level and unlocks no price. */
       return json({ ok: true, free: true, id, title: row.title });
@@ -5012,9 +5094,11 @@ async function handle(request, env, ctx, tally) {
       if (g.stop) return g.stop;
       const mine = (await env.DB.get('mine:' + g.code, 'json')) || [];
       const first = await firstLessonOf(env, g.code);
-      const rows = [];
+      const rows = [], shelf = (await env.DB.get('lstidx', 'json')) || [];
       for (const id of mine) {
         const row = await env.DB.get('lst:' + id, 'json');
+        /* Up, and on nobody's shelf: two teachers who published at the same moment. */
+        if (row && !row.hidden && !shelf.some((x) => shelfId(x) === row.id)) await onShelf(env, row);
         if (row) rows.push({ id: row.id, title: row.title, price: row.price, coins: row.coins,
                              coinsOnly: row.coinsOnly, cat: row.cat, hidden: !!row.hidden, pulled: !!row.pulled, at: row.at,
                              /* Which one of yours is the shop window. Worth
@@ -5028,9 +5112,10 @@ async function handle(request, env, ctx, tally) {
       const mineToo = [];
       for (const id of (await lessonsOf(env, g.code)).slice(0, 60)) {
         const row = await env.DB.get('lst:' + id, 'json');
+        if (row && row.was && !row.pulled) { const ord = await env.DB.get('ord:' + g.code + ':' + id, 'json'); if (ord && ord.back) continue; }
         if (row) mineToo.push({ id: row.id, title: row.pulled ? '' : row.title, cat: row.cat, down: !!row.hidden });
       }
-      return json({ listings: rows, bought: mineToo, earned, wallet: await wallet(env, g.code), fee: ACADEMY_FEE,
+      return json({ listings: rows, bought: mineToo, earned: (({ ev, ...e }) => e)(earned), wallet: showWallet(await wallet(env, g.code)), fee: ACADEMY_FEE,
                     profile: await profileOf(env, g.code) });
     }
 
@@ -5362,8 +5447,12 @@ async function handle(request, env, ctx, tally) {
         const l = await env.DB.get('lst:' + row.lesson, 'json');
         if (!l) return json({ error: 'that lesson is not there any more' }, 404);
         /* `pulled` is a moderator's; `hidden` alone is the teacher's own doing. */
-        l.hidden = act === 'hide'; l.pulled = act === 'hide';
-        await env.DB.put('lst:' + l.id, JSON.stringify(l));
+        const on = act === 'hide';
+        await change(env, 'lst:' + l.id, (x) => x ? { ...x, hidden: on, pulled: on, ...(on ? { was: 1 } : {}) } : undefined, (x) => !x || !!x.pulled === on);
+        if (on) {
+          await offShelf(env, l.id);
+          await refundOrders(env, l, ((await env.DB.get('buyers:' + l.id, 'json')) || []).slice(-40));
+        } else await onShelf(env, l);
         row.state = act === 'hide' ? 'hidden' : 'open';
       } else if (act === 'hide' || act === 'unhide') {
         const on = act === 'hide';

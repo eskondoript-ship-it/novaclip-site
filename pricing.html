@@ -1440,7 +1440,7 @@ async function payForLesson() {
   try {
     await window.ncApi('/academy/buy', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: code, key: key, id: id })
+      body: JSON.stringify({ code: code, key: key, id: id, coins: 0 })      /* this lesson had a price in euros: never coins instead */
     });
     /* Paid for. Out of the cart, and said in the one place that matters —
        the lesson itself is read in the Academy, not here. */
