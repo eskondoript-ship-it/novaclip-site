@@ -248,6 +248,59 @@
       ],
       tip: 'These are the ones worth knowing exist. Skim the grid once and you will remember the one you need later.'
     },
+    'academy.html': {
+      title: 'The Academy',
+      what: 'Short lessons written by people who make things, and a place to put up your own.',
+      steps: [
+        'Under Learn, open a lesson to read what is inside it. That part is free to read for everybody.',
+        'Press Buy to get the whole lesson. The price is on the button, in NovaCoins or in euros.',
+        'Under Teach, fill in a lesson of your own and press “Put it up”. Your lessons are listed below it, and you can change them or take them down.'
+      ],
+      tip: 'What you have bought stays in “Lessons you have”, also when the lesson is taken down later.'
+    },
+    'history.html': {
+      title: 'AI history',
+      what: 'The questions you asked the AI here, and what came back.',
+      steps: [
+        'Read down the page: the newest question is at the top, with where you asked it and when.',
+        'Each question keeps the start of its answer, so copy a long answer when you get it.',
+        'Nothing here yet? Ask something in NovaClip AI and come back.'
+      ],
+      tip: 'It is kept on this device only. Clearing your browser data clears it.'
+    },
+    'verify.html': {
+      title: 'Check a certificate',
+      what: 'Find out whether a NovaClip certificate is real.',
+      steps: [
+        'Find the number printed on the certificate.',
+        'Type it in the box, just as it is printed.',
+        'Press “Check it”. You see who it was given to, which certificate it is and the day it was given.',
+        'Compare that with the certificate in front of you. If they differ, it is not one of ours.'
+      ],
+      tip: 'The number is worked out from the name, the certificate and the date, so changing the name on a certificate breaks it.'
+    },
+    'report.html': {
+      title: 'Report something',
+      what: 'Tell us about a mistake, something broken or something that did not feel right. A person reads it.',
+      steps: [
+        'Choose what it is about.',
+        'Write what happened in your own words. Leave out full names and addresses.',
+        'If you want an answer, put in an email address. A parent’s is best.',
+        'Press “Send the report”.'
+      ],
+      tip: 'Never write a password, a recovery code or a PIN here. If somebody is in danger, call the number at the bottom of the page first.'
+    },
+    'gift.html': {
+      title: 'NovaGift',
+      what: 'A box of small things for one friend, sent as one link.',
+      steps: [
+        'Under “Add something to the box”, choose what goes in: a note, a doodle, a badge or some of your NovaCoins.',
+        'Write your friend’s name.',
+        'Press “Wrap it up”.',
+        'Press “Copy link” or Share, and send it to them.'
+      ],
+      tip: 'The whole box is inside the link, so send all of it. Half a link does not open.'
+    },
     'app.html': {
       title: 'Studio',
       what: 'The app shell that holds the creative pages together.',

@@ -488,7 +488,8 @@
     var p = place(), have = walkthrough(p);
     if (!window.ncGuide || !window.ncGuide.show) { open(); return; }   /* no guide file — the compact card still works */
     window.ncGuide.show(have || null);
-    if (have) return;
+    /* A page that is not read has nothing to write steps from: the general card. */
+    if (have || PEOPLE.test(window.ncPagePath ? window.ncPagePath() : location.pathname)) return;
     generate(p, function (g) {
       if (!g) return;
       try { window.ncGuide.render(g); } catch (e) {}
