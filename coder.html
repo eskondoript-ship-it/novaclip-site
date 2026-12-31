@@ -489,7 +489,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
 
   async function build() {
     const q = $('ask').value.trim();
-    if (!q) return;
+    if (!q || $('go').disabled) return;
     $('result').style.display = 'none';
 
     /* the half that cannot be argued with */
