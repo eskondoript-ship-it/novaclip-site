@@ -14,7 +14,9 @@ require('./social-help.cjs').run(async ({ r, call, user, page, say }) => {
     say(bare.test(t[1]) && grp.test(t[1]), lang + ': a reply in a group, when the server does not say what it answered', t[1]);
     say(grp.test(t[2]) && !re.test(t[2]) && !bare.test(t[2]), lang + ': a post in a group', t[2]);
     say(![t[3], t[4]].some((x) => re.test(x) || bare.test(x) || grp.test(x)), lang + ': control: a post on the wall is as it was', t[3] + t[4]);
-    say(await p.evaluate(() => document.documentElement.scrollWidth <= 360), lang + ': it fits 360'); await p.evaluate(() => document.querySelector('.tv-modrow').scrollIntoView()); await p.shot('mod-' + lang);
+    say(await p.evaluate(() => document.documentElement.scrollWidth <= 360), lang + ': it fits 360');
+    say(await p.evaluate(() => [...document.querySelectorAll('.tv-modrow')].every((x) => { const b = x.getBoundingClientRect(), l = x.querySelector('.l').getBoundingClientRect(); return l.width > 200 && [...x.querySelectorAll('button')].every((y) => y.getBoundingClientRect().right <= b.right); })), lang + ': on a phone the words have room and the buttons are inside the row');
+    await p.evaluate(() => document.querySelector('.tv-modrow').scrollIntoView()); await p.shot('mod-' + lang);
     await p.ctx.close();
   }
 });

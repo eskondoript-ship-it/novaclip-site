@@ -675,6 +675,8 @@
  "Help and rules": "Bantuan dan aturan",
  "Hex iris": "Iris heksagon",
  "Hide": "Sembunyikan",
+ "Dismiss": "Abaikan",
+ "Pause the author": "Jeda penulisnya",
  "Hide the sidebar": "Sembunyikan sidebar",
  "Highlight glow": "Cahaya sorotan",
  "Highlights bleed before the frame goes.": "Sorotan meluber sebelum frame hilang.",
