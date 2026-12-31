@@ -1156,12 +1156,13 @@
           (at - before.start < .05 || before.start + before.duration - at < .05)) {
         say('That is too close to the edge of the clip to cut.'); return;
       }
+      var was = {}; state().clips.forEach(function (x) { was[x.id] = 1; });
       var r = orig.apply(this, arguments);
       try {
         var s2 = state();
         if (!before || !(at > before.start + 1e-9 && at < before.start + before.duration - 1e-9)) return r;
         var second = null;
-        for (var i = 0; i < s2.clips.length; i++) { var x = s2.clips[i]; if (x.id === s2.selectedClipId && x.id !== id && x.trackId === before.trackId && Math.abs(x.start - at) < 1e-6) second = x; }
+        for (var i = 0; i < s2.clips.length; i++) { var x = s2.clips[i]; if (x.id === s2.selectedClipId && !was[x.id] && x.trackId === before.trackId) second = x; }
         if (!second) return r;
         var fades = before.transitionIn || before.transitionOut || before.fadeIn > 0 || before.fadeOut > 0;
         var entrance = before.kind === 'text' && before.text && before.text.animation && before.text.animation !== 'none';

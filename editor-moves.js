@@ -184,13 +184,16 @@
     var orig = st.splitClip;
     var fixed = function (id, at) {
       var before = (state().clips || []).filter(function (c) { return c.id === id; })[0];
+      /* The second half is the new clip that is selected now, not the one that
+         starts at the cut: closing the track up (editor-tidy.js) may have moved it. */
+      var was = {}; (state().clips || []).forEach(function (c) { was[c.id] = 1; });
       orig(id, at);
       if (!before) return;
       var r = rateOf(before), hasKeys = Object.keys(before.keyframes || {}).some(function (k) { return (before.keyframes[k] || []).length; });
       if (r === 1 && !hasKeys) return;
       var s2 = state(), cut = at - before.start;
       if (!(cut > 0 && cut < before.duration)) return;
-      var second = s2.clips.filter(function (c) { return c.id !== id && c.assetId === before.assetId && c.trackId === before.trackId && Math.abs(c.start - at) < 1e-6 && c.id === s2.selectedClipId; })[0];
+      var second = s2.clips.filter(function (c) { return c.id !== id && c.assetId === before.assetId && c.trackId === before.trackId && !was[c.id] && c.id === s2.selectedClipId; })[0];
       if (!second) return;
       store().setState({ clips: s2.clips.map(function (c) {
         if (c.id === id) { var a = clone(c); a.keyframes = sliceKeys(before.keyframes, 0, cut); return a; }
