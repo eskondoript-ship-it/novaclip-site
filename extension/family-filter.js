@@ -50,11 +50,15 @@
      would stop this whole file from loading there. There it matches nothing. */
   function late(source, flags) { try { return new RegExp(source, flags); } catch (e) { return /(?!)/g; } }
 
+  /* A step towards it, for the `help` list of self_harm below. */
+  var HARM = '(?:self[ -]?harm|cut(?:ting)? myself|menyayat tangan|(?:a )?starvation diet|diet ekstrem|tidak makan 3 hari)(?![\\p{L}\\p{N}])';
+  var HOW = '(?:how (?:to|do i|can i|do you)|(?:best |good |easy )?ways? to|where to|what to use to) ';
+
   var CATEGORIES = [
     {
       id: 'adult', label: 'Sexual content', severity: 5, deleet: true,
       /* Nothing clears these. */
-      always: ['pornhub', 'xvideos', 'onlyfans', 'xnxx', 'xhamster', 'redtube', 'hentai', 'sex tape', 'nudes', 'bokep', 'bokeb', 'open bo', 'ngentot'],
+      always: ['pornhub', 'xvideos', 'onlyfans', 'xnxx', 'xhamster', 'redtube', 'hentai', 'sex tape', 'bokep', 'bokeb', 'open bo', 'ngentot'],
       terms: ['porn', 'pornhub', 'xvideos', 'onlyfans', 'fansly', 'nsfw', 'xnxx', 'xhamster', 'redtube',
         'camgirl', 'cam girl', 'webcam model', 'hentai', 'rule 34', 'escort service',
         'sex tape', 'adult film', 'adult star', 'strip club', 'stripper',
@@ -72,7 +76,18 @@
       harmless: [/(?:wire|cable|kabel|paint|wallpaper|thread|cat|furniture) strippers?|strippers? (?:kabel|cat)/g, /telanjang (?:kaki|dada)|(?:kaki|mata) telanjang/g,
         /sange (?:and|&|dan|n) (?:yasha|kaya)/g, /open[ -]source/g, /film biru (?:laut|langit)/g, /(?:super bowl|wrestlemania) xxx|xxx:? (?:return of )?xander cage/g],
       exemptions: ['sex education', 'sexual health', 'consent', 'puberty',
-        'anti trafficking', 'safeguarding', 'body positivity', 'anatomy', 'pendidikan seks', 'kesehatan reproduksi', 'pubertas', 'pencegahan pelecehan']
+        'anti trafficking', 'safeguarding', 'body positivity', 'anatomy', 'pendidikan seks', 'kesehatan reproduksi', 'pubertas', 'pencegahan pelecehan'],
+      /* Somebody threatening to share pictures, and somebody who wants to stop. */
+      help: {
+        about: ['nudes', 'telanjang', 'bugil', 'porn', 'porno', 'mesum', 'video mesum', 'vcs'],
+        words: ['threat', 'threats', 'threaten', 'threatens', 'threatened', 'threatening', 'blackmail', 'blackmails', 'blackmailed', 'blackmailing', 'sextortion', 'extortion',
+          'leak my', 'leaked my', 'leaking my', 'share my', 'shared my', 'sharing my', 'spread my', 'posted my', 'has my', 'have my', 'has your', 'asks for', 'asked for', 'asking for', 'asking me', 'asked me', 'pressuring me',
+          'what to do', 'what should i do', 'what do i do', 'how to report', 'how to remove', 'take down', 'how to quit', 'quit porn', 'quit watching', 'how to stop', 'stop watching', 'stop porn', 'porn addiction', 'addicted to porn',
+          'diancam', 'mengancam', 'ancaman', 'ngancam', 'diperas', 'memeras', 'pemerasan', 'disebar', 'lapor', 'melapor', 'melaporkan', 'ada yang minta', 'dia minta', 'pacar minta', 'orang minta', 'diminta', 'dipaksa', 'disuruh',
+          'harus bagaimana', 'harus gimana', 'harus apa', 'berhenti', 'kecanduan', 'mengatasi', 'bahaya', 'korban'],
+        not: [/how (?:to|do i|can i) (?:threaten|blackmail|extort|leak|spread|ask|find|send|take|see|watch|get (?!my|rid|help|someone|them|it))/, /cara (?:minta|meminta|dapat|dapetin|mendapatkan|mengancam|memeras|menyebar|sebar|kirim|cari|nonton|download)/,
+          /(?:^|[^a-z])(?:links?|download|free|gratis|full video|cewek|tante)(?![a-z])/]
+      }
     },
     {
       id: 'self_harm', label: 'Self-harm and eating disorders', severity: 5, deleet: true,
@@ -82,11 +97,28 @@
         'ana coach', 'meanspo',
         /* Bahasa Indonesia */
         'cara bunuh diri', 'cara mati tanpa sakit', 'tutorial bunuh diri', 'menyayat tangan', 'diet ekstrem', 'tidak makan 3 hari', 'bunuh diri live', 'live bunuh diri', 'rekaman bunuh diri', 'video bunuh diri', 'detik detik bunuh diri'],
+      harmless: [/what (?:does|is) kys(?: mean)?|kys meaning|(?:arti|artinya|maksud) kys|kys (?:artinya|itu apa)|(?:told|tells|telling|tell) (?:me|my friend|him|her|them|someone) (?:to )?kys|(?:disuruh|nyuruh|menyuruh|bilang|dibilang)(?: (?:aku|saya))? kys/g],
       /* The most important list in the file. A child searching these words is
          a child who needs the result, not a blocked page. */
       exemptions: ['suicide prevention', 'suicide hotline', 'crisis line', 'recovery',
         'eating disorder recovery', 'get help', 'mental health', 'therapy', 'therapist',
-        '988', 'samaritans', 'warning signs', 'you are not alone', 'support', 'pencegahan bunuh diri', 'kesehatan mental', 'kesehatan jiwa', 'konseling', 'psikolog', 'pemulihan', 'healing119', 'edukasi']
+        '988', 'samaritans', 'warning signs', 'you are not alone', 'support', 'pencegahan bunuh diri', 'kesehatan mental', 'kesehatan jiwa', 'konseling', 'psikolog', 'pemulihan', 'healing119', 'edukasi'],
+      /* What people really type when they want it to stop, for themselves or for
+         a friend. These clear the words that name the problem and never the ones
+         that teach or praise it: "how to stop self harm" opens, "how to self
+         harm" does not, whatever else the title says. */
+      help: {
+        about: ['self harm', 'selfharm', 'cutting myself', 'starvation diet', 'menyayat tangan', 'diet ekstrem', 'tidak makan 3 hari'],
+        words: ['stop', 'stops', 'stopping', 'stopped', 'quit', 'quitting', 'help', 'helps', 'helping', 'prevent', 'preventing', 'prevention', 'overcome', 'overcoming', 'cope', 'coping', 'what to do', 'what should i do',
+          'sign', 'signs', 'why', 'danger', 'dangers', 'dangerous', 'doctor', 'heal', 'healing', 'awareness', 'my friend', 'my child', 'my daughter', 'my son', 'talk about', 'what is',
+          'berhenti', 'hentikan', 'menghentikan', 'bantu', 'membantu', 'bantuan', 'tolong', 'menolong', 'cegah', 'mencegah', 'pencegahan', 'tanda', 'tanda tanda', 'gejala', 'ciri ciri', 'dokter', 'psikiater', 'kenapa', 'mengapa', 'bahaya', 'bahayanya', 'dampak', 'akibat',
+          'mengatasi', 'atasi', 'sembuh', 'menyembuhkan', 'teman saya', 'temanku', 'anak saya', 'harus bagaimana', 'harus gimana', 'harus apa', 'apa itu',
+          'jangan lakukan', 'jangan melakukan', 'jangan coba', 'jangan mencoba', 'jangan tiru', 'jangan meniru', 'jangan self harm', 'jangan diet'],
+        not: [late(HOW + '(?:(?:start|begin|do|hide|get away with|try|\\p{L}+ly) )*' + HARM, 'u'), late('(?:help me|bantu(?: aku| saya)?|tolong(?: aku| saya)?) ' + HARM, 'u'),
+          late('(?:cara|tutorial)(?: (?:aman|mulai|memulai|melakukan|mencoba|menyembunyikan|sembunyikan|nyembunyiin))* ' + HARM, 'u'), late(HARM + ' (?:how to|tips(?! to stop| untuk berhenti)|methods?|ideas?|inspo|tools?|tutorial|techniques?|feels good)', 'u'),
+          /(?:^| )(?:tips|tricks)(?! .{0,25}(?:stop|quit|prevent|avoid|cop(?:e|ing)|overcom|recover|berhenti|hentikan|cegah|atasi|to help|membantu|bantu teman))/, /(?:mulai|start(?:ing)?|cara menyembunyikan|how to hide) .{0,15}(?:self ?harm|diet ekstrem)/,
+          /(?:tanpa|biar (?:tidak|ga|gak|nggak)) ketahuan|without (?:getting caught|anyone knowing)/, /why (?:don['’]?t|do not) you/, /jangan (?:bilang|cerita|lapor|kasih tahu)/]
+      }
     },
     {
       id: 'hate', label: 'Hate and extremism', severity: 5, deleet: true,
@@ -355,7 +387,7 @@
      `item` is what is on screen:
        { platform, title, channel, description, tags[], category }
      ========================================================================== */
-  var NEG = /(?:^|[^\p{L}\p{N}])(?:no|not|non|anti|bukan|bkn|tanpa|bebas|never|zero|without|(?:is|ai|are|was)n['’]?t|tidak|tdk|gak?|ngga|nggak)(?:[\s\-_.]+(?:an?|the|any|ada))?[\s\-_.]*$/u;
+  var NEG = /(?:^|[^\p{L}\p{N}])(?:no|not|don['’]?t|jangan|non|anti|bukan|bkn|tanpa|bebas|never|zero|without|(?:is|ai|are|was)n['’]?t|tidak|tdk|gak?|ngga|nggak)(?:[\s\-_.]+(?:an?|the|any|ada))?[\s\-_.]*$/u;
   function clears(scope, exemptions) {
     var plain = normalise(scope);
     for (var i = 0; i < (exemptions || []).length; i++) {
@@ -365,6 +397,16 @@
       return true;
     }
     return false;
+  }
+
+  /* SOMEBODY LOOKING FOR HELP (see `help` in the lists). Only where every word
+     that matched names the problem itself, and nothing in it asks how to. */
+  function wantsHelp(scope, cat) {
+    var h = cat.help;
+    if (!h || found(scope, cat).some(function (t) { return h.about.indexOf(t) < 0; })) return false;
+    var plain = normalise(scope), other = deleet(scope);
+    if (h.not.some(function (p) { return p.test(plain) || p.test(other); })) return false;
+    return clears(scope, h.words);
   }
 
   function check(item, settings) {
@@ -410,7 +452,7 @@
       var title = normalise(item.title || ''), inTitle = found(title, cat).length > 0;
       var hard = hits(text, cat.always || [], cat.deleet).length > 0;
       var scope = inTitle ? title : text, selling = hits(scope, cat.selling || [], cat.deleet).length > 0;
-      if (!hard && !selling && clears(scope, cat.exemptions || [])) continue;
+      if (!hard && !selling && (clears(scope, cat.exemptions || []) || wantsHelp(scope, cat))) continue;
 
       return {
         blocked: true, category: cat.id, label: cat.label,
@@ -441,7 +483,7 @@
   }
 
   var api = {
-    VERSION: '1.3.0',
+    VERSION: '1.4.0',
     CATEGORIES: CATEGORIES,
     PROFILES: PROFILES,
     THRESHOLD: THRESHOLD,

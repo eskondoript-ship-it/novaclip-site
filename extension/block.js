@@ -389,11 +389,25 @@
         '<div class="ncfs-mark">NovaClip</div>' +
         '<h1>' + esc(say('Blocked')) + '</h1>' +
         '<p>' + esc(parts[0]) + '<b>' + esc(say(why)) + '</b>' + esc(parts[1] || '') + '</p>' +
+        helpFor(v.category, say) +
         '<p class="ncfs-small">' + esc(say('A parent can change this in the NovaClip Family Dashboard.')) + '</p>' +
         '<button class="ncfs-back">' + esc(say('Go back')) + '</button>' +
       '</div>';
     card.querySelector('.ncfs-back').addEventListener('click', function () { history.length > 1 ? history.back() : (location.href = 'about:blank'); });
     if (!card.isConnected) document.documentElement.appendChild(card);
+  }
+
+  /* A closed door is the wrong answer to somebody who is hurting, so on these two
+     covers there is always somebody to call. The numbers are the ones the site
+     gives (socials.html, Safe harbour). */
+  function helpFor(category, say) {
+    var on = category === 'self_harm' ? say('You are not alone') : category === 'adult' ? say('Is somebody threatening you, or asking for pictures?') : '';
+    if (!on) return '';
+    return '<div class="ncfs-help"><h2>' + esc(on) + '</h2>' +
+      '<p>' + esc(category === 'adult' ? say('It is not your fault. Do not send anything more, keep the messages, and tell an adult you trust today.')
+        : say('If you or a friend is hurting, tell an adult you trust today. These are free, and people answer:')) + '</p>' +
+      '<p><b>Indonesia:</b> ' + esc(say('119, then extension 8 (Healing119). In danger now: 112.')) + '<br><b>Portugal:</b> ' + esc(say('1411, day or night. In danger now: 112.')) + '</p>' +
+      '<a href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">' + esc(say('Find a free helpline in any country')) + '</a></div>';
   }
 
   function uncover() {

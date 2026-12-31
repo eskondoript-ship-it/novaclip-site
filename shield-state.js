@@ -18,7 +18,7 @@
 (function () {
   /* The version in extension/manifest.json. A shield installed from a folder
      never updates by itself, so the page has to say when there is a newer one. */
-  var NOW = '1.3.0';
+  var NOW = '1.4.0';
   function older(v) {
     var a = String(v || '0').split('.'), b = NOW.split('.');
     for (var i = 0; i < 3; i++) { var d = (parseInt(a[i], 10) || 0) - (parseInt(b[i], 10) || 0); if (d) return d < 0; }
