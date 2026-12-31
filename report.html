@@ -191,7 +191,7 @@ var NC_REPORT_TO = 'novacliptools@gmail.com';
       body: JSON.stringify({ about: kind, text: detail, reply: reply, page: from }) }).then(function (r) {
       tell('Sent. Thank you for telling us.' + (reply ? ' We will answer at ' + reply + '.' : ''));
       $('detail').value = ''; count();
-      if (r.care && window.ncCareShow) ncCareShow(r.care.lang, r.care.text);
+      if (r.care && window.ncCareShow) ncCareShow(r.care.lang, r.care.text, r.care.about);
     }).catch(function (e) {
       tell(e.status && e.status < 500 ? (e.message + (e.detail ? ': ' + e.detail : '') + '.')
         : 'It could not be sent just now. Your text is still here: try again in a minute, or email ' + NC_REPORT_TO + '.', true);

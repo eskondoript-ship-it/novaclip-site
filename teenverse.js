@@ -710,7 +710,7 @@
     });
   }
 
-  var KINDS = { appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED', lesson: 'LESSON', request: 'FRIEND REQUEST' };
+  var KINDS = { appeal: 'APPEAL', held: 'HELD by the AI check', stopped: 'STOPPED', danger: 'READ THIS FIRST', lesson: 'LESSON', request: 'FRIEND REQUEST' };
   function renderMod(zone, out) {
     var open = (out.queue || []).filter(function (r) { return r.state === 'open'; });
     zone.innerHTML =
@@ -723,11 +723,12 @@
                 var hidden = r.kind === 'lesson' ? r.state === 'hidden' : (out.hidden || []).indexOf(r.postId) >= 0;
                 return "<div class='tv-modrow" + (r.count > 2 ? ' hot' : '') +
                   (r.state !== 'open' ? ' done' : '') + "'>" +
-                  "<div class='l'><b>" + esc(KINDS[r.kind] ? KINDS[r.kind] + ' \u00b7 ' : '') + esc(r.reason) +
+                  "<div class='l'><b>" + esc(KINDS[r.kind] ? KINDS[r.kind] + ' \u00b7 ' : '') + (r.kind === 'danger' ? L('Somebody may be in danger', 'Seseorang mungkin dalam bahaya') : esc(r.reason)) +
                     (r.count > 1 ? " <span class='tv-count'>×" + r.count + '</span>' : '') + '</b>' +
                     (r.note ? '<p>' + esc(r.note) + '</p>' : '') +
                     (r.text ? "<p style='white-space:pre-wrap'>\u201C" + esc(r.text) + '\u201D' + (r.name ? ' \u2014 ' + esc(r.name) : '') + '</p>' : '') +
                     (r.seen ? "<p class='none' style='white-space:pre-wrap'>" + L('Stopped because of how it reads after what they wrote before:', 'Ditahan karena terbaca begini setelah pesan mereka sebelumnya:') + ' \u201C' + esc(r.seen) + '\u201D</p>' : '') +
+                    (r.kind === 'danger' && r.state === 'open' ? "<p class='none'>" + L('It was not posted. They saw the numbers to call and were told a moderator reads this. If it is serious, call the child helpline or the police and say what is written here.', 'Ini tidak diposting. Penulisnya melihat nomor bantuan dan diberi tahu bahwa moderator membaca ini. Kalau serius, telepon SAPA 129 atau polisi dan sampaikan apa yang tertulis di sini.') + '</p>' : '') +
                     (r.paused ? "<p class='none'>" + L('This was the third time, so posting is paused for them.', 'Ini yang ketiga kali, jadi mereka tidak bisa posting untuk sementara.') + '</p>' : '') +
                     "<span class='id'>" + esc(r.postId) + ' · ' + ago(r.at) +
                     (r.state !== 'open' ? ' · ' + esc(r.state) : '') + '</span></div>' +
@@ -738,9 +739,9 @@
                       (hidden ? 'unhide' : 'hide') + "' data-id='" + esc(r.postId) + "'>" +
                       (hidden ? I.eye : I.eyeoff) + '<span>' + (r.kind === 'lesson' ? (hidden ? 'Put it back' : 'Take it down') : hidden ? 'Unhide' : 'Hide') + '</span></button>') +
                     "<button class='tv-btn tv-btn-ghost tv-btn-sm' type='button' data-act='dismiss' " +
-                      "data-id='" + esc(r.postId) + "'><span>Dismiss</span></button>" +
-                    "<button class='tv-btn tv-btn-danger tv-btn-sm' type='button' data-act='suspend' " +
-                      "data-id='" + esc(r.postId) + "'><span>Pause the author</span></button>" +
+                      "data-id='" + esc(r.postId) + "'><span>" + (r.kind === 'danger' ? L('I have dealt with it', 'Sudah saya tangani') : 'Dismiss') + "</span></button>" +
+                    (r.kind === 'danger' ? '' : "<button class='tv-btn tv-btn-danger tv-btn-sm' type='button' data-act='suspend' " +
+                      "data-id='" + esc(r.postId) + "'><span>Pause the author</span></button>") +
                   '</div></div>';
               }).join('')
             : "<p class='none'>Nothing reported. That is the good outcome.</p>") +
@@ -846,6 +847,8 @@
       api('/post', { key: myKey(), code: myCode(), name: myName(),
                      text: (title ? title + '\n\n' : '') + text, channel: ch, tags: tags })
         .then(function (r) {
+          /* Not left in the box: the next person to open this phone may be the one it is about. */
+          if (r.about === 'hurt') emptyPost();
           if (window.ncNotPosted && ncNotPosted(r)) return;
           if (r.error) return toast(whyOf(r), 'error');
           toast('Posted.', 'success');
@@ -1094,6 +1097,7 @@
     api('/post/reply', { key: myKey(), code: myCode(), name: myName(), room: 'main', id: id, text: text })
       .then(function (r) {
         if (btn) btn.disabled = false;
+        if (r.about === 'hurt') { S_.drafts[id] = ''; render(); }
         if (window.ncNotPosted && ncNotPosted(r)) return;
         /* The post went while the reply was being written: show what is there now. */
         if (r.error) { toast(whyOf(r), 'error'); if (/not there/.test(r.error)) load(); return; }

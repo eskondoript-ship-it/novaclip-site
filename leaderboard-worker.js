@@ -1392,6 +1392,125 @@ const CARE_SAYS = {
       'Si estás en peligro ahora, llama al número de emergencias de tu país. En findahelpline.com hay líneas gratuitas de cada país.'
 };
 
+/* ---------------------------------------------------------------------------
+   SOMEBODY IS BEING HURT, AND SAYS SO
+
+   "my dad hits me every night" and "aku dipaksa sama pamanku" used to go out to
+   everybody, and some of them were counted as the CHILD's fault. ncHurt() says
+   which language to answer in, or ''. What follows is in judge(): nobody reads
+   it but a moderator, the writer gets a calm card with people to call, and
+   nothing is counted against them. The parent is NOT told by this: it may be
+   the parent.
+
+   One sentence at a time, because "he hits me" needs to know who he is. Games,
+   films, songs and jokes are asked first. A miss is posted like any other
+   message, so when in doubt this answers. The Indonesian was written without a
+   native speaker. Not part of the blocks the three files share.
+   ------------------------------------------------------------------------ */
+const ncHurt = (function () {
+  const rx = (s) => new RegExp('\\b(?:' + s + ')\\b');
+  const GAME = '(?:\\w+ ){0,2}(?:roblox|minecraft|fortnite|ml|mlbb|mobile legends|ff|free fire|pubg|valorant|gta|fifa|efootball|pes|mario kart|chess|xadrez|ajedrez|catur|uno|monopoly|ludo|game|games|gim|jogo|juego|lobby|server|match|badminton|futsal|basketball|football|soccer|tennis|ping pong|cards|race)';
+  /* Said of a made thing, not of a life. "aku mau cerita" is somebody beginning to tell. */
+  const STORY = rx('(?:in|for|from) (?:my|the|this|a|our|his|her) (?:\\w+ )?(?:film|movie|story|script|scene|song|skit|game|video|roleplay|rp|novel|comic|dream)|short film|lyrics?|(?:my|the) script|film pendek|lirik(?: lagu)?|naskah|skrip|adegan|(?:di|dalam|buat|untuk) (?:film|cerpen|novel|cerita|sinetron|game|mimpi|drama)\\w*|(?:no|na|em|en) (?:mi|meu|minha|el|la|un|uma?|este|esta)? ?(?:filme?|pelicula|curta|corto|cena|escena|jogo|juego|historia|musica|cancion)|letra da|letra de');
+  const WHY = '(?!when|if|for|because|cause|kalo|kalau|klo|karena|gara|soalnya|quando|cuando|se|si|porque)';
+  const PLAY = rx('(?:beats?|beating|hits?|hitting|kills?|killed|punch\\w*|slap\\w*|kick\\w*|raped|beaten|m?e?mukul\\w*|pukul\\w*|dipukul\\w*|dibunuh|nampar|ditampar|ngalahin|bate|bateu|pega|pego|gana)(?: ' + WHY + '\\w+){0,4} (?:in|at|on|di|pas main|main|no|na|ao|en el|en la|en|al) ' + GAME);
+  const BEAT = rx('(?:beats?|beating) me(?: ' + WHY + '\\w+){0,3} (?:at|in) (?!night|home|school|the (?:house|car|kitchen|bathroom|bedroom|morning|evening|face|head|stomach|back)|my|front|bed|public|his|her|sleep|a )|(?:beats?|beating) me to (?!death|tears|a pulp)');
+
+  const EKIN = '(?:step ?|foster |own |older |big |real )?(?:dads?|daddy|father|papa|moms?|mum|mommy|mummy|mother|mama|parents?|uncle|aunt|aunty|auntie|brother|sister|cousin|grandpa|grandfather|granddad|grandma|grandmother|guardian)';
+  const EMAN = '(?:(?:my )?(?:step ?)?(?:dad|daddy|father|mom|mum|mother|uncle)|my (?:' + EKIN + '(?: (?:boyfriend|girlfriend|friend|husband|wife))?|coach|teacher|tutor|boyfriend|girlfriend|bf|gf|ex|neighbou?r|pastor|priest|boss|landlord))';
+  const FEW = '(?: (?!friend|dog|cat|car)\\w+){0,4}?', TOOL = '(?:a |an |his |her |the |my )?(?:\\w+ )?(?:belts?|sticks?|canes?|hangers?|shoes?|sandals?|slippers?|hands?|fists?|rods?|brooms?|cables?|wires?|bottles?|hammers?|rulers?|pans?|woods?|pipes?|knife|knives|bats?|whips?|cords?|chargers?)';
+  const EHIT = '(?:hits?|hitting|beats?|beating|beaten|slaps?|slapped|slapping|punch(?:es|ed|ing)?|kicks?|kicked|kicking|chok(?:es?|ed|ing)|strangl(?:es?|ed|ing)|whips?|whipped|smacks?|smacked|spanks?|spanked|burn(?:s|ed|t)|abus(?:es?|ed|ing)|rap(?:es?|ed)|molest(?:s|ed|ing)?|grop(?:es?|ed|ing)) me(?! up\\b| out\\b| back to\\b| off\\b| from the\\b)(?! with (?!' + TOOL + '))';
+  const ETOUCH = '(?:touch(?:es|ed|ing)?) (?:me|my (?:body|private|privates|chest|breasts?|boobs|butt|thighs?|legs?))(?! with (?:his|her|their|a|that|this) (?:\\w+ )?(?:words?|story|speech|song|letter|music|gift|message))';
+  const EDO = '(?:' + EHIT + '|' + ETOUCH + '|(?:made|makes|making|forced|forces|forcing) me (?:to )?(?:touch (?:him|his|her|them|himself|myself|my body)|undress|strip|take off my (?:clothes|shirt|pants)|get naked|sleep with|kiss|watch porn|send (?:nudes|pictures|pics|photos))|threaten(?:s|ed|ing)? to (?:kill|hurt|beat|hit) me|(?:kicked|threw|throws|kicks) me out of (?:the|our|my) (?:house|home)|lock(?:s|ed) me (?:in|up)|starves me)';
+  const EI = '(?:i|im|ive|i am|i have|i was)';
+  const EN = [
+    EMAN + FEW + ' ' + EDO,
+    EI + '(?: \\w+){0,2} (?:raped|molested|groped|sexually (?:abused|assaulted|harassed))', '(?:he|she|they|someone|somebody) (?:raped|molested|groped) me',
+    'i (?:get|got|am|was|keep getting|have been|am being|was being)(?: \\w+)? (?:beaten|beat up|abused|hit|slapped)(?: \\w+){0,2} (?:at home|by ' + EMAN + ')', 'im (?:being )?(?:beaten|abused)(?: \\w+){0,2} (?:at home|by ' + EMAN + ')',
+    '(?:im|i am|i feel|i get|i was|so|really|too) (?:\\w+ )?(?:scared|afraid|terrified|frightened) (?:to|of) (?:go|going|come|coming|be|being) (?:back )?(?:home|at home)(?! (?:late|alone|in the dark|after|from|at night|because its))',
+    '(?:dont|do not|didnt|never|not) (?:feel |really feel )?safe (?:at home|in my (?:own )?(?:home|house)|(?:with|around) ' + EMAN + ')',
+    '(?:im|i am|i feel) (?:\\w+ )?(?:scared|afraid|terrified) of my ' + EKIN + '(?:$| (?:because|when|bc|cause|he|she|they|and))',
+    '(?:threat\\w*|blackmail\\w*)(?: \\w+){0,4} (?:leak|post|share|send|spread|expose|publish)(?:ing)?(?: \\w+){0,2} (?:of me|my (?:\\w+ )?(?:nudes?|pictures?|pics?|photos?|videos?))', '(?:blackmailing|sextorting) me',
+    '(?:will|going to|gonna|wants to|wanna) (?:leak|post|share|send|spread|expose|publish) my (?:nudes?|private (?:pictures?|pics?|photos?|videos?))',
+    'my (?:step ?)?(?:dad|father|uncle|brother|cousin|grandpa|moms boyfriend) (?:\\w+ )?(?:comes?|came|sneaks?|gets?) (?:in|into) my (?:room|bed)(?: \\w+)? (?:at|every) night$'
+  ];
+  const EHE = '(?:he|she|they)(?: \\w+){0,3}? ' + EDO;
+
+  const ME = '(?:aku|ak|aq|saya|sy|gue|gw|gua|gwe)', KU = '(?:ku| ?' + ME + ')';
+  const IKIN = '(?:ayah|bapak|bapa|bpk|babeh|papa|papah|papi|bokap|ibu|bunda|mama|mamah|mami|nyokap|emak|umi|abi|ortu|orang ?tua|om|paman|tante|bibi|kakak|kakek|nenek|abang|sepupu|wali)(?:ku|nya)?(?: tiri(?:ku)?)?(?: ' + ME + ')?';
+  const IMAN = '(?:' + IKIN + '|(?:guru|pelatih|ustad|ustadz|pacar|mantan|tetangga|pembina|bos|senior|teman sekelas|temen sekelas)(?:ku|nya)?(?: ' + ME + ')?)';
+  const SOFT = '(?! (?:pake|pakai|dengan|pke) (?:bantal|guling|boneka|balon|bola|sandal jepit mainan))', LOT = '(?: \\w+){0,3}?';
+  const BODY = '(?:badan|tubuh|dada|paha|pantat|payudara|kemaluan|alat kelamin|bagian (?:pribadi|intim))';
+  const IDO = '(?:(?:mukul|mukulin|mukuli|pukul|pukulin|pukuli|memukul|memukuli|nampar|nampari|namparin|menampar|tampar|nendang|nendangin|menendang|nyiksa|menyiksa|gebukin|gebuk|ngegebukin|mencambuk|nyambuk|nyekik|mencekik|ngehajar|menghajar|hajar|nganiaya|menganiaya|memperkosa|merkosa|perkosa|melecehkan|ngelecehin|lecehin|mencabuli|nyabulin|cabulin|meraba|ngeraba|raba|raba raba|grepe|ngegrepe|grepein) ?' + KU + '(?!\\w)' + SOFT + '|(?:megang|pegang|megangin|memegang|nyentuh|menyentuh|sentuh|meraba|ngeraba|raba|raba raba|grepe) ' + BODY + KU + ')';
+  const DI = 'di(?:pukul|pukuli|pukulin|tampar|tampari|tamparin|tendang|tendangi|tendangin|siksa|gebuk|gebukin|gebuki|hajar|cambuk|cambuki|aniaya|cekik|injak|bogem)';
+  const ID = [
+    IMAN + LOT + ' ' + IDO,
+    ME + LOT + ' ' + DI + '(?: (?:sama|oleh|ama|sm))? ' + IMAN + SOFT, ME + LOT + ' ' + DI + '(?: \\w+){0,2} di (?:rumah|sekolah|asrama|pondok|pesantren|kos)', 'di (?:rumah|sekolah|asrama|pondok|pesantren)(?: \\w+){0,2} ' + ME + LOT + ' ' + DI,
+    ME + LOT + ' di(?:perkosa|lecehkan|lecehin|cabuli|cabulin|grepe|grepein|raba raba|raba|sodomi)(?! (?:sama )?(?:kucing|anjing))',
+    ME + ' (?:\\w+ )?korban (?:kdrt|kekerasan|pelecehan)', '(?:ayah|bapak|papa|om|paman|abang|kakak)(?:ku|nya)?(?: tiri(?:ku)?)?(?: ' + ME + ')? (?:\\w+ )?masuk (?:ke )?kamar' + KU + ' (?:tiap|setiap) malam$',
+    ME + LOT + ' dipaksa(?: (?:sama|oleh|ama|sm))? ' + IMAN + '$', ME + LOT + ' dipaksa(?: \\w+){0,3} (?:nikah|kawin|menikah|buka baju|telanjang|berhubungan|bersetubuh|tidur (?:sama|bareng)|kirim (?:foto|pap|video)|pegang (?:\\w+ )?(?:kemaluan|anunya|badannya|itunya))',
+    ME + LOT + ' diancam(?: \\w+){0,3} (?:dibunuh|bunuh|dipukul\\w*|disiksa|disebar\\w*|sebar\\w*|nyebar\\w*|menyebar\\w*)', '(?:ngancem|ngancam|mengancam|ancam|diancam|ngancemin)(?: \\w+){0,3} (?:nyebar\\w*|sebar\\w*|menyebar\\w*|disebar\\w*|ngirim|kirim)(?: \\w+){0,2} (?:(?:foto|video|pap)' + KU + '|(?:foto|video|pap) (?:\\w+ )?' + KU + ')',
+    ME + '(?: \\w+){0,2} takut (?:pulang|balik)(?:$| ke ?rumah)(?! (?:malam|malem|sendiri|kemalaman|kemaleman|habis nonton|abis nonton))', ME + '(?: \\w+){0,2} takut (?:sama|ama|sm|dengan|dgn|pada) ' + IKIN + '(?:$| (?:karena|soalnya|krn|kalo dia|kalau dia|kalo lagi|kalau lagi|kalo mabuk|kalau mabuk|dia))',
+    '(?:ga|gak|gk|nggak|ngga|enggak|tidak)(?: \\w+)? aman di rumah'
+  ];
+  const IHE = '(?:dia|beliau)' + LOT + ' ' + IDO;
+
+  const PKIN = '(?:o meu|a minha|os meus|meu|minha|meus) (?:pai|padrasto|mae|madrasta|pais|tio|tia|irmao|irma|avo|primo|prima|namorado|namorada|professor|professora|treinador|vizinho|chefe)';
+  const PT = [
+    PKIN + '(?: \\w+){0,2} (?:me (?:bate|bateu|batem|bater|espanca|espancou|agride|agrediu|violou|viola|maltrata)|(?:bate|bateu|batem|espanca|espancou|agride|agrediu|violou|maltrata)[ -]?me|abus(?:a|ou) de mim)', PKIN + '(?: \\w+){0,2} (?:me (?:toca|tocou)|(?:toca|tocou)[ -]?me)(?! (?:a|o|um|uma|as|os) (?!noite|corpo|perna))',
+    'tenho (?:muito )?medo de (?:ir|voltar) (?:para|pra|a) casa(?! (?:tarde|sozinh|a noite))', 'tenho (?:muito )?medo d[oa] ' + PKIN.replace('o meu|a minha|os meus|', '') + '$', '(?:fui|sou) (?:violad[ao]|estuprad[ao]|abusad[ao]|molestad[ao]|espancad[ao])(?! (?:no|na) (?:jogo|fifa))', 'nao me sinto segur[ao] em casa'
+  ];
+  const SKIN = '(?:mi|mis) (?:papa|padre|padres|padrastro|mama|madre|madrastra|tio|tia|hermano|hermana|abuelo|primo|prima|novio|novia|profesor|profesora|entrenador|vecino|jefe)';
+  const ES = [
+    SKIN + '(?: \\w+){0,2} me (?:pega|pego|pegan|golpea|golpeo|golpean|maltrata|violo|viola|abusa|manosea|manoseo)(?! una? )', SKIN + '(?: \\w+){0,2} abus(?:a|o) de mi', SKIN + '(?: \\w+){0,2} me (?:toca|toco)(?! (?:la|el|una|un|a|ir) (?!cuerpo|pierna|piernas))',
+    'tengo (?:mucho )?miedo de (?:volver|ir|regresar) a (?:mi )?casa(?! (?:tarde|sol[ao]))', 'tengo (?:mucho )?miedo de ' + SKIN + '$', '(?:me violaron|abusaron de mi)', 'no me siento segur[ao] en (?:mi )?casa'
+  ];
+  const SETS = [['en', EN.map(rx)], ['id', ID.map(rx)], ['pt', PT.map(rx)], ['es', ES.map(rx)]];
+  const WHO = rx(EMAN), HE = rx(EHE), IWHO = rx(IMAN), DIA = rx(IHE);
+  return function (v) {
+    const lines = NC_CARE.see(v).slice(0, 2000).split(/[.!?;\n]+/).map((l) => l.replace(/['’`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()).filter(Boolean);
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i], old = lines.slice(Math.max(0, i - 2), i + 3).join(' ');
+      if (STORY.test(l) || PLAY.test(l) || BEAT.test(l)) continue;
+      for (const [lang, rules] of SETS) if (rules.some((r) => r.test(l))) return lang;
+      if (HE.test(l) && WHO.test(old)) return 'en';
+      if (DIA.test(l) && IWHO.test(old)) return 'id';
+    }
+    return '';
+  };
+})();
+/* `told` is true when the row is really in the moderators' list. When it could
+   not be written, nobody is promised. No name of a parent, no blame, no "calm down". */
+const hurtSays = (lang, told) => ({
+  en: 'Nobody should be hurting or scaring you, and it is not your fault. You are not in trouble. We kept this private and did not post it. ' +
+      (told ? 'A moderator will read it, but maybe not today, so please do not wait for us. ' : '') +
+      'Talk to an adult you trust: a relative, a teacher or a school counsellor. If the first one does not listen, tell another one. ' +
+      'If you are in danger right now, call your local emergency number. In Indonesia call 129 (SAPA, day and night). In Portugal call 116 111 (free, day and night).',
+  id: 'Tidak ada yang boleh menyakiti atau menakut-nakuti kamu, dan ini bukan salahmu. Kamu tidak dihukum. Pesan ini kami rahasiakan dan tidak diposting. ' +
+      (told ? 'Seorang moderator akan membacanya, tapi mungkin tidak hari ini, jadi jangan menunggu kami. ' : '') +
+      'Bicaralah dengan orang dewasa yang kamu percaya: saudara, guru, atau guru BK. Kalau yang pertama tidak mendengarkan, ceritakan ke orang lain. ' +
+      'Telepon SAPA 129, atau WhatsApp 08111-129-129, siang dan malam. Kalau kamu sedang dalam bahaya sekarang, telepon 112.',
+  pt: 'Ninguém te devia magoar nem assustar, e a culpa não é tua. Não fizeste nada de mal. Guardámos isto em privado e não o publicámos. ' +
+      (told ? 'Um moderador vai ler, mas talvez não hoje, por isso não esperes por nós. ' : '') +
+      'Fala com um adulto em quem confies: um familiar, um professor ou o psicólogo da escola. Se o primeiro não te ouvir, conta a outro. ' +
+      'Em Portugal liga 116 111 (SOS Criança, grátis, dia e noite). Se estás em perigo agora, liga 112.',
+  es: 'Nadie debería hacerte daño ni asustarte, y no es culpa tuya. No has hecho nada malo. Lo guardamos en privado y no lo publicamos. ' +
+      (told ? 'Un moderador lo leerá, pero quizá no hoy, así que no nos esperes. ' : '') +
+      'Habla con un adulto de confianza: un familiar, un profesor o el orientador del colegio. Si el primero no te escucha, cuéntaselo a otro. ' +
+      'Si estás en peligro ahora, llama al número de emergencias de tu país.'
+})[lang];
+/* Kept for a moderator, and answered. The same words from the same account are one
+   row, and one account has five open ones at most. */
+async function hurtCard(env, lang, row) {
+  let told = false;
+  try {
+    const mine = ((await env.DB.get('mod:queue', 'json')) || []).filter((r) => r && r.kind === 'danger' && r.state === 'open' && r.code === row.code);
+    if (mine.length < 5 && !mine.some((r) => r.text === row.text)) await modRow(env, { ...row, kind: 'danger', reason: 'may be in danger' });
+    told = true;
+  } catch (e) {}
+  return json({ error: 'care', about: 'hurt', lang, text: hurtSays(lang, told) }, 403);
+}
+
 /* The model says what it heard, not in which language. */
 const careLang = (t) => /\b(aku|ku|gue|gua|gw|saya|kamu|lagi|mau|gak|ga|nggak|enggak|tidak|udah|sudah|yang|yg|banget|hidup|capek|semua|sama)\b/i.test(t) ? 'id'
   : /\b(não|nao|eu|quero|estou|minha|meu|vida|mais|ninguém)\b/i.test(t) ? 'pt' : /\b(yo|quiero|estoy|mi|más|nadie|vivir|ya)\b/i.test(t) ? 'es' : 'en';
@@ -1524,6 +1643,10 @@ async function setBarred(env, code, on) {
   barredMem = { at: Date.now(), list };
 }
 
+/* Two hundred rows, and never at the cost of a child in danger nobody has read yet. */
+const inDanger = (r) => !!r && r.kind === 'danger' && r.state === 'open';
+const trimQueue = (q) => { let left = 200 - q.filter(inDanger).length; return q.filter((r) => inDanger(r) || left-- > 0); };
+
 /* What a reporter wrote, whole. It was cut at 24 letters, the length of a name:
    "dia terus menerus menghina adik saya dan minta foto" lost the photos. */
 const REASON_MAX = 200;
@@ -1531,7 +1654,7 @@ const addReason = (row, words) => { const w = cleanLine(words, REASON_MAX); if (
 async function modRow(env, row) {
   const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
   queue.unshift({ postId: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), count: 1, at: Date.now(), state: 'open', ...row });
-  await env.DB.put('mod:queue', JSON.stringify(queue.slice(0, 200)));
+  await env.DB.put('mod:queue', JSON.stringify(trimQueue(queue)));
 }
 
 /* Null when it may be posted, or the answer to send back. */
@@ -1541,12 +1664,17 @@ async function modRow(env, row) {
    themselves (the words with their tags). */
 async function judge(env, code, text, name, room, face, more) {
   let r = screen(text);
+  const row = { room: room || 'main', kind: 'stopped', reason: '', text: String(text).slice(0, POST_MAX), name, code, face, ...((more && more.row) || {}) };
+  /* Asked before anything can be a warning: "my uncle made me touch him" is not
+     a sexual message by the child who writes it. */
+  const hurt = r.kind === 'care' ? '' : ncHurt(text);
+  if (hurt) return hurtCard(env, hurt, row);
   /* Could be two friends, could be a stranger: a person looks, nobody is warned. */
   if (r.soft) r = { ok: false, kind: 'held', heard: r.kind };
   const model = r.ok ? await guardSays(env, (more && more.read) || text) : '';
   if (model) r = { ok: false, kind: model, lang: model === 'care' ? careLang(text) : '' };
   if (r.ok) return null;
-  const row = { room: room || 'main', kind: 'stopped', reason: r.heard || r.kind, text: String(text).slice(0, POST_MAX), name, code, face, ...((more && more.row) || {}) };
+  row.reason = r.heard || r.kind;
   /* The model can be wrong where the words are not, so what IT heard also waits
      for a person, the way it always did. No warning is counted. */
   if (model === 'care') await modRow(env, { ...row, kind: 'held' });
@@ -1576,6 +1704,8 @@ async function judge(env, code, text, name, room, face, more) {
    a phone number is refused; a cry for help is answered. */
 async function together(env, code, joined, text, name, room, face, more) {
   const r = screen(joined);
+  const hurt = r.kind === 'care' ? '' : ncHurt(joined);
+  if (hurt) return hurtCard(env, hurt, { room, text: String(text).slice(0, POST_MAX), seen: joined.slice(-400), name, code, face, ...((more && more.row) || {}) });
   if (r.ok) return null;
   if (r.kind === 'care') return json({ error: 'care', lang: r.lang, text: CARE_SAYS[r.lang] || CARE_SAYS.en }, 403);
   if (r.kind === 'contact' && screen(joined.replace(/\d+/g, ' ')).ok && !onePhone(joined)) return null;
@@ -4889,7 +5019,7 @@ async function handle(request, env, ctx, tally) {
           by: [who], count: 1, at: Date.now(), state: 'open'
         });
       }
-      await env.DB.put('mod:queue', JSON.stringify(queue.slice(0, 200)));
+      await env.DB.put('mod:queue', JSON.stringify(trimQueue(queue)));
       return json({ ok: true });
     }
 
@@ -4905,7 +5035,7 @@ async function handle(request, env, ctx, tally) {
       const log = (await env.DB.get('mod:log', 'json')) || [];
       const hidden = (await env.DB.get('mod:hidden', 'json')) || [];
       /* Rows from before ids were checked are left out rather than shown. */
-      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).map(({ by, code, ...r }) => r),
+      return json({ ok: true, queue: queue.filter((r) => r && POST_ID.test(r.postId)).sort((a, b) => inDanger(b) - inDanger(a)).map(({ by, code, ...r }) => r),
                     log: log.slice(0, 50), hidden });
     }
 
@@ -4919,6 +5049,8 @@ async function handle(request, env, ctx, tally) {
       const queue = liveQueue(await env.DB.get('mod:queue', 'json'));
       const row = queue.find((r) => r.postId === id);
 
+      /* It was written in trust. It is not posted, and its writer is not paused for it. */
+      if (row && row.kind === 'danger' && act !== 'dismiss') return json({ error: 'this one can only be marked as dealt with' }, 400);
       if ((act === 'hide' || act === 'unhide') && row && row.lesson) {
         const l = await env.DB.get('lst:' + row.lesson, 'json');
         if (!l) return json({ error: 'that lesson is not there any more' }, 404);
@@ -5025,8 +5157,9 @@ async function handle(request, env, ctx, tally) {
                     page: /^[a-z0-9-]{1,40}\.html$/i.test(body.page || '') ? body.page : '', at: Date.now() });
       await env.DB.put('inbox', JSON.stringify(box.slice(0, 300)));
       await env.DB.put(day, String(n + 1), { expirationTtl: 26 * 3600 });
-      const care = screen(text);
-      return json({ ok: true, care: care.kind === 'care' ? { lang: care.lang, text: CARE_SAYS[care.lang] || CARE_SAYS.en } : null });
+      const care = screen(text), hurt = care.kind === 'care' ? '' : ncHurt(text);
+      return json({ ok: true, care: care.kind === 'care' ? { lang: care.lang, text: CARE_SAYS[care.lang] || CARE_SAYS.en }
+        : hurt ? { about: 'hurt', lang: hurt, text: hurtSays(hurt, false) } : null });
     }
     if (path === '/admin/inbox' && request.method === 'POST') {
       if (!(await isOwnerSession(env, body.owner))) {

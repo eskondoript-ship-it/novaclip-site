@@ -8567,7 +8567,15 @@ function ncCareCard(res, raw) {
     return ncCareShow(said, JSON.parse(raw).candidates[0].content.parts[0].text);
   } catch (e) { return false; }
 }
-function ncCareShow(said, text) {
+/* `about` is 'hurt' when the message was about somebody hurting the writer: the
+   numbers are then the ones for that, and the ones that can be rung are buttons. */
+const NC_HURT = {
+  id: ['Kamu berhak merasa aman', [['Telepon SAPA 129', 'tel:129'], ['WhatsApp SAPA', 'https://wa.me/628111129129']], 'Nomor di negara lain', 'Tutup'],
+  pt: ['Mereces estar em segurança', [['Ligar 116 111', 'tel:116111']], 'Linhas noutros países', 'Fechar'],
+  es: ['Mereces estar a salvo', [], 'Líneas de ayuda por país', 'Cerrar'],
+  en: ['You deserve to be safe', [['Indonesia: call 129', 'tel:129'], ['Portugal: call 116 111', 'tel:116111']], 'Child helplines in every country', 'Close']
+};
+function ncCareShow(said, text, about) {
   try {
     const old = document.getElementById('nccare'); if (old) old.remove();
     const el = document.createElement('div');
@@ -8577,7 +8585,9 @@ function ncCareShow(said, text) {
     const w = { id: ['Kamu tidak sendirian', 'Cari bantuan gratis', 'Tutup'], pt: ['Não estás sozinho nisto', 'Encontrar ajuda grátis', 'Fechar'],
                 es: ['No tienes que pasar por esto a solas', 'Buscar ayuda gratis', 'Cerrar'] }[said]
               || ['You do not have to go through this alone', 'Find a free helpline', 'Close'];
-    el.innerHTML = '<div style="max-width:440px;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:24px;font:16px/1.6 system-ui,sans-serif">' +
+    const hurt = about === 'hurt' ? NC_HURT[said] || NC_HURT.en : null;
+    if (hurt) { w[0] = hurt[0]; w[1] = hurt[2]; w[2] = hurt[3]; }
+    el.innerHTML = '<div style="max-width:440px;max-height:calc(100dvh - 40px);overflow:auto;box-sizing:border-box;background:#11151f;color:#EAF2FF;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:24px;font:16px/1.6 system-ui,sans-serif">' +
       '<h2 id="nccaret" style="margin:0 0 10px;font-size:1.2rem"></h2><p style="margin:0 0 16px"></p>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap"><a target="_blank" rel="noopener" href="https://findahelpline.com" style="flex:1 1 170px;min-height:44px;display:grid;place-items:center;border-radius:12px;background:#00F0FF;color:#04121a;font-weight:700;text-decoration:none"></a>' +
       '<button type="button" style="flex:1 1 90px;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer"></button></div></div>';
@@ -8587,14 +8597,24 @@ function ncCareShow(said, text) {
        Tab goes round the two buttons, Escape closes, and whoever was typing is
        back where they were. */
     const link = el.querySelector('a'), shut = el.querySelector('button'), before = document.activeElement;
+    if (hurt) {
+      link.href = 'https://childhelplineinternational.org/helplines/';
+      hurt[1].forEach(function (n) {
+        const a = link.cloneNode(false); a.textContent = n[0]; a.href = n[1];
+        if (/^tel:/.test(n[1])) { a.removeAttribute('target'); a.removeAttribute('rel'); }
+        link.parentNode.insertBefore(a, link);
+      });
+      if (hurt[1].length) { link.style.background = 'transparent'; link.style.color = 'inherit'; link.style.border = '1px solid rgba(255,255,255,.25)'; }
+    }
+    const stops = [].slice.call(el.querySelectorAll('a,button'));
     const done = function () { el.remove(); try { if (before && before.isConnected) before.focus(); } catch (e) {} };
     shut.onclick = done;
     el.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); }
-      else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === link ? shut : link).focus(); }
+      else if (e.key === 'Tab') { e.preventDefault(); stops[(stops.indexOf(document.activeElement) + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus(); }
     });
     document.body.appendChild(el);
-    link.focus();
+    stops[0].focus();
     return true;
   } catch (e) { return false; }
 }
@@ -9587,7 +9607,7 @@ window.addEventListener('DOMContentLoaded', () => {
   window.ncNotPosted = function (e) {
     const b = (e && e.body) || e || {};
     if (b.error === 'suspended') { ncPaused(b); return true; }
-    if (b.error === 'care') { ncCareShow(b.lang, b.text); return true; }
+    if (b.error === 'care') { ncCareShow(b.lang, b.text, b.about); return true; }
     return false;
   };
   try { ['nc_suspended_until', 'nc_suspend_reason', 'nc_strikes', 'nc_mod_log'].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
