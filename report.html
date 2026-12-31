@@ -188,7 +188,8 @@ var NC_REPORT_TO = 'novacliptools@gmail.com';
     }
     go.disabled = true;
     ncApi('/message', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ about: kind, text: detail, reply: reply, page: from }) }).then(function (r) {
+      /* the account only says whose turn it is to be counted; it is not kept with the message */
+      body: JSON.stringify({ about: kind, text: detail, reply: reply, page: from, key: ncKey() || undefined, code: ncCode() || undefined }) }).then(function (r) {
       tell('Sent. Thank you for telling us.' + (reply ? ' We will answer at ' + reply + '.' : ''));
       $('detail').value = ''; count();
       if (r.care && window.ncCareShow) ncCareShow(r.care.lang, r.care.text, r.care.about);

@@ -614,6 +614,13 @@ const DAY_FREE = /^\/(entitlement\/sync|kid\/webhook|admin\/.*|mod\/.*|age\/pass
 const DAY_SEEN = new Map();
 const today = () => new Date().toISOString().slice(0, 10);
 function toMidnight() { return Math.max(60, Math.ceil((Date.parse(today() + 'T24:00:00Z') - Date.now()) / 1000)); }
+/* THE DAY WHERE THE PERSON IS, for what is counted "a day" and for a date on paper.
+   Midnight UTC is seven in the morning in Jakarta: "tomorrow" was still closed at
+   half past six. The zone a parent set, or the one Cloudflare sees. */
+function localDay(rules, request) {
+  const tz = cleanZone(rules && rules.tz) || cleanZone(request && request.cf && request.cf.timezone) || 'UTC';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
+}
 async function dayRecord(env, key) {
   const now = Date.now();
   let r = DAY_SEEN.get(key);
@@ -3791,7 +3798,7 @@ async function handle(request, env, ctx, tally) {
       /* A DATE, not a timestamp: it is what the certificate prints, and asking
          twice on the same day has to give the same number back rather than
          minting a second credential for the same work. */
-      const iso = new Date().toISOString().slice(0, 10);
+      const iso = localDay(code ? await env.DB.get('rules:' + code, 'json') : null, request);
       const tc = CERT_TIERS[tier].code;
       /* WHOSE is in the signed text as well. From the name and the day alone, two
          people called the same shared one number, and either could take it down.
@@ -4587,7 +4594,7 @@ async function handle(request, env, ctx, tally) {
       /* A DAY'S WORTH, COUNTED HERE. Six is enough for a parent who mistypes
          their address twice and still cannot find the message; it is not
          enough to be worth using this as a way to bother somebody. */
-      const dayKey = 'pmailday:' + g.code + ':' + new Date().toISOString().slice(0, 10);
+      const dayKey = 'pmailday:' + g.code + ':' + localDay(await env.DB.get('rules:' + g.code, 'json'), request);
       const sent = parseInt((await env.DB.get(dayKey)) || '0', 10);
       if (sent >= MAIL_DAY_CAP) {
         return json({ error: 'that is as many codes as one account can send in a day',
@@ -4721,7 +4728,7 @@ async function handle(request, env, ctx, tally) {
       if (g.stop) return g.stop;
       const pts = Math.floor(Number(body.pts));
       if (!(pts >= 1 && pts <= 200)) return json({ error: 'a gift can hold 1 to 200 NovaCoins' }, 400);
-      const day = 'giftday:' + g.code + ':' + new Date().toISOString().slice(0, 10);
+      const day = 'giftday:' + g.code + ':' + localDay(await env.DB.get('rules:' + g.code, 'json'), request);
       const n = parseInt((await env.DB.get(day)) || '0', 10);
       if (n >= 3) return json({ error: 'three gifts with coins a day' }, 429);
       if (await rateLimited(env, 'gift:' + g.code, 2000)) return json({ error: 'slow down' }, 429);
@@ -5441,16 +5448,24 @@ async function handle(request, env, ctx, tally) {
       if (text.length < 5) return json({ error: 'write a few words about what happened' }, 400);
       const reply = String(body.reply || '').trim().slice(0, 90);
       if (reply && !validEmail(reply)) return json({ error: 'that email address does not look right' }, 400);
-      if (await rateLimited(env, 'msg:' + who, 20000)) return json({ error: 'slow down', detail: 'wait a few seconds and send it again' }, 429);
-      const day = 'msgday:' + who + ':' + new Date().toISOString().slice(0, 10);
-      const n = parseInt((await env.DB.get(day)) || '0', 10);
-      if (n >= 6) return json({ error: 'that is a lot for one day', detail: 'write to novacliptools@gmail.com instead' }, 429);
-      const old = Date.now() - 90 * 86400000;
-      const box = ((await env.DB.get('inbox', 'json')) || []).filter((m) => m.at > old);
+      /* COUNTED BY PERSON, like a report. A school or an Indonesian mobile network is one
+         address: there the seventh person a day could not write to anybody. "Unsafe" is
+         never sent away: past the limit it is kept and marked, up to a hard end. */
+      const code = await proves(env, body), by = code ? (await sha256Hex('msg|' + code)).slice(0, 24) : who, most = code ? 6 : 60;
       const about = ['age', 'bug', 'unsafe', 'account', 'other'].includes(body.about) ? body.about : 'other';
-      box.unshift({ id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), about, text, reply,
-                    page: /^[a-z0-9-]{1,40}\.html$/i.test(body.page || '') ? body.page : '', at: Date.now() });
-      await env.DB.put('inbox', JSON.stringify(box.slice(0, 300)));
+      if (await rateLimited(env, 'msg:' + by, code ? 20000 : 3000)) return json({ error: 'slow down', detail: 'wait a few seconds and send it again' }, 429);
+      const day = 'msgday:' + by + ':' + localDay(null, request);
+      const n = parseInt((await env.DB.get(day)) || '0', 10), many = n >= most;
+      if (n >= most * 3 || (many && about !== 'unsafe')) return json({ error: 'that is a lot for one day', detail: 'write to novacliptools@gmail.com instead' }, 429);
+      const old = Date.now() - 90 * 86400000;
+      const made = { id: randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 10), about, text, reply, ...(many ? { many: true } : {}),
+                     page: /^[a-z0-9-]{1,40}\.html$/i.test(body.page || '') ? body.page : '', at: Date.now() };
+      /* When the box is full the oldest goes, but not one about something unsafe while there is another. */
+      await change(env, 'inbox', (l) => {
+        const box = [made].concat((l || []).filter((m) => m.at > old && m.id !== made.id));
+        while (box.length > 300) { const i = box.findLastIndex((m) => m.about !== 'unsafe'); box.splice(i > 0 ? i : box.length - 1, 1); }
+        return box;
+      }, (l) => (l || []).some((m) => m.id === made.id));
       await env.DB.put(day, String(n + 1), { expirationTtl: 26 * 3600 });
       const care = screen(text), hurt = care.kind === 'care' ? '' : ncHurt(text);
       return json({ ok: true, care: care.kind === 'care' ? { lang: care.lang, text: CARE_SAYS[care.lang] || CARE_SAYS.en }
@@ -5461,8 +5476,8 @@ async function handle(request, env, ctx, tally) {
         if (await rateLimited(env, 'owner:' + who, 500)) return json({ error: 'wait ten minutes' }, 429);
         return json({ error: 'that is not the owner' }, 403);
       }
-      let box = (await env.DB.get('inbox', 'json')) || [];
-      if (body.done) { box = box.filter((m) => m.id !== body.done); await env.DB.put('inbox', JSON.stringify(box)); }
+      if (body.done) await thin(env, 'inbox', (m) => m.id !== body.done);
+      const box = (await freshRow(env, 'inbox')) || [];
       const open = ((await freshRow(env, 'mod:queue')) || []).filter((r) => r.state === 'open').length;
       return json({ ok: true, messages: box, reports: open });
     }
