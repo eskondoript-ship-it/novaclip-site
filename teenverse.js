@@ -165,7 +165,14 @@
      account there; `no` when there is none, with what was typed still in its box. */
   function account(go, no) {
     if (!window.ncNeedAccount) return go();
-    Promise.resolve().then(ncNeedAccount).then(function () { ACC = myCode(); return true; }, function (e) {
+    var had = myCode();
+    Promise.resolve().then(ncNeedAccount).then(function () {
+      ACC = myCode();
+      /* The server lets nobody write whose age it does not know. nova.js tells it, but a
+         moment later than the post of somebody whose account is one second old. */
+      var age = ls('nc_user_age', 0);
+      return had || !age ? true : api('/account/age', { key: myKey(), code: myCode(), age: age }).then(function () { return true; }, function () { return true; });
+    }).then(null, function (e) {
       if (no) no();
       toast(String((e && e.message) || '') || L('Could not reach the server.', 'Server tidak bisa dihubungi.'), 'error',
         " <a href='profile.html' style='color:inherit;text-decoration:underline;white-space:nowrap'>" + L('Open Profile', 'Buka Profil') + '</a>');
@@ -593,7 +600,7 @@
   }
 
   function viewShowcase() {
-    var shows = S_.posts.filter(function (p) { return p.channel === 'creative' || p.showcase; });
+    var shows = S_.posts.filter(function (p) { return (p.channel === 'creative' || p.showcase) && fits(p); });
     return (
       "<div style='margin-bottom:20px'>" +
       '<h1 style="font-family:var(--tv-head);font-weight:900;text-transform:uppercase;' +

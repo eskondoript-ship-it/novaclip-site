@@ -42,6 +42,9 @@
        permission and paying, in Portuguese (31 December 2026). Written by an AI: have it read. */
     "Every message is checked before it is posted. If yours is stopped you are told why, and you can change it.": ["", "", "", "", "", "", "Todas as mensagens são verificadas antes de serem publicadas. Se a tua for travada, dizemos-te porquê e podes alterá-la.", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Nobody on this site is a professional and this page is not a crisis service. These are free, and people answer:": ["", "", "", "", "", "", "Ninguém neste site é profissional e esta página não é um serviço de crise. Estas linhas são grátis e há pessoas a atender:", "", "", "", "", "", "", "", "", "", "", "", ""],
+    "Requests you sent": ["", "", "", "", "", "", "Pedidos que enviaste", "", "", "", "", "", "", "", "", "", "", "", ""],
+    "Not answered yet. You can take one back.": ["", "", "", "", "", "", "Ainda sem resposta. Podes retirar um pedido.", "", "", "", "", "", "", "", "", "", "", "", ""],
+    "Take back": ["", "", "", "", "", "", "Retirar", "", "", "", "", "", "", "", "", "", "", "", ""],
     "UK:": ["", "", "", "", "", "", "Reino Unido:", "", "", "Inggris:", "", "", "", "", "", "", "", "", ""],
     "Indonesia:": ["", "", "", "", "", "", "Indonésia:", "", "", "", "", "", "", "", "", "", "", "", ""],
     "Portugal:": ["", "", "", "", "", "", "Portugal:", "", "", "Portugal:", "", "", "", "", "", "", "", "", ""],
