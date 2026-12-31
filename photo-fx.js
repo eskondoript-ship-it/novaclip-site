@@ -475,8 +475,9 @@
 
     /* ---- distort ------------------------------------------------------- */
     F['Twirl'] = function () {
-      warp(function (x, y, cx) {
-        var d = Math.sqrt(x * x + y * y), max = Math.min(cx, cx);
+      warp(function (x, y, cx, cy) {
+        var d = Math.sqrt(x * x + y * y), max = Math.min(cx, cy);
+        if (d > max * 1.2) return [x, y];
         var a = Math.atan2(y, x) - (1 - clamp(d / (max * 1.2), 0, 1)) * 2.2;
         return [Math.cos(a) * d, Math.sin(a) * d];
       });
@@ -765,6 +766,8 @@
     var lv = { lo: 0, hi: 255, gamma: 1 };
     var curve = [0, 64, 128, 192, 255];        // output at five evenly spaced inputs
 
+    function neutral() { lv = { lo: 0, hi: 255, gamma: 1 }; curve = [0, 64, 128, 192, 255]; }
+    P.forget.push(neutral);
     function curveMap() {
       var t = new Uint8ClampedArray(256);
       for (var i = 0; i < 256; i++) {
@@ -821,11 +824,10 @@
         if ($('fxLvGo')) $('fxLvGo').onclick = function () {
           push();
           var m = levelsMap(lv.lo, lv.hi, lv.gamma);
-          applyMaps(m, m, m); render();
+          applyMaps(m, m, m); render(); neutral(); P.repaint();
         };
         if ($('fxLvReset')) $('fxLvReset').onclick = function () {
-          lv = { lo: 0, hi: 255, gamma: 1 };
-          curve = [0, 64, 128, 192, 255];
+          neutral();
           P.repaint();
         };
         if ($('fxAutoL')) $('fxAutoL').onclick = function () { P.run('Auto levels'); };
@@ -837,7 +839,7 @@
         if ($('fxCvGo')) $('fxCvGo').onclick = function () {
           push();
           var m = curveMap();
-          applyMaps(m, m, m); render();
+          applyMaps(m, m, m); render(); neutral(); P.repaint();
         };
       }
     });
