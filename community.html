@@ -142,8 +142,10 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 .th .re{padding:8px 0 10px}
 .th .mini{min-height:40px;margin-top:6px}
 .th p,.th .left{font-size:13px;color:var(--dim)}
-.th textarea{margin-top:6px;font-size:16px}
+.th textarea{margin-top:6px;font-size:16px;background:transparent}
 .th .row{margin-top:8px}
+.post{position:relative}.post .del{position:absolute;top:4px;right:4px;min-width:40px;min-height:40px}
+.post:has(.del) .bd>.hd{padding-right:30px}
 @media(max-width:560px){.post{flex-wrap:wrap}.post .bd{flex:1 1 calc(100% - 100px)}.post:has(.th) .bd{flex:1 1 calc(100% - 55px)}}
 .post .del{background:none;border:0;color:var(--nc-dim,#5C6883);cursor:pointer;font-size:15px;padding:0 3px}
 .post .del:hover{color:var(--pink)}
