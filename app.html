@@ -10,7 +10,7 @@
 <script>/* A browser that blocks site storage throws on the word localStorage, and a page that trips on it stops there. Then a copy in memory stands in: nothing is kept, everything works. */
 ['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){var m=new Map();try{Object.defineProperty(window,n,{configurable:true,value:{getItem:function(k){return m.has(String(k))?m.get(String(k)):null},setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},clear:function(){m.clear()},key:function(i){return Array.from(m.keys())[i]||null},get length(){return m.size}}})}catch(x){}}});</script>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
-<title>Studio — NovaClip</title>
+<title>Analytics — NovaClip</title>
 <link rel='icon' href='logo.svg' type='image/svg+xml'>
 <link rel='canonical' href='https://novaclip.org/analytics.html'>
 
@@ -45,8 +45,8 @@
 </head>
 <body>
   <div>
-    <p>Studio and Analytics are one page now.</p>
-    <p><a href='analytics.html'>Continue to Studio →</a></p>
+    <p>This page is called Analytics now.</p>
+    <p><a href='analytics.html'>Continue to Analytics →</a></p>
   </div>
 </body>
 </html>

@@ -120,3 +120,8 @@ test('NEW-06 the parent sees how many questions were asked, not how many are kep
   kept.nc_ai_days = JSON.stringify({ '2020-01-01': 500 }); assert.equal(n(), 0, 'an old day is not in the last thirty');
   kept.nc_history = JSON.stringify({ A: [['q', 'a'], ['q', 'a', Date.now()], ['q', 'a', 5]] }); assert.equal(n(), 2, 'the list from before there was a count');
 });
+test('NEW-11 the page a parent connects YouTube on is called by the name in the menu', () => {
+  const line = read('nova.js').split('\n').find((l) => l.startsWith('  par_scanner_s: {')); assert.doesNotMatch(line, /Studio/);
+  assert.doesNotMatch(read('app.html').replace(/<!--[\s\S]*?-->/g, ''), /Studio/);
+  assert.doesNotMatch(PARENT.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''), /in Studio/);
+});
