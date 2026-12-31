@@ -313,12 +313,12 @@
     return out;
   }
 
-  function fileFor(item) {
+  function fileFor(item, stop) {
     var urls = candidates(item);
 
     function attempt(i) {
       if (i >= urls.length) return Promise.reject(new Error('no readable version'));
-      return fetch(urls[i], { credentials: 'omit', mode: 'cors' })
+      return fetch(urls[i], { credentials: 'omit', mode: 'cors', signal: stop })
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.blob();
@@ -330,7 +330,7 @@
           var name = item.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase();
           return new File([b], (name || 'clip') + '.' + ext, { type: b.type || item.mime });
         })
-        .catch(function () { return attempt(i + 1); });
+        .catch(function (e) { if (stop && stop.aborted) throw e; return attempt(i + 1); });
     }
     return attempt(0);
   }
@@ -338,7 +338,7 @@
   /* ========================================================================
      THE SHEET
      ======================================================================== */
-  var veil = null, reqId = 0;
+  var veil = null, reqId = 0, going = null;
 
   function boot() {
     if (document.getElementById('ncfo-css')) return;
@@ -404,6 +404,7 @@
   }
 
   function close() {
+    if (going) { going.abort(); going = null; }      /* closing it is giving up on the clip */
     if (veil && veil.parentNode) veil.parentNode.removeChild(veil);
     veil = null;
     document.removeEventListener('keydown', onKey, true);
@@ -541,7 +542,11 @@
             cell.style.opacity = '.5';
             var was = meta.querySelector('.ncfo-lic');
             if (was) was.textContent = 'getting it…';
-            fileFor(it).then(function (f) {
+            if (going) going.abort();                 /* one at a time: the last one chosen */
+            var mine = going = new AbortController(), look = reqId;
+            fileFor(it, mine.signal).then(function (f) {
+              if (mine.signal.aborted) return;
+              going = null;
               NC_MEDIA.credit.add({
                 kind: 'footage',
                 title: it.title,
@@ -551,11 +556,14 @@
                 page: it.page
               });
               insert(f, it);
-              close();
+              if (look === reqId) close();             /* not over a search begun since */
             }).catch(function () {
               cell.disabled = false;
               cell.style.opacity = '';
               if (was) was.textContent = it.licence || 'free';
+              if (mine.signal.aborted) return;
+              going = null;
+              if (look !== reqId) return;              /* another search is on the screen now */
               note('<b>That one would not download.</b>' +
                    '<a href="' + esc(it.page) + '" target="_blank" rel="noopener">Open its page</a>, ' +
                    'save the video, then use Upload. Or pick another — most of them work.');

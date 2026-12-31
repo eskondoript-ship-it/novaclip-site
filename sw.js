@@ -68,6 +68,7 @@ const SHELL = [
   '/offline.html',
   '/nova.js',
   '/nova-ask.js',
+  '/nc-wait.js',
   '/nova-guide.js',
   '/nc-links.js',
   '/nova-help.js',
@@ -205,7 +206,9 @@ async function first(event, key, spare) {
   const hit = await spare();
   if (!hit) return net;
   event.waitUntil(net.catch(() => {}));
-  return Promise.race([net.catch(() => hit), new Promise((ok) => setTimeout(() => ok(hit), PATIENCE))]);
+  /* "Out of order" (5xx) or "too many" (429) for a moment is no answer either.
+     A 404 is one: that page is gone. */
+  return Promise.race([net.then((res) => (res && (res.status >= 500 || res.status === 429) ? hit : res), () => hit), new Promise((ok) => setTimeout(() => ok(hit), PATIENCE))]);
 }
 
 /* A page: the server's copy when there is a network, the last one seen when

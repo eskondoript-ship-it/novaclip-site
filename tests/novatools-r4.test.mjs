@@ -39,7 +39,7 @@ test('R4TOOL-21 the articles say what the tools do', () => {
 test('R4TOOL-21 the picture tools show the size before the download', async () => {
   for (const file of ['novatools/index.html', 'tools.html']) { const s = read(file), a = s.indexOf("'img-compress': {"), b = s.indexOf("'img-convert': {", a); assert.ok(a > 0 && b > a);
     const els = { out: {}, qv: {}, q2: { value: '0.7' }, f: { value: 'image/jpeg' }, go: {} }, down = [], said = []; let pick;
-    const o = vm.runInNewContext('({' + s.slice(a, b).trim().replace(/,$/, '') + '})', { imgPick: () => '', outBox: '', $: (i) => els[i], onImg: (f) => { pick = f; }, setOut: (v) => said.push(v), kb: (n) => n + ' B', dl: (u, n) => down.push(n), URL: { revokeObjectURL() {} }, drawTo: (i, w, h, t, q, cb) => cb({ size: q * 1000 }, 'blob:x'), setTimeout: (f) => { f(); return 1; }, clearTimeout() {} });
+    const o = vm.runInNewContext('({' + s.slice(a, b).trim().replace(/,$/, '') + '})', { imgPick: () => '', outBox: '', $: (i) => els[i], onImg: (f) => { pick = f; }, setOut: (v) => said.push(v), tell: (v) => said.push(v), kb: (n) => n + ' B', dl: (u, n) => down.push(n), URL: { revokeObjectURL() {} }, drawTo: (i, w, h, t, q, cb) => cb({ size: q * 1000 }, 'blob:x'), setTimeout: (f) => { f(); return 1; }, clearTimeout() {} });
     o['img-compress'].wire(); pick({ naturalWidth: 10, naturalHeight: 10 }, { size: 2000 }); els.q2.value = '0.4'; els.q2.oninput(); assert.match(said.at(-1), /400 B/, file); assert.equal(down.length, 0); els.go.onclick(); assert.equal(down[0], 'compressed.jpg'); }
 });
 test('R4TOOL-22 the same tools give the same answers as on the main site', () => {

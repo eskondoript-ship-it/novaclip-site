@@ -92,6 +92,10 @@ h2{font-size:1.15rem;font-weight:650;letter-spacing:-.02em;margin:0 0 4px}
 
 .drop{border:2px dashed rgba(255,255,255,.16);border-radius:16px;padding:34px 20px;text-align:center;
   cursor:pointer;transition:border-color .2s,background .2s}
+.drop{display:block}
+/* Out of sight, still there for the Tab key: Enter on it opens the file window. */
+#file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+#file:focus-visible+.drop{outline:3px solid var(--cyan);outline-offset:3px}
 .drop:hover,.drop.over{border-color:var(--cyan);background:rgba(0,229,255,.05)}
 .drop b{display:block;font-size:15px;margin-bottom:5px}
 .drop span{font-size:13px;color:var(--dim)}
@@ -167,6 +171,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
 </style>
 </head>
 <body>
+<script src='nc-wait.js'></script>
 <div class='sidebar'>
   <!-- nova.js builds the links; this is only the shell it fills -->
   <div class='themewrap'>
@@ -187,28 +192,28 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   <div class='step'>
     <h2><span class='n'>1</span>The clip</h2>
     <p class='sub'>It stays on your device. Nothing is uploaded by opening it here.</p>
-    <div class='drop' id='drop'>
+    <input type='file' id='file' accept='video/*,.mov,.mp4,.m4v,.webm,.mkv,.3gp'>
+    <label class='drop' id='drop' for='file'>
       <b>Drop a video here, or click to choose one</b>
       <span>MP4, WebM or MOV</span>
-    </div>
-    <input type='file' id='file' accept='video/*,.mov,.mp4,.m4v,.webm,.mkv,.3gp' style='display:none'>
+    </label>
     <video id='vid' controls style='display:none'></video>
     <div class='meta' id='vmeta' style='display:none'></div>
   </div>
 
   <!-- 2 ---------------------------------------------------------------- -->
-  <div class='step off' id='s2'>
+  <div class='step off' inert id='s2'>
     <h2><span class='n'>2</span>Who does what?</h2>
     <p class='sub'>Pick per job. You can change your mind on any of them afterwards.</p>
     <div class='choice' id='pick'></div>
   </div>
 
   <!-- 3 ---------------------------------------------------------------- -->
-  <div class='step off' id='s3'>
+  <div class='step off' inert id='s3'>
     <h2><span class='n'>3</span>The edit</h2>
     <p class='sub'>A plan you carry out in the Editor. It only ever suggests tools that exist here.</p>
     <label class='f' for='about'>What is the video about?</label>
-    <textarea id='about' rows='2' placeholder='e.g. me and my brother trying every flavour of crisps and ranking them'></textarea>
+    <textarea id='about' data-keep='video-about' rows='2' placeholder='e.g. me and my brother trying every flavour of crisps and ranking them'></textarea>
     <div class='row'>
       <button class='go' id='planBtn'>Plan the edit</button>
       <button class='alt' id='skipPlan'>I will edit it myself</button>
@@ -218,15 +223,16 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   </div>
 
   <!-- 4 ---------------------------------------------------------------- -->
-  <div class='step off' id='s4'>
+  <div class='step off' inert id='s4'>
     <h2><span class='n'>4</span>Title, description, tags</h2>
     <p class='sub'>Written for you, or by you. The counters are YouTube's real limits.</p>
     <label class='f' for='title'>Title <span class='cnt' id='cTitle'>0 / 100</span></label>
-    <input type='text' id='title' maxlength='100' placeholder='What the video is'>
+    <input type='text' id='title' data-keep='video-title' maxlength='100' placeholder='What the video is'>
     <label class='f' for='desc'>Description <span class='cnt' id='cDesc'>0 / 5000</span></label>
-    <textarea id='desc' rows='5' placeholder='The first two lines are what people see before they press more.'></textarea>
+    <textarea id='desc' data-keep='video-desc' data-keep-days='7' rows='5' placeholder='The first two lines are what people see before they press more.'></textarea>
     <label class='f' for='tagin'>Tags <span class='cnt' id='cTags'>0 / 500 characters</span></label>
     <input type='text' id='tagin' placeholder='Type a tag and press Enter'>
+    <input type='hidden' id='tagkeep' data-keep='video-tags'>
     <div class='tags' id='tagbox'></div>
     <div class='row'>
       <button class='go' id='metaBtn'>Write these for me</button>
@@ -247,7 +253,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   </div>
 
   <!-- 5 ---------------------------------------------------------------- -->
-  <div class='step off' id='s5'>
+  <div class='step off' inert id='s5'>
     <h2><span class='n'>5</span>Thumbnail</h2>
     <p class='sub'>Grabbed from the clip at the moment you choose, with your text over it.</p>
     <label class='f' for='tScrub'>Frame <span class='cnt' id='tTime'>0:00</span></label>
@@ -263,7 +269,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   </div>
 
   <!-- 6 ---------------------------------------------------------------- -->
-  <div class='step off' id='s6'>
+  <div class='step off' inert id='s6'>
     <h2><span class='n'>6</span>When it goes out</h2>
     <p class='sub'>Pick a time. Read the note underneath before you rely on it.</p>
     <label class='f' for='when'>Date and time</label>
@@ -351,7 +357,8 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   let tags = [];
 
   /* ---- 1. the clip ------------------------------------------------------- */
-  $('drop').onclick = () => $('file').click();
+  /* A locked step is out of reach for the Tab key too, not only dimmed. */
+  function unlock(id) { const s = $(id); if (s) { s.classList.remove('off'); s.inert = false; } }
   ['dragover', 'dragenter'].forEach(e => $('drop').addEventListener(e, ev => {
     ev.preventDefault(); $('drop').classList.add('over');
   }));
@@ -382,6 +389,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       say('planSay', 'wait', 'New video', 'Plan the edit again: the last plan was for the video before it.');
     }
     file = f; dur = 0; thumbDrawn = false;
+    window.NC_UNSAVED = true;            /* nova.js: a new version waits, it does not reload over the clip */
     /* crosspost.js hands this exact file to the phone's share sheet, so it
        reads it from here rather than keeping a second copy of the drop
        handling that would go stale the first time this one changed. */
@@ -396,7 +404,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       v.style.display = 'none';
       $('vmeta').style.display = 'flex';
       $('vmeta').textContent = 'This browser cannot play this video, so there is no picture of it here. Everything else still works: the words, the times and sending the file.';
-      $('s2').classList.remove('off');
+      unlock('s2');
     };
     v.onloadedmetadata = () => {
       /* A WebM written by MediaRecorder has no duration in its header, so the
@@ -437,7 +445,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
           '<span>' + (v.videoWidth >= v.videoHeight ? 'landscape' : 'portrait — Shorts shape') + '</span>';
         /* Step 2 is the question the request asked for: it opens the moment a
            clip is in, and nothing past it is reachable until it is answered. */
-        $('s2').classList.remove('off');
+        unlock('s2');
         $('s2').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         drawThumb();
         scoreDraft();
@@ -469,7 +477,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   function openSteps() {
     /* s7 is built by crosspost.js and is absent if that file did not load, so
        it is reached through the optional call rather than assumed. */
-    ['s3', 's4', 's5', 's6', 's7'].forEach(id => $(id) && $(id).classList.remove('off'));
+    ['s3', 's4', 's5', 's6', 's7'].forEach(unlock);
     /* The buttons that ask the AI are hidden for a job you took yourself —
        leaving them there is how a "you do it" choice quietly stops meaning
        anything. */
@@ -645,19 +653,20 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
     });
   }
 
+  $('tagkeep').addEventListener('input', () => { if (!tags.length) { tags = $('tagkeep').value.split(',').filter(Boolean); drawTags(); } });
   function drawTags() {
     $('tagbox').innerHTML = tags.map((t, i) =>
       '<span class="tag">' + esc(t) + '<button data-i="' + i + '" aria-label="remove">×</button></span>').join('');
     $('tagbox').querySelectorAll('button').forEach(b =>
       b.onclick = () => { tags.splice(+b.dataset.i, 1); drawTags(); counts(); });
+    $('tagkeep').value = tags.join(',');          /* see DRAFTS in nova.js */
     counts();
     scoreDraft();
   }
-  $('tagin').addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    takeTags();
-  });
+  $('tagin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); takeTags(); } });
+  /* a phone keyboard often shows "next" where Enter is: a comma or leaving the box do it too */
+  $('tagin').addEventListener('input', e => { if (e.target.value.includes(',')) takeTags(); });
+  $('tagin').addEventListener('change', () => takeTags());
   /* A LIST IS A LIST: YouTube and "Copy all" write tags with commas, and a pasted
      list became one long tag. Also taken when something needs the tags and the last
      one is still in the box. */
@@ -699,6 +708,7 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
   })();
 
 
+  const wrote = { title: '', desc: '', tags: '' };        /* what the AI put there, not the person */
   $('metaBtn').onclick = async () => {
     const about = $('about').value.trim();
     if (!about) return say('metaSay', 'no', 'Tell it what the video is', 'Use the box in step 3.');
@@ -723,11 +733,24 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       r.cut ? 'The AI did not finish' : 'Unreadable answer',
       r.cut ? 'It stopped part-way through even with the budget widened. Press the button again, or write them yourself.'
             : 'Try again.');
-    if (j.title) $('title').value = String(j.title).slice(0, 100);
-    if (j.description) $('desc').value = String(j.description).slice(0, 5000);
-    if (Array.isArray(j.tags)) { tags = j.tags.map(t => String(t).replace(/[#,]/g, '').trim()).filter(Boolean).slice(0, 15); }
-    drawTags();
-    say('metaSay', 'yes', 'Written', 'Change anything you do not like — it is a draft, not an instruction.');
+    addTag();
+    const now = () => ({ title: $('title').value, desc: $('desc').value, tags: tags.join(',') });
+    const put = w => { $('title').value = w.title; $('desc').value = w.desc; tags = w.tags.split(',').filter(Boolean); drawTags(); };
+    const mine = now(), ai = { title: String(j.title || mine.title).slice(0, 100), desc: String(j.description || mine.desc).slice(0, 5000),
+      tags: Array.isArray(j.tags) ? j.tags.map(t => String(t).replace(/[#,]/g, '').trim()).filter(Boolean).slice(0, 15).join(',') : mine.tags };
+    /* Words somebody wrote are not written over. Only what is empty, or came
+       from here the last time, is filled; the rest waits behind a button. */
+    const fill = Object.assign({}, mine); let left = false;
+    for (const k in ai) { if (!mine[k].trim() || mine[k] === wrote[k]) { fill[k] = ai[k]; wrote[k] = ai[k]; } else if (ai[k] !== mine[k]) left = true; }
+    put(fill);
+    if (left) {
+      say('metaSay', 'yes', 'Your own words are still there', 'Only the empty boxes were filled.');
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'alt'; b.style.marginTop = '10px';
+      let back = null;
+      const name = () => { b.textContent = back ? 'Give me mine back' : 'Use the AI version'; };
+      b.onclick = () => { if (back) { put(back); back = null; } else { back = now(); put(ai); Object.assign(wrote, ai); } name(); };
+      name(); $('metaSay').appendChild(b);
+    } else say('metaSay', 'yes', 'Written', 'Change anything you do not like — it is a draft, not an instruction.');
     if (window.addPts) addPts(5);
   };
 
@@ -829,8 +852,8 @@ canvas#thumb{width:100%;max-width:420px;border-radius:14px;border:1px solid var(
       const d = new Date(q.at);
       const late = q.at < Date.now();
       return '<div class="qrow"><span class="when" style="' + (late ? 'color:var(--pink)' : '') + '">' +
-        d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' · ' +
-        d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) +
+        d.toLocaleDateString(window.NC_LOCALE, { day: 'numeric', month: 'short' }) + ' · ' +
+        d.toLocaleTimeString(window.NC_LOCALE, { hour: '2-digit', minute: '2-digit' }) +
         (late ? ' (due)' : '') + '</span>' +
         '<span class="ttl">' + esc(q.title || 'Untitled') + '</span>' +
         '<button data-c="' + i + '" title="Copy everything">⧉</button>' +

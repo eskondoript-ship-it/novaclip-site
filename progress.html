@@ -301,18 +301,20 @@ h1 { animation: prIn .6s cubic-bezier(.2,.9,.3,1.15) both; }
 function renderProgress() {
   const pts = (typeof getPts === 'function') ? getPts() : 0;
   const big = document.getElementById('ptsbig');
-  if (big) big.textContent = pts.toLocaleString();
+  if (big) big.textContent = pts.toLocaleString(window.NC_LOCALE);
 
-  // fill the bar against the next unreached quest
+  // fill the bar against the next unreached quest: by all that was ever earned,
+  // as the list below it does. What was spent does not undo a goal.
+  const ever = (typeof getPtsLifetime === 'function') ? getPtsLifetime() : pts;
   let next = null;
   if (typeof QUESTS !== 'undefined') {
-    for (const [need, name] of QUESTS) { if (pts < need) { next = [need, name]; break; } }
+    for (const [need, name] of QUESTS) { if (ever < need) { next = [need, name]; break; } }
   }
   const fill = document.getElementById('ptsfill'), note = document.getElementById('ptsnext');
   if (fill && note) {
     if (next) {
-      fill.style.width = Math.max(2, Math.min(100, pts / next[0] * 100)) + '%';
-      note.textContent = tr('ui_coins_to').replace('{n}', next[0] - pts).replace('{goal}', qName(next[1]));
+      fill.style.width = Math.max(2, Math.min(100, ever / next[0] * 100)) + '%';
+      note.textContent = tr('ui_coins_to').replace('{n}', next[0] - ever).replace('{goal}', qName(next[1]));
     } else {
       fill.style.width = '100%';
       note.textContent = tr('ui_every_reward');

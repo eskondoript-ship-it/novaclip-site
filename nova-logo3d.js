@@ -361,11 +361,15 @@
     }
   }
 
+  /* A phone draws every third picture and turns three times as far in it: the
+     same speed for a third of the work. */
+  var skip = 0, few = window.matchMedia && matchMedia('(max-width:760px)').matches ? 3 : 1;
   function frame() {
     raf = 0;
     if (!visible || resting) return;
+    if (drag === null && ++skip % few) { raf = requestAnimationFrame(frame); return; }
     if (drag === null) {
-      rotY += spin + vel;
+      rotY += (spin + vel) * few;
       vel *= 0.94;
       /* A slow nod, so it is not a turntable. */
       rotX = -0.25 + Math.sin(Date.now() / 4200) * 0.13;

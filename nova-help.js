@@ -323,7 +323,7 @@
     '#nchq-btn{position:fixed;right:15px;bottom:15px;z-index:99990;height:42px;padding:0 15px 0 13px;' +
       'display:flex;align-items:center;gap:7px;border-radius:999px;cursor:pointer;' +
       'font:700 13.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;' +
-      'background:linear-gradient(135deg,#a78bfa,#38bdf8);border:1px solid rgba(255,255,255,.25);' +
+      'background:linear-gradient(135deg,#6d4aff,#1d6fd8);border:1px solid rgba(255,255,255,.25);' +
       'box-shadow:0 10px 26px rgba(0,0,0,.4);transition:transform .15s,filter .15s}' +
     '#nchq-btn i{font-style:normal;font-size:16px;font-weight:800;line-height:1}' +
     '#nchq-btn:hover{transform:translateY(-2px);filter:brightness(1.08)}' +

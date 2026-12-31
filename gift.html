@@ -105,7 +105,8 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
 /* ---- unwrapping ---- */
 #open { display: none; text-align: center; padding: 40px 0 60px; }
 #open h1 { font-size: 2.1rem; }
-#box { width: 190px; height: 190px; margin: 34px auto; cursor: pointer; position: relative; transition: transform .3s; }
+#box { display: block; padding: 0; border: 0; background: none; width: 190px; height: 190px; margin: 34px auto; cursor: pointer; position: relative; transition: transform .3s; }
+#box:focus-visible { outline: 3px solid var(--nc-cyan,#00F0FF); outline-offset: 8px; border-radius: 14px; }
 #box:hover { transform: scale(1.05); }
 #box .lid, #box .base { position: absolute; left: 0; right: 0; border-radius: 12px; background: linear-gradient(140deg,var(--nc-mag,#F72585),var(--nc-violet2,#7209B7)); box-shadow: 0 14px 44px rgba(247,37,133,.4); }
 #box .base { bottom: 0; height: 132px; }
@@ -185,7 +186,7 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
 <div class='wrap' id='open'>
   <h1 id='oTitle'>Someone left you <span class='g'>a NovaGift</span></h1>
   <p class='lede' id='oFrom' style='margin:9px auto 0'></p>
-  <div id='box'><div class='base'></div><div class='lid'><div class='rib'></div></div></div>
+  <button type='button' id='box' aria-label='Open the present'><span class='base'></span><span class='lid'><span class='rib'></span></span></button>
   <p id='oHint' style='color:#7E8AA6'>Tap the box</p>
   <div id='gifts'></div>
   <div style='margin-top:30px'>
@@ -292,10 +293,10 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
     }).join('');
 
     const I = $('items');
-    I.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { items.splice(+b.dataset.rm, 1); drawItems(); });
+    I.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { items.splice(+b.dataset.rm, 1); drawItems(); changed(); });
     I.querySelectorAll('textarea[data-i], input[data-i], select[data-i]').forEach(f =>
       f.oninput = f.onchange = () => { items[+f.dataset.i].v = f.value; });
-    I.querySelectorAll('.bdg').forEach(b => b.onclick = () => { items[+b.dataset.i].v = b.dataset.b; drawItems(); });
+    I.querySelectorAll('.bdg').forEach(b => b.onclick = () => { items[+b.dataset.i].v = b.dataset.b; drawItems(); changed(); });
     I.querySelectorAll('canvas.pad').forEach(setupPad);
   }
 
@@ -319,15 +320,16 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
     }
     repaint();
 
+    const full = () => fail('The doodle is full. Take a line back with Undo to draw another.');
     const at = e => {
       const r = cv.getBoundingClientRect();
       return [Math.round((e.clientX - r.left) / r.width * 255),
               Math.round((e.clientY - r.top) / r.height * 255)];
     };
     cv.addEventListener('pointerdown', e => {
-      if (it.s.length >= 40) return;
+      if (it.s.length >= 40) return full();
       drawing = true; cv.setPointerCapture(e.pointerId);
-      cur = { c: colour, p: [at(e)] }; it.s.push(cur); repaint();
+      cur = { c: colour, p: [at(e)] }; it.s.push(cur); repaint(); changed();
     });
     cv.addEventListener('pointermove', e => {
       if (!drawing) return;
@@ -335,7 +337,12 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       /* one point every few pixels — sampling every event would triple the
          link length for a line that looks identical */
       if (Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) < 3) return;
-      if (cur.p.length < 60) cur.p.push(p);
+      /* sixty points to a line; a longer one goes on as the next line */
+      if (cur.p.length >= 60) {
+        if (it.s.length >= 40) { drawing = false; return full(); }
+        cur = { c: cur.c, p: [last] }; it.s.push(cur);
+      }
+      cur.p.push(p);
       repaint();
     });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev =>
@@ -346,8 +353,8 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
       colour = s.dataset.c;
       row.querySelectorAll('.swatch').forEach(o => o.classList.toggle('on', o === s));
     });
-    row.querySelector('.undo').onclick = () => { it.s.pop(); repaint(); };
-    row.querySelector('.clr').onclick = () => { it.s = []; repaint(); };
+    row.querySelector('.undo').onclick = () => { it.s.pop(); repaint(); changed(); };
+    row.querySelector('.clr').onclick = () => { it.s = []; repaint(); changed(); };
   }
 
   function esc(s) { return window.ncEscape(s); }
@@ -365,6 +372,16 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
     const s = atob(t.replace(/-/g, '+').replace(/_/g, '/'));
     return JSON.parse(decodeURIComponent(escape(s)));
   }
+
+  /* A link that was made holds the box as it was then. After any change it is
+     taken away, so that nobody sends the one with the mistake in it. */
+  function changed() {
+    if ($('link').style.display !== 'block') return;
+    $('link').style.display = 'none';
+    fail('You changed the box. Wrap it again to get a new link.');
+  }
+  $('to').addEventListener('input', changed);
+  $('items').addEventListener('input', changed); $('items').addEventListener('change', changed);
 
   /* ---- wrap it ----------------------------------------------------------- */
   let wrapped = null;
@@ -451,7 +468,8 @@ canvas.pad { width: 100%; max-width: 320px; aspect-ratio: 4/3; border-radius: 11
     if (navigator.share) navigator.share({ title: 'A NovaGift for you', url: u }).catch(() => {});
     else navigator.clipboard.writeText(u).then(() => alert('Link copied — paste it to them.'));
   };
-  $('preview').onclick = () => { location.href = $('url').value; location.reload(); };
+  /* In a tab of its own: opened here, it took the place of the box being made. */
+  $('preview').onclick = () => { window.open($('url').value, '_blank'); };
 
   drawItems();
 

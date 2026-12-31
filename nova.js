@@ -1344,7 +1344,15 @@ window.T = T;
 
 function tr(key) { return (T[key] && T[key][lang()]) || (T[key] && T[key].en) || ''; }
 function langInstruction() { return ' Reply ONLY in this language: ' + (LANGS[lang()] || 'English') + '. '; }
+/* For toLocaleString(): numbers in the language of the site, not of the phone
+   (a coin price of "2,000" beside "Rp 49.000" reads as two). Ordinary digits. */
+function ncLocale() {
+  const own = String(navigator.language || '');
+  return (own.slice(0, 2) === lang() && !/-u-/.test(own) ? own : lang()) + '-u-nu-latn';
+}
+window.NC_LOCALE = ncLocale();
 function applyLangText() {
+  window.NC_LOCALE = ncLocale();
   document.documentElement.lang = lang();
   /* ALWAYS ltr, AND A CLASS FOR THE REST.
      dir=rtl on <html> mirrors the entire document — the rail to the other
@@ -1388,6 +1396,10 @@ function applyLangText() {
     const v = tr(el.dataset.tph);
     if (v && el.placeholder !== v) el.placeholder = v;
   });
+  [['data-t-title', 'title'], ['data-t-aria', 'aria-label']].forEach(([from, to]) => document.querySelectorAll('[' + from + ']').forEach(el => {
+    const v = tr(el.getAttribute(from));
+    if (v && el.getAttribute(to) !== v) el.setAttribute(to, v);
+  }));
   ncPhrase();
   /* Safe to drive from the observer now that both passes stamp what they
      wrote: a second run over an already-translated page writes nothing, so it
@@ -3496,7 +3508,7 @@ function ncBuildThemeSwitch() {
   const row = document.createElement('div');
   row.className = 'nc-themerow';
   row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', tr('theme'));
+  row.setAttribute('aria-label', tr('theme')); row.setAttribute('data-t-aria', 'theme');
 
   const pref = ncThemePref();
   ['light', 'system', 'dark'].forEach(k => {
@@ -3505,8 +3517,8 @@ function ncBuildThemeSwitch() {
     b.className = 'nc-themebtn' + (k === pref ? ' on' : '');
     b.dataset.theme = k;
     b.setAttribute('aria-pressed', String(k === pref));
-    b.setAttribute('title', tr('theme_' + k));
-    b.setAttribute('aria-label', tr('theme_' + k));
+    b.setAttribute('title', tr('theme_' + k)); b.setAttribute('data-t-title', 'theme_' + k);
+    b.setAttribute('aria-label', tr('theme_' + k)); b.setAttribute('data-t-aria', 'theme_' + k);
     b.innerHTML = NC_THEME_ICONS[k];
     b.addEventListener('click', () => ncSetTheme(k));
     row.appendChild(b);
@@ -3527,7 +3539,7 @@ function ncBuildThemeSwitch() {
      so all twelve were dark themes whether or not you read on a white page. */
   const skinSel = document.createElement('select');
   skinSel.id = 'nc-skinpick';
-  skinSel.setAttribute('aria-label', tr('ui_skin_none'));
+  skinSel.setAttribute('aria-label', tr('ui_skin_none')); skinSel.setAttribute('data-t-aria', 'ui_skin_none');
   const skinOn = ncSkinPref();
   /* data-t on every option, not only the first, so switching language relabels
      the whole list in place. The names come from the table as skin_<id>; the
@@ -3864,7 +3876,7 @@ function ncPatternPhrase(key, cur) {
     const m = key.match(PA[i].re);
     if (!m) continue;
     const t = PA[i][cur];
-    if (!t) return null;
+    if (!t) continue;                    /* a later rule may have this language */
     return t.replace(/\$(\d)/g, (s, d) => {
       const g = m[+d];
       if (g == null) return s;
@@ -3926,6 +3938,14 @@ function ncUnphrase() {
     });
   } catch (e) {}
 }
+/* One message, in the language of the site: whole, by a rule when there is a name or
+   a number in it, or paragraph by paragraph. What it does not know stays as it is. */
+window.ncSay = function (msg) {
+  const raw = String(msg), cur = lang();
+  if (cur === 'en') return raw;
+  const one = t => { const k = t.trim().replace(/\s+/g, ' '), row = ncLookup(t) || ncLookup(k); return (row && row[cur]) || ncPatternPhrase(k, cur); };
+  return one(raw) || raw.split('\n\n').map(t => one(t) || t).join('\n\n');
+};
 /* The browser's own boxes are not on the page, so nothing below ever reached
    them: "are you sure" was asked in English whatever the language. */
 ['confirm', 'alert', 'prompt'].forEach(function (k) {
@@ -3933,7 +3953,7 @@ function ncUnphrase() {
   if (typeof real !== 'function') return;
   window[k] = function (msg) {
     const args = [].slice.call(arguments);
-    try { const row = ncLookup(String(msg)); if (row && row[lang()]) args[0] = row[lang()]; } catch (e) {}
+    try { if (args.length) args[0] = window.ncSay(msg); } catch (e) {}
     return real.apply(window, args);
   };
 });
@@ -3964,8 +3984,8 @@ function ncPhrase() {
        The language picker's own options are the names of languages and the
        theme picker's are the names of themes, and neither set is a key in
        either table — checked, not assumed — so both are passed over untouched,
-       which is what the exclusion was protecting. A dropdown's value attribute
-       is never read here, so the page's own logic is unaffected either way. */
+       which is what the exclusion was protecting. An option without a value has
+       its words for one, so those are written down below before they change. */
     if (!p || p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE') continue;
     /* A NAME IS NOT A WORD. The logo is "Nova" and a coloured "Clip", and
        "Clip" on its own is in the dictionary — so in Portuguese the site
@@ -4002,6 +4022,7 @@ function ncPhrase() {
     if (val) {
       const lead = (raw.match(/^\s*/) || [''])[0];
       const tail = (raw.match(/\s*$/) || [''])[0];
+      if (p.nodeName === 'OPTION' && !p.hasAttribute('value')) p.setAttribute('value', p.value);
       n.nodeValue = lead + val + tail;
       ncSwapped.set(n, { en: key, as: val });
       /* REMEMBER WHAT IT SAID IN ENGLISH. Several editor add-ons find the
@@ -5109,7 +5130,15 @@ function ncStreakState() {
   var n = 0;
   var k = head;
   /* The log keeps NC_ST_KEEP days, so the walk ends there at the latest. */
-  while (k && ncStrkDone(k) && n < NC_ST_KEEP + 1) { n++; k = ncStrkPrev(k); }
+  var from = '';
+  while (k && ncStrkDone(k) && n < NC_ST_KEEP + 1) { n++; from = k; k = ncStrkPrev(k); }
+  /* Past that, the first day of the run is written down: the number stood still
+     at 120. It counts on only while every day that is kept belongs to the run. */
+  if (n >= NC_ST_KEEP && r.from && r.from < from) {
+    var a = r.from.split('-'), b = head.split('-');
+    n = Math.round((Date.UTC(+b[0], b[1] - 1, +b[2]) - Date.UTC(+a[0], a[1] - 1, +a[2])) / 864e5) + 1;
+    from = r.from;
+  }
   /* The longest run ever held. Taken from the log as well as from the stored
      figure, and not only from the stored one, because a run that ended while
      the stored figure was never written — the site not open on the day it
@@ -5117,7 +5146,7 @@ function ncStreakState() {
      log can see. The higher of the two is written back, so a run older than
      the log's retention is not forgotten once it scrolls off. */
   var best = Math.max(r.best, n, ncStrkBest());
-  if (best !== r.best) { r.best = best; try { localStorage.setItem(NC_STRK_KEY, JSON.stringify(r)); } catch (e) {} }
+  if (best !== r.best || from !== (r.from || '')) { r.best = best; r.from = from; try { localStorage.setItem(NC_STRK_KEY, JSON.stringify(r)); } catch (e) {} }
   return {
     n: n,                                   /* 0 once the chain is broken */
     best: best,
@@ -5678,7 +5707,7 @@ window.ncParentSet = function () {
    when they return: put aside and not deleted, because the footage of a
    project exists nowhere but here. */
 function ncOwnTag(code) { return ncSig(String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()); }
-const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|courses|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|studio_drafts|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|days|earn_log|points|pts_by|name|avatar_url|proj_)/;
+const NC_PERSONAL = /^nc_(merged_of|yt|ytsnap|channels|hist|google|ai_tok|push_sig|pro|trial|subscription|cert_enrolled|courses|history|rules|age_sent|key_at|parent_|kid_|recent_scans|study_|studio_drafts|draft_|tv_|gifts_|purchase_log|cart|pending_order|ncid|synced_at|streak|days|earn_log|points|pts_by|name|avatar_url|proj_)/;
 function ncTheirs(k) { return NC_SYNC_KEYS.indexOf(k) >= 0 || NC_PROJECT_KEY.test(k) || NC_PERSONAL.test(k); }
 function ncSwitchTo(code) {
   try {
@@ -5706,6 +5735,7 @@ function ncSwitchTo(code) {
       localStorage.setItem('nc_data_of', next);
     } else localStorage.removeItem('nc_data_of');
     try { sessionStorage.removeItem('nc_pulled_at'); } catch (e) {}
+    if (window.ncDraftDone) window.ncDraftDone();
   } catch (e) {} finally { ncStamping = true; }
 }
 window.ncSwitchTo = ncSwitchTo;
@@ -6466,7 +6496,8 @@ function refreshPanels() {
    Everything goes through ncEscape. It is the reader's own text, but
    parent.html renders this same store for somebody else, and an answer written
    to look like markup would run on their page. */
-function ncRenderHist(el) {
+function ncRenderHist(el, most) {
+  most = most || 60;
   ncHistCSS();
   let h = {};
   try { h = JSON.parse(localStorage.getItem('nc_history') || '{}') || {}; } catch (e) {}
@@ -6482,13 +6513,16 @@ function ncRenderHist(el) {
   el.innerHTML =
     '<p class="nc-hist-count">' + tr('hist_count').replace('{n}', rows.length) +
     ' <button type="button" class="nc-hist-clear">' + tr('hist_clear') + '</button></p>' +
-    rows.slice(0, 60).map((r) =>
+    rows.slice(0, most).map((r) =>
       '<div class="nc-hist-row">' +
         '<div class="nc-hist-meta">' + ncEscape(r.where) +
           (r.at ? ' <span>' + ncEscape(ncAgo(r.at)) + '</span>' : '') + '</div>' +
         '<div class="nc-hist-q" translate="no">' + ncEscape(r.q) + '</div>' +
         (r.a ? '<div class="nc-hist-a" translate="no">' + ncEscape(r.a) + '</div>' : '') +
-      '</div>').join('');
+      '</div>').join('') +
+    (rows.length > most ? '<p><button type="button" class="nc-hist-clear nc-hist-more">Show more</button></p>' : '');
+  const more = el.querySelector('.nc-hist-more');
+  if (more) more.addEventListener('click', function () { ncRenderHist(el, most + 60); });
   const clear = el.querySelector('.nc-hist-clear');
   if (clear) clear.addEventListener('click', function () {
     if (!confirm(tr('hist_clear_sure'))) return;
@@ -6545,7 +6579,7 @@ function ncAgo(ts) {
   if (hr < 24) return tr('ago_hour').replace('{n}', hr);
   const d = Math.round(hr / 24);
   if (d < 30) return tr('ago_day').replace('{n}', d);
-  return new Date(ts).toLocaleDateString();
+  return new Date(ts).toLocaleDateString(window.NC_LOCALE);
 }
 window.ncAgo = ncAgo;
 /* ===== PASTED-TWICE REPAIR =====
@@ -7107,7 +7141,7 @@ function ncProfile() {
          product's own name for them — but it is the label under a number
          somebody is reading, not a logo, and it was the last English word in
          the rail. data-t so a language switch repaints it without a reload. */
-      '<span class="ncfb"><b>' + getPts().toLocaleString() +
+      '<span class="ncfb"><b>' + getPts().toLocaleString(window.NC_LOCALE) +
       '</b><i data-t="ui_novacoins">' + tr('ui_novacoins') + '</i></span>';
   }
 
@@ -7125,8 +7159,8 @@ function ncProfile() {
       const y = JSON.parse(localStorage.getItem('nc_yt') || 'null');
       if (y && y.channel) channel = String(y.channel);
     } catch (e) {}
-    box.innerHTML = face + '<span class="ncfb"><b>' +
-      (ncName() ? ncName().replace(/[<>&"']/g, '') : tr('ui_set_name')) + '</b><i>' +
+    box.innerHTML = face + '<span class="ncfb"><b' + (ncName() ? '' : ' data-t="ui_set_name"') + '>' +
+      (ncName() ? ncName().replace(/[<>&"']/g, '') : tr('ui_set_name')) + '</b><i' + (channel ? '' : ' data-t="ui_creator"') + '>' +
       (channel ? channel.replace(/[<>&"']/g, '') : tr('ui_creator')) + '</i></span>';
   }
 
@@ -7314,7 +7348,7 @@ function ncProfile() {
     function drawShop() {
       if (!shop) return;
       const owned = ncAvatarsOwned(), bal = getPts();
-      if (balEl) balEl.textContent = tr('ui_av_tospend').replace('{n}', bal.toLocaleString() + ' \u{1FA99}');
+      if (balEl) balEl.textContent = tr('ui_av_tospend').replace('{n}', bal.toLocaleString(window.NC_LOCALE) + ' \u{1FA99}');
       const tiers = [1, 2, 3, 4, 5];
       shop.innerHTML = tiers.map(s => {
         const items = NC_AVATAR_SHOP.filter(x => x.s === s);
@@ -7322,7 +7356,7 @@ function ncProfile() {
         return '<div style="margin-top:9px">' +
           '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px">' +
             '<span style="color:#FFD36E;letter-spacing:2px">' + '★'.repeat(s) + '</span>' +
-            '<span style="color:#8A97B4">' + items[0].c.toLocaleString() + ' \u{1FA99}</span></div>' +
+            '<span style="color:#8A97B4">' + items[0].c.toLocaleString(window.NC_LOCALE) + ' \u{1FA99}</span></div>' +
           '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:7px">' +
           items.map(x => {
             const own = owned.indexOf(x.m) >= 0;
@@ -7347,7 +7381,7 @@ function ncProfile() {
              nothing to the person reading it. */
           buyBar.innerHTML = '<div style="font-size:12.5px;color:#EAF2FF">' +
             '<span style="color:#FFD36E;letter-spacing:2px">' + '\u2605'.repeat(row.s) + '</span> · ' +
-            ncEscape(tr('ui_av_short').replace('{n}', short.toLocaleString())) + '</div>';
+            ncEscape(tr('ui_av_short').replace('{n}', short.toLocaleString(window.NC_LOCALE))) + '</div>';
           return;
         }
         /* ONE CLICK BUYS IT. There was a confirm step under the grid, which
@@ -8399,6 +8433,14 @@ function ncSayWhy(reason, status) {
     return 'The AI is overloaded right now. Wait a moment and try again.';
   return r;
 }
+/* A visitor cannot open a server or replace a key. What only the owner can act on
+   goes to the console; the page says what the visitor can do. */
+function ncPlainWhy(why, status) {
+  const owners = /\bworkers?\b|secret|nova\.js|key this site|binding|malformed|payload|adapter/i.test(why);
+  if (!owners && (status < 500 || /overloaded/.test(why))) return why;
+  try { console.warn('[NovaClip AI] ' + status + ': ' + why); } catch (e) {}
+  return 'The AI is having trouble. Try again in a few minutes.';
+}
 
 /* ============================================================================
    WHEN ONE AI RUNS OUT, ASK THE NEXT ONE
@@ -8955,6 +8997,7 @@ async function ncAsk(prompt, opts) {
         why = 'The AI service answered ' + r.status + '. That usually means the ' +
               'NovaClip worker is misconfigured — open ' + NC_AI_WORKER + '/health to see.';
       }
+      if (route.kind === 'worker') why = ncPlainWhy(why, r.status);
       /* WHICH ALLOWANCE RAN OUT, NOT JUST THAT ONE DID.
          ai-worker.js sets X-NC-Budget-Kind to 'grounded' when the monthly
          live-scan cap is what refused, and to 'credits' when it is the whole
@@ -9629,7 +9672,7 @@ window.addEventListener('DOMContentLoaded', () => {
       '<button type="button" id="ncpx" style="flex:1;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer">Close</button></div></div>';
     document.body.appendChild(o);
     const $ = (id) => document.getElementById(id);
-    try { $('ncpuntil').textContent = new Date(st.until).toLocaleString(); } catch (e) {}
+    try { $('ncpuntil').textContent = new Date(st.until).toLocaleString(window.NC_LOCALE); } catch (e) {}
     $('ncpwhy').textContent = st.why || '';
     const asked = () => { $('ncpask').remove(); $('ncpsend').remove(); $('ncpsay').textContent = st.answer === 'no' ? 'A moderator read it. The pause stays until then.' : 'Sent. A moderator will read it.'; };
     if (st.appealed) asked();
@@ -11456,7 +11499,8 @@ function ncHeroAvatar() {
        rather than a pill that grows into three lines of small print. */
     a.title = st.n ? tr('ui_st_now').replace('{n}', st.n) + ' · ' +
       tr('ui_st_today').replace('{m}', mins) : tr('ui_st_zero');
-    a.lastChild.style.cssText += ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    /* With no streak the sentence is what to do, so it is shown whole, on two lines. */
+    a.lastChild.style.cssText += st.n ? ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis' : ';line-height:1.35';
   }
 
   box.onclick = () => { if (typeof window.ncOpenProfile === 'function') window.ncOpenProfile(); };
@@ -11919,7 +11963,7 @@ window.ncSlang = function () {
     const ask = (act) => ncApi('/admin/name', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ owner: owner, username: name, act: act }) });
     try {
       const r = await ask('');
-      const made = new Date(r.at).toLocaleString();
+      const made = new Date(r.at).toLocaleString(window.NC_LOCALE);
       if (!r.held) { alert(r.username + ' is not on hold. Made or last changed: ' + made + '.'); return; }
       const what = (prompt(r.username + ' is on hold.\nMade or last changed: ' + made + '\n' + (r.others ? 'Another username on this account was confirmed.' : 'No other username on this account was confirmed.') +
         '\n\nType KEEP to let this name open the account, or REMOVE to delete the name (the account stays). Anything else changes nothing.') || '').trim().toLowerCase();
@@ -11945,7 +11989,7 @@ window.ncSlang = function () {
     try {
       const r = await ncApi('/admin/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ owner: owner, handle: handle, plan: plan, months: months }) });
-      alert('Done. ' + r.plan + ' is on that account ' + (r.until ? 'until ' + new Date(r.until).toLocaleDateString() : 'for good') + '. It appears the next time they open a page.');
+      alert('Done. ' + r.plan + ' is on that account ' + (r.until ? 'until ' + new Date(r.until).toLocaleDateString(window.NC_LOCALE) : 'for good') + '. It appears the next time they open a page.');
     } catch (e) { alert('That did not work: ' + ((e && e.message) || 'try again in a minute') + '.'); }
   }
 
@@ -11973,7 +12017,7 @@ window.ncSlang = function () {
       w.appendChild(say('p', got.reports ? got.reports + ' reports and appeals are waiting in Socials, under the moderator tools.' : 'No reports are waiting in Socials.', 'margin:0 0 12px;color:#B8C3DA'));
       got.messages.forEach((m) => {
         const c = document.createElement('div'); c.style.cssText = 'border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:14px;margin:0 0 12px;background:#11151f';
-        c.appendChild(say('b', ({ age: 'Wrong age', bug: 'Something is broken', unsafe: 'Something felt unsafe', account: 'Account' }[m.about] || 'Other') + ' \u00b7 ' + new Date(m.at).toLocaleString() + (m.page ? ' \u00b7 ' + m.page : '')));
+        c.appendChild(say('b', ({ age: 'Wrong age', bug: 'Something is broken', unsafe: 'Something felt unsafe', account: 'Account' }[m.about] || 'Other') + ' \u00b7 ' + new Date(m.at).toLocaleString(window.NC_LOCALE) + (m.page ? ' \u00b7 ' + m.page : '')));
         c.appendChild(say('p', m.text, 'white-space:pre-wrap;margin:8px 0;overflow-wrap:anywhere'));
         if (m.reply) { c.appendChild(say('p', 'Answer to: ' + m.reply, 'margin:0;color:#B8C3DA')); c.appendChild(btn('Answer by email', () => { location.href = 'mailto:' + encodeURIComponent(m.reply) + '?subject=' + encodeURIComponent('Your NovaClip report'); })); }
         if (m.about === 'age') c.appendChild(btn('Make an unlock link', () => { location.hash = 'nc-agepass'; }));
@@ -12620,7 +12664,9 @@ window.ncSlang = function () {
     /* Why somebody would press it, and the reassurance that stops them not
        pressing it. The editor saves every eight seconds, so "reload" costs
        nothing — and a pill that does not say so gets dismissed forever. */
-    msg.textContent = 'A new version of NovaClip is ready. Your project is saved.';
+    /* True in the Editor only. Elsewhere this shows because something was typed. */
+    msg.textContent = ncPagePath().split('/').pop() === 'editor.html' ? 'A new version of NovaClip is ready. Your project is saved.'
+      : 'A new version is ready. Copy or save what you are working on first, then reload.';
     var go = document.createElement('button');
     go.type = 'button';
     go.textContent = 'Reload';
@@ -12639,6 +12685,71 @@ window.ncSlang = function () {
   }
 })();
 
+
+/* ============================================================================
+   DRAFTS — what is typed survives a tab that a phone with little memory drops
+   ============================================================================
+   A box says data-keep="name". What is in it is kept as nc_draft_<name> for
+   this tab, two hours at most, and put back when the page opens with the box
+   empty. data-keep-days="7" keeps it on the device too, for long texts, and
+   only for somebody who is signed in: it carries the mark of that account, is
+   shown to nobody else, and is put aside with the rest of their things when
+   they sign out. Never on a password, a PIN, a code or the parent's page. */
+(function () {
+  const NAME = 'nc_draft_';
+  const boxes = function () { return document.querySelectorAll('[data-keep]'); };
+  const whose = function () { try { return localStorage.getItem('nc_data_of') || ''; } catch (e) { return ''; } };
+  function keep(b) {
+    const k = NAME + b.dataset.keep, v = b.value, days = +b.dataset.keepDays || 0;
+    try {
+      if (!v.trim()) { sessionStorage.removeItem(k); localStorage.removeItem(k); return; }
+      const it = JSON.stringify({ v: v, of: whose(), at: Date.now() });
+      sessionStorage.setItem(k, it);
+      if (days && whose()) localStorage.setItem(k, it);
+    } catch (e) { /* a full or closed storage: the text is still in the box */ }
+  }
+  function kept(store, k, ms) {
+    try {
+      const d = JSON.parse(store.getItem(k) || 'null');
+      if (!d) return '';
+      if (d.of === whose() && Date.now() - d.at < ms) return String(d.v || '');
+      store.removeItem(k);
+    } catch (e) {}
+    return '';
+  }
+  function putBack() {
+    boxes().forEach(function (b) {
+      if (b.value) return;
+      const k = NAME + b.dataset.keep, days = +b.dataset.keepDays || 0;
+      const v = kept(sessionStorage, k, 72e5) || (days && whose() ? kept(localStorage, k, days * 864e5) : '');
+      if (!v) return;
+      b.value = v;
+      b.dispatchEvent(new Event('input', { bubbles: true }));     /* counters, and what hangs on them */
+    });
+  }
+  const wait = {};
+  document.addEventListener('input', function (e) {
+    const b = e.target;
+    if (!b || !b.dataset || !b.dataset.keep) return;
+    clearTimeout(wait[b.dataset.keep]);
+    wait[b.dataset.keep] = setTimeout(function () { keep(b); }, 400);
+  });
+  /* The last chance before the tab is dropped, and the way out for text that
+     the page itself put in a box or took away. */
+  let off = false;
+  const all = function () { if (!off) boxes().forEach(keep); };
+  document.addEventListener('visibilitychange', function () { if (document.hidden) all(); });
+  addEventListener('pagehide', all);
+  /* After sending: ncDraftDone('post'). Without a name, at sign-out: every one. */
+  window.ncDraftDone = function (name) {
+    try {
+      if (name) { clearTimeout(wait[name]); sessionStorage.removeItem(NAME + name); localStorage.removeItem(NAME + name); return; }
+      off = true;
+      Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf(NAME) === 0) sessionStorage.removeItem(k); });
+    } catch (e) {}
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', putBack); else putBack();
+})();
 
 /* ============================================================================
    PAIRED PAGES — one rail entry, two tabs

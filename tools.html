@@ -172,6 +172,11 @@ textarea:focus, .field input:focus { border-color: var(--cyan); }
        background: rgba(0,0,0,0.35); white-space: pre-wrap; word-break: break-word; min-height: 46px;
        font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .86rem; line-height: 1.6; }
 .out.err { border-color: var(--mag); color: #ffb3d4; }
+/* On the other pages --ink is the paper, and nova.js sets it so in the light
+   theme. Here it is the letters: what was typed could not be seen. */
+html[data-theme="light"] body { --ink: var(--nc-text); }
+html[data-theme="light"] .out { background: rgba(16,24,44,.05); }
+html[data-theme="light"] .out.err { color: var(--nc-mag); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(96px, 100%),1fr)); gap: 10px; margin-top: 14px; }
 .stat { border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; background: rgba(255,255,255,0.03); }
 .stat b { display: block; font-size: 1.4rem; color: var(--cyan); font-variant-numeric: tabular-nums; }
@@ -463,13 +468,13 @@ function render(more) {
   bar.innerHTML = left > 0
     ? '<button class="alt" id="moreBtn">Show ' + Math.min(PAGE, left) + ' more</button>' +
       '<p class="note" style="margin-top:8px">Showing ' + shown + ' of ' +
-      list.length.toLocaleString() + '</p>'
-    : (list.length > PAGE ? '<p class="note">All ' + list.length.toLocaleString() + ' shown.</p>' : '');
+      list.length.toLocaleString(window.NC_LOCALE) + '</p>'
+    : (list.length > PAGE ? '<p class="note">All ' + list.length.toLocaleString(window.NC_LOCALE) + ' shown.</p>' : '');
   const mb = $('moreBtn');
   if (mb) mb.onclick = () => render(true);
 
   const c = $('toolcount');
-  if (c) c.textContent = list.length.toLocaleString();
+  if (c) c.textContent = list.length.toLocaleString(window.NC_LOCALE);
   document.querySelectorAll('.tool').forEach(b => { b.onclick = () => open(b.dataset.id); });
 }
 $('cats').innerHTML = CATS.map(([id,n]) =>
@@ -498,8 +503,9 @@ $('q').oninput = e => { q = e.target.value; render(); };
    link is drawn before that, so until then the marks are written as numbers. */
 const esc = s => window.ncEscape ? window.ncEscape(s) : String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ta = (id, ph) => '<div class="field"><label>Input</label><textarea id="' + id + '" placeholder="' + ph + '"></textarea></div>';
-const outBox = '<div class="out" id="out"></div>';
-function setOut(v, isErr) { const o = $('out'); o.textContent = v; o.className = 'out' + (isErr ? ' err' : ''); }
+const outBox = '<div class="out" id="out" translate="no"></div>';      /* an answer is not ours to translate; what went wrong is */
+function tell(v) { setOut(window.ncSay ? window.ncSay(v) : v); }      /* a message of ours, not an answer */
+function setOut(v, isErr) { const o = $('out'); o.textContent = isErr && window.ncSay ? window.ncSay(v) : v; o.className = 'out' + (isErr ? ' err' : ''); }
 function copyOut() {
   const v = ($('out') || $('o')).textContent;
   if (!v || v === '—') return;
@@ -542,7 +548,7 @@ const IMPL = {
     html: ta('t', 'Some text to convert') +
       '<div class="field"><label>Style</label><select id="mode">' +
       ['UPPERCASE','lowercase','Title Case','Sentence case','camelCase','PascalCase','snake_case','kebab-case']
-        .map(m => '<option>' + m + '</option>').join('') + '</select></div>' + goRow + outBox,
+        .map(m => '<option value="' + m + '">' + m + '</option>').join('') + '</select></div>' + goRow + outBox,
     wire() {
       const words = s => s.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').split(/\s+/).filter(Boolean);
       const run = () => {
@@ -638,7 +644,7 @@ const IMPL = {
           let extra = '';
           if (payload.exp) {
             const when = new Date(payload.exp * 1000);
-            extra = '\n\n' + (when < new Date() ? 'EXPIRED ' : 'Expires ') + when.toLocaleString();
+            extra = '\n\n' + (when < new Date() ? 'EXPIRED ' : 'Expires ') + when.toLocaleString(window.NC_LOCALE);
           }
           setOut('HEADER\n' + part(p[0]) + '\n\nPAYLOAD\n' + part(p[1]) + extra);
         } catch (e) { setOut('Could not read that token: ' + e.message, true); }
@@ -700,7 +706,7 @@ const IMPL = {
         const rgb = cssColour(v);
         if (!rgb) return setOut('That is not a colour CSS understands.', true);
         const [r,g,b,a] = rgb;
-        if (!a) { $('sw').style.background = 'none'; return setOut('Fully transparent: there is no colour to convert.'); }
+        if (!a) { $('sw').style.background = 'none'; return tell('Fully transparent: there is no colour to convert.'); }
         const hex = '#' + [r,g,b].map(x => x.toString(16).padStart(2,'0')).join('').toUpperCase();
         const mx = Math.max(r,g,b)/255, mn = Math.min(r,g,b)/255, l = (mx+mn)/2, d = mx-mn;
         let h = 0, s = 0;
@@ -742,7 +748,7 @@ const IMPL = {
           } else d = new Date(v);
         }
         if (isNaN(d)) return setOut('Could not read that as a date or a timestamp.', true);
-        setOut(read + 'Local    ' + d.toLocaleString() +
+        setOut(read + 'Local    ' + d.toLocaleString(window.NC_LOCALE) +
                '\nUTC      ' + d.toUTCString() +
                '\nISO      ' + d.toISOString() +
                '\nSeconds  ' + Math.floor(d.getTime()/1000) +
@@ -767,7 +773,7 @@ const IMPL = {
         else setOut(a === 0 ? 'A cannot be zero for a change.' :
           round((b-a)/Math.abs(a)*100) + '%  ' + (b >= a ? 'increase' : 'decrease') + '  (' + a + ' → ' + b + ')', a === 0);
       };
-      const round = n => Math.round(n * 1e4) / 1e4;
+      const round = small;
       ['a','b'].forEach(i => $(i).oninput = run); $('mode').onchange = run; run();
     }
   },
@@ -790,7 +796,7 @@ const IMPL = {
         if (on(b.getFullYear(), b.getMonth() + months) > today) months--;
         const y = Math.floor(months / 12), m = months % 12;
         const d = gap(on(b.getFullYear(), b.getMonth() + months), today);
-        $('st').innerHTML = stat(y, 'years') + stat(m, 'months') + stat(d, 'days') + stat(gap(b, today).toLocaleString(), 'days alive');
+        $('st').innerHTML = stat(y, 'years') + stat(m, 'months') + stat(d, 'days') + stat(gap(b, today).toLocaleString(window.NC_LOCALE), 'days alive');
         let next = on(today.getFullYear(), b.getMonth());
         if (next < today) next = on(today.getFullYear() + 1, b.getMonth());
         const left = gap(today, next);
@@ -829,6 +835,8 @@ const IMPL = {
       '<div class="field"><label><input type="checkbox" id="d" style="width:auto;margin-right:7px">Remove duplicates</label></div>' +
       goRow + outBox + '<p class="note" id="cnt"></p>',
     wire() {
+      /* the number a line starts with: 1.500 and 1,5 as they are written here */
+      const lead = x => +ncText.num((/^\s*[-+\u2212]?[\d.,]*\d/.exec(x)||[''])[0], dotGroups()) || 0;
       const run = () => {
         let L = $('t').value.split('\n').filter(x=>x.trim()!=='');
         const before = L.length;
@@ -837,7 +845,7 @@ const IMPL = {
         if(m==='az') L.sort((a,b)=>a.localeCompare(b));
         else if(m==='za') L.sort((a,b)=>b.localeCompare(a));
         else if(m==='len') L.sort((a,b)=>a.length-b.length);
-        else if(m==='num') L.sort((a,b)=>(parseFloat(a)||0)-(parseFloat(b)||0));
+        else if(m==='num') L.sort((a,b)=>lead(a)-lead(b));
         else if(m==='rev') L.reverse();
         else if(m==='shuf') for(let i=L.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[L[i],L[j]]=[L[j],L[i]];}
         setOut(L.join('\n'));
@@ -865,7 +873,7 @@ const IMPL = {
   },
   'lorem': {
     html: '<div class="row2"><div class="field"><label>How many</label><input id="n" type="number" value="3" min="1" max="200"></div>' +
-      '<div class="field"><label>Of</label><select id="u"><option>paragraphs</option><option>sentences</option><option>words</option></select></div></div>' +
+      '<div class="field"><label>Of</label><select id="u"><option value="paragraphs">paragraphs</option><option value="sentences">sentences</option><option value="words">words</option></select></div></div>' +
       goRow + outBox,
     wire() {
       const W='lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo consequat duis aute irure in reprehenderit voluptate velit esse cillum eu fugiat nulla pariatur excepteur sint occaecat cupidatat non proident sunt culpa qui officia deserunt mollit anim id est laborum'.split(' ');
@@ -904,7 +912,7 @@ const IMPL = {
   },
   'hash': {
     html: ta('t','Anything to hash') +
-      '<div class="field"><label>Algorithm</label><select id="a"><option>SHA-256</option><option>SHA-1</option><option>SHA-384</option><option>SHA-512</option></select></div>' +
+      '<div class="field"><label>Algorithm</label><select id="a"><option value="SHA-256">SHA-256</option><option value="SHA-1">SHA-1</option><option value="SHA-384">SHA-384</option><option value="SHA-512">SHA-512</option></select></div>' +
       goRow + outBox +
       '<p class="note">Hashing happens in your browser through the Web Crypto engine. Nothing is sent anywhere — which is the only way a hash tool should work. <b>SHA-1 is broken</b> for anything security-related; it is here for checksums and legacy formats.</p>',
     wire() {
@@ -932,7 +940,7 @@ const IMPL = {
           if(rx.global){ let m,guard=0; while((m=rx.exec(v))!==null && guard++<2000){ out.push(m); if(m.index===rx.lastIndex) rx.lastIndex++; } }
           else { const m=rx.exec(v); if(m) out.push(m); }
         } catch(e){ return setOut('Failed while matching: '+e.message,true); }
-        if(!out.length) return setOut('No matches.');
+        if(!out.length) return tell('No matches.');
         setOut(out.length+(out.length===1?' match':' matches')+'\n\n'+out.slice(0,60).map((m,i)=>
           '['+i+'] at '+m.index+'  "'+m[0]+'"'+(m.length>1?'\n      groups: '+m.slice(1).map(g=>g===undefined?'(none)':'"'+g+'"').join(', '):'')).join('\n'));
       };
@@ -966,10 +974,10 @@ const IMPL = {
     wire() {
       const run=()=>{
         const v=$('t').value.trim(); if(!v) return setOut('');
-        let u; try{ u=new URL(v); }catch(e){ try{ u=new URL('https://'+v); }catch(e2){ return setOut('That is not a URL.',true); } }
+        let u; try{ u=new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(v)?v:'https://'+v); }catch(e){ return setOut('That is not a URL.',true); }
         const ps=[...u.searchParams.entries()];
         setOut('Protocol  '+u.protocol.replace(':','')+'\nHost      '+u.host+'\nPath      '+(u.pathname||'/')+
-          (u.hash?'\nHash      '+u.hash:'')+'\n\n'+(ps.length?ps.map(([k,val])=>k.padEnd(18)+val).join('\n'):'No query parameters.'));
+          (u.hash?'\nHash      '+u.hash:'')+'\n\n'+(ps.length?ps.map(([k,val])=>k.padEnd(16)+'  '+val).join('\n'):'No query parameters.'));
       };
       $('t').oninput=run; $('go').onclick=run; $('copy').onclick=copyOut;
     }
@@ -999,19 +1007,23 @@ const IMPL = {
       '<div class="btns"><button class="go" id="go">Convert</button><button class="alt" id="copy">Copy HTML</button></div>' + outBox,
     wire() {
       $('go').onclick=()=>{
-        let h=esc($('t').value);
-        h=h.replace(/```([\s\S]*?)```/g,(m,c)=>'<pre><code>'+c.trim()+'</code></pre>')
-           .replace(/`([^`]+)`/g,'<code>$1</code>')
+        /* Code is put aside first: nothing in it is a list or a word in italics. */
+        const code=[], keep=x=>'\u0001'+(code.push(x)-1)+'\u0001';
+        let h=esc($('t').value.replace(/\u0001/g,''));
+        h=h.replace(/```([\s\S]*?)```/g,(m,c)=>'\u0002'+keep('<pre><code>'+c.trim()+'</code></pre>'))
+           .replace(/`([^`]+)`/g,(m,c)=>keep('<code>'+c+'</code>'))
            .replace(/^###### (.*)$/gm,'<h6>$1</h6>').replace(/^##### (.*)$/gm,'<h5>$1</h5>')
            .replace(/^#### (.*)$/gm,'<h4>$1</h4>').replace(/^### (.*)$/gm,'<h3>$1</h3>')
            .replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/^# (.*)$/gm,'<h1>$1</h1>')
            .replace(/^&gt; (.*)$/gm,'<blockquote>$1</blockquote>')
            .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*]+)\*/g,'<em>$1</em>')
            .replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="$2">$1</a>')
-           .replace(/^\s*[-*] (.*)$/gm,'<li>$1</li>').replace(/^\s*\d+\. (.*)$/gm,'<li>$1</li>')
+           .replace(/^\s*[-*] (.*)$/gm,'<li>$1</li>').replace(/^\s*\d+\. (.*)$/gm,'<li n>$1</li>')
            .replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g,'<ul>$1</ul>')
+           .replace(/(<li n>[\s\S]*?<\/li>)(?!\s*<li n>)/g,'<ol>$1</ol>').replace(/<li n>/g,'<li>')
            .replace(/^---$/gm,'<hr>');
-        setOut(h.split(/\n{2,}/).map(b=>/^<(h\d|ul|pre|blockquote|hr)/.test(b.trim())?b:'<p>'+b.trim()+'</p>').join('\n'));
+        setOut(h.split(/\n{2,}/).map(b=>/^(\u0002|<(h\d|ul|ol|blockquote|hr))/.test(b.trim())?b:'<p>'+b.trim()+'</p>').join('\n')
+          .replace(/\u0002/g,'').replace(/\u0001(\d+)\u0001/g,(m,n)=>code[n]));
       };
       $('copy').onclick=copyOut;
     }
@@ -1023,18 +1035,22 @@ const IMPL = {
   'img-resize': {
     html: imgPick() + '<div class="row2"><div class="field"><label>Width</label><input id="w" type="number" placeholder="1280"></div>' +
       '<div class="field"><label>Height</label><input id="h" type="number" placeholder="720"></div></div>' +
+      '<div class="field"><label>Percent</label><input id="pc" type="number" placeholder="50"></div>' +
       '<div class="field"><label><input type="checkbox" id="lock" checked style="width:auto;margin-right:7px">Keep the proportions</label></div>' +
       '<div class="btns"><button class="go" id="go">Resize &amp; download</button></div>' + outBox,
     wire() {
-      let img=null;
-      onImg(i=>{ img=i; $('w').value=i.naturalWidth; $('h').value=i.naturalHeight;
-        setOut('Loaded '+i.naturalWidth+' x '+i.naturalHeight); });
-      $('w').oninput=()=>{ if(img&&$('lock').checked) $('h').value=Math.round(+$('w').value/(img.naturalWidth/img.naturalHeight)); };
-      $('h').oninput=()=>{ if(img&&$('lock').checked) $('w').value=Math.round(+$('h').value*(img.naturalWidth/img.naturalHeight)); };
+      let img=null, from=null;
+      onImg((i,f)=>{ img=i; from=f; $('w').value=i.naturalWidth; $('h').value=i.naturalHeight; $('pc').value='';
+        tell('Loaded '+i.naturalWidth+' x '+i.naturalHeight); }, ()=>{ img=null; });
+      $('pc').oninput=()=>{ const p=+$('pc').value; if(!img||!(p>0)) return;
+        $('w').value=Math.max(1,Math.round(img.naturalWidth*p/100)); $('h').value=Math.max(1,Math.round(img.naturalHeight*p/100)); };
+      $('w').oninput=()=>{ $('pc').value=''; if(img&&$('lock').checked) $('h').value=Math.round(+$('w').value/(img.naturalWidth/img.naturalHeight)); };
+      $('h').oninput=()=>{ $('pc').value=''; if(img&&$('lock').checked) $('w').value=Math.round(+$('h').value*(img.naturalWidth/img.naturalHeight)); };
       $('go').onclick=()=>{
         if(!img) return setOut('Choose an image first.',true);
         const w=Math.max(1,+$('w').value||1), h=Math.max(1,+$('h').value||1);
-        drawTo(img,w,h,'image/png',1,(blob,url)=>{ dl(url,'resized-'+w+'x'+h+'.png'); setOut('Saved '+w+' x '+h+'  ·  '+kb(blob.size)); });
+        const [type,ext]=sameKind(from);
+        drawTo(img,w,h,type,0.9,(blob,url)=>{ dl(url,'resized-'+w+'x'+h+'.'+ext); tell('Saved '+w+' x '+h+'  ·  '+kb(from.size)+' → '+kb(blob.size)); });
       };
     }
   },
@@ -1052,12 +1068,12 @@ const IMPL = {
           if(save) dl(url,'compressed.'+($('f').value==='image/webp'?'webp':'jpg')); else URL.revokeObjectURL(url);
           if(mine!==turn && !save) return;
           const saved=orig?Math.round((1-blob.size/orig)*100):0;
-          setOut('Original    '+kb(orig)+'\nCompressed  '+kb(blob.size)+
+          tell('Original    '+kb(orig)+'\nCompressed  '+kb(blob.size)+
             (orig?('\nSaved       '+(saved>0?saved+'%':'nothing — it was already smaller')):''));
         });
       };
       const soon=()=>{ clearTimeout(wait); if(img) wait=setTimeout(()=>run(false),250); };
-      onImg((i,file)=>{ img=i; orig=file.size; setOut('Original: '+kb(orig)+'  ('+i.naturalWidth+' x '+i.naturalHeight+')'); soon(); });
+      onImg((i,file)=>{ img=i; orig=file.size; tell('Original: '+kb(orig)+'  ('+i.naturalWidth+' x '+i.naturalHeight+')'); soon(); }, ()=>{ img=null; });
       $('q2').oninput=()=>{ $('qv').textContent=$('q2').value; soon(); };
       $('f').onchange=soon;
       $('go').onclick=()=>{ if(!img) return setOut('Choose an image first.',true); clearTimeout(wait); run(true); };
@@ -1070,11 +1086,11 @@ const IMPL = {
       '<p class="note">PNG keeps transparency; JPEG does not, so see-through parts become white. WebP keeps it and is usually the smallest.</p>',
     wire() {
       let img=null;
-      onImg(i=>{ img=i; setOut('Loaded '+i.naturalWidth+' x '+i.naturalHeight); });
+      onImg(i=>{ img=i; tell('Loaded '+i.naturalWidth+' x '+i.naturalHeight); }, ()=>{ img=null; });
       $('go').onclick=()=>{
         if(!img) return setOut('Choose an image first.',true);
         const f=$('f').value, ext=f.split('/')[1].replace('jpeg','jpg');
-        drawTo(img,img.naturalWidth,img.naturalHeight,f,0.92,(blob,url)=>{ dl(url,'converted.'+ext); setOut('Saved as '+ext.toUpperCase()+'  ·  '+kb(blob.size)); });
+        drawTo(img,img.naturalWidth,img.naturalHeight,f,0.92,(blob,url)=>{ dl(url,'converted.'+ext); tell('Saved as '+ext.toUpperCase()+'  ·  '+kb(blob.size)); });
       };
     }
   },
@@ -1083,7 +1099,7 @@ const IMPL = {
       '<p class="note">Data URIs inflate by about a third over the raw file, so they suit small icons rather than photographs.</p>',
     wire() {
       let file=null;
-      onImg((i,f)=>{ file=f; setOut('Loaded '+kb(f.size)); });
+      onImg((i,f)=>{ file=f; tell('Loaded '+kb(f.size)); });
       $('go').onclick=()=>{
         if(!file) return setOut('Choose an image first.',true);
         const r=new FileReader();
@@ -1098,7 +1114,7 @@ const IMPL = {
       '<p class="note">Downloads 16, 32, 48, 180 and 512 px as separate PNGs. 180 is the Apple touch icon, 512 the one a phone uses when the site is added to a home screen.</p>',
     wire() {
       let img=null;
-      onImg(i=>{ img=i; setOut('Loaded '+i.naturalWidth+' x '+i.naturalHeight+
+      onImg(i=>{ img=i; tell('Loaded '+i.naturalWidth+' x '+i.naturalHeight+
         (i.naturalWidth<512?'\n\nSmaller than 512px — the big sizes will be soft.':'')); });
       $('go').onclick=()=>{
         if(!img) return setOut('Choose an image first.',true);
@@ -1108,7 +1124,7 @@ const IMPL = {
         const sc=sq.getContext('2d'); sc.imageSmoothingQuality='high';
         sc.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,sq.width,sq.height);
         [16,32,48,180,512].forEach((n,k)=>setTimeout(()=>drawTo(sq,n,n,'image/png',1,(b,u)=>dl(u,'favicon-'+n+'.png')), k*280));
-        setOut('Saving five files…');
+        tell('Saving five files…');
       };
     }
   },
@@ -1251,9 +1267,10 @@ const IMPL = {
         const r=parseInt(v.slice(0,2),16)/255,g=parseInt(v.slice(2,4),16)/255,b=parseInt(v.slice(4,6),16)/255;
         const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;
         let hh=0,s=0;
-        if(d){ s=d/(1-Math.abs(2*l-1)); hh=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4; hh=Math.round(hh*60); if(hh<0)hh+=360; }
+        if(d){ s=d/(1-Math.abs(2*l-1)); hh=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4; hh*=60; if(hh<0)hh+=360; }
         return [hh,s*100,l*100];
       };
+      const hexOf=t=>{ const v=t.trim().replace('#','').toUpperCase(); return '#'+(v.length===3?v.replace(/./g,'$&$&'):v); };
       const hsl2hex=(h,s,l)=>{
         s/=100; l/=100;
         const k=n=>(n+h/30)%12, a=s*Math.min(l,1-l);
@@ -1264,7 +1281,7 @@ const IMPL = {
         const hsl=hex2hsl($('c').value);
         if(!hsl) return setOut('Use a hex colour like #00F0FF.',true);
         const [h,s,l]=hsl;
-        const set=[['Base',hsl2hex(h,s,l)],['Complement',hsl2hex((h+180)%360,s,l)],
+        const set=[['Base',hexOf($('c').value)],['Complement',hsl2hex((h+180)%360,s,l)],
           ['Triad A',hsl2hex((h+120)%360,s,l)],['Triad B',hsl2hex((h+240)%360,s,l)],
           ['Analogous −30',hsl2hex((h+330)%360,s,l)],['Analogous +30',hsl2hex((h+30)%360,s,l)],
           ['Light',hsl2hex(h,s,Math.max(l,Math.min(92,l+25)))],['Dark',hsl2hex(h,s,Math.min(l,Math.max(8,l-25)))]];
@@ -1315,7 +1332,7 @@ const IMPL = {
   /* ---- converters ---- */
   'units': {
     html: '<div class="field"><label>Kind</label><select id="k">' +
-      '<option>Length</option><option>Weight</option><option>Temperature</option><option>Data</option><option>Speed</option></select></div>' +
+      '<option value="Length">Length</option><option value="Weight">Weight</option><option value="Temperature">Temperature</option><option value="Data">Data</option><option value="Speed">Speed</option></select></div>' +
       '<div class="row2"><div class="field"><label>Value</label><input id="v" type="number" value="1"></div>' +
       '<div class="field"><label>From</label><select id="f"></select></div></div>' + outBox,
     wire() {
@@ -1330,7 +1347,7 @@ const IMPL = {
       const fill=()=>{
         const k=$('k').value;
         const names = k==='Temperature' ? ['C','F','K'] : Object.keys(U[k]);
-        $('f').innerHTML=names.map(n=>'<option>'+n+'</option>').join('');
+        $('f').innerHTML=names.map(n=>'<option value="'+n+'">'+n+'</option>').join('');
         run();
       };
       const run=()=>{
@@ -1423,10 +1440,10 @@ const IMPL = {
       const run=()=>{
         const a=+$('a').value, b=+$('b').value;
         if(!a||!b) return setOut('Both sides need a non-zero number.',true);
-        const g=gcd(Math.abs(a),Math.abs(b));
-        let out='Simplified   '+(a/g)+' : '+(b/g)+'\nAs a decimal '+(Math.round(a/b*1e4)/1e4)+' : 1';
+        const [A,B]=noPoint(a,b), g=gcd(Math.abs(A),Math.abs(B));
+        let out='Simplified   '+(A/g)+' : '+(B/g)+'\nAs a decimal '+(Math.round(a/b*1e4)/1e4)+' : 1';
         const s=+$('s').value;
-        if(s) out+='\n\nScaled       '+s+' : '+Math.round(s*b/a);
+        if(s) out+='\n\nScaled       '+s+' : '+Math.round(s*b/a*1e4)/1e4;
         setOut(out);
       };
       ['a','b','s'].forEach(i=>$(i).oninput=run); run();
@@ -1454,7 +1471,7 @@ const IMPL = {
     }
   },
   'utm': {
-    html: '<div class="field"><label>Destination URL</label><input id="u" placeholder="https://yoursite.com/page"></div>' +
+    html: '<div class="field"><label>Destination URL</label><input id="u" type="url" autocapitalize="off" placeholder="https://yoursite.com/page"></div>' +
       '<div class="row2"><div class="field"><label>Source</label><input id="s" placeholder="youtube"></div>' +
       '<div class="field"><label>Medium</label><input id="m" placeholder="description"></div></div>' +
       '<div class="row2"><div class="field"><label>Campaign</label><input id="c" placeholder="launch-video"></div>' +
@@ -1532,13 +1549,13 @@ const IMPL = {
       const run = () => {
         const w = +$('w').value, h = +$('h').value, target = +$('r').value;
         if (!w || !h) return setOut('Both sides need a number.', true);
-        const g = gcd(w,h);
+        const [W,H] = noPoint(w,h), g = gcd(W,H);
         // fit inside, never crop: whichever side is over becomes the constraint
         const cur = w/h;
         const fit = cur > target ? [Math.round(h*target), h] : [w, Math.round(w/target)];
         // roughly YouTube's own recommendation, scaled by pixel count
         const mbps = Math.max(1, Math.round((fit[0]*fit[1]) / 1e6 * 4.5 * 10) / 10);
-        setOut('Now        ' + w + ' x ' + h + '  (' + (w/g) + ':' + (h/g) + ')' +
+        setOut('Now        ' + w + ' x ' + h + '  (' + (W/g) + ':' + (H/g) + ')' +
                '\nFitted     ' + fit[0] + ' x ' + fit[1] +
                '\nBitrate    about ' + mbps + ' Mbps at 30fps, ' + Math.round(mbps*1.5*10)/10 + ' at 60fps');
       };
@@ -1554,15 +1571,23 @@ const IMPL = {
 function imgPick() {
   return '<div class="field"><label>Image</label><input id="file" type="file" accept="image/*"></div>';
 }
-function onImg(cb) {
+function onImg(cb, gone) {
   $('file').onchange = e => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     const img = new Image();
     img.onload = () => cb(img, f);
-    img.onerror = () => setOut('That file could not be read as an image.', true);
+    img.onerror = () => { if (gone) gone(); setOut('That file could not be read as an image.', true); };
     img.src = URL.createObjectURL(f);
   };
+}
+/* A photo stays a JPEG: saved as a PNG, one made half as big weighed three times
+   as much. WebP stays WebP where the browser can write it; the rest is PNG. */
+function sameKind(file) {
+  const t = file && file.type;
+  if (t === 'image/jpeg') return [t, 'jpg'];
+  if (t === 'image/webp' && /^data:image\/webp/.test(document.createElement('canvas').toDataURL(t))) return [t, 'webp'];
+  return ['image/png', 'png'];
 }
 function drawTo(img, w, h, type, quality, cb) {
   const c = document.createElement('canvas');
@@ -2027,7 +2052,7 @@ IMPL['cleanup'] = {
       ctx.drawImage(full, 0, 0, cv.width, cv.height);
       mask = new Uint8Array(cv.width * cv.height);
       history = [ctx.getImageData(0, 0, cv.width, cv.height)]; steps = [];
-      setOut('Loaded ' + full.width + ' × ' + full.height + '. Paint over what you want removed.');
+      tell('Loaded ' + full.width + ' × ' + full.height + '. Paint over what you want removed.');
     });
 
     function at(e) {
@@ -2066,25 +2091,25 @@ IMPL['cleanup'] = {
     };
     $('cuClear').onclick = () => {
       if (!history.length || work) return;
-      show(); setOut('Paint cleared.');
+      show(); tell('Paint cleared.');
     };
     $('cuUndo').onclick = () => {
       if (work) return;
       if (history.length < 2) return setOut('Nothing to undo.', true);
       history.pop(); const was = steps.pop(); fctx.putImageData(was.data, was.x, was.y);
-      show(); setOut('Undone.');
+      show(); tell('Undone.');
     };
     $('cuSave').onclick = () => {
       if (!img) return setOut('Open a picture first.', true);
       full.toBlob(b => {
         if (!b) return setOut('The browser refused to encode that.', true);
         dl(URL.createObjectURL(b), 'cleaned.png');
-        setOut('Saved  ·  ' + full.width + ' × ' + full.height + '  ·  ' + kb(b.size));
+        tell('Saved  ·  ' + full.width + ' × ' + full.height + '  ·  ' + kb(b.size));
       }, 'image/png');
     };
 
     $('cuGo').onclick = () => {
-      if (work) { work.stop(); setOut('Stopped. Nothing was changed.'); return; }
+      if (work) { work.stop(); tell('Stopped. Nothing was changed.'); return; }
       if (!img) return setOut('Open a picture first.', true);
       if (!mask.some(v => v)) return setOut('Paint over something first.', true);
       const go = $('cuGo'), W = cv.width, H = cv.height, t0 = performance.now(), src = history[history.length - 1];
@@ -2093,7 +2118,7 @@ IMPL['cleanup'] = {
       const say = (t, bad) => { if (cv.isConnected) setOut(t, bad); };
       work = { stop: end };
       go.textContent = 'Cancel';
-      setOut('Working…');
+      tell('Working…');
       const done = map => {
         end();
         if (!cv.isConnected) return;
@@ -2112,7 +2137,7 @@ IMPL['cleanup'] = {
       w.onerror = e => { if (e.preventDefault) e.preventDefault(); w.terminate(); w = null; here(); };
       w.onmessage = e => {
         if (!cv.isConnected) return end();
-        if ('p' in e.data) return setOut('Working… ' + e.data.p + '%');
+        if ('p' in e.data) return tell('Working… ' + e.data.p + '%');
         done(e.data.map);
       };
       w.postMessage({ d: new Uint8ClampedArray(src.data), hole: mask.slice(), W, H });
@@ -2451,18 +2476,18 @@ IMPL['draw'] = {
 
     $('dwUndo').onclick = () => {
       const d = undo.pop();
-      if (!d) return setOut('Nothing to undo yet.');
+      if (!d) return tell('Nothing to undo yet.');
       ctx.putImageData(d, 0, 0);
       setOut('');
     };
-    $('dwClear').onclick = () => { push(); blank(); setOut('Cleared. Undo brings it back.'); };
+    $('dwClear').onclick = () => { push(); blank(); tell('Cleared. Undo brings it back.'); };
 
     $('dwSave').onclick = () => {
       const a = document.createElement('a');
       a.download = 'novaclip-drawing.png';
       a.href = cv.toDataURL('image/png');
       a.click();
-      setOut('Saved as novaclip-drawing.png.');
+      tell('Saved as novaclip-drawing.png.');
     };
 
     /* The hand-off. The drawing goes on the window rather than through a file
@@ -2690,8 +2715,8 @@ IMPL['animate-drawing'] = {
       if (!cut) return setOut('Open a picture of your drawing first.', true);
       playing = !playing;
       $('adPlay').textContent = playing ? 'Stop' : 'Play';
-      if (playing) { t0 = 0; raf = requestAnimationFrame(loop); setOut('Playing. Stop to move the joints again.'); }
-      else { cancelAnimationFrame(raf); draw(0); setOut('Stopped.'); }
+      if (playing) { t0 = 0; raf = requestAnimationFrame(loop); tell('Playing. Stop to move the joints again.'); }
+      else { cancelAnimationFrame(raf); draw(0); tell('Stopped.'); }
     };
     $('adReset').onclick = () => {
       if (!cut) return;
@@ -2716,7 +2741,7 @@ IMPL['animate-drawing'] = {
         dl(URL.createObjectURL(blob), 'animation.webm');
         clearTimeout(limit); rec = null; playing = false; cancelAnimationFrame(raf);
         if (!cv.isConnected) return;
-        setOut('Saved animation.webm  ·  ' + kb(blob.size));
+        tell('Saved animation.webm  ·  ' + kb(blob.size));
         $('adRec').textContent = 'Record a clip';
         $('adPlay').textContent = 'Play'; draw(0);
       };
@@ -2724,7 +2749,7 @@ IMPL['animate-drawing'] = {
       draw(0);
       rec.start();
       $('adRec').textContent = 'Stop recording';
-      setOut('Recording… it stops on its own after six seconds.');
+      tell('Recording… it stops on its own after six seconds.');
       limit = setTimeout(() => { if (rec && rec.state !== 'inactive') rec.stop(); }, 6000);
     };
   }
@@ -2911,12 +2936,17 @@ const SOCIAL_TEXT = [
     v.replace(/\s+/g,' ').split(/(?<=[.!?])\s+/).filter(Boolean).join('\n')]
 ];
 /* Six decimals, but never 0 for something that is not: a byte is 0.000001 MB. */
+/* 0.1 : 0.3 as 1 : 3: the decimal point out of both, before a common factor is looked for. */
+function noPoint(a, b) {
+  for (let k = 0; k < 9 && (a % 1 || b % 1); k++) { a = parseFloat((a * 10).toPrecision(15)); b = parseFloat((b * 10).toPrecision(15)); }
+  return [a, b];
+}
 function small(n) {
   if (n && Math.abs(n) < 1e-3) return String(parseFloat(n.toPrecision(6)));
   return String(Math.round(n * 1e6) / 1e6);
 }
 /* Cents, and for less than a cent the first two figures that say something. */
-function money(v) { return '$' + (v && Math.abs(v) < 0.01 ? String(parseFloat(v.toPrecision(2))) : (Math.round(v * 100) / 100).toLocaleString()); }
+function money(v) { return '$' + (v && Math.abs(v) < 0.01 ? String(parseFloat(v.toPrecision(2))) : (Math.round(v * 100) / 100).toLocaleString(window.NC_LOCALE)); }
 function fmtMin(m){ const s=Math.round(m*60); return s<60? s+'s' : Math.floor(s/60)+'m '+(s%60)+'s'; }
 
 function stat(v, label) { return '<div class="stat"><b>' + v + '</b><span>' + label + '</span></div>'; }
@@ -2941,7 +2971,7 @@ function aiTool(t) {
         const v = $('t').value.trim(), go = $('go'), out = $('out');
         if (!v) return setOut('Say what the video is about first.', true);
         if (typeof window.ncAsk !== 'function') return setOut('The assistant is not loaded yet. Try again in a moment.', true);
-        go.disabled = true; setOut('Thinking…');
+        go.disabled = true; tell('Thinking…');
         let r = null;
         try { r = await window.ncAsk(AI_PROMPTS[t.id] + v, { maxTokens: 900 }); } catch (e) {}
         go.disabled = false;
@@ -2992,6 +3022,31 @@ function putBack(id) {
   mine.forEach(e => { const f = e.oninput || e.onchange; if (f) f({ target: e }); });
 }
 
+/* A number box of the browser reads "50.000" as fifty and drops "50,000". These
+   are text boxes with the number keys; what is read from them is the number
+   (ncText.num), and when a dot or comma was taken for thousands it says so. */
+const dotGroups = () => (1.5).toLocaleString(window.NC_LOCALE || undefined).includes(',');
+const SIGNED = /^(percentage|units|quadratic|srt-shift|u-)|temperature/;
+function numberBoxes(id) {
+  $('sBody').querySelectorAll('input').forEach(e => {
+    if (e.getAttribute('type') !== 'number') return;
+    const own = window.HTMLInputElement && Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    let ours = e.value, held = ours;
+    const text = () => own ? own.get.call(e) : held;
+    e.setAttribute('type', 'text'); e.setAttribute('autocomplete', 'off');
+    if (!SIGNED.test(id)) e.setAttribute('inputmode', 'decimal');   /* an iPhone has no minus on those keys */
+    Object.defineProperty(e, 'value', { configurable: true,
+      get() { const t = text(); return t === ours ? t : ncText.num(t, dotGroups()); },
+      set(v) { ours = Number.isNaN(v) ? '' : String(v); if (own) own.set.call(e, ours); else held = ours; } });
+    let read = null;
+    e.addEventListener('input', () => {
+      const t = text(), n = e.value, grouped = /\d[.,]\d{3}/.test(t) && n.replace('.', '') === t.replace(/\D/g, '') && !/\./.test(n);
+      if (grouped && !read) { read = document.createElement('small'); read.setAttribute('translate', 'no'); e.parentNode.appendChild(read); }
+      if (read) read.textContent = grouped ? '= ' + n : '';
+    });
+  });
+}
+
 function open(id, fromUrl) {
   const t = BY_ID[id];
   if (!t) return;
@@ -3010,6 +3065,7 @@ function open(id, fromUrl) {
   if (!$('sheet').classList.contains('show')) cameFrom = document.activeElement;
   $('sheet').classList.add('show');
   $('sTitle').focus();                  /* the keyboard and a screen reader go where the eyes go */
+  numberBoxes(id);
   impl.wire();
   /* An answer that cannot be copied has to be typed over by hand. The older tools
      draw this button themselves; every other one with an answer gets it here. */
@@ -3120,12 +3176,13 @@ const UNIT_TABLES = {
         '<div class="btns"><button class="go" id="go">Make it ' + w + ' × ' + h + '</button></div>' + outBox +
         '<p class="note">Cropped from the centre to fill the frame, not squashed — a squashed face is worse than a cropped one.</p>',
       wire() {
-        let img = null;
-        onImg(i => { img = i;
-          setOut('Loaded ' + i.naturalWidth + ' × ' + i.naturalHeight +
-            (i.naturalWidth < w || i.naturalHeight < h ? '\n\nSmaller than ' + w + ' × ' + h + ' — it will be upscaled and look soft.' : '')); });
+        let img = null, from = null;
+        onImg((i, f) => { img = i; from = f;
+          tell('Loaded ' + i.naturalWidth + ' × ' + i.naturalHeight +
+            (i.naturalWidth < w || i.naturalHeight < h ? '\n\nSmaller than ' + w + ' × ' + h + ' — it will be upscaled and look soft.' : '')); }, () => { img = null; });
         $('go').onclick = () => {
           if (!img) return setOut('Choose an image first.', true);
+          const [type, ext] = sameKind(from);
           const c = document.createElement('canvas'); c.width = w; c.height = h;
           const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
           // cover: scale to the larger ratio, then centre what overflows
@@ -3133,23 +3190,23 @@ const UNIT_TABLES = {
           const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
           ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
           c.toBlob(b => { if (!b) return setOut('The browser refused to encode that.', true);
-            dl(URL.createObjectURL(b), slug(name) + '-' + w + 'x' + h + '.png');
-            setOut('Saved ' + w + ' × ' + h + '  ·  ' + kb(b.size)); }, 'image/png');
+            dl(URL.createObjectURL(b), slug(name) + '-' + w + 'x' + h + '.' + ext);
+            tell('Saved ' + w + ' × ' + h + '  ·  ' + kb(b.size)); }, type, 0.92);
         };
       } }));
 
   /* --- one live counter per platform field, with that field's real cap --- */
   SOCIAL_LIMITS.forEach(([name, max, plat, note]) => add(
     { id: 'lim-' + slug(name), cat: 'social', plat: plat, fam: 'limit', name: name + ' counter',
-      desc: 'Live count against the real ' + max.toLocaleString() + '-character cap.' },
+      desc: 'Live count against the real ' + max.toLocaleString(window.NC_LOCALE) + '-character cap.' },
     { html: ta('t', 'Type or paste…') + '<div id="bar"></div>' +
         (note ? '<p class="note">' + note + '</p>' : ''),
       wire() {
         const run = () => {
           const n = name === 'X post' ? ncText.xLength($('t').value) : $('t').value.length, over = n > max, pct = Math.min(100, n / max * 100);
           $('bar').innerHTML = '<div style="display:flex;justify-content:space-between;font-size:.86rem;margin-top:14px;color:' +
-            (over ? '#FF2E97' : 'var(--dim)') + '"><span>' + name + '</span><span>' + n.toLocaleString() +
-            ' / ' + max.toLocaleString() + (over ? '  — over by ' + (n - max).toLocaleString() : '') + '</span></div>' +
+            (over ? '#FF2E97' : 'var(--dim)') + '"><span>' + name + '</span><span>' + n.toLocaleString(window.NC_LOCALE) +
+            ' / ' + max.toLocaleString(window.NC_LOCALE) + (over ? '  — over by ' + (n - max).toLocaleString(window.NC_LOCALE) : '') + '</span></div>' +
             '<div style="height:8px;border-radius:5px;background:rgba(255,255,255,0.07);margin-top:6px;overflow:hidden">' +
             '<div style="height:100%;width:' + pct + '%;background:' +
             (over ? '#FF2E97' : pct > 85 ? '#ffd24a' : 'var(--cyan)') + '"></div></div>';
@@ -3174,7 +3231,7 @@ const UNIT_TABLES = {
           if (!res) return $('st').innerHTML = '<p class="note">The second number cannot be zero.</p>';
           $('st').innerHTML = res.map(([v, unit, label]) => {
             const shown = unit === '$' ? money(v)
-                                       : (Math.round(v * 100) / 100).toLocaleString() + unit;
+                                       : (Math.round(v * 100) / 100).toLocaleString(window.NC_LOCALE) + unit;
             return stat(shown, label);
           }).join('');
         };
@@ -3204,7 +3261,7 @@ const UNIT_TABLES = {
                 const v = parseFloat($('v').value);
                 if (isNaN(v)) return setOut('');
                 const r = v * table[from] / table[to];
-                setOut(v.toLocaleString() + ' ' + from + '  =  ' +
+                setOut(v.toLocaleString(window.NC_LOCALE) + ' ' + from + '  =  ' +
                   small(r) + ' ' + to);
               };
               $('v').oninput = run; run();

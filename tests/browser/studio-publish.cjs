@@ -14,7 +14,7 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
     await p.setInputFiles('#file', MOV); await p.waitForTimeout(1200);
     say(!(await off('#s2')) && /cannot play this video/.test(await t('#vmeta')), 'a phone video this browser cannot play: it says so and opens the next step', await t('#vmeta'));
     await p.setInputFiles('#file', { name: 'from-phone.mov', mimeType: '', buffer: Buffer.alloc(3000, 7) }); say(!/not a video/.test(await t('#drop')) || await p.evaluate(() => window.__ncClip.name === 'from-phone.mov'), 'a video with no type is known by its name');
-    if (!(await off('#s2'))) await p.locator('#pick button').first().click(); say(!(await off('#s4')), 'and the words can be written'); await p.evaluate(() => document.querySelectorAll('.step').forEach((s) => s.classList.remove('off')));
+    if (!(await off('#s2'))) await p.locator('#pick button').first().click(); say(!(await off('#s4')), 'and the words can be written'); await p.evaluate(() => document.querySelectorAll('.step').forEach((s) => { s.classList.remove('off'); s.inert = false; }));
     await p.fill('#title', 'Video A'); await p.fill('#desc', 'kata '.repeat(995)); for (const g of ['مرحبا', '日本語', 'हिन्दी', 'viral']) { await p.fill('#tagin', g); await p.press('#tagin', 'Enter'); }
     await p.click('#xpBuild'); const caps = await p.evaluate(() => [...document.querySelectorAll('.xp-row')].map((x) => ({ id: x.dataset.site, n: x.querySelector('.xp-text').value.length, cap: NC_XPOST.sites.find((s) => s.id === x.dataset.site).cap, tags: (x.querySelector('.xp-text').value.match(/#\S+/g) || []).join(' '), name: x.querySelector('.xp-text').getAttribute('aria-label'), tick: x.querySelector('.xp-done').getAttribute('aria-label') })));
     say(caps.every((x) => x.n <= x.cap), 'every caption is inside its limit, the title counted', caps.map((x) => [x.id, x.n, x.cap]));
@@ -30,7 +30,7 @@ const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'F
     await p.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); }); await p.locator('.qrow [data-c]').first().click(); await p.waitForTimeout(200);
     say(await p.locator('.qrow [data-c]').first().innerText() !== '✓' && /[Nn]ot copied/.test(await t('#schedSay')), 'a refused copy gets no tick', [await p.locator('.qrow [data-c]').first().innerText(), await t('#schedSay')]);
     await p.evaluate(() => { localStorage.nc_queue = JSON.stringify([null].concat(Array.from({ length: 40 }, (_, i) => ({ at: Date.now() + 1e8 + i, title: 'v' + i, desc: '', tags: [] })))); }); await p.reload(); await p.waitForTimeout(800);
-    await p.evaluate(() => document.querySelectorAll('.step').forEach((s) => s.classList.remove('off'))); await p.fill('#title', 'one more'); await p.fill('#when', await when(5)); await p.click('#schedBtn');
+    await p.evaluate(() => document.querySelectorAll('.step').forEach((s) => { s.classList.remove('off'); s.inert = false; })); await p.fill('#title', 'one more'); await p.fill('#when', await when(5)); await p.click('#schedBtn');
     say(await p.locator('.qrow').count() === 40 && /full/.test(await t('#schedSay')), 'the 41st is refused, not lost later', [await p.locator('.qrow').count(), await t('#schedSay')]);
     say(!errs.length, 'publish: no page errors', errs); await c.close();
   }

@@ -519,7 +519,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   }
   /* All of it changed, or only the box r: then what was worked out before is
      mended there and stays good. */
-  function touch(l, r) {
+  function touch(l, r, same) {
+    if (!same) l.art = null;            /* painted on: Size starts from what is there now */
     if (!r || l.dirty || !l.cache || (l.mask && l.maskOn && !l.maskCache)) { l.dirty = true; l.cache = null; l.maskCache = null; return; }
     if (l.cache !== l.canvas) l.cache.getContext('2d').putImageData(applyAdjust(ctxOf(l).getImageData(r.x, r.y, r.w, r.h), l.adj), r.x, r.y);
     if (!l.mask || !l.maskOn) { l.maskCache = null; return; }
@@ -734,7 +735,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         c.getContext('2d').drawImage(l.canvas, 0, 0);
         return { id: l.id, name: l.name, canvas: c, visible: l.visible,
           opacity: l.opacity, blend: l.blend, locked: l.locked,
-          adj: Object.assign({}, l.adj),
+          adj: Object.assign({}, l.adj), art: l.art ? Object.assign({}, l.art) : null,
           mask: l.mask ? cloneCanvas(l.mask) : null, maskOn: l.maskOn,
           cache: null, maskCache: null, dirty: true };
       })
@@ -765,7 +766,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       var c = makeCanvas(l.canvas.width, l.canvas.height);
       c.getContext('2d').drawImage(l.canvas, 0, 0);
       var m = l.mask ? cloneCanvas(l.mask) : null;
-      return Object.assign({}, l, { canvas: c, mask: m, cache: null, maskCache: null, dirty: true });
+      return Object.assign({}, l, { canvas: c, mask: m, art: l.art ? Object.assign({}, l.art) : null, cache: null, maskCache: null, dirty: true });
     });
     if (other) fitZoom(); else render();
     paintDock(); syncBar();
@@ -897,7 +898,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     }
     warnedBig = false;
     var key = saveKey();
-    var data = { at: Date.now(), w: doc.w, h: doc.h, active: doc.active, nextId: nextId };
+    var data = { at: Date.now(), w: doc.w, h: doc.h, active: doc.active, nextId: nextId, edited: edited };
     saving = Promise.all(doc.layers.map(function (l) {
       var o = { name: l.name, visible: l.visible, opacity: l.opacity, blend: l.blend,
                 locked: l.locked, adj: Object.assign({}, l.adj), maskOn: l.maskOn };
@@ -941,7 +942,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
           return l;
         });
         doc.active = Math.max(0, Math.min(data.active || 0, doc.layers.length - 1));
-        loaded = true; edited = true; fitSizes();
+        loaded = true; edited = data.edited !== false; fitSizes();
         $('empty').style.display = 'none';
         $('wrap').style.display = '';
         fitZoom(); render(); paintDock(); syncBar();
@@ -973,8 +974,10 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         var l = newLayer(f.name.replace(/\.[^.]+$/, '').slice(0, 24) || 'Placed');
         /* fit the placed image inside the document rather than cropping it */
         var s = Math.min(doc.w / img.width, doc.h / img.height, 1);
-        var w = img.width * s, h = img.height * s;
-        ctxOf(l).drawImage(img, (doc.w - w) / 2, (doc.h - h) / 2, w, h);
+        /* a sticker is a drawing without a size of its own: a third of the short side */
+        if (f.type === 'image/svg+xml') s = .3 * Math.min(doc.w, doc.h) / Math.max(img.width, img.height);
+        l.art = { from: img, w: img.width * s, h: img.height * s, x: doc.w / 2, y: doc.h / 2, size: 1, turn: 0 };
+        drawArt(l);
         doc.layers.push(l); doc.active = doc.layers.length - 1;
       } else {
         /* It used to be replaced without a word, and what was there cannot be
@@ -1130,13 +1133,13 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       return;
     }
     if (tool === 'shape') { push(); drag = { mode: 'shape', x0: p.x, y0: p.y }; return; }
-    if (tool === 'text') { push(); stampText(p); render(); return; }
+    if (tool === 'text') { push(); stampText(p); render(); paintDock(); return; }
     if (tool === 'fill') {
       var a = region();
       if (p.x < a.x || p.y < a.y || p.x >= a.x + a.w || p.y >= a.y + a.h) { if (sel) toast('Tap inside the selection to fill it'); return; }
-      push(); bucket(p); render(); return;
+      push(); bucket(p); render(); paintDock(); return;
     }
-    if (tool === 'move') { push(); drag = { mode: 'move', x0: p.x, y0: p.y, snap: snapLayer(l), mask: snapMask(l) }; return; }
+    if (tool === 'move') { push(); drag = { mode: 'move', x0: p.x, y0: p.y, snap: snapLayer(l), mask: snapMask(l), art: l.art && Object.assign({}, l.art) }; return; }
     if (tool === 'clone') {
       if (e.altKey || !cloneSrc) { cloneSrc = { x: p.x, y: p.y }; toast('Clone source set. Now paint where it should go.'); paintDock(); return; }
       if (!l || l.locked) { toast('That layer is locked'); return; }
@@ -1147,7 +1150,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     }
     if (tool === 'brush' || tool === 'eraser') {
       if (!l || l.locked) { toast('That layer is locked'); return; }
-      push();
+      push(); if (tool === 'brush') ownLayer();
       drag = { mode: 'paint', last: p };
       renderPart(strokeTo(p, p));
       return;
@@ -1212,7 +1215,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         mx.clearRect(0, 0, doc.w, doc.h);
         mx.drawImage(drag.mask, p.x - drag.x0, p.y - drag.y0);
       }
-      touch(l); renderPart();
+      if (drag.art && l.art) { l.art.x = drag.art.x + p.x - drag.x0; l.art.y = drag.art.y + p.y - drag.y0; drawArt(l); }
+      touch(l, null, true); renderPart();
       return;
     }
   });
@@ -1259,6 +1263,19 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     return cloneCanvas(l.mask);
   }
 
+  /* PAINT KEEPS ITS COLOUR. The sliders of a layer go over everything that is on
+     it, so pink words on a photo that was made Mono came out grey. What is painted,
+     written or drawn on such a layer goes on a new one above it. Call it after
+     push(): Undo takes both away. */
+  function ownLayer() {
+    var l = active();
+    if (!l || l.locked || isNeutral(l.adj) || (maskTarget === l.id && l.mask)) return l;
+    var nl = newLayer('Paint');
+    doc.layers.splice(doc.active + 1, 0, nl); doc.active++;
+    toast('This went on a new layer, so the look of your photo does not change its colour.');
+    return nl;
+  }
+
   /* ---- brush / eraser ----
      ONE STROKE IS ONE THING. It used to be a line per mouse movement, each laid
      over the last: at half strength every joint was twice as dark, a soft brush
@@ -1266,8 +1283,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
      nothing at all. The stroke is collected on a sheet of its own now, and that
      sheet is laid over the picture as it was when the stroke began. */
   function startInk() {
-    var l = active(), onMask = maskTarget === l.id && l.mask, was = undoStack[undoStack.length - 1].layers[doc.active];
-    return { ink: makeCanvas(doc.w, doc.h), base: onMask ? was.mask : was.canvas, onMask: !!onMask };
+    var l = active(), onMask = maskTarget === l.id && l.mask, was = undoStack[undoStack.length - 1].layers.filter(function (o) { return o.id === l.id; })[0];
+    return { ink: makeCanvas(doc.w, doc.h), base: !was ? makeCanvas(doc.w, doc.h) : onMask ? was.mask : was.canvas, onMask: !!onMask };
   }
   function layInk(l, d, a, b) {
     var r = brush.size / 2 + 2, x = Math.max(0, Math.floor(Math.min(a.x, b.x) - r)), y = Math.max(0, Math.floor(Math.min(a.y, b.y) - r));
@@ -1348,7 +1365,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
   /* ---- bucket fill: flood by colour distance ---- */
   function bucket(p) {
-    var l = active(); if (!l || l.locked) return;
+    var from = active(); if (!from || from.locked) return;
+    var l = ownLayer();
     var x0 = sel ? sel.x : 0, y0 = sel ? sel.y : 0, x1 = sel ? sel.x + sel.w : doc.w, y1 = sel ? sel.y + sel.h : doc.h;
     if (maskTarget === l.id && l.mask) {
       /* armed mask: fill reveals it across the region instead of flood-filling */
@@ -1362,13 +1380,15 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       return;
     }
     var cx = ctxOf(l);
-    var img = cx.getImageData(0, 0, doc.w, doc.h);
-    var d = img.data, W = doc.w, H = doc.h;
+    /* what is seen decides where it goes; on a new layer only the paint is put down */
+    var img = (l === from ? cx : maskedSurface(from).getContext('2d')).getImageData(0, 0, doc.w, doc.h);
+    var out = l === from ? img : cx.createImageData(doc.w, doc.h);
+    var d = img.data, o = out.data, W = doc.w, H = doc.h;
     var i0 = (p.y * W + p.x) * 4;
     var t0 = d[i0], t1 = d[i0 + 1], t2 = d[i0 + 2], t3 = d[i0 + 3];
     var fill = hexToRgb(shapeOpt.fill);
     var tol = fillTolerance * fillTolerance * 4;
-    if (near([t0, t1, t2, t3], [fill.r, fill.g, fill.b, 255], 0)) return;   // already that colour
+    if (l === from && near([t0, t1, t2, t3], [fill.r, fill.g, fill.b, 255], 0)) return;   // already that colour
 
     /* A pixel is only ever put on the list when it lies inside the selection:
        they were painted first and tested after, so the fill leaked one pixel
@@ -1379,14 +1399,14 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       var idx = stack.pop(), i = idx * 4;
       var dr = d[i] - t0, dg = d[i + 1] - t1, db = d[i + 2] - t2, da = d[i + 3] - t3;
       if (dr * dr + dg * dg + db * db + da * da > tol) continue;
-      d[i] = fill.r; d[i + 1] = fill.g; d[i + 2] = fill.b; d[i + 3] = 255;
+      o[i] = fill.r; o[i + 1] = fill.g; o[i + 2] = fill.b; o[i + 3] = 255;
       var x = idx % W, y = (idx - x) / W;
       if (x > x0 && !seen[idx - 1]) { seen[idx - 1] = 1; stack.push(idx - 1); }
       if (x < x1 - 1 && !seen[idx + 1]) { seen[idx + 1] = 1; stack.push(idx + 1); }
       if (y > y0 && !seen[idx - W]) { seen[idx - W] = 1; stack.push(idx - W); }
       if (y < y1 - 1 && !seen[idx + W]) { seen[idx + W] = 1; stack.push(idx + W); }
     }
-    cx.putImageData(img, 0, 0);
+    cx.putImageData(out, 0, 0);
     touch(l);
   }
   var fillTolerance = 32;
@@ -1412,7 +1432,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
   /* ---- shapes ---- */
   function drawShape(s) {
-    var l = active(); if (!l || l.locked) return;
+    var l = ownLayer(); if (!l || l.locked) return;
     var cx = ctxOf(l);
     cx.save();
     clipToSelection(cx);
@@ -1435,7 +1455,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
 
   /* ---- text ---- */
   function stampText(p) {
-    var l = active(); if (!l || l.locked) return;
+    var l = ownLayer(); if (!l || l.locked) return;
     var cx = ctxOf(l);
     cx.save();
     clipToSelection(cx);
@@ -1758,7 +1778,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   }
   /* A crop box and a clone source belong to the picture they were drawn on. After
      a turn or a new size they pointed somewhere else: Apply crop gave an empty strip. */
-  function dropBoxes() { cropBox = null; cloneSrc = null; }
+  function dropBoxes() { cropBox = null; cloneSrc = null; EXT.forget.forEach(function (f) { f(); }); }
 
   function flip(axis) {
     push();
@@ -1865,6 +1885,29 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     doc.active = j;
     render(); paintDock();
   }
+  /* SIZE AND TURN OF ONE LAYER. A placed picture or sticker keeps the original, so
+     making it small and large again loses nothing. For a layer without one (words, a
+     shape, one that was painted on since) what is on it becomes the original. */
+  function artOf(l) {
+    if (l.art) return l.art;
+    var d = ctxOf(l).getImageData(0, 0, doc.w, doc.h).data, x0 = doc.w, y0 = doc.h, x1 = -1, y1 = -1;
+    for (var y = 0, i = 3; y < doc.h; y++) for (var x = 0; x < doc.w; x++, i += 4) if (d[i]) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return null;
+    var w = x1 - x0 + 1, h = y1 - y0 + 1, c = makeCanvas(w, h);
+    c.getContext('2d').drawImage(l.canvas, -x0, -y0);
+    return (l.art = { from: c, w: w, h: h, x: x0 + w / 2, y: y0 + h / 2, size: 1, turn: 0 });
+  }
+  function drawArt(l) {
+    var a = l.art, cx = ctxOf(l), w = a.w * a.size, h = a.h * a.size;
+    cx.clearRect(0, 0, doc.w, doc.h);
+    cx.save();
+    cx.imageSmoothingQuality = 'high';
+    cx.translate(a.x, a.y); cx.rotate(a.turn * Math.PI / 180);
+    cx.drawImage(a.from, -w / 2, -h / 2, w, h);
+    cx.restore();
+  }
   function mergeDown() {
     if (doc.active === 0) { toast('Nothing below to merge into'); return; }
     push();
@@ -1953,7 +1996,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       if (!b) { alert('The browser refused to encode ' + fmt.toUpperCase() + '.'); return; }
       var a = document.createElement('a');
       a.href = URL.createObjectURL(b);
-      edited = false;
+      edited = false; scheduleSave();     /* so the next visit knows it too */
       a.download = 'novaclip-photo.' + (fmt === 'jpeg' ? 'jpg' : fmt);
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
@@ -2089,6 +2132,13 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       html += '<label class="f">Opacity</label><div class="row">' +
         '<input type="range" id="lOpacity" min="0" max="100" value="' + Math.round(l.opacity * 100) + '">' +
         '<span class="val">' + Math.round(l.opacity * 100) + '%</span></div>' +
+        (doc.active > 0 ?
+        '<label class="f">Layer size</label><div class="row">' +
+        '<input type="range" id="lSize" aria-label="Layer size" min="5" max="400" value="' + Math.round((l.art ? l.art.size : 1) * 100) + '">' +
+        '<span class="val">' + Math.round((l.art ? l.art.size : 1) * 100) + '%</span></div>' +
+        '<label class="f">Turn the layer</label><div class="row">' +
+        '<input type="range" id="lTurn" aria-label="Turn the layer" min="-180" max="180" value="' + (l.art ? l.art.turn : 0) + '">' +
+        '<span class="val">' + (l.art ? l.art.turn : 0) + '°</span></div>' : '') +
         '<label class="f">Blend mode</label><select id="lBlend">' +
         BLENDS.map(function (b) {
           return '<option value="' + b + '"' + (b === l.blend ? ' selected' : '') + '>' +
@@ -2281,6 +2331,18 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       preview();
     });
     on('lOpacity', 'onchange', function () { this.__held = false; settle(); scheduleSave(); });
+    [['lSize', 'size', 100, '%'], ['lTurn', 'turn', 1, '°']].forEach(function (s) {
+      on(s[0], 'oninput', function () {
+        if (l.locked) { toast('That layer is locked'); return; }
+        if (!artOf(l)) return;               /* nothing on it */
+        before(this);
+        l.art[s[1]] = this.value / s[2];
+        drawArt(l); touch(l, null, true);
+        this.nextElementSibling.textContent = this.value + s[3];
+        preview();
+      });
+      on(s[0], 'onchange', function () { this.__held = false; settle(); paintLayers(); scheduleSave(); });
+    });
     on('lBlend', 'onchange', function () { push(); l.blend = this.value; render(); paintLayers(); });
     on('lName', 'onchange', function () { l.name = this.value.slice(0, 40) || l.name; paintLayers(); edited = true; scheduleSave(); });
 
@@ -2362,19 +2424,19 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         l.adj[r.dataset.adj] = +r.value;
         var v = $('dock').querySelector('[data-val="' + r.dataset.adj + '"]');
         if (v) v.textContent = r.value;
-        touch(l); preview();
+        touch(l, null, true); preview();
       };
       r.onchange = function () { r.__held = false; settle(); scheduleSave(); };
     });
     on('aReset', 'onclick', function () {
-      push(); l.adj = Object.assign({}, DEFAULT_ADJ); touch(l); render(); paintDock();
+      push(); l.adj = Object.assign({}, DEFAULT_ADJ); touch(l, null, true); render(); paintDock();
     });
     on('aBake', 'onclick', bakeAdjust);
     $('dock').querySelectorAll('[data-preset]').forEach(function (b) {
       b.onclick = function () {
         push();
         l.adj = Object.assign({}, DEFAULT_ADJ, PRESETS[b.dataset.preset]);
-        touch(l); render(); paintDock();
+        touch(l, null, true); render(); paintDock();
       };
     });
 
@@ -2541,7 +2603,8 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
      nothing that would let an extension corrupt the document behind the
      undo stack's back: push() is here, so anything destructive is undoable.
      ========================================================================== */
-  var EXT = { tools: {}, sections: [] };
+  /* forget: what goes back to neutral with another picture and after Undo */
+  var EXT = { tools: {}, sections: [], forget: [] };
 
   window.NC_PHOTO = {
     /* live registries — add to these, then call repaint() */
@@ -2549,6 +2612,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     TOOLS: TOOLS,
     tools: EXT.tools,
     sections: EXT.sections,
+    forget: EXT.forget,
 
     /* the document, and the pieces needed to change it safely */
     doc: function () { return doc; },
@@ -2570,6 +2634,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     setSel: function (s) { sel = s; drawOverlay(); },
     makeCanvas: makeCanvas,
     push: push,
+    ownLayer: ownLayer,
     touch: touch,
     render: render,
     /* A new layer holding the given canvas, made active. Used by the effects

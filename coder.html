@@ -154,6 +154,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
 </style>
 </head>
 <body>
+<script src='nc-wait.js'></script>
 <div class='sidebar'>
   <!-- nova.js builds the links; this is only the shell it fills -->
   <div class='themewrap'>
@@ -196,7 +197,7 @@ textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
   </div>
 
   <label class='f' for='ask'>What do you want built?</label>
-  <textarea id='ask' rows='3' placeholder='e.g. a subscriber goal bar that fills up to 1000, dark background, big neon numbers'></textarea>
+  <textarea id='ask' data-keep='coder' rows='3' placeholder='e.g. a subscriber goal bar that fills up to 1000, dark background, big neon numbers'></textarea>
   <div class='row'>
     <button class='go' id='go'>Build it</button>
     <div class='chips'>

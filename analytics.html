@@ -515,7 +515,7 @@ function studioFill(o) {
     if (!el) return;
     if (v === null || v === undefined) { el.classList.add('nc-skel'); return; }
     el.classList.remove('nc-skel');
-    el.textContent = typeof v === 'number' ? v.toLocaleString() : v;
+    el.textContent = typeof v === 'number' ? v.toLocaleString(window.NC_LOCALE) : v;
     const d = document.getElementById(id + 'D');
     if (d && sub) d.textContent = sub;
   };
@@ -789,7 +789,7 @@ function yearRange() {
 function monthLabel(ym) {
   const p = String(ym).split('-');
   const d = new Date(+p[0], (+p[1] || 1) - 1, 1);
-  return d.toLocaleDateString(undefined, { month: 'short' });
+  return d.toLocaleDateString(window.NC_LOCALE, { month: 'short' });
 }
 
 async function renderYearChart() {
@@ -887,7 +887,7 @@ async function renderYearChart() {
         legend: { display: true, labels: { color: ink.legend, boxWidth: 10, usePointStyle: true, font: { size: 11 } } },
         tooltip: {
           callbacks: {
-            label: c => c.dataset.label + ': ' + Math.round(c.parsed.y).toLocaleString()
+            label: c => c.dataset.label + ': ' + Math.round(c.parsed.y).toLocaleString(window.NC_LOCALE)
           }
         }
       },

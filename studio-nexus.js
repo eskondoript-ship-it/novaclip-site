@@ -96,6 +96,7 @@
 
   function fmtAge(d) {
     var days = Math.floor((Date.now() - d.getTime()) / 86400000);
+    if (days < 30 && window.ncAgo) return window.ncAgo(d.getTime());
     if (days < 1) return 'today';
     if (days < 2) return 'yesterday';
     if (days < 30) return days + ' days ago';
@@ -149,7 +150,7 @@
           '<div class="nxo-title">' + esc(v.title) + '</div>' +
           '<div class="nxo-meta">' + [[v.views, 'view'], [v.likes, 'like'], [v.comments, 'comment']].map(function (x) {
             /* hidden likes and switched-off comments have no number: nothing is said, not 0 */
-            return x[0] === null ? '' : '<span>' + num(x[0]).toLocaleString() + ' ' + x[1] + (x[0] === 1 ? '' : 's') + '</span>';
+            return x[0] === null ? '' : '<span>' + num(x[0]).toLocaleString(window.NC_LOCALE) + ' ' + x[1] + (x[0] === 1 ? '' : 's') + '</span>';
           }).concat('<span>' + fmtAge(v.date) + '</span>').filter(Boolean).join(' · ') + '</div>' +
         '</div></a>';
     }).join('');
