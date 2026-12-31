@@ -284,10 +284,10 @@
     if (list.length) set('nc_tv_seen', Math.max(last, list[0].at));
     $('tvPip').hidden = true;
   }
-  function clearSearch() {
-    S_.q = '';
-    ['tvQ', 'tvQ2'].forEach(function (id) { if ($(id)) $(id).value = ''; });
-    if ($('tvQX')) $('tvQX').hidden = true;
+  function clearSearch() { S_.q = ''; showQ(); }
+  function showQ() {
+    ['tvQ', 'tvQ2'].forEach(function (id) { if ($(id)) $(id).value = S_.q; });
+    if ($('tvQX')) $('tvQX').hidden = !S_.q;
   }
 
   /* ======================================================================
@@ -304,17 +304,20 @@
       }).join('') + '</div></div>';
   }
 
+  /* What is in the search box, on every tab with posts. "#hujan" is the tag and nothing else. */
+  function fits(p) {
+    var q = S_.q.toLowerCase(), tag = q.charAt(0) === '#';
+    if (tag) q = q.slice(1);
+    if (!q) return true;
+    if (tag) return (p.tags || []).some(function (t) { return String(t).toLowerCase().indexOf(q) === 0; });
+    return ((p.title || '') + ' ' + (p.text || '') + ' ' + (p.tags || []).join(' ') +
+            ' ' + (p.name || '')).toLowerCase().indexOf(q) >= 0;
+  }
   function visible() {
     var out = S_.posts.filter(function (p) { return S_.hidden.indexOf(String(p.id)) < 0; });
     if (S_.sort === 'saved') { var kept = ls('nc_tv_up', {}); out = out.filter(function (p) { return kept[p.id]; }); }
     if (S_.channel !== 'all') out = out.filter(function (p) { return (p.channel || 'general') === S_.channel; });
-    if (S_.q) {
-      var q = S_.q.toLowerCase();
-      out = out.filter(function (p) {
-        return ((p.title || '') + ' ' + (p.text || '') + ' ' + (p.tags || []).join(' ') +
-                ' ' + (p.name || '')).toLowerCase().indexOf(q) >= 0;
-      });
-    }
+    out = out.filter(fits);
     /* "Hot" is what was talked about last, which is the same for everybody who looks. */
     function heat(p) { return S_.sort === 'hot' ? (p.replies || []).reduce(function (t, r) { return Math.max(t, r.at || 0); }, p.at || 0) : p.at || 0; }
     out.sort(function (a, b) { return heat(b) - heat(a); });
@@ -598,6 +601,7 @@
       (shows.length
         ? "<div style='display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))'>" +
           shows.map(postCard).join('') + '</div>'
+        : S_.q ? noneFound() : S_.fail || (server() && !S_.got) ? failBar()
         : "<div class='tv-empty'><h3>Nothing on the wall</h3>" +
           '<p>Post something to the Arts &amp; Creative channel and it lands here. Screenshots, ' +
           'clips, a track, half a game — all of it counts.</p>' +
@@ -607,7 +611,7 @@
   }
 
   function viewAdvice() {
-    var advice = S_.posts.filter(function (p) { return p.channel === 'advice'; });
+    var advice = S_.posts.filter(function (p) { return p.channel === 'advice' && fits(p); });
     return (
       "<div class='tv-hero' style='border-left-color:var(--tv-cyan)'><div class='g2'></div>" +
       "<div class='in'>" +
@@ -625,6 +629,7 @@
       '</div></div>' +
       (advice.length
         ? "<div class='tv-feed'>" + advice.map(postCard).join('') + '</div>'
+        : S_.q ? noneFound() : S_.fail || (server() && !S_.got) ? failBar()
         : "<div class='tv-empty'><h3>No questions yet</h3><p>Somebody has to go first, and the " +
           'first one is always the hardest. It does not have to be a big thing.</p></div>')
     );
@@ -1062,7 +1067,7 @@
       b.onclick = function () { S_.sort = b.getAttribute('data-sort'); render(); };
     });
     [].forEach.call(m.querySelectorAll('[data-tag]'), function (b) {
-      b.onclick = function () { S_.q = b.getAttribute('data-tag'); $('tvQ').value = S_.q; render(); };
+      b.onclick = function () { S_.q = '#' + b.getAttribute('data-tag'); showQ(); render(); };
     });
     [].forEach.call(m.querySelectorAll('[data-again]'), function (b) {
       b.onclick = function () { b.disabled = true; load(); };
@@ -1349,7 +1354,7 @@
         render();
       });
     }
-    onQ($('tvQ')); onQ($('tvQ2'));
+    onQ($('tvQ')); onQ($('tvQ2')); showQ();
     $('tvQX').onclick = function () { clearSearch(); render(); };
 
     /* modals */
