@@ -442,6 +442,16 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     try { return JSON.parse(raw); } catch (e) { return null; }
   }
 
+  /* What was asked for as a list, whatever shape it came in: a line of text with
+     commas, or an object with the rows in it. */
+  function rows(x) {
+    if (typeof x === 'string') return x.split(',').map(s => s.trim()).filter(Boolean);
+    if (x && typeof x === 'object' && !Array.isArray(x)) x = Object.values(x);
+    return Array.isArray(x) ? x.filter(Boolean) : [];
+  }
+  const things = x => rows(x).filter(o => typeof o === 'object');
+  const unreadable = el => say(el, 'no', 'The answer came back unreadable', 'Try again.');
+
   /* ---- voice + persona --------------------------------------------------- */
   /* The vocabulary lives in nova.js so this page and analytics.html speak the
      same one — they had drifted into two different slang prompts. The fallback
@@ -590,7 +600,8 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     if (r.care) return say('dirSay', 'calm', r.err);
     if (r.err) return say('dirSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
-    if (!j || !j.scenes) return say('dirSay', 'no', 'The answer came back unreadable', 'Try again.');
+    const scenes = things(j && j.scenes);
+    if (!scenes.length) return unreadable('dirSay');
     busy('dirSay', false);
     $('dirOut').innerHTML =
       '<div class="score"><div class="dial" style="--v:' + (+j.ctrScore || 0) + '" data-v="' + (+j.ctrScore || 0) + '"></div>' +
@@ -598,7 +609,7 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
       (j.targetAudience ? ' · for ' + esc(j.targetAudience) : '') + '</span></div></div>' +
       '<div class="clip"><dl><dt>The first three seconds</dt><dd style="font-size:15px;color:var(--txt)">' +
       esc(j.hook3Sec) + '</dd></dl></div>' +
-      (j.scenes || []).map(s =>
+      scenes.map(s =>
         '<div class="scene"><div class="tm">' + esc(s.timeframe || '') + '</div><div class="bd">' +
         '<b>' + esc(s.visual || '') + '</b><i>' + esc(s.script || '') + '</i>' +
         (s.sfx ? '<span class="sfx">' + esc(s.sfx) + '</span>' : '') + '</div></div>').join('');
@@ -629,11 +640,12 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     if (r.care) return say('clipSay', 'calm', r.err);
     if (r.err) return say('clipSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
-    if (!j) return say('clipSay', 'no', 'The answer came back unreadable', 'Try again.');
-    if (!j.viralClips || !j.viralClips.length)
+    if (!j) return unreadable('clipSay');
+    const clips = things(j.viralClips);
+    if (!clips.length)
       return say('clipSay', 'no', 'Nothing worth clipping in there', j.summary || '');
-    say('clipSay', 'yes', j.viralClips.length + ' worth cutting', j.summary || '');
-    $('clipOut').innerHTML = j.viralClips.map(c =>
+    say('clipSay', 'yes', clips.length + ' worth cutting', j.summary || '');
+    $('clipOut').innerHTML = clips.map(c =>
       '<div class="clip"><div class="hd"><b>' + esc(c.title) + '</b>' +
       '<span class="v">' + (+c.viralityScore || 0) + '</span>' +
       '<span class="len">' + esc(c.estimatedDuration || '') + '</span></div>' +
@@ -667,14 +679,13 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     if (r.care) return say('titleSay', 'calm', r.err);
     if (r.err) return say('titleSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
-    if (!j || !j.scores) return say('titleSay', 'no', 'The answer came back unreadable', 'Try again.');
+    const scores = things(j && j.scores).sort((a, b) => (+b.score || 0) - (+a.score || 0));
+    if (!scores.length) return unreadable('titleSay');
     /* The title itself: the number is its place in the box, and the list below is
        in order of points. A number that is not one of them: the most points. */
-    const top = list[+j.best - 1] || j.scores.slice().sort((a, b) => (+b.score || 0) - (+a.score || 0))[0].title;
+    const top = list[+j.best - 1] || scores[0].title;
     say('titleSay', 'yes', 'It would use this one', '“' + top + '” ' + (j.why || ''));
-    $('titleOut').innerHTML = j.scores
-      .slice().sort((a, b) => (+b.score || 0) - (+a.score || 0))
-      .map(s => '<div class="score"><div class="dial" style="--v:' + (+s.score || 0) + '" data-v="' +
+    $('titleOut').innerHTML = scores.map(s => '<div class="score"><div class="dial" style="--v:' + (+s.score || 0) + '" data-v="' +
         (+s.score || 0) + '"></div><div class="t"><b>' + esc(s.title) + '</b>' +
         '<span style="color:var(--lime)">+ ' + esc(s.good || '') + '</span><br>' +
         '<span style="color:var(--pink)">− ' + esc(s.bad || '') + '</span></div></div>').join('');
@@ -701,18 +712,19 @@ img#thumbOut{width:100%;max-width:560px;border-radius:16px;margin-top:16px;displ
     if (r.care) return say('seoSay', 'calm', r.err);
     if (r.err) return say('seoSay', 'no', 'Could not reach the AI', r.err);
     const j = readJson(r.text);
-    if (!j) return say('seoSay', 'no', 'The answer came back unreadable', 'Try again.');
+    const tags = rows(j && j.tags), searches = rows(j && j.searches);
+    if (!j || !(j.description || tags.length)) return unreadable('seoSay');
     busy('seoSay', false);
     $('seoOut').innerHTML =
       '<div class="clip"><dl><dt>Description</dt><dd style="white-space:pre-wrap;font-size:14.5px;color:var(--txt)">' +
       esc(j.description || '') + '</dd></dl>' +
-      '<div class="tags">' + (j.tags || []).map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' +
-      (j.searches && j.searches.length
+      '<div class="tags">' + tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' +
+      (searches.length
         ? '<dl style="margin-top:13px"><dt>People would search</dt><dd>' +
-          j.searches.map(esc).join(' · ') + '</dd></dl>' : '') +
+          searches.map(esc).join(' · ') + '</dd></dl>' : '') +
       '<div class="row"><button class="alt" id="seoCopy">Copy the description</button></div></div>';
     $('seoCopy').onclick = () => {
-      navigator.clipboard.writeText((j.description || '') + '\n\n' + (j.tags || []).join(', '));
+      navigator.clipboard.writeText((j.description || '') + '\n\n' + tags.join(', '));
       $('seoCopy').textContent = 'Copied';
       setTimeout(() => { $('seoCopy').textContent = 'Copy the description'; }, 1600);
     };
