@@ -1719,6 +1719,8 @@
  "🚗 Vehicles": "🚗 Kendaraan",
  "Lessons you have": "Pelajaran yang kamu punya",
  "Put it back": "Pasang lagi",
+ "Since the channel began": "Sejak channel ini dibuat",
+ "Above 100% means that people watched that part again.": "Di atas 100% berarti orang menonton ulang bagian itu.",
  "Loading the older videos…": "Memuat video yang lebih lama…",
  "Ask the AI to repair it": "Minta AI memperbaikinya",
  "It has a mistake in it": "Ada kesalahan di dalamnya",

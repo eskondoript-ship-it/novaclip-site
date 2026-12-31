@@ -252,7 +252,7 @@
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
-          tooltip: { callbacks: { label: function (c) { return c.parsed.y + '% still watching'; } } }
+          tooltip: { callbacks: { label: function (c) { return c.parsed.y + (c.parsed.y > 100 ? '% — watched again' : '% still watching'); } } }
         },
         scales: {
           x: { ticks: { color: '#7E8AA6', font: { size: 9 }, maxRotation: 0, autoSkip: true },
@@ -264,8 +264,10 @@
       }
     });
 
-    note('Every point is a moment in the video and the share of viewers still there. ' +
-         'Straight from your channel — where the line stays flat, people stayed.');
+    note('<span>Every point is a moment in the video and the share of viewers still there. ' +
+         'Straight from your channel — where the line stays flat, people stayed.</span>' +
+         /* YouTube counts every time a part is watched, so a Short that loops is above 100% */
+         (Math.max.apply(null, ratio) > 100 ? ' <span>Above 100% means that people watched that part again.</span>' : ''));
   }
 
   window.NX = {

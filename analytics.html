@@ -404,7 +404,7 @@ html[data-theme="light"] .perfnote.warn { color: #8A4B00; font-weight: 600; }
   <section id='studio'>
     <div class='sthead'>
       <h2 id='stName' class='nc-skel'>Your channel</h2>
-      <span class='stsince' id='stSince'>Last 28 days</span>
+      <span class='stsince' id='stSince'>Since the channel began</span>
     </div>
     <div class='stgrid'>
       <div class='sttile'><span class='stlab'>Views</span><b id='stViews' class='nc-skel'>0</b><i id='stViewsD'></i></div>
@@ -1007,7 +1007,8 @@ async function renderPerformance() {
      made the two rows look like different components. */
   document.getElementById('perfKpis').innerHTML =
     kpi(nfmt(views), 'Views') +
-    kpi(nfmt(Math.round(mins / 60)) + ' h', 'Watch time') +
+    /* under ten hours in minutes: 27 of them used to read "0 h" */
+    kpi(mins < 600 ? Math.round(mins || 0) + ' min' : nfmt(Math.round(mins / 60)) + ' h', 'Watch time') +
     kpi(hms(avgDur), 'Avg view') +
     kpi((avgPct || 0).toFixed(1) + '%', 'Avg % watched') +
     kpi(nfmt(gained), 'Subs gained') +
