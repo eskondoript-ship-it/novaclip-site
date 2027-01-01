@@ -4181,3 +4181,5 @@ const SHELL = [
   '/icons/icon-512.png'
 ];
 ```
+
+- v307 (1 Jan 2027): editor text animations (editor-text-style.js + the hook in editor.html have to arrive together), smaller tool strip, Ask Nova opens editor tools, caption looks.

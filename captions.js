@@ -300,8 +300,36 @@
              backgroundOpacity: 0.55, lineHeight: 1.25 },
     neon:  { label: 'Neon', fontSize: 62, fontWeight: 800, color: '#ffffff', stroke: 4,
              strokeColor: '#0b1020', uppercase: true, animation: 'bounce', glow: true,
-             glowColor: '#00F0FF', background: false, lineHeight: 1.1 }
+             glowColor: '#00F0FF', background: false, lineHeight: 1.1 },
+    /* The looks Shorts and Reels captions are usually set in. Own designs:
+       a colour, a weight, an outline. */
+    yellow: { label: 'Big yellow', fontSize: 84, fontWeight: 900, color: '#FFE600', stroke: 12,
+             strokeColor: '#000000', uppercase: true, animation: 'pop', background: false,
+             shadow: true, shadowBlur: 14, lineHeight: 1.05 },
+    stomp: { label: 'Stomp', fontSize: 92, fontWeight: 900, color: '#ffffff', stroke: 14,
+             strokeColor: '#000000', uppercase: true, animation: 'stomp', background: false,
+             shadow: true, shadowBlur: 16, lineHeight: 1.05 },
+    green: { label: 'Green punch', fontSize: 80, fontWeight: 900, color: '#39FF14', stroke: 12,
+             strokeColor: '#000000', uppercase: true, animation: 'rubber', background: false,
+             lineHeight: 1.05 },
+    box:   { label: 'White box', fontSize: 58, fontWeight: 800, color: '#000000', stroke: 0,
+             uppercase: false, animation: 'slideUp', background: true, backgroundColor: '#ffffff',
+             backgroundOpacity: 1, lineHeight: 1.25 },
+    pink:  { label: 'Pink glow', fontSize: 72, fontWeight: 800, color: '#ffffff', stroke: 5,
+             strokeColor: '#3b0a2a', uppercase: true, animation: 'popInOut', glow: true,
+             glowColor: '#FF2E97', background: false, lineHeight: 1.1 },
+    soft:  { label: 'Soft story', fontSize: 52, fontWeight: 600, color: '#ffffff', stroke: 4,
+             strokeColor: '#000000', uppercase: false, animation: 'slideInOut', background: false,
+             shadow: true, shadowBlur: 10, lineHeight: 1.2 }
   };
+  /* The Text panel's list (editor-text-style.js), so a caption can move in
+     every way a piece of text can. "style" keeps the look's own. */
+  function animOptions() {
+    var list = (window.NC_TEXT_STYLE && window.NC_TEXT_STYLE.ANIMS) || [];
+    return '<option value="">From the style</option>' + list.map(function (a) {
+      return '<option value="' + a[1] + '">' + a[0] + '</option>';
+    }).join('');
+  }
 
   /* ------------------------------------------------------------ the writing */
   function textTrack(st) {
@@ -321,12 +349,13 @@
     });
   }
 
-  function write(rows, styleKey, place, offset, old) {
+  function write(rows, styleKey, place, offset, old, anim) {
     var s = store();
     var st = s.getState();
     var track = textTrack(st);
     if (!track) return 0;
     var style = STYLES[styleKey] || STYLES.clean;
+    if (anim) { style = Object.assign({}, style, { animation: anim }); }
     /* POSITIONY IS A FRACTION OF THE FRAME, NOT PIXELS.
        The first version computed a third of the project height — 356 for a
        1080p project — and every caption was drawn three hundred frames below
@@ -383,7 +412,7 @@
         'letter-spacing:.06em}',
       '.nccap select{width:100%;box-sizing:border-box;border-radius:9px;padding:7px 9px;font:inherit;',
         'font-size:12.5px;background:rgba(255,255,255,.05);color:#EAF2FF;border:1px solid rgba(255,255,255,.16)}',
-      '.nccap .two{display:flex;gap:8px}.nccap .two>div{flex:1;min-width:0}',
+      '.nccap .two{display:flex;flex-wrap:wrap;gap:8px}.nccap .two>div{flex:1 1 40%;min-width:0}',
       '.nccap .row{display:flex;gap:8px;margin-top:13px}',
       '.nccap button.go{flex:1;padding:10px 12px;border-radius:10px;border:0;cursor:pointer;font:inherit;',
         'font-size:13px;font-weight:700;color:#04121a;background:linear-gradient(110deg,#7C5CFF,#00F0FF 55%)}',
@@ -431,6 +460,7 @@
       '<textarea placeholder="Paste your script here. Full sentences are fine — it gets cut into lines for you."></textarea>' +
       '<div class="two">' +
         '<div><label>Words a line</label><select class="w">' +
+          '<option value="1">1</option><option value="2">2</option>' +
           '<option value="3">3</option><option value="4" selected>4</option>' +
           '<option value="5">5</option><option value="6">6</option></select></div>' +
         '<div><label>Style</label><select class="s">' +
@@ -440,6 +470,7 @@
         '<div><label>Where</label><select class="p">' +
           '<option value="bottom">Bottom</option><option value="middle">Middle</option>' +
         '</select></div>' +
+        '<div><label>Animation</label><select class="a">' + animOptions() + '</select></div>' +
       '</div>' +
       '<div class="row"><button class="go">Make captions</button>' +
       '<button class="alt undo">Undo</button></div>' +
@@ -488,14 +519,14 @@
       go.then(function (audio) {
         var speech = speechInClip(clip, audio);
         var rows = plan(ta.value, speech, dur, perLine);
-        var made = write(rows, styleKey, place, clip.start || 0, old);
+        var made = write(rows, styleKey, place, clip.start || 0, old, (panel.querySelector('.a') || {}).value || '');
         done();
         if (rows.tight) return tight(made);
         say(made + ' captions, timed to ' + speech.length + ' bits of speech.', 'ok');
       }, function () {
         /* No readable audio. Even spacing beats an error message. */
         var rows = plan(ta.value, [], dur, perLine);
-        var made = write(rows, styleKey, place, clip.start || 0, old);
+        var made = write(rows, styleKey, place, clip.start || 0, old, (panel.querySelector('.a') || {}).value || '');
         done();
         if (rows.tight) return tight(made);
         say(made + ' captions, spread evenly — the audio in this clip could not be read, '

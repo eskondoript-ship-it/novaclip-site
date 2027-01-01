@@ -76,6 +76,54 @@
     ['Brush Script', '"Brush Script MT", "Segoe Script", cursive']
   ];
 
+  /* ANIMATIONS. Asked for: "make it possible to add animations to texts".
+     The renderer always had five (fade, typing, bounce, zoom, spin) and a
+     preset was the only way to get one. This is the list to choose from, and
+     the ones below the line are new: each is a function of the seconds since
+     the text appeared, its length and its size, and answers with an offset
+     (x, y), an opacity (a), a scale (s) and a turn (r). The preview and the
+     export both draw through it, so what is chosen is what is exported. */
+  var ANIMS = [
+    ['None', 'none'], ['Fade in', 'fade'], ['Typing', 'typing'], ['Bounce', 'bounce'], ['Zoom in', 'zoom'], ['Spin in', 'rotate3d'],
+    ['Slide up', 'slideUp'], ['Slide down', 'slideDown'], ['Slide from left', 'slideLeft'], ['Slide from right', 'slideRight'],
+    ['Pop', 'pop'], ['Drop in', 'drop'], ['Stomp', 'stomp'], ['Zoom out', 'zoomOut'], ['Spin pop', 'spinPop'], ['Rubber', 'rubber'],
+    ['Tilt in', 'tiltIn'], ['Rise slowly', 'rise'], ['Fade in and out', 'fadeInOut'], ['Pop in and out', 'popInOut'], ['Slide up and out', 'slideInOut'],
+    ['Pulse', 'pulse'], ['Heartbeat', 'heartbeat'], ['Float', 'float'], ['Wave', 'wave'], ['Wobble', 'wobble'], ['Swing', 'swing'],
+    ['Shake', 'shake'], ['Jitter', 'jitter'], ['Flicker', 'flicker'], ['Blink', 'blink'], ['Fade out', 'fadeOut'], ['Zoom away', 'zoomAway']
+  ];
+  function ease(t) { t = Math.max(0, Math.min(1, t)); return 1 - Math.pow(1 - t, 3); }
+  window.__ncTextAnim = {
+    slideUp: function (t, d, z) { var k = ease(t / .45); return { y: (1 - k) * z * 1.2, a: k }; },
+    slideDown: function (t, d, z) { var k = ease(t / .45); return { y: -(1 - k) * z * 1.2, a: k }; },
+    slideLeft: function (t, d, z) { var k = ease(t / .45); return { x: -(1 - k) * z * 4, a: k }; },
+    slideRight: function (t, d, z) { var k = ease(t / .45); return { x: (1 - k) * z * 4, a: k }; },
+    pop: function (t) { var k = Math.min(1, t / .35); return { s: k < 1 ? 1 + .35 * Math.sin(k * Math.PI) * (1 - k) + (k - 1) * (1 - k) : 1, a: Math.min(1, t / .08) }; },
+    drop: function (t, d, z) { var k = Math.min(1, t / .5); var b = k < .6 ? 1 - (k / .6) * (k / .6) : .18 * Math.sin((k - .6) / .4 * Math.PI); return { y: -(k < .6 ? b * z * 3 : b * z), a: Math.min(1, t / .1) }; },
+    pulse: function (t) { return { s: 1 + .06 * Math.sin(t * 5) }; },
+    shake: function (t, d, z) { return { x: Math.sin(t * 38) * z * .04, r: Math.sin(t * 31) * .025 }; },
+    swing: function (t) { return { r: Math.sin(t * 6) * .12 * Math.exp(-t * 1.6), a: Math.min(1, t / .15) }; },
+    stomp: function (t) { var k = ease(t / .22); return { s: 2.4 - 1.4 * k, a: Math.min(1, t / .06) }; },
+    zoomOut: function (t) { var k = ease(t / .45); return { s: 1.7 - .7 * k, a: k }; },
+    spinPop: function (t) { var k = ease(t / .45); return { s: .3 + .7 * k, r: (1 - k) * -3.1416, a: Math.min(1, t / .1) }; },
+    rubber: function (t) { return { s: 1 + .28 * Math.sin(t * 14) * Math.exp(-t * 5) + (t < .08 ? (t / .08 - 1) * .5 : 0) }; },
+    tiltIn: function (t) { var k = ease(t / .4); return { r: (1 - k) * -.35, s: .8 + .2 * k, a: k }; },
+    rise: function (t, d, z) { return { y: z * .25 - Math.min(t, 6) * z * .08, a: Math.min(1, t / .5) }; },
+    popInOut: function (t, d) { var o = Math.max(0, Math.min(1, ((d || 0) - t) / .2)); var k = Math.min(1, t / .3); return { s: (k < 1 ? .6 + .4 * ease(k) + .12 * Math.sin(k * Math.PI) : 1) * (.7 + .3 * o), a: Math.min(1, t / .08) * o }; },
+    slideInOut: function (t, d, z) { var k = ease(t / .4), o = ease(((d || 0) - t) / .3); return { y: (1 - k) * z - (1 - o) * z, a: Math.min(k, o) }; },
+    heartbeat: function (t) { var p = (t * 1.3) % 1; return { s: 1 + (p < .15 ? .14 * Math.sin(p / .15 * Math.PI) : p > .25 && p < .4 ? .09 * Math.sin((p - .25) / .15 * Math.PI) : 0) }; },
+    float: function (t, d, z) { return { y: Math.sin(t * 2.2) * z * .08 }; },
+    wave: function (t, d, z) { return { y: Math.sin(t * 5) * z * .1, r: Math.cos(t * 5) * .03 }; },
+    wobble: function (t) { return { r: Math.sin(t * 7) * .06 }; },
+    jitter: function (t, d, z) { var f = Math.floor(t * 18); return { x: Math.sin(f * 12.9898) * z * .03, y: Math.sin(f * 78.233) * z * .03 }; },
+    /* Slow on purpose: at most three changes a second, never a full blackout,
+       which is the line the flashing-effects rules in this repo draw. */
+    flicker: function (t) { var f = Math.floor(t * 3); return { a: .6 + .4 * Math.abs(Math.sin(f * 12.9898)) }; },
+    blink: function (t) { return { a: .55 + .45 * Math.cos(t * 6.2832) * Math.cos(t * 6.2832) }; },
+    fadeOut: function (t, d) { return { a: Math.max(0, Math.min(1, ((d || 0) - t) / .5)) }; },
+    zoomAway: function (t, d) { var o = Math.max(0, Math.min(1, ((d || 0) - t) / .35)); return { s: 1 + (1 - o) * .8, a: o }; },
+    fadeInOut: function (t, d) { return { a: Math.max(0, Math.min(1, t / .4, ((d || 0) - t) / .4)) }; }
+  };
+
   function store() { return window.__ncStore; }
   function state() { try { return store().getState(); } catch (e) { return null; } }
 
@@ -105,6 +153,7 @@
     var r = remembered();
     if (patch.family !== undefined) r.family = patch.family;
     if (patch.size !== undefined) r.size = patch.size;
+    if (patch.anim !== undefined) r.anim = patch.anim;
     remember(r);
     if (!c) return false;
     var st = state();
@@ -112,6 +161,7 @@
     var out = {};
     if (patch.family !== undefined) out.fontFamily = patch.family;
     if (patch.size !== undefined) out.fontSize = patch.size;
+    if (patch.anim !== undefined) out.animation = patch.anim;
     try { st.updateClipText(c.id, out); } catch (e) { return false; }
     return true;
   }
@@ -229,6 +279,29 @@
     row.appendChild(num);
     box.appendChild(row);
 
+    var l3 = document.createElement('div');
+    l3.className = 'ncts-lab';
+    l3.textContent = 'Animation';
+    box.appendChild(l3);
+    var an = document.createElement('select');
+    an.className = 'ncts-sel ncts-an';
+    an.setAttribute('aria-label', 'Text animation');
+    ANIMS.forEach(function (f) {
+      var o = document.createElement('option');
+      o.value = f[1];
+      o.textContent = f[0];
+      an.appendChild(o);
+    });
+    an.value = r.anim || 'fade';
+    an.onchange = function () {
+      apply({ anim: an.value });
+      /* Show it: back to the start of the text, so pressing play (or just
+         looking) starts where the animation does. */
+      var c = selectedText(), st = state();
+      if (c && st && typeof st.setPlayhead === 'function') { try { st.setPlayhead(c.start); } catch (e) {} }
+    };
+    box.appendChild(an);
+
     var hint = document.createElement('div');
     hint.className = 'ncts-hint';
     hint.textContent = 'Applies to the selected text. With nothing selected, the next text you add takes these.';
@@ -248,6 +321,8 @@
     lastShown = key;
     if (!c || !c.text) return;
     var sel = box.querySelector('.ncts-sel');
+    var an = box.querySelector('.ncts-an');
+    if (an && c.text.animation) { an.value = c.text.animation; if (!an.value) an.value = 'none'; }
     var rng = box.querySelector('input[type=range]');
     var num = box.querySelector('.ncts-n');
     if (c.text.fontFamily && sel) {
@@ -284,7 +359,8 @@
           if (c.id !== now.selectedClipId || c.kind !== 'text' || !c.text) continue;
           if (r.family && c.text.fontFamily !== r.family) want.fontFamily = r.family;
           if (r.size && c.text.fontSize !== r.size) want.fontSize = clamp(r.size);
-          if (want.fontFamily || want.fontSize) now.updateClipText(c.id, want);
+          if (r.anim && c.text.animation !== r.anim) want.animation = r.anim;
+          if (want.fontFamily || want.fontSize || want.animation) now.updateClipText(c.id, want);
         }
       } catch (e) {}
       return out;
@@ -317,6 +393,7 @@
 
   window.NC_TEXT_STYLE = {
     FONTS: FONTS,
+    ANIMS: ANIMS,
     get: remembered,
     apply: apply,
     build: build,

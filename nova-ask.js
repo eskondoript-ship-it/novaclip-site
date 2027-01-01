@@ -371,6 +371,58 @@
     return m ? (m[1] ? 'en' : m[4] ? 'id' : m[6] ? 'pt' : 'es') : '';
   }
 
+  function inEditor() { return /(^|\/)editor\.html$/i.test(location.pathname) && !!window.__ncStore; }
+  /* what was typed -> the label on the editor's own button. Specific first. */
+  var TOOLS = [
+    [/\b(captions?|subtitles?|subtitel|teks otomatis|legendas?)\b/, 'Captions'],
+    [/\b(voice ?changer|change (my |the )?voice|ubah suara|ganti suara)\b/, 'Voice changer'],
+    [/\b(sound effects?|sfx|efek suara)\b/, 'SFX'],
+    [/\b(transitions?|transisi)\b/, 'Transitions'],
+    [/\b(export|download|save (my |the |this )?(video|clip)|ekspor|unduh|simpan video)\b/, 'Export'],
+    [/\b(record|rekam|webcam|camera|kamera)\b/, 'Record yourself'],
+    [/\b(stock|footage|b-?roll)\b/, 'Footage'],
+    [/\b(memes?)\b/, 'Memes'],
+    [/\b(emojis?)\b/, 'Emojis'],
+    [/\b(stickers?|stiker)\b/, 'Stickers'],
+    [/\b(3d|three d)\b/, '3D'],
+    [/\b(cinema|cinematic|sinematik)\b/, 'Cinema'],
+    [/\b(looks?|colou?r grad\w*|luts?)\b/, 'Looks'],
+    [/\b(director|sutradara)\b/, 'Director'],
+    [/\b(mini window|picture in picture|pip)\b/, 'Mini window'],
+    [/\b(moves?|zoom|shake|gerakan)\b/, 'Moves'],
+    [/\b(effects?|filters?|efek|filter)\b/, 'Effects'],
+    [/\b(music|songs?|audio|sound|musik|lagu|suara)\b/, 'Audio'],
+    [/\b(photos?|pictures?|images?|foto|gambar)\b/, 'Photos'],
+    [/\b(text|titles?|words?|teks|judul|tulisan)\b/, 'Text'],
+    [/\b(split|cut|trim|potong|memotong)\b/, 'Split'],
+    [/\b(upload|import|add (a |my |the )?(video|clip|file)s?|unggah|media)\b/, 'Media'],
+    [/\b(all tools|tools|semua alat|alat)\b/, 'All tools']
+  ];
+  function editorTool(text) {
+    var t = String(text || '').toLowerCase();
+    for (var i = 0; i < TOOLS.length; i++) if (TOOLS[i][0].test(t)) return TOOLS[i][1];
+    return null;
+  }
+  function useTool(label) {
+    var want = label.toLowerCase(), found = null;
+    var all = document.querySelectorAll('button,[role="tab"]');
+    for (var i = 0; i < all.length && !found; i++) {
+      var b = all[i];
+      if (el && el.contains(b)) continue;
+      if (!b.offsetParent) continue;
+      var name = (b.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (name === want || (b.getAttribute('aria-label') || '').toLowerCase() === want || (want === 'split' && /^split\b/.test((b.getAttribute('title') || '').toLowerCase()))) found = b;
+    }
+    if (!found) { say('I could not find ' + label + ' on this screen. Try All tools at the top.', true); return; }
+    if (label === 'Split') {
+      var st = window.__ncStore.getState();
+      if (!st.selectedClipId) { say('Click a clip on the timeline first, then press Split to cut it where the line is.'); return; }
+    }
+    try { found.click(); } catch (e) {}
+    say('Opened ' + label + '.');
+    setTimeout(close, 900);
+  }
+
   function submit() {
     if (busy || !input) return;
     var text = input.value.trim();
@@ -378,6 +430,23 @@
     var c = care(text);
     if (c && window.ncCareShow) { window.ncCareShow(c, CARE[c] || CARE.en); return; }
     var hit = match(text);
+    /* IN THE EDITOR, "ADD CAPTIONS" MEANS HERE.
+       Reported twice as "Ask Nova isn't working". It was doing what the table
+       says: "captions", "text", "effects" all have "edit a video" as their
+       nearest page, so it answered "Opening the editor" and loaded editor.html
+       again, from inside the editor. To the person asking, the card closed and
+       nothing happened. Here the editor's own tools are tried first, and a
+       destination that is the page already open is said, not reloaded. The
+       report and safety rows still win: somebody in trouble is not shown a
+       tool panel. */
+    if (inEditor() && !(hit && (hit.id === 'unsafe' || hit.id === 'bug'))) {
+      var tool = editorTool(text);
+      if (tool) { useTool(tool); return; }
+      if (hit && /(^|\/)editor\.html/.test(hit.page)) {
+        say('You are in the editor already. Try "captions", "text", "music", "effects" or "export".');
+        return;
+      }
+    }
     if (hit) { go(hit); return; }
     busy = true;
     var b = document.getElementById('ncaGo'); if (b) b.disabled = true;
