@@ -59,7 +59,7 @@
    this file on every visit.
    ============================================================================ */
 
-const CACHE = 'novaclip-v307';
+const CACHE = 'novaclip-v308';
 
 /* Short on purpose: what every page needs, and the page that says there is no
    network. Everything else is kept when it is first used. */
@@ -124,7 +124,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.map((n) => (n !== CACHE ? caches.delete(n) : null)));
+    await Promise.all(names.map((n) => (n !== CACHE && n !== SHARE ? caches.delete(n) : null)));
     await self.clients.claim();
   })());
 });
@@ -153,6 +153,23 @@ self.addEventListener('message', (event) => {
   }
 });
 
+const SHARE = 'novaclip-share';
+async function shared(req) {
+  try {
+    const form = await req.formData();
+    const files = form.getAll('media').filter((f) => f && typeof f === 'object' && f.size);
+    const cache = await caches.open(SHARE);
+    for (const k of await cache.keys()) await cache.delete(k);
+    let i = 0;
+    for (const f of files.slice(0, 10)) {
+      await cache.put('/__shared/' + (i++), new Response(f, { headers: {
+        'Content-Type': f.type || 'application/octet-stream',
+        'X-Name': encodeURIComponent(f.name || 'shared') } }));
+    }
+  } catch (e) {}
+  return Response.redirect('/editor.html?shared=1', 303);
+}
+
 const IMAGE_OR_FONT = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/i;
 const MEDIA = /\.(?:mp3|wav|ogg|m4a|mp4|webm|mov|glb|gltf)$/i;
 
@@ -161,6 +178,11 @@ self.addEventListener('fetch', (event) => {
 
   /* Chrome throws on this combination if a worker tries to handle it. */
   if (req.cache === 'only-if-cached' && req.mode !== 'same-origin') return;
+
+  /* "Share" on a phone, with NovaClip picked from the list. The files go into
+     a cache of their own on this device and the editor picks them up; nothing
+     is sent anywhere. */
+  if (req.method === 'POST' && req.url.indexOf('/share-target') > -1) { event.respondWith(shared(req)); return; }
 
   if (req.method !== 'GET') return;
   if (req.headers.has('range')) return;                 // audio/video seeking

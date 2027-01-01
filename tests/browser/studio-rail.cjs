@@ -9,9 +9,9 @@ const { rig } = require('./rig.cjs'), { seed } = require('./seed.cjs'); let fail
 const say = (ok, what, more) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : more || ''); };
 const SHOTS = process.env.SHOTS || '/tmp';
 const WORDS = {
-  en: { rows: ['Home', 'Trend Spotter', 'Video Planner', 'Editor', 'AI Editor', 'Photo', 'Hype Lab', 'AI Clipper', 'Audio editor', 'Post everywhere', 'Studio'],
+  en: { rows: ['Home', 'Trend Spotter', 'Video Planner', 'Editor', 'AI Editor', 'AI Clipper', 'Photo', 'Audio editor', 'Hype Lab', 'Post everywhere', 'Studio'],
     home: 'Studio home', plan: ['Ideas', 'Scripts', 'Thumbnails'], studio: ['Overview', 'What you posted'] },
-  id: { rows: ['Beranda', 'Pemantau tren', 'Perencana Video', 'Editor', 'Editor AI', 'Foto', 'Lab Hype', 'Clipper AI', 'Editor audio', 'Posting ke semua', 'Studio'],
+  id: { rows: ['Beranda', 'Pemantau tren', 'Perencana Video', 'Editor', 'Editor AI', 'Clipper AI', 'Foto', 'Editor audio', 'Lab Hype', 'Posting ke semua', 'Studio'],
     home: 'Beranda Studio', plan: ['Ide', 'Naskah', 'Thumbnail'], studio: ['Ringkasan', 'Yang sudah kamu unggah'] }
 };
 const HREFS = ['#/', '#/trends', '#/ideas', '#/editor', '#/ai-editor', '#/clipper', '#/photo', '#/audio', '#/hype', '#/post', '#/studio'];
