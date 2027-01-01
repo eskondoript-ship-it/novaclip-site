@@ -65,6 +65,27 @@ script is written, and show the answers in the reply with the video.
 Still true for every video: music, a title and a description, and only claims
 the site or game really delivers.
 
+### Five checks for every Short (transcript the owner sent, 1 January 2027)
+
+From "Why My Shorts Got Stuck at 1K Views, Then One Hit 113,000". It is one
+creator's 38 Shorts, so a method to test and not a promise (he says so
+himself). Answer all five with each Short, next to the checklist above.
+
+1. **Could only we have made it?** Real NovaClip screens or our own game world,
+   never a clip that thousands of channels can post.
+2. **Does the viewer already know the feeling?** Test: a friend hears the idea
+   and says "that happened to me".
+3. **Is there something for the viewer to do, inside the story?** The like or
+   follow does something in the story ("double tap to press Start"), not a bare
+   "like and subscribe". Keep it play: never promise something a like cannot do.
+4. **Do the first 5 seconds show something wrong, or two things that cannot
+   both be true?** The title asks a question. It does not explain the video.
+5. **Is a question still open at the end?** Do not answer it. People guess in
+   the comments and ask for part two.
+
+Graphics do not save a weak idea. The first batch of 1 January 2027 failed
+checks 3 and 5 on all four videos and was remade the same day.
+
 ### What the audience wants (ages 13 to 30, researched December 2026)
 
 The owner rejected feature-led ideas ("How to make...", "This is Hype Lab") and
