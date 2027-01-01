@@ -14,7 +14,7 @@ const WORDS = {
   id: { rows: ['Beranda', 'Pemantau tren', 'Perencana Video', 'Editor', 'Editor AI', 'Foto', 'Lab Hype', 'Clipper AI', 'Editor audio', 'Posting ke semua', 'Studio'],
     home: 'Beranda Studio', plan: ['Ide', 'Naskah', 'Thumbnail'], studio: ['Ringkasan', 'Yang sudah kamu unggah'] }
 };
-const HREFS = ['#/', '#/trends', '#/ideas', '#/editor', '#/ai-editor', '#/photo', '#/hype', '#/clipper', '#/audio', '#/post', '#/studio'];
+const HREFS = ['#/', '#/trends', '#/ideas', '#/editor', '#/ai-editor', '#/clipper', '#/photo', '#/audio', '#/hype', '#/post', '#/studio'];
 const IDEA = 'Speedrun the tutorial in 60 seconds';
 (async () => {
   const r = await rig();

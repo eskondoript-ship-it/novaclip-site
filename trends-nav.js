@@ -377,8 +377,11 @@
   /* THE MENU, TOP TO BOTTOM. One list, read by the rail, the phone drawer and
      the phone menu, so the three cannot disagree about what is in it or in
      what order. An address that is a tab inside a group is not in it. */
-  var RAIL = ['/', '/trends', '/ideas', '/editor', '/ai-editor', '/photo',
-              '/hype', '/clipper', '/audio', '/post', '/studio'];
+  /* IN THE ORDER A VIDEO IS MADE (asked for: "organize it like the pipeline"):
+     find an idea, plan it, make it (the editor and the tools that feed it),
+     check it, post it. What is not a step — the Studio overview — goes last. */
+  var RAIL = ['/', '/trends', '/ideas', '/editor', '/ai-editor', '/clipper',
+              '/photo', '/audio', '/hype', '/post', '/studio'];
 
   /* The bundle's own rows that stay, and where each points. Listed so the
      loop in fixRail gives every one of them the same treatment — the label
