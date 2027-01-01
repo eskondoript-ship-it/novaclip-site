@@ -4184,3 +4184,4 @@ const SHELL = [
 
 - v307 (1 Jan 2027): editor text animations (editor-text-style.js + the hook in editor.html have to arrive together), smaller tool strip, Ask Nova opens editor tools, caption looks.
 - v308 (1 Jan 2027): share target handled in the worker (its own cache, novaclip-share, survives activate), app-open.js on the home page and the editor.
+- v309 (1 Jan 2027): nc-send.js (new) and the export hook in editor.html have to arrive together.
