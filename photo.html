@@ -245,6 +245,75 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
   .dock input[type=range]{height:32px}
   .dock input[type=checkbox]{width:22px !important;height:22px;vertical-align:middle}
 }
+/* ---- A PHONE HELD UPRIGHT: the picture first, everything else in rows under it ----
+   Measured at 360 x 640 before this: the picture 121 x 162, three rows of
+   buttons above it, 17 tools in a column showing 210 of 788 pixels, and the
+   settings 4749 pixels long in a window of 179. Now the buttons are one row,
+   the tools are one row, the settings are one row of groups, and a group
+   opens its own sections in a panel at the bottom (THE PHONE PANEL in the
+   script). A phone on its side keeps the layout above. */
+.pgroups{display:none}
+@media (max-width:760px) and (orientation:portrait),(max-width:760px) and (min-height:521px){
+  .bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:4px 8px}
+  .bar::-webkit-scrollbar,.rail::-webkit-scrollbar,.pgroups::-webkit-scrollbar{display:none}
+  .bar>*{flex-shrink:0}
+  /* .shell in front: nova.js gives every button 40 pixels for a finger, with more weight than one class */
+  .shell .bar button,.shell .bar .filebtn,.shell .bar select{min-height:44px;min-width:44px}
+  /* Export stays in sight while the row moves under it */
+  .bar #save:not(:disabled){position:sticky;right:0;box-shadow:-8px 0 0 var(--panel),8px 0 0 var(--panel)}
+  .empty .filebtn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;font-size:.95rem}
+  .body{display:flex;flex-direction:column}
+  .stage{order:0;flex:1 1 0}
+  .rail{order:1;flex:none;flex-direction:row;gap:2px;padding:2px 30px 2px 6px;border-right:0;
+    border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  .rail button{flex:none;width:44px;height:44px}
+  .rail hr{flex:none;width:0;height:24px;border:0;border-left:1px solid var(--line);margin:0 5px}
+  .pgroups{order:2;flex:none;display:flex;align-items:center;gap:6px;padding:3px 30px 3px 8px;
+    background:var(--panel);border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  /* the last thing in a row fades out: there is more to the side */
+  .rail,.pgroups{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);
+    mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
+  .pgroups button{flex:none;min-width:44px;height:44px;padding:0 14px;border-radius:22px}
+  .pgroups button.on{background:rgba(0,240,255,.14);color:var(--cyan);border-color:var(--cyan)}
+  .pgroups .pclose{display:none;position:sticky;right:0;width:44px;padding:0;margin-left:auto;
+    background:var(--panel);border-color:var(--cyan);color:var(--cyan);box-shadow:-8px 0 0 var(--panel),8px 0 0 var(--panel)}
+  .pgroups .pclose svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;
+    stroke-linecap:round;stroke-linejoin:round}
+  .body[data-pg] .pgroups{-webkit-mask-image:none;mask-image:none;padding-right:8px}
+  .body[data-pg] .pclose{display:grid;place-items:center}
+  /* the panel: closed until a group is picked, and then only that group's sections */
+  .dock{order:3;display:none}
+  .body[data-pg] .dock{display:flex;flex:none;height:34dvh;max-height:none;padding-bottom:10px;
+    border-left:0;border-top:1px solid var(--line)}
+  .body[data-ps='layers'] .dock .sect:not([data-g='layers']),
+  .body[data-ps='light'] .dock .sect:not([data-g='light']),
+  .body[data-ps='filters'] .dock .sect:not([data-g='filters']),
+  .body[data-ps='image'] .dock .sect:not([data-g='image']),
+  .body[data-ps='tool'] .dock .sect:not([data-g='tool']){display:none}
+  /* The tool row stays only where the group has more than one tool to change
+     between, and a tool's panel is no higher than what is in it: the picture
+     gets the height. */
+  .body[data-pg]:not([data-pg='draw']):not([data-pg='select']) .rail{display:none}
+  .body[data-ps='tool'] .dock{height:auto;max-height:30dvh}
+  /* with nothing open there is nothing for the rows to work on */
+  body:not(.has-pic) .rail,body:not(.has-pic) .pgroups,body:not(.has-pic) .dock{display:none !important}
+  /* a thumb: 44 pixels */
+  .shell .dock button{min-height:44px;min-width:44px}
+  /* two buttons side by side: a long word in another language goes onto a second line, not off the screen */
+  .dock{overflow-x:hidden}
+  .dock .grid2 button{white-space:normal;line-height:1.2;padding:4px 8px}
+  .layer .eye,.layer .mask{width:44px;height:44px}
+  .swatches i{width:44px;height:44px}
+  .dock input[type=color],.dock input[type=range],.dock input[type=text],.dock input[type=number],
+  .dock select{height:44px}
+  /* The Help button sat on the corner where these rows are. Beside the
+     Editor/Photo switch there is an empty place for it. */
+  #nchq-btn{top:54px;bottom:auto;right:8px;z-index:989}   /* under the menu and the cards that open up here */
+  /* Light theme: "Sticker" was near-white letters on a pale button, and
+     "Export" dark letters on the dark end of its own gradient (3.6 to 1). */
+  html[data-theme='light'] .bar #nckit-photo-btn{color:#0B0E16}
+  html[data-theme='light'] .shell button.prim{background:#00778C;color:#fff}
+}
 </style>
 </head>
 <body>
@@ -288,6 +357,20 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
         <canvas id='view'></canvas>
         <canvas id='overlay'></canvas>
       </div>
+    </div>
+
+    <!-- Phones only (see THE PHONE PANEL in the script): the settings, one group at a time. -->
+    <div class='pgroups' id='pgroups'>
+      <button type='button' data-pg='crop' aria-controls='dock'>Crop</button>
+      <button type='button' data-pg='light' aria-controls='dock'>Adjust</button>
+      <button type='button' data-pg='filters' aria-controls='dock'>Filters</button>
+      <button type='button' data-pg='text' aria-controls='dock'>Text</button>
+      <button type='button' data-pg='draw' aria-controls='dock'>Draw</button>
+      <button type='button' data-pg='select' aria-controls='dock'>Select</button>
+      <button type='button' data-pg='stickers'>Stickers</button>
+      <button type='button' data-pg='layers' aria-controls='dock'>Layers</button>
+      <button type='button' data-pg='image' aria-controls='dock'>Image</button>
+      <button type='button' class='pclose' id='pclose' aria-label='Close' title='Close'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='M5 9l7 7 7-7'/></svg></button>
     </div>
 
     <div class='dock' id='dock'></div>
@@ -791,6 +874,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     ['save', 'fit', 'fmt', 'addLayerFile'].forEach(function (id) { $(id).disabled = !loaded; });
     $('dims').textContent = loaded ? doc.w + ' × ' + doc.h : 'no image';
     $('zoomPill').textContent = Math.round(zoom * 100) + '%';
+    document.body.classList.toggle('has-pic', !!loaded);
   }
 
   /* ==========================================================================
@@ -1023,9 +1107,12 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     });
   });
 
+  /* a phone held upright: the same words as the media rule in the style sheet */
+  var PHONE = matchMedia('(max-width:760px) and (orientation:portrait),(max-width:760px) and (min-height:521px)');
   function fitZoom() {
     var st = $('stage').getBoundingClientRect();
-    zoom = Math.min((st.width - 48) / doc.w, (st.height - 48) / doc.h, 1);
+    var m = PHONE.matches ? 16 : 48;   /* a phone has no room for a wide frame round the picture */
+    zoom = Math.min((st.width - m) / doc.w, (st.height - m) / doc.h, 1);
     if (!isFinite(zoom) || zoom <= 0) zoom = 1;
     panX = panY = 0; fitted = true;
     render(); syncBar();
@@ -1064,9 +1151,59 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       b.onclick = function () { setTool(b.dataset.tool); };
     });
   }
+  /* ==========================================================================
+     THE PHONE PANEL
+     ==========================================================================
+     On a phone held upright the settings were one list of 4749 pixels in a
+     window 179 pixels high, and the picture was 121 pixels wide. There the
+     picture now has the whole width, the tools are one row under it, and the
+     settings are a row of groups: a group opens only its own sections in a
+     panel at the bottom, and the picture is fitted again into what is left
+     above it. On a computer none of this shows: .pgroups is display:none and
+     the attributes below are read only inside the phone media rule.
+
+     A group is [the sections it shows, the tools it needs in hand]. */
+  var GROUPS = {
+    crop: ['tool', ['crop']], light: ['light', ['adjust']], filters: ['filters'], text: ['tool', ['text']],
+    draw: ['tool', ['brush', 'eraser', 'fill', 'clone', 'shape', 'gradient', 'heal', 'redeye']],
+    select: ['tool', ['select', 'wand', 'lasso']], layers: ['layers'], image: ['image']
+  };
+  var group = '';
+  function showGroup(g) {
+    var b = document.querySelector('.body');
+    group = GROUPS[g] ? g : '';
+    if (group) { b.setAttribute('data-pg', group); b.setAttribute('data-ps', GROUPS[group][0]); }
+    else { b.removeAttribute('data-pg'); b.removeAttribute('data-ps'); }
+    $('pgroups').querySelectorAll('[data-pg]').forEach(function (x) {
+      var on = x.dataset.pg === group;
+      x.classList.toggle('on', on);
+      if (GROUPS[x.dataset.pg]) x.setAttribute('aria-expanded', on ? 'true' : 'false');
+    });
+  }
+  /* A tool picked from the row while a panel is open: the panel goes to that
+     tool's settings, or away if it has none. Layers, Filters and Image do not
+     depend on the tool and stay. */
+  function followTool() {
+    if (!group || !GROUPS[group][1] || GROUPS[group][1].indexOf(tool) >= 0) return;
+    var g = '';
+    Object.keys(GROUPS).forEach(function (k) { if (GROUPS[k][1] && GROUPS[k][1].indexOf(tool) >= 0) g = k; });
+    showGroup(g);
+  }
+  $('pgroups').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var g = b.dataset.pg;
+    if (b.id === 'pclose' || g === group) { showGroup(''); return; }
+    if (g === 'stickers') { var s = $('nckit-photo-btn'); showGroup(''); if (s) s.click(); return; }
+    showGroup(g);
+    b.scrollIntoView({ block: 'nearest', inline: 'center' });
+    $('dock').scrollTop = 0;
+    if (GROUPS[g][1] && GROUPS[g][1].indexOf(tool) < 0) setTool(GROUPS[g][1][0]);
+  });
+
   function setTool(t) {
     tool = t;
     if (t !== 'crop') { cropBox = null; cropRatio = null; }
+    followTool();
     paintRail(); paintDock(); drawOverlay();
     view.style.cursor = t === 'pan' ? 'grab' : t === 'pick' ? 'copy' : t === 'text' ? 'text' : 'crosshair';
   }
@@ -2110,6 +2247,12 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       '<span class="val" data-val="' + k + '">' + v + unit + '</span></div>';
   }
 
+  /* photo-fx.js writes its sections without knowing about the groups */
+  function groupTag(h) {
+    var g = /<h3>Levels and curves/.test(h) ? 'light' : /<h3>Straighten and finish/.test(h) ? 'image' : '';
+    return g ? h.replace('<div class="sect">', '<div class="sect" data-g="' + g + '">') : h;
+  }
+
   function paintDock() {
     var d = $('dock');
     if (!loaded) {
@@ -2121,7 +2264,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     var html = '';
 
     /* ---- layers ---- */
-    html += '<div class="sect"><h3>Layers<span class="sp"></span>' +
+    html += '<div class="sect" data-g="layers"><h3>Layers<span class="sp"></span>' +
       '<button id="lAdd" type="button" title="New layer">+</button>' +
       '<button id="lDup" type="button" title="Duplicate">⧉</button>' +
       '<button id="lDel" type="button" class="danger" title="Delete">✕</button></h3>' +
@@ -2175,11 +2318,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     html += '</div></div>';
 
     /* ---- histogram ---- */
-    html += '<div class="sect"><h3>Histogram</h3><div class="in"><canvas id="hist"></canvas></div></div>';
+    html += '<div class="sect" data-g="light"><h3>Histogram</h3><div class="in"><canvas id="hist"></canvas></div></div>';
 
     /* ---- per-tool inspector ---- */
     if (tool === 'adjust' && l) {
-      html += '<div class="sect"><h3>Adjust<span class="sp"></span>' +
+      html += '<div class="sect" data-g="light"><h3>Adjust<span class="sp"></span>' +
         '<button id="aBake" type="button" title="Write these into the pixels">Bake</button>' +
         '<button id="aReset" type="button">Reset</button></h3><div class="in">' +
         '<div class="chips">' + Object.keys(PRESETS).map(function (n) {
@@ -2278,7 +2421,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
     }
 
     /* ---- filters + transforms, always available ---- */
-    html += '<div class="sect"><h3>Filters</h3><div class="in"><div class="chips">' +
+    html += '<div class="sect" data-g="filters"><h3>Filters</h3><div class="in"><div class="chips">' +
       Object.keys(FILTERS).map(function (n) {
         return '<button data-filter="' + esc(n) + '" type="button">' + n + '</button>';
       }).join('') + '</div>' +
@@ -2288,7 +2431,7 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
       '<p class="hint">Applied to the active layer, inside the selection if there is one. These change pixels — undo is how you take them back.</p>' +
       '</div></div>';
 
-    html += '<div class="sect"><h3>Image</h3><div class="in"><div class="grid2">' +
+    html += '<div class="sect" data-g="image"><h3>Image</h3><div class="in"><div class="grid2">' +
       '<button id="rotL" type="button">Rotate ⟲</button>' +
       '<button id="rotR" type="button">Rotate ⟳</button>' +
       '<button id="flipH" type="button">Flip across</button>' +
@@ -2306,10 +2449,11 @@ input[type=color]{width:100%;height:30px;padding:2px;background:var(--panel2);
        Image, so the panel a returning user knows keeps its order and the new
        material is appended rather than shuffled into the middle of it. */
     EXT.sections.forEach(function (s) {
-      try { html += s.html(active(), tool) || ''; } catch (e) {}
+      try { html += groupTag(s.html(active(), tool) || ''); } catch (e) {}
     });
 
-    d.innerHTML = html;
+    /* every other section belongs to the tool in hand (see THE PHONE PANEL) */
+    d.innerHTML = html.replace(/<div class="sect">/g, '<div class="sect" data-g="tool">');
     wireDock();
     EXT.sections.forEach(function (s) { try { if (s.wire) s.wire(active(), tool); } catch (e) {} });
     paintLayers();
