@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
+import vm from 'node:vm'; import { langFiles } from './helpers/lang.mjs';
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const NOVA = read('nova.js');
 const cut = (name) => { const a = NOVA.search(new RegExp('(?:async )?function ' + name + '\\(')); assert.ok(a >= 0, name); let i = NOVA.indexOf('{', a), d = 0; for (; i < NOVA.length; i++) { if (NOVA[i] === '{') d++; if (NOVA[i] === '}' && !--d) break; } return NOVA.slice(a, i + 1); };
@@ -74,7 +74,7 @@ test('R4NOVA-06 leaving an account with rules needs the parent', async () => {
   assert.match(read('profile.html'), /ncMayLeave\(\)\)\) return;/); assert.match(read('account.js'), /ncMayLeave\(out\.code\)/); assert.match(cut('ncSignIn'), /ncMayLeave\(out\.code\)[\s\S]*ncSwitchTo\(out\.code/);
 });
 test('R4FAM-34 no page promises an alert that is never sent', () => {
-  for (const f of ['parent.html', 'pricing.html', 'pro.html', 'nova.js', 'i18n-id.js', 'i18n-ui.js']) assert.deepEqual(read(f).match(/instant alerts|an alert the moment|and get alerts if harassment|alerts you, with one-tap|dapatkan peringatan jika|peringatan instan|alertas instant/g), null, f);
+  for (const f of ['parent.html', 'pricing.html', 'pro.html', 'nova.js', ...langFiles, 'i18n-id.js', 'i18n-ui.js']) assert.deepEqual(read(f).match(/instant alerts|an alert the moment|and get alerts if harassment|alerts you, with one-tap|dapatkan peringatan jika|peringatan instan|alertas instant/g), null, f);
 });
 test('the shield the site asks for is the one it hands out, whole', () => {
   const v = JSON.parse(read('extension/manifest.json')), page = read('shield.html');

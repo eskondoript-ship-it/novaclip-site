@@ -21,11 +21,12 @@ test('it understands what it suggests, and what people type', () => {
 
 /* LEARN-13: every row of the menus, by the name it has there, opens its own page. */
 const at = (s) => (win.NC_ASK.match(s) || {}).page || '-';
+import { words } from './helpers/lang.mjs';
 const nova = readFileSync(new URL('../nova.js', import.meta.url), 'utf8'), nav = readFileSync(new URL('../trends-nav.js', import.meta.url), 'utf8');
-const word = (key, l) => { const m = nova.match(new RegExp('\\n  ' + key + ': *\\{([^\\n]*)')); const w = m && m[1].match(new RegExp('(?:^|[ ,])' + l + ': *"([^"]*)"')); return w ? w[1] : ''; };
+const word = (key, l) => { if (l !== 'en') return words(l)[key] || '';   /* lang/<l>.js */ const m = nova.match(new RegExp('\\n  ' + key + ': *\\{([^\\n]*)')); const w = m && m[1].match(new RegExp('(?:^|[ ,])' + l + ': *"([^"]*)"')); return w ? w[1] : ''; };
 test('every name in the site menu opens that page, in English and Indonesian', () => {
   const rows = [...nova.slice(nova.indexOf("['start.html', 'Start here'") - 300, nova.indexOf("['pricing.html', 'Pricing'") + 60).matchAll(/\['([a-z-]+\.html)', '([^']+)', '([a-z_]+)', '[a-z]+'\]/g)].map((m) => m.slice(1));
-  assert.ok(rows.length >= 10); const bad = [];
+  assert.ok(rows.length >= 10); const bad = []; assert.ok(rows.filter(([, , key]) => word(key, 'id')).length >= 10, 'control: the Indonesian names are read');
   for (const [page, en, key] of rows) for (const name of [en, word(key, 'id')]) { const got = at(name).replace('ai.html', 'studio-ai.html'); if (name && got.split('?')[0] !== page) bad.push(name + ' -> ' + got + ', not ' + page); }
   assert.deepEqual(bad, []);
 });

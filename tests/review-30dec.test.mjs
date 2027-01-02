@@ -3,12 +3,12 @@
    at anything cannot pass. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs'; import { whole } from './helpers/lang.mjs';
 import vm from 'node:vm';
 const dir = new URL('../', import.meta.url), read = (f) => readFileSync(new URL(f, dir), 'utf8').replace(/\r\n/g, '\n');
 const cut = (s, a, b) => { const i = s.indexOf(a); assert.ok(i >= 0, 'not found: ' + a); return s.slice(i, s.indexOf(b, i) + b.length); };
 const nova = read('nova.js'), table = (n) => vm.runInNewContext('(' + cut(nova, '\nconst ' + n + ' = {', '\n};').replace('\nconst ' + n + ' = ', '').replace(/;$/, '') + ')');
-const T = Object.assign({}, ...['T', 'TR_T', 'PR_T', 'PAR_T', 'UI_T'].map(table));
+const T = whole(Object.assign({}, ...['T', 'TR_T', 'PR_T', 'PAR_T', 'UI_T'].map(table)));   /* English from nova.js, the other nineteen from lang/ */
 const flat = (s) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 test('1 no page asks for a password, recovery code or PIN by email', () => {

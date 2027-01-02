@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { langFiles } from './helpers/lang.mjs';
 const F = createRequire(import.meta.url)('../family-filter.js');
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 /* one whole function out of a file, by its name */
@@ -122,6 +123,7 @@ test('NEW-06 the parent sees how many questions were asked, not how many are kep
 });
 test('NEW-11 the page a parent connects YouTube on is called by the name in the menu', () => {
   const line = read('nova.js').split('\n').find((l) => l.startsWith('  par_scanner_s: {')); assert.doesNotMatch(line, /Studio/);
+  for (const f of langFiles) { const l = read(f).split('\n').find((x) => x.startsWith('  par_scanner_s:')); assert.ok(l, f); assert.doesNotMatch(l, /Studio/, f); } assert.equal(langFiles.length, 19);
   assert.doesNotMatch(read('app.html').replace(/<!--[\s\S]*?-->/g, ''), /Studio/);
   assert.doesNotMatch(PARENT.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''), /in Studio/);
 });
@@ -166,6 +168,6 @@ test('LANG-05 sentences made of pieces come out right in Indonesian', () => {
   const step = />Load unpacked<\/b>([^<]+)<b>([^<]+)<\/b>([^<]+)</.exec(read('shield.html')).slice(1).map((x) => x.trim());
   assert.equal([id(step[0]), step[1], id(step[2])].join(' '), ', lalu pilih folder novaclip-family-shield yang sudah kamu ekstrak.'); assert.ok(pt(step[0]) && pt(step[2]));
   assert.equal(id('It does'), 'Ini'); assert.equal(id('see your channel'), 'melihat channel');
-  assert.match(read('nova.js'), /id:"Pelatihan<span class='thin'>Cerdas<\/span>"/);
+  assert.match(read('lang/id.js'), /\n  \w+:"Pelatihan<span class='thin'>Cerdas<\/span>"/);
   for (const m of read('teenverse.js').matchAll(/Teen<em>Verse/g)) assert.match(read('teenverse.js').slice(m.index - 30, m.index), /translate="no">$/);
 });

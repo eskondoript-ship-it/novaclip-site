@@ -1,7 +1,7 @@
 /* The site as a whole: search texts, addresses, wording and small page faults (R4SITE). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs'; import { langFiles, langText, whole } from './helpers/lang.mjs';
 import vm from 'node:vm';
 const dir = new URL('../', import.meta.url), read = (f) => readFileSync(new URL(f, dir), 'utf8'), pages = readdirSync(dir).filter((f) => f.endsWith('.html'));
 test('R4SITE-06 the home page advertises what is there', () => {
@@ -10,8 +10,8 @@ test('R4SITE-06 the home page advertises what is there', () => {
   const lines = new Function('return ' + /const linesByLang = (\{[\s\S]*?\n\});/.exec(h)[1])(); assert.deepEqual(Object.keys(lines), ['en', 'pt', 'fr', 'de', 'fa']); for (const l of Object.values(lines)) assert.equal(l.length, 5);
   assert.match(h, /data-count='4'>0<\/div><div class='stat-label' data-t='st_games'/); assert.match(h, /data-count='10' data-suffix='K\+'>0<\/div><div class='stat-label' data-t='st_tools'/);
   for (const g of ['typing', 'flap', 'reaction', 'aim']) assert.ok(pages.includes(g + '.html')); assert.match(read('game.html'), /name='description' content='[^']*four/);
-  const row = /^ {2}rw2_d: (\{.*\}),$/m.exec(n)[1], w = new Function('return ' + row)(); assert.equal(Object.keys(w).length, 20);
-  assert.doesNotMatch(row + h + n, /Reviewed by a coach|a coach checks it|教练审核|Ditinjau pelatih|Revisto por um coach|von einem Coach|huấn luyện viên xem|наставником перед/);
+  const w = whole({ rw2_d: new Function('return ' + /^ {2}rw2_d: (\{.*\}),$/m.exec(n)[1])() }, true).rw2_d, row = JSON.stringify(w); assert.equal(Object.keys(w).length, 20);
+  assert.doesNotMatch(row + h + n + langText, /Reviewed by a coach|a coach checks it|教练审核|Ditinjau pelatih|Revisto por um coach|von einem Coach|huấn luyện viên xem|наставником перед/);
 });
 test('R4SITE-07 every page says which address is its own and what it is', () => {
   for (const f of pages.filter((f) => !/^(404|offline|pay-return)\./.test(f))) {
@@ -58,7 +58,7 @@ test('R4SITE-15 the last English on the Indonesian pages', () => {
   for (const t of ['Nobody has posted a score yet. Be the first.', '100 coins per euro, charged in euros', 'Not set yet.', 'YouTube Terms of Service', 'Google Privacy Policy', 'and the', '. You can take the permission back at any time by signing out here, or on', "Google's permissions page", 'Buy']) assert.ok(id(t), t);
   const long = +/if \(!key \|\| key\.length > (\d+)\) continue;/.exec(read('nova.js'))[1]; for (const f of ['analytics.html', 'publish.html', 'study.html', 'community.html', 'gift.html', 'categories.html']) for (const t of pieces(f)) if (id(t)) assert.ok(t.length <= long, f + ' is in the dictionary and too long to be looked up: ' + t.length);
   assert.ok(!/<h1>The </.test(read('community.html') + read('study.html'))); assert.equal(id('Someone left you') + ' ' + id('a NovaGift'), 'Seseorang memberimu sebuah NovaGift');
-  const hero = /hero_line1: \{[^\n]* id:"((?:[^"\\]|\\.)*)"/.exec(read('nova.js'))[1]; assert.doesNotMatch(hero, /Anda/); assert.match(hero, /channelmu/);
+  const hero = /\n  hero_line1:"((?:[^"\\]|\\.)*)"/.exec(read('lang/id.js'))[1]; assert.doesNotMatch(hero, /Anda/); assert.match(hero, /channelmu/);
 });
 test('R4SITE-15 the name on the browser tab is in Indonesian, and goes back', () => {
   const n = read('nova.js'), i = n.indexOf('function ncTitle('); assert.ok(i > 0); id('x'); const document = { title: '' }, api = new Function('document', 'ncLookup', 'ncPatternPhrase', n.slice(n.lastIndexOf('\nlet ncTitleWas', i), n.indexOf('\n}\n', i) + 3) + '; return ncTitle;')(document, (k) => W.NC_PHRASES[k], () => '');
@@ -76,7 +76,7 @@ test('R4SITE-18 a sale is counted at its own price, also in a currency without c
   const digits = (x) => x.replace(/[^\d]/g, ''); let r = await sale(1800, 'jpy'); assert.equal(r[0], 1800); assert.equal(digits(r[1]), '1800'); r = await sale(499, 'eur'); assert.equal(r[0], 4.99); assert.equal(digits(r[1]), '499'); r = await sale(8490000, 'idr'); assert.equal(r[0], 84900);
 });
 test('R4SITE-19 no font rule that the browser throws away', () => {
-  const bad = []; for (const f of readdirSync(dir).filter((f) => /\.(html|js|jsx|css)$/.test(f))) for (const m of read(f).matchAll(/[^-\w]font:\s*[^;'"}{]*\S\s+inherit\s*(?=[;'"}!])/g)) bad.push(f + ' ' + m[0].trim());
+  const bad = []; for (const f of [...readdirSync(dir).filter((f) => /\.(html|js|jsx|css)$/.test(f)), ...langFiles]) for (const m of read(f).matchAll(/[^-\w]font:\s*[^;'"}{]*\S\s+inherit\s*(?=[;'"}!])/g)) bad.push(f + ' ' + m[0].trim());
   assert.deepEqual(bad, [], 'inherit cannot be the family inside the short form'); assert.match(read('game.html'), /font-weight:600;font-size:14px;line-height:1;font-family:inherit/);
 });
 test('R4SITE-21 on a phone the Socials bar scrolls away with the page', () => {

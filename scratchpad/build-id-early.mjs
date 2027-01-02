@@ -6,7 +6,8 @@ import fs from 'node:fs'; import vm from 'node:vm';
 const nova = fs.readFileSync(new URL('../nova.js', import.meta.url), 'utf8');
 const table = (name) => { const a = nova.indexOf('\nconst ' + name + ' = {'), b = nova.indexOf('\n};', a); return vm.runInNewContext('(' + nova.slice(nova.indexOf('{', a), b + 2) + ')'); };
 export function build() {
-  const T = { ...table('T'), ...table('UI_T') }, P = table('P');
+  /* nova.js has the keys and the English; the Indonesian for them is in lang/id.js */
+  const T = { ...table('T'), ...table('UI_T') }, P = table('P'); vm.runInNewContext(fs.readFileSync(new URL('../lang/id.js', import.meta.url), 'utf8'), { ncLangIn: (c, w) => { for (const k in T) if (w[k]) T[k].id = w[k]; } });
   const w = { }; const ctx = { window: w, console, RegExp, Object, Array, String }; vm.createContext(ctx);
   for (const f of ['i18n-ui.js', 'i18n-id.js']) vm.runInContext(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), ctx);
   const words = {}, keys = {};
