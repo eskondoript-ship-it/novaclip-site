@@ -1292,6 +1292,7 @@ const TTS_MODELS = [
    recording. Tried in order like the speech models, moving on only when
    Google says a name is gone. */
 const CAPTION_MODELS = ['gemini-3.6-flash', 'gemini-3.1-flash-lite'];
+const CAPTION_WAIT_MS = 20000;          // per model, so two fit in the page's wait
 const CAPTION_MAX_BYTES = 900 * 1024;   // one piece, decoded: about 28 seconds
 const CAPTION_LANGS = { id: 'Indonesian', en: 'English', ms: 'Malay', pt: 'Portuguese', es: 'Spanish', fr: 'French', de: 'German', ar: 'Arabic', hi: 'Hindi', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', tl: 'Filipino', vi: 'Vietnamese', th: 'Thai', tr: 'Turkish', ru: 'Russian', it: 'Italian', nl: 'Dutch', jv: 'Javanese', su: 'Sundanese' };
 const CAPTION_NONE = '[NONE]';
@@ -2909,40 +2910,61 @@ async function handle(request, env) {
       if (Math.floor(audio.length * 3 / 4) > CAPTION_MAX_BYTES) {
         return fail(413, 'That piece of sound is too long. Send about 25 seconds at a time.');
       }
-      const capBody = JSON.stringify({
-        contents: [{ role: 'user', parts: [
-          { text: captionAsk(String(body.lang || '').toLowerCase().slice(0, 2)) },
-          { inlineData: { mimeType: 'audio/wav', data: audio } }
-        ] }],
-        safetySettings: SAFETY,
-        generationConfig: { temperature: 0, maxOutputTokens: 1024 }
-      });
-
-      const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), UPSTREAM_TIMEOUT_MS);
-      let capRes = null, capRaw = '', capTried = [];
-      try {
-        for (let i = 0; i < CAPTION_MODELS.length; i++) {
-          capTried.push(CAPTION_MODELS[i]);
-          capRes = await fetch(GOOGLE + CAPTION_MODELS[i] + ':generateContent', {
+      /* WRITING DOWN WHAT IS SAID NEEDS NO THINKING FIRST. Every other question
+         this worker asks Gemini goes out with the thinking switched off; this one
+         did not, and the first real clip waited 45 seconds and got nothing. A
+         model that will not take the switch answers 400 and is asked again
+         without it. */
+      const capBody = function (think) {
+        const gc = { temperature: 0, maxOutputTokens: 2048 };
+        if (think) gc.thinkingConfig = { thinkingBudget: 0 };
+        return JSON.stringify({
+          contents: [{ role: 'user', parts: [
+            { text: captionAsk(String(body.lang || '').toLowerCase().slice(0, 2)) },
+            { inlineData: { mimeType: 'audio/wav', data: audio } }
+          ] }],
+          safetySettings: SAFETY,
+          generationConfig: gc
+        });
+      };
+      /* One slow model is not the end: it is left after CAPTION_WAIT_MS and the
+         next one is asked, inside the 45 seconds the page will wait. */
+      const capAsk = async function (model, think, ms) {
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), ms);
+        try {
+          const r = await fetch(GOOGLE + model + ':generateContent', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-            body: capBody,
+            body: capBody(think),
             signal: abort.signal
           });
-          capRaw = await capRes.text();
-          if (capRes.ok) break;
-          let why = '';
-          try { why = (JSON.parse(capRaw).error || {}).message || ''; } catch (e) {}
-          if (!modelIsGone(capRes.status, why)) break;
+          return { res: r, raw: await r.text() };
+        } finally { clearTimeout(timer); }
+      };
+      let capRes = null, capRaw = '', capTried = [], capSlow = false, capDown = false;
+      for (let i = 0; i < CAPTION_MODELS.length; i++) {
+        capTried.push(CAPTION_MODELS[i]);
+        let got = null;
+        try {
+          got = await capAsk(CAPTION_MODELS[i], true, CAPTION_WAIT_MS);
+          if (got.res.status === 400 && /think|thought|invalid argument/i.test(got.raw)) got = await capAsk(CAPTION_MODELS[i], false, CAPTION_WAIT_MS);
+        } catch (e) {
+          if (e && e.name === 'AbortError') capSlow = true; else capDown = true;
+          continue;                                  /* slow or unreachable: the next name */
         }
-      } catch (e) {
-        clearTimeout(timer);
-        return fail(504, e.name === 'AbortError'
+        capRes = got.res; capRaw = got.raw;
+        if (capRes.ok) break;
+        let why = '';
+        try { why = (JSON.parse(capRaw).error || {}).message || ''; } catch (e) {}
+        /* Gone, or too busy to answer: the next one may not be. */
+        if (!modelIsGone(capRes.status, why) && capRes.status !== 503 && capRes.status !== 500) break;
+      }
+      if (!capRes) {
+        return fail(504, capSlow || !capDown
           ? 'The AI took too long to write the words. This one was not counted.'
           : 'Could not reach the AI that writes the words.');
       }
-      clearTimeout(timer);
       if (!capRes.ok) {
         let reason = '';
         try { reason = (JSON.parse(capRaw).error || {}).message || ''; } catch (e) {}

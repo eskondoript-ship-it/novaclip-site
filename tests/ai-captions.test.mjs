@@ -37,6 +37,7 @@ test('a short WAV comes back as the words, asked with the worker\'s own question
   assert.equal(parts.length, 2); assert.match(parts[0].text, /exactly as they are said/); assert.match(parts[0].text, /Indonesian/);
   assert.equal(parts[1].inlineData.mimeType, 'audio/wav');
   assert.equal(r.sent[0].body.generationConfig.temperature, 0);
+  assert.equal(r.sent[0].body.generationConfig.thinkingConfig.thinkingBudget, 0, 'no thinking first: that is what timed out');
   assert.ok(Array.isArray(r.sent[0].body.safetySettings) && r.sent[0].body.safetySettings.length === 4);
   assert.equal(r.h.get('Cache-Control'), 'no-store');
 });
@@ -60,6 +61,10 @@ test('a missing model name moves on to the next; a busy one does not', async () 
   assert.equal(gone.status, 200); assert.deepEqual(gone.sent.map((x) => x.model), ['gemini-3.6-flash', 'gemini-3.1-flash-lite']);
   const busy = await call({ audio: wav(4000) }, { google: { 'gemini-3.6-flash': 429 } });
   assert.equal(busy.status, 429); assert.equal(busy.sent.length, 1); assert.match(busy.json.error, /paste the words yourself/);
+});
+test('a model too busy to answer hands over to the next one', async () => {
+  const r = await call({ audio: wav(4000) }, { google: { 'gemini-3.6-flash': 503 } });
+  assert.equal(r.status, 200); assert.deepEqual(r.sent.map((x) => x.model), ['gemini-3.6-flash', 'gemini-3.1-flash-lite']);
 });
 test('an answer with no words in it is a refusal', async () => {
   const r = await call({ audio: wav(4000) }, { answer: '   ' }); assert.equal(r.status, 422);
