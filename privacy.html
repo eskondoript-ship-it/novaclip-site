@@ -156,7 +156,7 @@ a.back { margin-bottom:0; }
   <h1>Privacy</h1>
   <p class='lede big'>Most people using NovaClip are teenagers. This page
      is written to be read by them, not by a lawyer.</p>
-  <p class='updated'>Last updated 30 December 2026 · NovaClip · novaclip.org ·
+  <p class='updated'>Last updated 2 January 2027 · NovaClip · novaclip.org ·
      <a href='/terms.html'>Terms of Use</a></p>
 
   <div class='card'>
@@ -340,7 +340,7 @@ a.back { margin-bottom:0; }
      can refuse; the rest of the site still works.</p>
   <p><strong>Recording and editing upload nothing.</strong> The video and the audio are processed
      in the page and stay in your browser.</p>
-  <p>There are <strong>three times something is sent, and you choose every one of them</strong>.
+  <p>There are <strong>four times something is sent, and you choose every one of them</strong>.
      The first is the AI check in the editor.
      The editor checks every clip you drop in — how fast it flashes, whether it is
      blank — and all of that happens on your device. It can also ask the AI to look
@@ -352,12 +352,18 @@ a.back { margin-bottom:0; }
      account is flagged, and nothing is ever blocked.</p>
   <p>The second is <strong>“Ask the AI to write the words”</strong> in Hype Lab, which also
      sends four still frames, and only when you press it. The third is
+     <strong>“Write the words with AI”</strong> in the editor's Captions. It sends the
+     <strong>sound</strong> of the one clip you are captioning, in short pieces, to our worker
+     and on to Google's Gemini, which writes down what is said. The picture is not sent, it
+     asks before the first time, and our worker keeps nothing. Pasting your own words into
+     Captions sends nothing. The fourth is
      <strong>Post everywhere</strong>: if you connect YouTube and post, the video goes to
      YouTube, because that is what posting is.</p>
   <p>NovaClip used to have <strong>voice commands</strong>, which relied on your
      browser's own speech recognition — and in Chrome that sends the audio to
      Google to turn into text. That feature has been removed along with voice
-     sign-in, so nothing on the site listens to you any more.</p>
+     sign-in, so nothing on the site listens to you while you use it. The captions
+     button above is the one place sound is sent, and only when you press it.</p>
 
   <h2>What is sent somewhere else, and when</h2>
   <p>Everything on this list happens only when you use the feature it belongs to.
@@ -379,6 +385,7 @@ a.back { margin-bottom:0; }
     <tr><td>Press <b>“Ask the AI to look at this clip”</b> in the editor</td><td>Four still frames from that clip, at 512px. Not the video, not the sound, not the filename</td><td>The same worker, and on to Gemini. Off unless you turn it on</td></tr>
     <tr><td>Press <b>“Ask the AI to write the words”</b> in Hype Lab</td><td>Four still frames from that clip, at 512px. Not the video, not the sound, not the filename</td><td>The same worker, and on to Gemini. Nothing is sent unless you press it — measuring the clip, adding the effects and making the music all happen on your device</td></tr>
     <tr><td>Press <b>“Read it”</b> in Text to speech</td><td>Only the words you typed. No audio, no project, no account name</td><td>The same worker, and on to Google’s speech model, which reads them back as a sound file. The worker does not keep the text. Nothing is sent until you press the button — and the Audio editor, where you trim the result, still sends nothing at all</td></tr>
+    <tr><td>Press <b>“Write the words with AI”</b> in the editor's Captions</td><td>The sound of the one clip you are captioning, in pieces of about 25 seconds. Not the picture, not the filename, not the project</td><td>The same worker, and on to Gemini, which writes down the words that are said. The worker does not keep the sound or the words. Nothing is sent until you press the button and say yes, and pasting your own words sends nothing</td></tr>
     <tr><td>Check a message with the safety tools</td><td>The text you pasted</td><td>The same worker; card numbers and codes are stripped out before it is sent</td></tr>
     <tr><td>Your progress is saved</td><td>Your progress, your edits (cuts, texts, effects and the names of the clips, not the videos) and your account's key</td><td>Our Cloudflare Worker (Cloudflare KV storage)</td></tr>
     <tr><td>Earn a certificate</td><td>The name that goes on it — your connected channel's name, or your display name if you have no channel — together with which certificate it is and the date</td><td>Our Cloudflare Worker, which signs the certificate and keeps that record so the number on it can be checked later. It is the only way a certificate can be told apart from a document somebody typed themselves</td></tr>

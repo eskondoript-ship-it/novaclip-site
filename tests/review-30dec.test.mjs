@@ -111,7 +111,7 @@ test('8: the whole privacy page exists in Portuguese, and has not drifted from t
   const en = bare('privacy.html'), pt = bare('privacy-pt.html');
   assert.ok(n(en, 'td') > 100, 'control: the English table is found');
   for (const t of ['h2', 'li', 'tr', 'td']) assert.equal(n(pt, t), n(en, t), t);
-  for (const w of ['30 de dezembro de 2026', 'Nunca envies a ninguém uma palavra-passe, um código de recuperação ou um PIN parental', 'quatro imagens paradas', 'Não prova quem essa pessoa é', 'versão em inglês que|vale a versão em inglês']) assert.match(pt, new RegExp(w), w);
+  for (const w of ['2 de janeiro de 2027', 'Nunca envies a ninguém uma palavra-passe, um código de recuperação ou um PIN parental', 'quatro imagens paradas', 'Não prova quem essa pessoa é', 'versão em inglês que|vale a versão em inglês']) assert.match(pt, new RegExp(w), w);
   for (const w of ['Press ', 'Our Cloudflare', 'The same worker', 'your browser', 'We do not']) { assert.ok(!pt.includes(w), 'still English: ' + w); }
   assert.ok(en.includes('The same worker'), 'control');
 });

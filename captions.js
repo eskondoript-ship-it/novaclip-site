@@ -8,12 +8,20 @@
 
    WHAT THIS DOES, AND WHAT IT HONESTLY DOES NOT
 
-   It does not transcribe. Speech recognition in a browser means either a
-   75MB model downloaded before the first caption appears, or every second of
-   audio sent to somebody's server — and the whole promise of this editor is
-   that nothing anybody records leaves their device. So this takes the words
-   from the person who said them: paste the script, and the timing is worked
-   out from the audio.
+   By itself it does not transcribe. Speech recognition in a browser means
+   either a 75MB model downloaded before the first caption appears, or the
+   audio sent to somebody's server. So it takes the words from the person who
+   said them: paste the script, and the timing is worked out from the audio.
+   That way sends nothing anywhere.
+
+   THE WORDS BY AI, ONLY WHEN ASKED (2 January 2027, the owner's decision)
+   "Write the words with AI" is the second way. It sends the SOUND of the one
+   clip being captioned, in pieces of about 25 seconds at 16 kHz mono, to
+   /captions on the AI worker and on to Gemini, which writes what is said.
+   Not the picture, not the filename, not the project. Nothing goes before
+   the button is pressed, the first press asks, and privacy.html has the row.
+   The timing still comes from the audio on this device: each piece's words
+   are laid only over that piece's own seconds, so a long clip cannot drift.
 
    That turns out to be most of the value. The tedious part of captioning was
    never typing the words — it was cutting them into lines and dragging forty
@@ -168,6 +176,127 @@
          through two seconds of its source in one second of video. */
       return [r[0] / rate, r[1] / rate];
     });
+  }
+
+  /* ------------------------------------------------- the words, by the AI */
+  var AI_RATE = 16000;         /* what speech models listen at */
+  var AI_PIECE = 25;           /* seconds: 800 KB of sound, under the worker's 900 */
+  var AI_EARLY = 17;           /* a piece may end this early to end in a pause */
+  var AI_MOST = 300;           /* seconds of one clip written in one go */
+
+  /* Where to cut the clip's window into pieces: at the quietest moment in the
+     last seconds of each, so a word is not cut in half. Seconds in the window. */
+  function pieces(env, span) {
+    var out = [], a = 0;
+    span = Math.min(span, AI_MOST);
+    while (span - a > AI_PIECE) {
+      var lo = Math.floor((a + AI_EARLY) / HOP), hi = Math.min(env.length - 1, Math.floor((a + AI_PIECE) / HOP));
+      var best = hi, low = Infinity;
+      for (var i = lo; i <= hi; i++) if (env[i] < low) { low = env[i]; best = i; }
+      var b = Math.min(a + AI_PIECE, Math.max(a + AI_EARLY, best * HOP));
+      out.push([a, b]); a = b;
+    }
+    if (span - a > 0.2) out.push([a, span]);
+    return out;
+  }
+
+  /* One piece as a 16 kHz mono WAV, in base64. */
+  function wavOf(audio, from, to) {
+    var rate = audio.sampleRate, i0 = Math.max(0, Math.floor(from * rate)), i1 = Math.min(audio.length, Math.ceil(to * rate));
+    var len = Math.max(1, i1 - i0), n = audio.numberOfChannels;
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var off = new OAC(1, Math.max(1, Math.ceil(len / rate * AI_RATE)), AI_RATE);
+    var buf = off.createBuffer(1, len, rate), mono = buf.getChannelData(0);
+    for (var c = 0; c < n; c++) {
+      var ch = audio.getChannelData(c);
+      for (var i = 0; i < len; i++) mono[i] += ch[i0 + i] / n;
+    }
+    var srcNode = off.createBufferSource();
+    srcNode.buffer = buf; srcNode.connect(off.destination); srcNode.start(0);
+    return off.startRendering().then(function (done) {
+      var d = done.getChannelData(0), bytes = new Uint8Array(44 + d.length * 2), v = new DataView(bytes.buffer);
+      function tag(at, t) { for (var k = 0; k < 4; k++) bytes[at + k] = t.charCodeAt(k); }
+      tag(0, 'RIFF'); v.setUint32(4, 36 + d.length * 2, true); tag(8, 'WAVE'); tag(12, 'fmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, AI_RATE, true); v.setUint32(28, AI_RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      tag(36, 'data'); v.setUint32(40, d.length * 2, true);
+      for (var j = 0; j < d.length; j++) {
+        var x = Math.max(-1, Math.min(1, d[j]));
+        v.setInt16(44 + j * 2, x < 0 ? x * 0x8000 : x * 0x7FFF, true);
+      }
+      var str = '';
+      for (var q = 0; q < bytes.length; q += 0x8000) str += String.fromCharCode.apply(null, bytes.subarray(q, q + 0x8000));
+      return btoa(str);
+    });
+  }
+
+  function indo() { try { return localStorage.getItem('nc_lang') === 'id'; } catch (e) { return false; } }
+
+  /* One piece to the worker. Resolves with the words ('' when nobody speaks),
+     rejects with an Error whose message can be shown. */
+  function hear(b64) {
+    return Promise.resolve().then(function () {
+      if (navigator.onLine === false) throw new Error('You are offline. The AI needs the internet; pasting the words does not.');
+      /* ncAiHeaders refuses here when a parent has switched the AI off */
+      return window.ncAiHeaders ? window.ncAiHeaders() : { 'Content-Type': 'application/json' };
+    }).then(function (headers) {
+      var base = window.NC_AI_WORKER_URL;
+      if (!base) throw new Error('The AI is not set up on this copy of NovaClip. Paste the words instead.');
+      var lang = ''; try { lang = localStorage.getItem('nc_lang') || ''; } catch (e) {}
+      return fetch(base + '/captions', { method: 'POST', headers: headers, body: JSON.stringify({ audio: b64, lang: lang }) })
+        .catch(function () { throw new Error('Could not reach the AI. Check your connection, or paste the words instead.'); });
+    }).then(function (res) {
+      return res.text().then(function (body) {
+        var j = null; try { j = JSON.parse(body); } catch (e) {}
+        if (res.ok && j && typeof j.text === 'string') return j.text;
+        if (res.status === 404 || res.status === 400 && j && /contents/.test(String(j.error || ''))) {
+          throw new Error('The AI that writes captions is not switched on yet. Paste the words instead.');
+        }
+        throw new Error(String((j && j.error) || 'The AI could not write the words. Paste them instead.').slice(0, 300));
+      });
+    });
+  }
+
+  /* The whole clip: { texts, spans } with one entry per piece that has words,
+     spans in timeline seconds from the start of the clip. */
+  function writeWords(clip, audio, tell) {
+    var rate = rateOfClip(clip);
+    var from = Math.max(0, clip.sourceStart || 0);
+    var span = Math.max(0, Math.min(audio.duration, from + (clip.duration || 0) * rate) - from);
+    if (!span) return Promise.reject(new Error('There is no sound in this clip to listen to.'));
+    var env = envelope(audio), i0 = Math.floor(from / HOP);
+    var win = env.subarray(i0, Math.min(env.length, Math.ceil((from + span) / HOP)));
+    var talk = runs(win, span), list = pieces(win, span).filter(function (p) {
+      return talk.some(function (r) { return r[0] < p[1] && r[1] > p[0]; });
+    });
+    var out = { texts: [], spans: [], cut: span > AI_MOST };
+    if (!list.length) return Promise.resolve(out);
+    var at = 0;
+    function next() {
+      if (at >= list.length) return out;
+      var p = list[at];
+      tell(at + 1, list.length);
+      return wavOf(audio, from + p[0], from + p[1]).then(hear).then(function (text) {
+        if (text) { out.texts.push(text); out.spans.push([p[0] / rate, p[1] / rate]); }
+        at++;
+        return next();
+      });
+    }
+    return Promise.resolve().then(next);
+  }
+
+  /* Each piece's words over that piece's own seconds. */
+  function planPieces(parts, spans, speech, perLine) {
+    var all = [];
+    parts.forEach(function (text, i) {
+      var a = spans[i][0], b = spans[i][1];
+      var own = speech.map(function (r) { return [Math.max(a, r[0]) - a, Math.min(b, r[1]) - a]; })
+                      .filter(function (r) { return r[1] - r[0] > 0.05; });
+      var rows = plan(text, own, b - a, perLine);
+      if (rows.tight) all.tight = true;
+      rows.forEach(function (r) { all.push({ text: r.text, start: r.start + a, duration: r.duration }); });
+    });
+    return all;
   }
 
   /* ------------------------------------------------------------- the words */
@@ -419,6 +548,9 @@
       '.nccap button.alt{padding:10px 12px;border-radius:10px;cursor:pointer;font:inherit;font-size:12.5px;',
         'background:rgba(255,255,255,.07);color:#EAF2FF;border:1px solid rgba(255,255,255,.16)}',
       '.nccap .x{margin-left:auto;background:none;border:0;color:#8b93a7;cursor:pointer;font-size:18px;padding:0 2px}',
+      '.nccap button.ai{display:block;width:100%;margin:8px 0 0;text-align:center;font-weight:700}',
+      '.nccap button.ai[disabled]{opacity:.6;cursor:default}',
+      '.nccap .sent{margin:5px 0 0;font-size:11px;line-height:1.45;color:#8b93a7}',
       '.nccap .note{margin-top:10px;font-size:11.5px;line-height:1.5;color:#8b93a7}',
       '.nccap .note.ok{color:#6EE7A8}.nccap .note.warn{color:#FFB443}'
     ].join('');
@@ -455,9 +587,11 @@
     panel.innerHTML =
       '<h4>Captions <button class="x" aria-label="Close">&times;</button></h4>' +
       '<p>' + (src
-        ? 'Paste what you say. The timing comes from the clip&rsquo;s own audio — nothing is uploaded.'
+        ? 'Paste what you say, or let the AI write it. The timing comes from the clip&rsquo;s own audio.'
         : 'Put a video or an audio clip on the timeline first.') + '</p>' +
       '<textarea placeholder="Paste your script here. Full sentences are fine — it gets cut into lines for you."></textarea>' +
+      '<button class="alt ai" type="button">Write the words with AI</button>' +
+      '<div class="sent">The AI button sends this clip&rsquo;s sound, not the picture, to NovaClip&rsquo;s AI and on to Google Gemini. Pasting sends nothing.</div>' +
       '<div class="two">' +
         '<div><label>Words a line</label><select class="w">' +
           '<option value="1">1</option><option value="2">2</option>' +
@@ -490,6 +624,55 @@
       note.textContent = t;
     }
 
+    /* what the AI wrote, piece by piece, and for which clip */
+    var heard = null;
+    var aiBtn = panel.querySelector('.ai');
+    aiBtn.onclick = function () {
+      if (busy) return;
+      var src3 = source();
+      if (!src3) return say('Nothing on the timeline to caption yet.', 'warn');
+      var url3 = src3.asset && src3.asset.url;
+      if (!url3) return say('There is no sound in this clip to listen to.', 'warn');
+      var agreed = false; try { agreed = localStorage.getItem('nc_cap_ai_ok') === '1'; } catch (e) {}
+      if (!agreed) {
+        if (!window.confirm(indo()
+          ? 'Suara klip ini akan dikirim ke AI NovaClip lalu ke Google Gemini untuk menuliskan kata-katanya. Gambarnya tidak dikirim, dan tidak ada yang disimpan. Lanjutkan?'
+          : 'The sound of this clip will be sent to NovaClip\'s AI and on to Google Gemini to write the words. The picture is not sent and nothing is kept. Go on?')) return;
+        try { localStorage.setItem('nc_cap_ai_ok', '1'); } catch (e) {}
+      }
+      if (ta.value.trim() && !window.confirm(indo()
+        ? 'Ganti teks yang sudah ada dengan yang ditulis AI?'
+        : 'Replace the words that are already here with what the AI writes?')) return;
+      busy = true; aiBtn.disabled = true; goBtn.disabled = true;
+      function free() { busy = false; aiBtn.disabled = false; goBtn.disabled = false; }
+      say('Reading the audio…');
+      decode(url3).then(function (audio) {
+        return writeWords(src3.clip, audio, function (i, n) { say('Listening: part ' + i + ' of ' + n + '…'); });
+      }).then(function (got) {
+        free();
+        if (!got.texts.length) { heard = null; return say('The AI heard nobody speaking in this clip.', 'warn'); }
+        heard = { clip: src3.clip.id, texts: got.texts, spans: got.spans };
+        ta.value = got.texts.join('\n\n');
+        say(got.cut
+          ? 'Written for the first 5 minutes of this clip. Read it through, fix any word, then press Make captions.'
+          : 'Written. Read it through, fix any word, then press Make captions.', 'ok');
+      }, function (e) {
+        free();
+        say((e && e.message) || 'The AI could not write the words. Paste them instead.', 'warn');
+      });
+    };
+
+    /* The words as they stand now, matched to the AI's pieces when there are
+       still as many paragraphs as pieces: fixing a word keeps the tight timing,
+       rewriting the lot falls back to timing over the whole clip. */
+    function rowsFor(clip, speech, dur, perLine) {
+      var paras = ta.value.split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+      if (heard && heard.clip === clip.id && paras.length === heard.spans.length && speech.length) {
+        return planPieces(paras, heard.spans, speech, perLine);
+      }
+      return plan(ta.value, speech, dur, perLine);
+    }
+
     var goBtn = panel.querySelector('.go'), busy = false;
     goBtn.onclick = function () {
       if (busy) return;
@@ -504,21 +687,20 @@
 
       var old = already(clip);
       if (old.length) {
-        var indo = false; try { indo = localStorage.getItem('nc_lang') === 'id'; } catch (e) {}
-        if (!window.confirm(indo
+        if (!window.confirm(indo()
           ? 'Klip ini sudah punya takarir. Ganti dengan yang baru?'
           : 'This clip already has captions. Replace them with new ones?')) return;
       }
       /* once is enough: a second press while the sound was being read made
          every caption twice */
-      busy = true; goBtn.disabled = true;
-      function done() { busy = false; goBtn.disabled = false; }
+      busy = true; goBtn.disabled = true; aiBtn.disabled = true;
+      function done() { busy = false; goBtn.disabled = false; aiBtn.disabled = false; }
       say('Reading the audio…');
       var url = asset && asset.url;
       var go = url ? decode(url) : Promise.reject(new Error('no file'));
       go.then(function (audio) {
         var speech = speechInClip(clip, audio);
-        var rows = plan(ta.value, speech, dur, perLine);
+        var rows = rowsFor(clip, speech, dur, perLine);
         var made = write(rows, styleKey, place, clip.start || 0, old, (panel.querySelector('.a') || {}).value || '');
         done();
         if (rows.tight) return tight(made);
@@ -572,5 +754,6 @@
 
   /* Exposed for the tests: the timing is arithmetic and should be checkable
      without a browser full of React. */
-  window.NC_CAPTIONS = { open: open, close: close, envelope: envelope, runs: runs, plan: plan, styles: STYLES };
+  window.NC_CAPTIONS = { open: open, close: close, envelope: envelope, runs: runs, plan: plan, styles: STYLES,
+                         pieces: pieces, wavOf: wavOf, planPieces: planPieces };
 })();

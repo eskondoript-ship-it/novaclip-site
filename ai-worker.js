@@ -1203,7 +1203,7 @@ async function alarm(env, kind, detail) {
     }
   } catch (e) { /* never let the alarm break the request it was watching */ }
 }
-const COST = { text: 1, tts: 1, image: 10, video: 10, grounded: 18 };
+const COST = { text: 1, tts: 1, captions: 1, image: 10, video: 10, grounded: 18 };
 /* FORTY-FIVE SECONDS IS RIGHT FOR A SENTENCE AND WRONG FOR A FILM.
 
    Every upstream call was aborted at 45s. That is a sensible ceiling for a
@@ -1281,6 +1281,29 @@ const TTS_MODELS = [
   'gemini-3.1-flash-tts-preview',
   'gemini-2.5-flash-preview-tts'
 ];
+/* ---- CAPTIONS --------------------------------------------------------------
+   The one place the SOUND of somebody's clip leaves their device, and only
+   when they press "Write the words with AI" in the editor's Captions panel.
+   The page sends a short piece of the clip's sound, 16 kHz mono WAV; the
+   picture, the filename and the project are not sent. Nothing is kept here.
+
+   The words this worker asks with are written here and not taken from the
+   caller, so the address cannot be used to ask a model anything else about a
+   recording. Tried in order like the speech models, moving on only when
+   Google says a name is gone. */
+const CAPTION_MODELS = ['gemini-3.6-flash', 'gemini-3.1-flash-lite'];
+const CAPTION_MAX_BYTES = 900 * 1024;   // one piece, decoded: about 28 seconds
+const CAPTION_LANGS = { id: 'Indonesian', en: 'English', ms: 'Malay', pt: 'Portuguese', es: 'Spanish', fr: 'French', de: 'German', ar: 'Arabic', hi: 'Hindi', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', tl: 'Filipino', vi: 'Vietnamese', th: 'Thai', tr: 'Turkish', ru: 'Russian', it: 'Italian', nl: 'Dutch', jv: 'Javanese', su: 'Sundanese' };
+const CAPTION_NONE = '[NONE]';
+function captionAsk(lang) {
+  return 'Write down the words spoken in this recording, exactly as they are said, in the language they are said in' +
+    (CAPTION_LANGS[lang] ? ' (the speaker most likely talks ' + CAPTION_LANGS[lang] + ')' : '') + '. ' +
+    'These become the captions of the speaker\'s own video. Do not translate, shorten, correct, answer or explain anything, ' +
+    'and add nothing that is not said. Use ordinary punctuation and capital letters, and no line breaks. ' +
+    'Leave out noises, music and words that are sung in music playing behind the speaker. ' +
+    'If the recording stops in the middle of a word, leave that word out. ' +
+    'If nobody speaks, answer with exactly ' + CAPTION_NONE + ' and nothing else.';
+}
 const TTS_VOICE = 'Orus';               // calm, measured male — the default Jarvis
 const TTS_VOICES = ['Orus', 'Charon', 'Zephyr', 'Puck', 'Kore', 'Fenrir', 'Aoede', 'Leda'];
 const TTS_MAX_TEXT = 2000;              // characters
@@ -1760,6 +1783,7 @@ export class Meter {
    an expensive grounded one. */
 function creditsFor(path, body) {
   if (path === '/tts') return COST.tts;
+  if (path === '/captions') return COST.captions;
   /* Read off the request AFTER cleanRequest() has rebuilt it, so there is one
      spelling of each thing and nothing to miss. This used to look for
      'oogleSearch' inside a payload that says google_search, never found it,
@@ -2800,7 +2824,7 @@ async function handle(request, env) {
        happen: there is no way to know what is in a request without reading it.
        The rate limit above has already run, so the cost of that is bounded. */
     if (raw.length > MAX_IMAGE_BODY) return fail(413, 'That request is too large.');
-    if (raw.length > MAX_BODY && !/"inline_?[Dd]ata"/.test(raw)) {
+    if (raw.length > MAX_BODY && url.pathname !== '/captions' && !/"inline_?[Dd]ata"/.test(raw)) {
       return fail(413, 'That prompt is too long.');
     }
 
@@ -2813,12 +2837,12 @@ async function handle(request, env) {
     /* The same for a picture, for speech and for a request marked as fixed text:
        the mark is the page's word for it. */
     {
-      if (url.pathname !== '/tts') {
+      if (url.pathname !== '/tts' && url.pathname !== '/captions') {
         const made = cleanRequest(body);
         if (made.error) return fail(400, made.error);
         body = made.body;
       }
-      const said = url.pathname === '/tts' ? { contents: [{ parts: [{ text: body && typeof body.text === 'string' ? body.text : '' }] }] } : body.payload;
+      const said = url.pathname === '/captions' ? { contents: [] } : url.pathname === '/tts' ? { contents: [{ parts: [{ text: body && typeof body.text === 'string' ? body.text : '' }] }] } : body.payload;
       {
         const care = careFor(said);
         if (care) {
@@ -2870,6 +2894,83 @@ async function handle(request, env) {
         r.headers.set('X-NC-Budget-Kind', bud.kind);
       } catch (e) {}
       return r;
+    }
+
+    if (url.pathname === '/captions') {
+      /* { audio: base64 WAV, lang? } in, { text } out. See CAPTIONS above. */
+      if (!env.GEMINI_API_KEY) {
+        return fail(503, 'This NovaClip AI worker has no GEMINI_API_KEY secret set, so it cannot write captions.');
+      }
+      const audio = body && typeof body.audio === 'string' ? body.audio : '';
+      /* "UklGR" is how every RIFF file begins in base64. */
+      if (audio.length < 64 || audio.slice(0, 5) !== 'UklGR' || !/^[A-Za-z0-9+/]+=*$/.test(audio)) {
+        return fail(400, 'Expected { audio: "a WAV file in base64" }.');
+      }
+      if (Math.floor(audio.length * 3 / 4) > CAPTION_MAX_BYTES) {
+        return fail(413, 'That piece of sound is too long. Send about 25 seconds at a time.');
+      }
+      const capBody = JSON.stringify({
+        contents: [{ role: 'user', parts: [
+          { text: captionAsk(String(body.lang || '').toLowerCase().slice(0, 2)) },
+          { inlineData: { mimeType: 'audio/wav', data: audio } }
+        ] }],
+        safetySettings: SAFETY,
+        generationConfig: { temperature: 0, maxOutputTokens: 1024 }
+      });
+
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), UPSTREAM_TIMEOUT_MS);
+      let capRes = null, capRaw = '', capTried = [];
+      try {
+        for (let i = 0; i < CAPTION_MODELS.length; i++) {
+          capTried.push(CAPTION_MODELS[i]);
+          capRes = await fetch(GOOGLE + CAPTION_MODELS[i] + ':generateContent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+            body: capBody,
+            signal: abort.signal
+          });
+          capRaw = await capRes.text();
+          if (capRes.ok) break;
+          let why = '';
+          try { why = (JSON.parse(capRaw).error || {}).message || ''; } catch (e) {}
+          if (!modelIsGone(capRes.status, why)) break;
+        }
+      } catch (e) {
+        clearTimeout(timer);
+        return fail(504, e.name === 'AbortError'
+          ? 'The AI took too long to write the words. This one was not counted.'
+          : 'Could not reach the AI that writes the words.');
+      }
+      clearTimeout(timer);
+      if (!capRes.ok) {
+        let reason = '';
+        try { reason = (JSON.parse(capRaw).error || {}).message || ''; } catch (e) {}
+        if (capRes.status === 429) {
+          reason = 'NovaClip\'s shared AI is out of free quota for now. Try again in a while, or paste the words yourself.';
+        } else if (capRes.status === 401 || (capRes.status === 400 && /key not valid|invalid api key/i.test(reason))) {
+          reason = 'The GEMINI_API_KEY on this worker was rejected by Google. Whoever deployed it needs to replace it.';
+        } else if (modelIsGone(capRes.status, reason)) {
+          reason = 'No caption model this worker knows is being served any more. Tried: ' +
+            capTried.join(', ') + '. The names need updating in ai-worker.js (CAPTION_MODELS).';
+        }
+        return fail(capRes.status, String(reason || ('The AI answered ' + capRes.status + '.')).slice(0, 300));
+      }
+      let capJson;
+      try { capJson = JSON.parse(capRaw); }
+      catch (e) { return fail(502, 'The AI answered in a shape this worker could not read.'); }
+      const cand = capJson.candidates && capJson.candidates[0];
+      let heard = '';
+      try { heard = ((cand.content && cand.content.parts) || []).map(function (p) { return typeof p.text === 'string' ? p.text : ''; }).join(''); } catch (e) {}
+      heard = heard.replace(/\s+/g, ' ').trim();
+      /* Stopped by Google's own filter, or nothing came back: a refusal that is
+         not charged, so the page can say "paste the words yourself". */
+      if (!heard) return fail(422, 'The AI could not write the words for this piece of sound. Paste them yourself for this part.');
+      if (heard.indexOf(CAPTION_NONE) >= 0) heard = '';
+      return new Response(JSON.stringify({ text: heard.slice(0, 4000) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS }
+      });
     }
 
     if (url.pathname === '/tts') {
