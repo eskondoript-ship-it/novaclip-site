@@ -144,8 +144,11 @@ parts.path = async (r) => {
 /* closing: every tool in the editor opens with a close button that is on the screen, and it closes */
 parts.closing = async (r) => {
   const p = await editor(r);
-  await p.locator('#root input[type=file][multiple]:not([webkitdirectory])').setInputFiles(require('path').join(__dirname, '..', '..', 'icons/icon-512.png'));
+  /* through the big button, as a person does: a file that arrives any other way is left for the tool that asked for it */
+  { const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.locator('#ncp-add button').tap()]); await fc.setFiles(require('path').join(__dirname, '..', '..', 'icons/icon-512.png')); }
   await p.waitForFunction(() => window.__ncStore.getState().clips.length === 1, null, { timeout: 15000 });
+  await p.waitForSelector('.ncmod .ncmod-x', { timeout: 15000 }).catch(() => {});
+  ok('closing: the safety check after an upload can be closed (nothing lies on its x)', await p.evaluate(() => { const x = document.querySelector('.ncmod .ncmod-x'); if (!x) return true; const q = x.getBoundingClientRect(), t = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!t && (t === x || x.contains(t)); }));
   await p.evaluate(() => { const x = document.querySelector('.ncmod .ncmod-x'); if (x) x.click(); const S = window.__ncStore.getState(); S.selectClip(S.clips[0].id); }); await p.waitForTimeout(300);
   await p.locator('#ncp-bar button[data-k=more]').tap(); await p.waitForTimeout(400);
   const n = await p.locator('#ncp-more > div:first-of-type button').count();

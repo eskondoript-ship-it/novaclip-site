@@ -400,6 +400,8 @@
     '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
     '  .nctr, .nctool-p, .nced, .nc3d, .ncmv, .nccn, .ncf-menu, .nclk, .nccap, .ncdir { position: fixed !important; left: 0 !important; right: 0 !important; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; min-height: 0 !important; transform: none !important; margin: 0 !important; border-radius: 0 !important; box-sizing: border-box; overflow-y: auto !important; overscroll-behavior: contain; }',
     '  html.ncp-win #ncp-head { display: flex; z-index: 2147483002; }',
+    /* the safety check after an upload is always on top: its close button was under this title row */
+    '  .ncmod { z-index: 2147483100 !important; }',
     '  html.ncp-full #ncp-head { display: none; }',
     '  html.ncp-open, html.ncp-win { --ncp-pv: clamp(150px, 26dvh, 270px); }',
     /* A tool or the clip settings take the bottom bar's place while they are open (they have their own close

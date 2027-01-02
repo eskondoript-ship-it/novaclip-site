@@ -4187,3 +4187,5 @@ const SHELL = [
 - v309 (1 Jan 2027): nc-send.js (new) and the export hook in editor.html have to arrive together.
 
 - v310 (2 January 2027): captions.js gained "Write the words with AI" (sends the clip's sound to /captions on the AI worker, only when pressed); i18n and the three privacy pages changed with it.
+
+- v311 (2 January 2027): the phone repair (PH-01 to PH-37). editor-phone.js, nova.js and most pages changed, and nova.js now takes its language from lang/<code>.js, so a cached old nova.js beside a new page would show English menus.
