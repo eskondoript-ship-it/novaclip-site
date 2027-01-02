@@ -397,7 +397,12 @@
       'letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px}' +
 
     '@media (max-width:620px){#nchq-card{right:8px;left:8px;width:auto;bottom:64px;max-height:76vh}' +
-      '#nchq-btn{right:10px;bottom:10px}}';
+      /* On a phone the pill was 77 to 111px wide in the corner where pages put their last button and their
+         messages. It is a 44px circle there, and it steps aside while a window is open or something is being
+         typed (the keyboard leaves too little room to share). */
+      '#nchq-btn{right:10px;bottom:10px;width:44px;height:44px;padding:0;justify-content:center}' +
+      '#nchq-btn span{display:none}#nchq-btn i{font-size:20px}' +
+      '#nchq-btn.away{display:none!important}}';
 
   function css() {
     if (document.getElementById('nchq-css')) return;
@@ -687,6 +692,21 @@
     btn.id = 'nchq-btn';
     btn.type = 'button';
     btn.innerHTML = '<i>?</i><span>Help</span>';
+    (function () {
+      var small = null; try { small = window.matchMedia('(max-width:620px)'); } catch (e) {}
+      if (!small) return;
+      function busy() {
+        var a = document.activeElement, t = a && a.tagName;
+        if (t === 'TEXTAREA' || t === 'SELECT' || (t === 'INPUT' && !/^(button|submit|checkbox|radio|range|file|color)$/.test(a.type)) || (a && a.isContentEditable)) return true;
+        var d = document.querySelectorAll('[role="dialog"],[aria-modal="true"],dialog[open]'), i;
+        for (i = 0; i < d.length; i++) if (d[i].id !== 'nchq-card' && !d[i].closest('#nchq-card') && d[i].getClientRects().length) return true;
+        return false;
+      }
+      function look() { if (btn) btn.classList.toggle('away', small.matches && busy()); }
+      document.addEventListener('focusin', look, true);
+      document.addEventListener('focusout', function () { setTimeout(look, 60); }, true);
+      if (small.matches) setInterval(look, 700);
+    }());
     btn.title = 'Ask about this screen';
     btn.setAttribute('aria-label', 'Ask about this screen');
     btn.onclick = function (e) {

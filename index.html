@@ -187,6 +187,8 @@ h1 .m{color:var(--magenta);text-shadow:0 0 40px rgba(255,46,151,.4);display:inli
   background:#FFD400;color:#141414;text-decoration:none;font-weight:800;font-size:clamp(.98rem,1.25vw,1.12rem);line-height:1.1;
   border:2px solid #141414;box-shadow:0 6px 0 #141414,0 14px 34px rgba(255,212,0,.35);white-space:nowrap;
   transition:transform .12s ease,box-shadow .12s ease}
+/* with larger letters set on the phone it ran to x = 378 of 360 and was cut off: let it wrap there */
+@media (max-width:760px){.hero-new{white-space:normal;max-width:100%;text-align:left;line-height:1.2}}
 .hero-new b{font-weight:900}
 .hero-new .hn-t{font-weight:700}
 .hero-new .hn-wave{font-size:1.25em;display:inline-block;transform-origin:70% 70%;animation:hnwave 2.6s ease-in-out infinite}

@@ -644,8 +644,52 @@
     hadAssets = assets.length;
   }
   function isPhone() { try { return window.matchMedia('(max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape)').matches; } catch (e) { return false; } }
+  /* ---- track names (PH-13) -------------------------------------------------------------------------------
+     Measured at 360px: the name of a track was 0px wide and its four switches ran from x 32 to 198 in a column
+     175 wide, so the last one was cut off. The name has the row now, and the switches (sound, eye, lock, bin)
+     open from one button. They are the editor's own buttons, only shown in another place. */
+  (function () {
+    var st = document.createElement('style');
+    st.textContent = '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {' +
+      '#root .w-44.shrink-0.overflow-y-auto > div.flex.items-center > div.min-w-0.flex-1{min-width:44px;overflow:hidden}' +
+      '#root .w-44.shrink-0.overflow-y-auto > div.flex.items-center > div.min-w-0.flex-1 *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}' +
+      '#root .w-44.shrink-0.overflow-y-auto > div.flex.items-center > div.flex.items-center{display:none}' +
+      '#root .w-44.shrink-0.overflow-y-auto > div.flex.items-center[data-ncp-open] > div.flex.items-center{display:flex;position:fixed;left:8px;top:var(--ncp-trk-y,200px);z-index:70;gap:4px;padding:6px;border-radius:14px;background:#171b28;border:1px solid rgba(255,255,255,.2);box-shadow:0 12px 30px rgba(0,0,0,.6)}' +
+      '#root .w-44.shrink-0.overflow-y-auto > div.flex.items-center[data-ncp-open] > div.flex.items-center button{min-width:44px;min-height:44px}' +
+      '.ncp-trk-more{flex:0 0 44px;width:44px;height:44px;margin-left:auto;border:0;border-radius:10px;background:rgba(255,255,255,.07);color:#e8ecf6;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}' +
+      '.ncp-trk-more svg{width:20px;height:20px}' +
+      '}';
+    document.head.appendChild(st);
+  }());
+  function trackRows() { return document.querySelectorAll('#root .w-44.shrink-0.overflow-y-auto > div.flex.items-center'); }
+  function trackShut() { [].forEach.call(document.querySelectorAll('[data-ncp-open]'), function (r) { r.removeAttribute('data-ncp-open'); }); }
+  function trackMore() {
+    [].forEach.call(trackRows(), function (row) {
+      if (row.querySelector('.ncp-trk-more') || row.children.length < 3) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'ncp-trk-more';
+      b.setAttribute('aria-label', 'Track options'); b.title = 'Track options';
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+      b.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var was = row.hasAttribute('data-ncp-open');
+        trackShut();
+        if (was) return;
+        var y = Math.max(60, Math.min(window.innerHeight - 130, row.getBoundingClientRect().top - 62));
+        H.style.setProperty('--ncp-trk-y', y + 'px');
+        row.setAttribute('data-ncp-open', '');
+      });
+      row.appendChild(b);
+    });
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var t = e.target;
+    if (t && t.closest && (t.closest('.ncp-trk-more') || t.closest('[data-ncp-open] > div.flex.items-center'))) return;
+    trackShut();
+  }, true);
+
   function watch() {
-    place();
+    place(); trackMore();
     var ws = wins(), w = ws.length > 0, nm = w ? sheetName(ws[ws.length - 1]) : '';
     if (w && sheet) shut();
     if (w !== winOpen || (w && !sheet && title.getAttribute('data-for') !== nm + winName)) {

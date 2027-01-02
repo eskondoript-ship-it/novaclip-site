@@ -966,3 +966,11 @@ html[data-theme="light"] .tv-reply .rh .when { color: #4a5266; }
 /* Two that keep a dark or strong ground in light mode and so need their own ink. */
 html[data-theme="light"] .tv-btn-mag { color: #fff; }
 html[data-theme="light"] .tv-hero .kick { color: #7DFF00; }
+
+/* On a phone the messages sat in the bottom right corner, under the Help button: measured at 360px, "Isi nama di
+   profilmu dulu." ran from x 176 to 329 and Help began at x 253, so half of it could not be read. */
+@media (max-width: 620px) {
+  .tv-toasts { left: 8px; right: 8px; bottom: auto; top: calc(var(--nc-bar-h, 52px) + 8px); max-width: none; }
+}
+.tv-need { margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid #f59e0b; background: rgba(245,158,11,.12); color: inherit; font-size: 14px; font-weight: 600; line-height: 1.35; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tv-need a { display: inline-flex; align-items: center; box-sizing: border-box; height: 44px; flex: 0 0 auto; padding: 0 16px; border-radius: 10px; background: #f59e0b; color: #1b1203; font-weight: 700; text-decoration: none; }

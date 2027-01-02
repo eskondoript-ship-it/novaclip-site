@@ -4402,6 +4402,11 @@ style.textContent =
   "font-size:1.5rem; font-weight:600; color:#5b6478; transition:color .18s, transform .18s; }" +
 "#ncWheel .ncw.on { color:#EAF2FF; transform:scale(1.22); }" +
 "#ncWheel .ncw.near { color:#8c96ad; }" +
+/* A phone on its side is about 360px tall, and the question was 489: the wheel took the swipe, so nothing showed
+   that "Continue" was underneath. On a low screen the wheel shows three ages instead of five and the card is
+   tighter. The question, the ages and what the answer does are the same. */
+"@media (max-height:480px) { #ncWheel { height:132px; margin:2px 0 10px; } #ncWheel > div:not(.ncw) { height:44px !important; } #ncWheelBand { top:44px !important; } " +
+"#ncAgeGate { padding:6px !important; } #ncAgeGate > div { padding:10px 22px !important; } #ncAgeQ { margin-bottom:4px !important; font-size:1.2rem !important; } #ncAgeGate p { margin-top:6px !important; } } " +
 "#ncWheelBand { position:absolute; left:0; right:0; top:88px; height:44px; pointer-events:none; " +
   "border-top:1px solid rgba(255,255,255,0.16); border-bottom:1px solid rgba(255,255,255,0.16); " +
   "background:rgba(255,255,255,0.04); border-radius:8px; }";
@@ -4434,6 +4439,10 @@ ncFit.textContent =
   "  [role=button], .card > a, .tool, .toolbtn {" +
   "    min-height:44px; }" +
   "input, textarea, select { min-height:44px; font-size:16px; }" +
+  /* Pages set smaller letters on their own boxes with rules that outrank the line above (13.5px in Ask Nova,
+     12px in the Socials search, 14px in the editor), and a box under 16px is what makes an iPhone zoom the
+     whole page when it is tapped. So on a phone this one is said so that it cannot be outranked. */
+  "@media (max-width:900px) { html body input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]), html body select, html body textarea { font-size:16px !important; } }" +
   "input[type=range] { height:44px; }" +
   /* A 4px-tall track is impossible to grab; the thumb is what the finger
      actually aims at, so it gets the size rather than the track. */
@@ -12920,6 +12929,8 @@ window.ncSlang = function () {
          and the Bundle, and it was being printed right next to their names. */
       : 'Your plan: ' + (p.plans || []).join(', ');
     b.style.cssText = 'position:fixed;top:14px;right:var(--nc-badge-res,96px);z-index:995;' +
+      /* one line, and tighter on a phone: it wrapped to two lines there and hung below the bar */
+      'white-space:nowrap;' + (window.innerWidth <= 480 ? 'top:6px;display:inline-flex;align-items:center;box-sizing:border-box;height:40px;min-height:0;letter-spacing:.5px;padding:0 10px;font-size:.6875rem;max-width:calc(100vw - 200px);overflow:hidden;' : '') +
       'padding:5px 12px;border-radius:20px;' +
       'font:800 0.7rem/1 system-ui,sans-serif;letter-spacing:2px;text-decoration:none;color:#04121a;' +
       'background:linear-gradient(90deg,#B6FF3C,#00F0FF);box-shadow:0 4px 16px rgba(0,240,255,0.3);';

@@ -1029,7 +1029,23 @@
       .map(function (t) { return t.replace(/^#/, '').trim(); })
       .filter(Boolean).slice(0, 5);
     if (!text) return toast(L('Write something first.', 'Tulis sesuatu dulu.'), 'error');
-    if (!myName()) return toast(L('Set a name on your profile first.', 'Isi nama di profilmu dulu.'), 'error');
+    /* Said inside the window, above the button that was pressed, with the way to fix it. As a corner message on
+       a phone it was half under the Help button, and pressing Post looked as if it did nothing. What was typed
+       is kept (keepPost) and is back in the boxes after the name is set. */
+    var need = $('tvPostNeed');
+    if (!myName()) {
+      keepPost();
+      if (!need) {
+        need = document.createElement('div'); need.id = 'tvPostNeed'; need.className = 'tv-need'; need.setAttribute('role', 'alert');
+        var sp = document.createElement('span'); sp.textContent = L('Set a name on your profile first.', 'Isi nama di profilmu dulu.');
+        var go = document.createElement('a'); go.href = 'profile.html'; go.textContent = L('Set my name', 'Isi nama');
+        need.appendChild(sp); need.appendChild(go);
+        var row = btn.parentNode; row.parentNode.insertBefore(need, row);
+      }
+      try { need.scrollIntoView({ block: 'nearest' }); btn.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      return;
+    }
+    if (need) need.remove();
 
     var post = { id: 'p' + Date.now().toString(36), name: myName(), title: title, text: text,
                  channel: ch, tags: tags, at: Date.now(), up: 0, avatar: DEFAULT_AVATAR };

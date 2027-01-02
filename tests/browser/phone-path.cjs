@@ -171,8 +171,60 @@ parts.closing = async (r) => {
     ok('closing: ' + name + ' closes', left === '', left);
     if (left) await p.evaluate((WIN) => { document.querySelectorAll(WIN).forEach((e) => e.remove()); window.NC_PHONE.shut(); }, WIN);
   }
+  /* PH-13: the name of a track can be read, and its switches open from one button */
+  await p.evaluate(() => window.NC_PHONE.closeAll()); await p.waitForTimeout(700);
+  const tk = await p.evaluate(() => [...document.querySelectorAll('#root .w-44.shrink-0.overflow-y-auto > div.flex.items-center')].map((row) => { const n = row.children[1].getBoundingClientRect(), b = row.querySelector('.ncp-trk-more'), q = b && b.getBoundingClientRect(); return { name: row.children[1].textContent.trim(), nw: Math.round(n.width), more: q ? [Math.round(q.width), Math.round(q.height), Math.round(q.right)] : null }; }));
+  ok('closing: every track shows its name', tk.length > 0 && tk.every((t) => t.name && t.nw >= 40), JSON.stringify(tk.map((t) => [t.name, t.nw])));
+  ok('closing: every track has one 44px options button, inside its row', tk.every((t) => t.more && t.more[0] >= 44 && t.more[1] >= 44 && t.more[2] <= 176), JSON.stringify(tk.map((t) => t.more)));
+  await p.evaluate(() => document.querySelector('.ncp-trk-more').scrollIntoView({ block: 'center' })); await p.waitForTimeout(250);
+  await p.locator('.ncp-trk-more').first().tap(); await p.waitForTimeout(350);
+  const sw = await p.evaluate(() => [...document.querySelectorAll('[data-ncp-open] > div.flex.items-center button')].map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top), Math.round(q.right), Math.round(q.bottom)]; }));
+  ok('closing: it opens the track switches, each 44px and on screen', sw.length >= 3 && sw.every((q) => q[2] - q[0] >= 44 && q[3] - q[1] >= 44 && q[0] >= 0 && q[2] <= 360 && q[1] >= 0 && q[3] <= 640), JSON.stringify(sw));
+  const before = await p.evaluate(() => JSON.stringify(window.__ncStore.getState().tracks[0]));
+  await p.locator('[data-ncp-open] > div.flex.items-center button').first().tap(); await p.waitForTimeout(300);
+  ok('closing: and a switch still works', before !== await p.evaluate(() => JSON.stringify(window.__ncStore.getState().tracks[0])));
+  await p.touchscreen.tap(180, 150); await p.waitForTimeout(300);
+  ok('closing: a tap elsewhere closes them', await p.evaluate(() => !document.querySelector('[data-ncp-open]')));
   ok('closing: no script error', p.errs.length === 0, JSON.stringify(p.errs.slice(0, 2)));
   await p.context().close();
+};
+
+/* messages: nothing the site says to somebody is under the Help button. The case that was measured: a new
+   account presses Post on Socials and "Set a name first" was half under Help, so posting looked dead. */
+parts.messages = async (r) => {
+  const c = await r.newCtx({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+  const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await seed(p, { nc_lang: 'id', nc_trial_off: '1' });
+  await p.evaluate(() => localStorage.removeItem('nc_username'));
+  await p.goto('https://novaclip.org/socials.html'); await p.waitForTimeout(2500);
+  const help = () => p.evaluate(() => { const b = document.getElementById('nchq-btn'); if (!b || getComputedStyle(b).display === 'none') return null; const q = b.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom]; });
+  const h0 = await help();
+  ok('messages: Help is a 44px circle on a phone', !!h0 && Math.round(h0[2] - h0[0]) === 44 && Math.round(h0[3] - h0[1]) === 44, JSON.stringify(h0));
+  await p.evaluate(() => { if (!document.getElementById('tvPostText').getClientRects().length) document.getElementById('tvCreate').click(); }); await p.waitForTimeout(500);
+  await p.fill('#tvPostText', 'Halo semua');
+  await p.evaluate(() => { document.activeElement && document.activeElement.blur(); document.getElementById('tvPostGo').click(); });
+  await p.waitForTimeout(1200);
+  const m = await p.evaluate(() => { const n = document.getElementById('tvPostNeed'); if (!n) return null; const q = n.getBoundingClientRect(), g = document.getElementById('tvPostGo').getBoundingClientRect(), a = n.querySelector('a').getBoundingClientRect(); return { text: n.innerText, box: [q.left, q.top, q.right, q.bottom], go: [g.top, g.bottom], link: [a.width, a.height, n.querySelector('a').getAttribute('href')], kept: document.getElementById('tvPostText').value }; });
+  ok('messages: the reason is said inside the post window', !!m && /nama/i.test(m.text), m ? m.text.replace(/\n/g, ' | ') : 'no message');
+  if (m) {
+    ok('messages: it is above the Post button, and both are on screen', m.box[3] <= m.go[0] + 1 && m.box[1] >= 52 && m.go[1] <= 640, JSON.stringify([m.box, m.go]));
+    ok('messages: it has a 44px button that opens the name setting', m.link[1] >= 44 && /profile\.html/.test(m.link[2]), JSON.stringify(m.link));
+    ok('messages: what was typed is still there', m.kept === 'Halo semua', m.kept);
+    const h = await help();
+    const hit = h && !(h[0] >= m.box[2] || h[2] <= m.box[0] || h[1] >= m.box[3] || h[3] <= m.box[1]);
+    ok('messages: Help does not cover it', !hit, JSON.stringify(h));
+  }
+  /* the corner messages: shown at the top on a phone, where Help is not */
+  await p.evaluate(() => { document.getElementById('tvPostText').value = ''; document.getElementById('tvPostGo').click(); });
+  await p.waitForTimeout(500);
+  const t = await p.evaluate(() => { const e = document.querySelector('#tvToasts .tv-toast'); if (!e) return null; const q = e.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom, e.innerText]; });
+  const h2 = await help();
+  ok('messages: a short message is shown whole, away from Help', !!t && t[0] >= 0 && t[2] <= 360 && t[1] >= 52 && (!h2 || t[3] <= h2[1] || t[1] >= h2[3]), JSON.stringify([t, h2]));
+  /* Help steps aside while something is being typed */
+  await p.focus('#tvPostText'); await p.waitForTimeout(300);
+  ok('messages: Help is out of the way while a text box is in use', (await help()) === null);
+  ok('messages: no script error', errs.length === 0, JSON.stringify(errs.slice(0, 2)));
+  await c.close();
 };
 
 (async () => {
