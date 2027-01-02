@@ -333,8 +333,9 @@
     '  #ncp-more button { min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: rgba(255,255,255,.04); color: #e6e9f2; font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.15; padding: 6px 3px; text-align: center; overflow-wrap: anywhere; }',
     '  #ncp-more button[disabled] { opacity: .4; }',
     /* the two panels that used to be further down the page are sheets now */
-    '  #root > div > div.flex-1 > div:first-child, #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { position: fixed !important; z-index: 66; order: 0; margin: 0; width: auto !important; max-width: none !important; height: auto !important; min-height: 0 !important; background: #12151f; overflow: hidden; visibility: hidden; pointer-events: none; }',
-    '  html.ncp-s-tool #root > div > div.flex-1 > div:first-child, html.ncp-s-props #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { visibility: visible; pointer-events: auto; }',
+    '  #root > div > div.flex-1 > div:first-child, #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { position: fixed !important; z-index: 66; order: 0; margin: 0; width: auto !important; max-width: none !important; height: auto !important; min-height: 0 !important; background: #12151f; overflow: hidden; }',
+    /* closed means gone, not only unseen: a hidden panel still counted as controls without a name (site-r4.cjs) */
+    '  html:not(.ncp-s-tool) #root > div > div.flex-1 > div:first-child, html:not(.ncp-s-props) #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { display: none !important; }',
     '  #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { overflow-y: auto; overscroll-behavior: contain; }',
     '  #root > div > div.flex-1 > div:first-child > .flex-row { height: 100% !important; }',
     '  #root > div > div.flex-1 > div:first-child nav { display: none !important; }',
@@ -401,6 +402,11 @@
     '  html.ncp-win #ncp-head { display: flex; z-index: 2147483002; }',
     '  html.ncp-full #ncp-head { display: none; }',
     '  html.ncp-open, html.ncp-win { --ncp-pv: clamp(150px, 26dvh, 270px); }',
+    /* A tool or the clip settings take the bottom bar's place while they are open (they have their own close
+       button), and on a short screen the picture gives up a little more: tools2.cjs asks for 300px of panel at
+       360x640 and 320x568, and under the bar there were 238 and 174. */
+    '  @media (min-height: 521px) and (max-width: 900px) { html.ncp-s-tool, html.ncp-s-props { --ncp-pv: clamp(120px, calc(100dvh - 448px), 26dvh); }',
+    '    html.ncp-s-tool #root > div > div.flex-1 > div:first-child, html.ncp-s-props #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { bottom: 0 !important; padding-bottom: var(--ncp-safe); z-index: 72; } }',
     '  .nctr { display: block !important; }',
     '  .nctr .hd h4, .nctr .hd .sub, .nctr .ft .x { display: none !important; }',
     '  .nctr .grid { overflow: visible !important; max-height: none !important; }',
@@ -513,7 +519,7 @@
     if (start === 'Quick edit') { var c = headBtn('Complex mode'); return c ? c.previousElementSibling : null; }
     return null;
   }
-  function press(b) { if (b) { try { b.click(); } catch (e) {} } }
+  function press(b) { if (b) { pressing = Date.now(); try { b.click(); } catch (e) {} } }
   function mk(tag, id, html) { var e = document.createElement(tag); if (id) e.id = id; if (html) e.innerHTML = html; return e; }
   function btn(icon, label, fn) {
     var b = document.createElement('button'); b.type = 'button'; b.innerHTML = svg(ICON[icon] || ICON.dot);
@@ -616,6 +622,7 @@
   var add = mk('div', 'ncp-add');
   add.appendChild(btn('plus', 'Add a video or photo', function () {
     var f = q('#root input[type=file][multiple]:not([webkitdirectory])') || q('#root input[type=file]');
+    armed = Date.now();
     if (f) { try { f.click(); } catch (e) {} } else tool('media', 'Media', 'media');
   }));
   function place() {
@@ -626,15 +633,27 @@
 
   /* what the store says: is the project empty, is a clip chosen, is the video taller than wide, and the first
      file somebody adds goes on the timeline, because on a phone the list it used to wait in is out of sight */
-  var hadAssets = -1;
+  var hadAssets = -1, armed = 0;
+  var lastPanel = null, pressing = 0;
   function sync() {
     var S = store(); if (!S) return;
+    /* A panel that something else opened (a key, Ask Nova's guide, another tool's button) is shown too. With
+       the rail out of sight it opened where nobody could see it. */
+    if (lastPanel !== null && S.activePanel !== lastPanel && Date.now() - pressing > 400 && isPhone() && !(sheet === 'tool')) {
+      var nm = '', k; for (k in IN_PANEL) if (IN_PANEL[k] === S.activePanel) nm = k;
+      show('tool', nm || (rail().filter(function (b) { return /bg-|text-brand|active/.test(b.className) && b.getAttribute('aria-pressed') === 'true'; }).map(en)[0]) || 'Tools', S.activePanel);
+    }
+    lastPanel = S.activePanel;
     var clips = S.clips || [], assets = S.assets || [];
     H.classList.toggle('ncp-empty', clips.length === 0);
     H.classList.toggle('ncp-sel', !!S.selectedClipId);
     var st = S.settings || {}; H.classList.toggle('ncp-tall', st.height > st.width);
     if (!S.selectedClipId && sheet === 'props') shut();
-    if (hadAssets >= 0 && assets.length > hadAssets && clips.length === 0 && isPhone()) {
+    /* Only a file that came in through the big button or the Media sheet. Director, the AI editor and the
+       other tools that take a file put it on the timeline themselves, and it arrived twice (editor-plan.cjs). */
+    var mine = (Date.now() - armed < 120000) || (sheet === 'tool' && which === 'media');
+    if (hadAssets >= 0 && assets.length > hadAssets && clips.length === 0 && isPhone() && mine) {
+      armed = 0;
       var a = assets[assets.length - (assets.length - hadAssets)], want = a.kind === 'audio' ? 'audio' : 'video', t = null, i;
       for (i = 0; i < (S.tracks || []).length; i++) if (S.tracks[i].kind === want && !S.tracks[i].locked) { t = S.tracks[i]; break; }
       hadAssets = assets.length;
@@ -706,6 +725,12 @@
     try { new MutationObserver(watch).observe(document.body, { childList: true }); } catch (e) {}
     setInterval(watch, 500);
   }());
+  document.addEventListener('click', function (e) {
+    if (!isPhone() || Date.now() - pressing < 400) return;
+    var b = e.target && e.target.closest && e.target.closest('#root > div > div.flex-1 > div:first-child nav > button');
+    if (!b) return;
+    var n = en(b); if (IN_PANEL[n]) show('tool', n, IN_PANEL[n]);
+  }, true);
   window.NC_PHONE = { show: show, shut: shut, closeAll: function () { closeWins(); shut(); }, sheet: function () { return sheet; } };
 
   /* ---- the export window: "Advanced settings", and a clear ending ------------------------------------------

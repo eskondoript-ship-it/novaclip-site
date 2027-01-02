@@ -94,7 +94,7 @@ async function run(width, lang) {
   await p.waitForTimeout(600);
   const opener = p.locator('button.ncvo-open');
   say((await opener.count()) === 1 && (await opener.innerText()).trim() === w.open, tag + 'the Audio panel has a Text to speech button', (await opener.count()) + ' ' + ((await opener.count()) ? await opener.first().innerText() : ''));
-  const under = await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Record Voiceover/.test(x.textContent)), o = document.querySelector('button.ncvo-open'); if (!b || !o) return null; const r = b.getBoundingClientRect(), q = o.getBoundingClientRect(); return { gap: Math.round(q.top - r.bottom), left: Math.round(q.left - r.left), wide: Math.round(q.width - r.width), h: Math.round(q.height) }; });
+  const under = await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Record Voiceover/.test(x.textContent) || [x, ...x.querySelectorAll('[data-en]')].some((e) => /Record Voiceover/.test(e.getAttribute('data-en') || ''))), o = document.querySelector('button.ncvo-open'); if (!b || !o) return null; const r = b.getBoundingClientRect(), q = o.getBoundingClientRect(); return { gap: Math.round(q.top - r.bottom), left: Math.round(q.left - r.left), wide: Math.round(q.width - r.width), h: Math.round(q.height) }; });
   say(under && under.gap >= 0 && under.gap < 30 && Math.abs(under.left) <= 1 && Math.abs(under.wide) <= 1 && under.h >= 44, tag + 'directly under Record Voiceover, the same width, tall enough to tap', under);
   /* React draws the panel again: leave it and come back, twice */
   let elsewhere = 0;
