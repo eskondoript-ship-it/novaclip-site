@@ -63,6 +63,8 @@ canvas{display:block;width:100vw;height:100vh}
 #hud .key{margin-top:16px;display:inline-flex;gap:8px;align-items:center;font-size:.8rem;color:#8A97B4}
 #hud .key kbd{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);border-radius:8px;
   padding:4px 9px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.75rem;color:#E8EEFF}
+#hud .key .keys{display:inline-flex;gap:8px;align-items:center}
+@media (hover:none) and (pointer:coarse){#hud .key .keys{display:none}}
 #hud.hide{opacity:0;transition:opacity .25s}
 #score{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:6;font:800 clamp(2rem,7vw,3.4rem)/1 ui-monospace,Menlo,Consolas,monospace;
   color:#fff;text-shadow:0 4px 22px rgba(0,0,0,.55);display:none;font-variant-numeric:tabular-nums}
@@ -100,7 +102,10 @@ body:has(#ncbar) #ov{padding-top:52px}
 <div id='hud'>
   <div class='logo'>NovaFlap</div>
   <p class='tag'>A Nova bird, gradient pipes, one job: keep flapping.</p>
-  <div class='key'><kbd>Space</kbd> or <kbd>&uarr;</kbd> or <kbd>tap</kbd></div>
+  <!-- On a phone only "tap" is shown: there is no Space or arrow key to press.
+       The keys and the two "or" are in .keys, hidden where the only pointer is
+       a finger. Each word is its own piece of text, so every language finds it. -->
+  <div class='key'><span class='keys'><kbd>Space</kbd> <span>or</span> <kbd>&uarr;</kbd> <span>or</span></span> <kbd>tap</kbd></div>
 </div>
 <div id='ov'>
   <div class='card'>

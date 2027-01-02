@@ -108,6 +108,15 @@ a{color:inherit;text-decoration:none}
   .tabnav button{flex:1 1 auto;justify-content:center;padding:9px 6px;gap:6px;font-size:13px}
   .tabnav button svg{display:none}
   .tabmeta{display:none}
+  /* The 64px above was room for the site's strip along the bottom. On phones
+     that strip is gone (the site menu is in the 52px bar at the top), so each
+     game ended 12px short of the bottom edge, and the typing game's own bar
+     with it. Where the browser knows the height that is really visible, the
+     games fill it. */
+  @supports (height:100dvh){.shell{height:calc(100dvh - 52px)}}
+  /* The typing game has its own bar along the bottom of its frame, and the
+     site's Help button lay on that bar's last tab (Profile). */
+  body:has(iframe[data-k='typing'].on) #nchq-btn{bottom:calc(96px + env(safe-area-inset-bottom))!important}
 }
 </style>
 </head>

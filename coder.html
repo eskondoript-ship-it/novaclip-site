@@ -100,6 +100,13 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:20px 0 7px}
 textarea{width:100%;padding:14px 16px;border-radius:14px;border:1px solid var(--line);
   background:rgba(0,0,0,.32);color:var(--txt);font:inherit;font-size:15px;line-height:1.6;resize:vertical}
 textarea:focus{outline:none;border-color:rgba(0,229,255,.5)}
+/* THE BOX LOOKED SWITCHED OFF. In the light theme a 32% black over a pale page
+   came out a dull grey (rgb 132,131,147), and the hint in it was the browser's
+   own grey, rgb(117,117,117): 1.15 to 1, measured. The dark theme's hint was
+   3.56 to 1. A light page gets a white box; the hint is 4.5 to 1 or more in both. */
+#ask::placeholder{color:#9AA6C0;opacity:1}
+html[data-theme='light'] #ask{background:#fff;border-color:rgba(11,14,22,.3)}
+html[data-theme='light'] #ask::placeholder{color:#5B6478}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
 .go{padding:12px 26px;border-radius:30px;border:0;cursor:pointer;font:inherit;font-weight:680;font-size:14.5px;
   color:var(--nc-bg,#05070E);background:var(--grad);box-shadow:0 8px 26px -8px rgba(124,92,255,.7);transition:.16s}

@@ -148,6 +148,15 @@ a.back:hover { color:var(--pt-text); }
         color:var(--pt-dim); background:var(--pt-panel2); border:1px solid var(--pt-line2);
         border-radius:9px; padding:7px 9px; min-height:36px; }
 .prev button:hover { color:var(--pt-text); }
+/* On a phone the button took the width the name needed: at 360px the name had
+   45px and showed as "@budi_…", and the recovery code line broke into one word
+   a line. Under 480px the button goes on a row of its own, full width and tall
+   enough for a thumb, and the name gets the whole first row. */
+@media (max-width: 479px) {
+  .prev { flex-wrap:wrap; }
+  /* .card in front so this outranks nova.js's 40px for every button on a touch screen */
+  .card .prev > button { flex:1 1 100%; min-height:44px; font-size:.75rem; }
+}
 
 .picker { margin-top:10px; padding:13px; border-radius:14px;
           background:var(--pt-panel2); border:1px solid var(--pt-line2); }

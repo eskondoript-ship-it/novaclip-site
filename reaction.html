@@ -69,6 +69,10 @@ h1 { font-size:1.5rem; margin-bottom:4px; }
 #pad.wait { background:#3A1220; border-color:#7d2540; }
 #pad.go   { background:var(--nc-lime,#B6FF3C); color:#06210A; border-color:transparent; }
 #pad.early{ background:#4A1414; border-color:#8d2a2a; }
+/* These two are dark red in both themes, and the words on them took the page's
+   text colour. In the light theme that is rgb(11,14,22) on rgb(58,18,32):
+   measured 1.18 to 1, so "Wait…" and the line under it could not be read. */
+#pad.wait, #pad.early { color:#fff; }
 #pad b { font-size:1.7rem; display:block; margin-bottom:6px; }
 #pad span { opacity:.85; font-size:.95rem; }
 .runs { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 10px; }

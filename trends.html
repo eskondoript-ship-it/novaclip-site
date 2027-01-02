@@ -139,39 +139,49 @@ if(b){r.style.background=b;r.setAttribute('data-skin',s);}}catch(e){}})();</scri
 }
 
 /* ---------------------------------------------------------------------------
-   AND THE BAR THAT OPENS THAT DRAWER
+   ONE BAR ON A PHONE, NOT TWO
    ---------------------------------------------------------------------------
-   The drawer above is only reachable from a burger, and the burger lives in
-   this page's own `.nc-topbar` — which nova.js hides on every page, under a
-   rule whose reason is sound and whose comment is not quite true here:
+   Until now this page switched its own `.nc-topbar` back on under the site's
+   bar, because the burger in it was the only way to the drawer above, and the
+   drawer was the only way to the app's own sections. Measured at 360 x 640:
+   the site bar took 0 to 52px and this one 52 to 117px. Two bars, two menu
+   buttons and two logos in 117 of 640 pixels.
 
-       html body .nc-topbar { display: none !important }
+   The second bar is gone (nova.js hides every page's own top bar; this page no
+   longer overrules it). Its links were the point of it, and they are still
+   here: the app's own rail, which a phone used to hide, is laid out as ONE ROW
+   THAT SCROLLS SIDEWAYS at the top of the page. It is the same element the
+   desktop shows, so it has every link the drawer had, "Back to NovaClip"
+   first, the links trends-nav.js adds, and the mark on the section you are in.
+   The row is part of the page and scrolls away with it, so while reading only
+   the site bar is on screen.
 
-   — the "no second header" rule. Everywhere else a page's top bar is a logo and a points total the site bar
-   above it already shows, and the things on it are reachable from the site
-   menu. On this page it also holds the only way into the app's own navigation,
-   so hiding it left the drawer with no handle.
+   What the row leaves out is what the site bar already has or what led
+   nowhere: the second logo, the points card (the coins are in the site bar),
+   and the profile card, which linked to this page's own first screen.
 
-   Two things make the second header worth its 45px here rather than merely
-   tolerable:
-
-     - it sticks at 52px, under the site bar, instead of at 0 where it would
-       slide beneath it and vanish on the first scroll;
-     - its points pill goes. That was the real complaint behind the rule — two
-       coin counts, two pixels apart, showing different numbers. The site bar
-       keeps that job and this bar keeps the burger.
-
-   `html body.nova` is (0,2,2) against nova.js's (0,1,2), so this wins on
-   specificity rather than on being later in the cascade — nova.js appends its
-   stylesheet at runtime, which puts it after this one.
+   Each link is 44px tall. `html body.nova` is there to outrank the bundle's
+   own `@media (max-width:900px){.nc-sidebar{display:none}}`.
    --------------------------------------------------------------------------- */
 @media (max-width: 900px) {
-  html body.nova .nc-topbar {
-    display: flex !important;
-    top: 52px;
-    z-index: 31;
+  html body.nova .nc-sidebar:not(.nc-drawer) {
+    display: flex; flex-direction: row; position: static; order: -1; flex: none;
+    width: auto; gap: 0; padding: 6px 8px;
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none;
+    border-right: 0; border-bottom: 1px solid var(--nc-border);
   }
-  html body.nova .nc-topbar .nc-points-pill { display: none !important; }
+  html body.nova .nc-sidebar:not(.nc-drawer)::-webkit-scrollbar { display: none; }
+  html body.nova .nc-sidebar:not(.nc-drawer) > :not(.nc-nav) { display: none; }
+  html body.nova .nc-sidebar:not(.nc-drawer) .nc-nav { flex-direction: row; flex: none; gap: 4px; }
+  html body.nova .nc-sidebar:not(.nc-drawer) .nc-nav-item {
+    flex: none; white-space: nowrap; min-height: 44px; padding: 0 12px; gap: 8px;
+    margin: 0 !important;   /* "Back to NovaClip" carries an inline margin-bottom */
+  }
+  /* the mark at the rail's left edge would land between two links here; the
+     filled outline of the active link says the same */
+  html body.nova .nc-sidebar:not(.nc-drawer) .nc-nav-item-active::before { display: none; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -387,6 +397,36 @@ Hook: ${F.hook}`);Sn(te?{title:"Copied to clipboard",body:F.title,variant:"succe
      watching rather than disconnecting after the first success. */
   add();
   new MutationObserver(add).observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
+<script>
+/* The row of links on a phone scrolls sideways (see ONE BAR ON A PHONE in the
+   styles). The section you are in can be one of the last, out of sight to the
+   right, so after each move the row is scrolled until its marked link shows.
+   Only the row moves, never the page. */
+(function () {
+  var mq = window.matchMedia('(max-width: 900px)');
+  function show() {
+    if (!mq.matches) return;
+    var row = document.querySelector('.nc-sidebar:not(.nc-drawer)');
+    var on = row && row.querySelector('.nc-nav-item-active');
+    if (!on) return;
+    var r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
+    if (b.left < r.left + 8 || b.right > r.right - 8) {
+      row.scrollLeft += (b.left + b.width / 2) - (r.left + r.width / 2);
+    }
+  }
+  function soon() { setTimeout(show, 60); setTimeout(show, 400); }
+  /* The app moves between its sections without a hashchange, so the mark on
+     the links is what is watched: when it moves to another link, follow it. */
+  function watch() {
+    var row = document.querySelector('.nc-sidebar:not(.nc-drawer)');
+    if (!row) { setTimeout(watch, 300); return; }
+    new MutationObserver(soon).observe(row, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    soon();
+  }
+  window.addEventListener('hashchange', soon);
+  if (document.readyState === 'complete') watch(); else window.addEventListener('load', watch);
 })();
 </script>
 </body>

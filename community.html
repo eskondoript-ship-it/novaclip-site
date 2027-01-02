@@ -104,6 +104,15 @@ h2{font-size:1.15rem;font-weight:650;letter-spacing:-.02em;margin:0 0 4px}
 textarea,input[type=text]{width:100%;padding:13px 15px;border-radius:13px;border:1px solid var(--line);
   background:rgba(0,0,0,.3);color:var(--txt);font:inherit;font-size:15px;resize:vertical}
 textarea:focus,input:focus{outline:none;border-color:rgba(0,229,255,.5)}
+/* THE BOXES LOOKED SWITCHED OFF. In the light theme a 30% black over a pale
+   page came out grey (rgb 178,178,178), and the hint in it was the browser's own
+   grey, rgb(117,117,117): 2.17 to 1, measured. The dark theme's hint was 4.37.
+   A light page gets a white box; the hint is 4.5 to 1 or more in both themes. */
+.wrap textarea::placeholder,.wrap input[type=text]::placeholder{color:#9AA6C0;opacity:1}
+html[data-theme='light'] .wrap textarea,html[data-theme='light'] .wrap input[type=text]{background:#fff;border-color:rgba(11,14,22,.3)}
+/* the box for a reply is see-through on purpose; it stays that way */
+html[data-theme='light'] .wrap .th textarea{background:transparent}
+html[data-theme='light'] .wrap textarea::placeholder,html[data-theme='light'] .wrap input[type=text]::placeholder{color:#5B6478}
 label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
 .cnt{float:right;font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}

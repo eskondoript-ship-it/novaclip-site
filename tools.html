@@ -2506,7 +2506,7 @@ IMPL['animate-drawing'] = {
       '<canvas id="adC" style="max-width:100%;border-radius:12px;touch-action:none"></canvas></div>' +
     '<div class="field"><label>Movement</label><select id="adMove">' +
       '<option value="wave">Wave</option><option value="walk">Walk</option>' +
-      '<option value="run">Run</option><option value="jump">Jump</option>' +
+      '<option value="run" translate="no">Run</option><option value="jump">Jump</option>' +
       '<option value="dance">Dance</option><option value="idle">Breathe</option></select></div>' +
     '<div class="btns"><button class="go" id="adPlay">Play</button>' +
       '<button class="alt" id="adReset">Reset the skeleton</button>' +
@@ -3173,7 +3173,10 @@ const UNIT_TABLES = {
     { id: 'sz-' + slug(name), cat: 'social', plat: plat, fam: 'size', name: 'Resize: ' + name,
       desc: 'Crop and export at exactly ' + w + ' × ' + h + '. Never leaves your device.' },
     { html: imgPick() +
-        '<div class="btns"><button class="go" id="go">Make it ' + w + ' × ' + h + '</button></div>' + outBox +
+        /* "Make it" and the size are two pieces of text. As one piece it was a
+           different sentence for every size, so no language had it and the
+           button stayed English. */
+        '<div class="btns"><button class="go" id="go">Make it <span>' + w + ' × ' + h + '</span></button></div>' + outBox +
         '<p class="note">Cropped from the centre to fill the frame, not squashed — a squashed face is worse than a cropped one.</p>',
       wire() {
         let img = null, from = null;

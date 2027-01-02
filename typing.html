@@ -294,19 +294,14 @@ fn distance(a: Point, b: Point) -> f64 {
          width at the end of the bar instead of moving it somewhere unfamiliar. */
       .navbar-inner { padding-right: 92px; }
 
-      /* At 760px the site sidebar becomes a bottom strip, which is what every
-         other NovaClip page does. The app has its own bottom bar at 900px, so
-         below 760 there are two of them: the app's moves up to sit on top of
-         the site's, and the body reserves the height of both. Left as-is they
-         land on each other and the lower one is unreachable. */
+      /* At 760px the site sidebar used to become a strip along the bottom, and
+         the app's own bottom bar was lifted 64px to sit on top of it. The
+         strip is gone: nova.js hides .sidebar on phones (measured display:none,
+         height 0 at 360x640) and puts the site menu in the bar at the top. The
+         lift stayed, so the game's bar floated 74px above the bottom edge, over
+         the text. It is back on the bottom edge; see the second block below. */
       @media (max-width: 760px) {
-        body { margin-left: 0; padding-bottom: 134px; }
-        .sidebar {
-          flex-direction: row; top: auto; width: 100%; height: 64px;
-          padding: 0; overflow-x: auto; align-items: center;
-        }
-        .sidebar .themewrap { display: none; }
-        .mobile-nav { bottom: 64px; }
+        body { margin-left: 0; }
 
         /* On a phone the reserved space is not enough on its own: the bar is
            space-between, so once the brand and the profile chip are wider than
@@ -329,40 +324,39 @@ fn distance(a: Point, b: Point) -> f64 {
       html[data-theme="light"] #root :is(.muted, footer *) { color: #56617A; }
       html[data-theme="light"] #root :is(.nav-link-active, .mobile-nav-item-active, .badge-accent, footer a) { color: #1D4ED8; }
 
-      /* TWO BOTTOM BARS, STACKED, AND YOU COULD SEE THROUGH BOTH.
+      /* THE GAME'S BAR SITS ON THE BOTTOM EDGE.
 
          TypeMaster ships its own phone navigation — Play, Leaderboard,
-         Challenges, Profile — pinned to bottom:0. So does the site: nova.js
-         turns the rail into a strip along the bottom of every page. On a
-         phone both were there at once, the site's strip drawn over the game's
-         nav because it is fixed later and higher, and the game's nav is
-         translucent so the page's own text showed through the middle of it.
+         Challenges, Profile — pinned to bottom:0. While the site had a strip
+         of its own down there, this bar was moved up 74px to clear it. The
+         site's strip no longer exists on phones (nova.js hides .sidebar and
+         the site menu is in the top bar), so the 74px was empty space with
+         the page showing through under a bar in the middle of the screen:
+         measured at 360x640, the bar ran from 481 to 566 of 640.
 
-         The game's bar is the one that belongs to what you are doing, so it
-         keeps its place and the site's strip sits under it. Two things to
-         get right: it has to move up by the strip's height, and it has to be
-         opaque. color-mix at 88% is a nice effect over a page background and
-         a mess over a second navigation bar.
+         It stays opaque. color-mix at 88% let the page's text show through
+         the tabs.
 
-         The page also has to reserve both. nova.js reserves 74px for its own
-         strip; this adds the game's bar on top of that, or the last row of
-         the leaderboard sits behind it. */
-      /* On a tablet the game's bar is at the very bottom, and the Help button sat on
-         its last tab. */
-      @media (min-width: 761px) and (max-width: 900px) { #nchq-btn { bottom: 96px !important; } }
+         The room it needs is reserved on the game's footer, the last thing on
+         every screen of it. Not on body and not on #root: the old 134px / 142px
+         on body measured as 0 (nova.js sets that padding itself), and #root has
+         a fixed height that its content overflows, so padding there moves
+         nothing. Before this the last line of the footer ended 614px down a
+         640px screen, behind the bar. The bar is 64px with one-line labels and
+         85px when "Papan peringkat" wraps to two; 144px clears the taller one
+         and the Help button above it (its top edge is 138px from the bottom),
+         plus the phone's own inset. */
+      /* The Help button is pinned to the bottom right by nova.js, which is where
+         this bar's last tab is. On every width where the bar shows, Help sits
+         just above it. */
+      @media (max-width: 900px) { #nchq-btn { bottom: calc(96px + env(safe-area-inset-bottom)) !important; } }
       @media (max-width: 760px) {
         .mobile-nav {
-          bottom: 74px;
+          bottom: 0;
           background: var(--bg);
           -webkit-backdrop-filter: none; backdrop-filter: none;
-          padding-bottom: 6px;
         }
-        body:has(.sidebar) { padding-bottom: 142px !important; }
-        /* A rule lifting Nova's orb clear of this bar used to sit here. The
-           orb was `.jr-pill`, built by jarvis.js, which is deleted — the
-           selector cannot match anything now. The card that replaced it is
-           pinned to the TOP of the screen, so it never reaches this bar and
-           needs no rule at all. */
+        #root .footer { padding-bottom: calc(144px + env(safe-area-inset-bottom)); }
       }
     </style>
 <style>
