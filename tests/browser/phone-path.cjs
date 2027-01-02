@@ -98,6 +98,83 @@ parts.language = async (r) => {
   await p.context().close();
 };
 
+/* path: add a picture, add words, press Export, get the file. Every press is a real tap on something that is
+   on the screen at that moment, and the page is never scrolled to find it. */
+const onScreen = async (p, sel, name) => {
+  const l = typeof sel === 'string' ? p.locator(sel).first() : sel; await l.waitFor({ state: 'visible', timeout: 15000 });
+  const b = await l.boundingBox(), v = p.viewportSize();
+  const inside = b && b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width + 1 && b.y + b.height <= v.height + 1;
+  const hit = inside && await l.evaluate((e) => { const q = e.getBoundingClientRect(), h = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!h && (e.contains(h) || h.contains(e)); });
+  ok('path: ' + name + ' is on the screen and not covered', !!(inside && hit), b ? JSON.stringify([Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]) + (hit ? '' : ' covered') : 'missing');
+  return l;
+};
+parts.path = async (r) => {
+  for (const [w, h] of [[360, 640], [412, 760]]) {
+    const p = await editor(r, { ctx: { viewport: { width: w, height: h }, acceptDownloads: true } }), tag = ' (' + w + 'x' + h + ')';
+    await p.evaluate(() => { window.__maxY = 0; addEventListener('scroll', () => { window.__maxY = Math.max(window.__maxY, scrollY); }, true); });
+    const add = await onScreen(p, '#ncp-add button', 'the add button' + tag);
+    await p.waitForFunction(() => /Tambah/.test(document.querySelector('#ncp-add button').innerText), null, { timeout: 5000 }).catch(() => {});
+    const label = (await add.innerText()).trim();
+    ok('path: the add button is in Indonesian' + tag, /Tambah/.test(label), label);
+    const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }), add.tap()]);
+    await fc.setFiles(require('path').join(__dirname, '..', '..', 'icons/icon-512.png'));
+    await p.waitForFunction(() => window.__ncStore.getState().clips.length === 1, null, { timeout: 15000 }).catch(() => {});
+    ok('path: the picture is on the timeline by itself' + tag, await p.evaluate(() => window.__ncStore.getState().clips.length === 1));
+    const x = p.locator('.ncmod .ncmod-x'); if (await x.count()) { await onScreen(p, x, 'the cross of the upload check' + tag); await x.tap(); await p.waitForTimeout(300); }
+    await (await onScreen(p, '#ncp-bar button[data-k=text]', 'Text in the bar' + tag)).tap(); await p.waitForTimeout(500);
+    const box = await onScreen(p, '#root > div > div.flex-1 > div:first-child textarea', 'the box for the words' + tag);
+    await box.tap(); await box.fill('Halo dari ponsel');
+    const addText = p.locator('#root > div > div.flex-1 > div:first-child button').filter({ hasText: /^(Tambah Teks|Add Text)$/ });
+    await (await onScreen(p, addText, 'Add text' + tag)).tap(); await p.waitForTimeout(500);
+    ok('path: the words are on the timeline' + tag, await p.evaluate(() => window.__ncStore.getState().clips.some((c) => c.kind === 'text')));
+    await (await onScreen(p, '#ncp-head button', 'the cross of the sheet' + tag)).tap(); await p.waitForTimeout(300);
+    await (await onScreen(p, '#root > div > header > .ml-auto > button:last-child', 'Export' + tag)).tap(); await p.waitForTimeout(900);
+    await p.locator('#ncx-quality').selectOption({ index: 0 }); await p.locator('#ncx-fps').selectOption({ index: 0 }).catch(() => {});
+    const go = await onScreen(p, p.locator('#root .fixed.inset-0.z-50 > .glass-strong > div:last-child button').last(), 'Start export' + tag);
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 50000 }).catch(() => null), go.tap()]);
+    ok('path: a video file came out' + tag, !!dl && /\.(mp4|webm)$/.test(dl.suggestedFilename()), dl ? dl.suggestedFilename() : 'no file in 50 s');
+    const done = p.locator('.ncx-done'); await done.waitFor({ state: 'visible', timeout: 8000 }).catch(() => {}); await p.waitForFunction(() => /Simpan/.test((document.querySelector('.ncx-done') || {}).innerText || ''), null, { timeout: 5000 }).catch(() => {});
+    ok('path: the window says the video is ready, with Save and Share' + tag, (await done.count()) > 0 && /Simpan/.test(await done.innerText()) && /Bagikan/.test(await done.innerText()), (await done.count()) ? (await done.innerText()).replace(/\s+/g, ' ') : 'no card');
+    ok('path: the page was never scrolled' + tag, (await p.evaluate(() => window.__maxY)) === 0, 'furthest scroll ' + await p.evaluate(() => window.__maxY));
+    ok('path: no script error' + tag, p.errs.length === 0, JSON.stringify(p.errs.slice(0, 2)));
+    await p.context().close();
+  }
+};
+
+/* closing: every tool in the editor opens with a close button that is on the screen, and it closes */
+parts.closing = async (r) => {
+  const p = await editor(r);
+  await p.locator('#root input[type=file][multiple]:not([webkitdirectory])').setInputFiles(require('path').join(__dirname, '..', '..', 'icons/icon-512.png'));
+  await p.waitForFunction(() => window.__ncStore.getState().clips.length === 1, null, { timeout: 15000 });
+  await p.evaluate(() => { const x = document.querySelector('.ncmod .ncmod-x'); if (x) x.click(); const S = window.__ncStore.getState(); S.selectClip(S.clips[0].id); }); await p.waitForTimeout(300);
+  await p.locator('#ncp-bar button[data-k=more]').tap(); await p.waitForTimeout(400);
+  const n = await p.locator('#ncp-more > div:first-of-type button').count();
+  ok('closing: More lists the tools', n >= 20, n + ' tools');
+  const WIN = '.nctr,.nckit-veil,.ncph-veil,.ncfo-veil,.ncvc,#ncvc,.ncss,#ncss,.nctool-p,.nced,.nc3d,.ncmv,.nccn,.ncf-menu,.nclk,.nccap,.ncdir';
+  for (let i = 0; i < n; i++) {
+    if (!(await p.evaluate(() => document.documentElement.classList.contains('ncp-s-more')))) { await p.locator('#ncp-bar button[data-k=more]').tap(); await p.waitForTimeout(300); }
+    const b = p.locator('#ncp-more > div:first-of-type button').nth(i), name = (await b.innerText()).trim().replace(/\s+/g, ' ');
+    await b.scrollIntoViewIfNeeded(); await b.tap();
+    await p.waitForFunction((WIN) => document.documentElement.classList.contains('ncp-s-tool') || [...document.querySelectorAll(WIN)].some((e) => e.getClientRects().length), WIN, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(500);
+    const st = await p.evaluate((WIN) => {
+      const vis = (e) => { if (!e || !e.getClientRects().length) return false; const q = e.getBoundingClientRect(), h = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return q.top >= 0 && q.bottom <= innerHeight && q.left >= 0 && q.right <= innerWidth && q.width >= 40 && q.height >= 40 && !!h && (e.contains(h) || h.contains(e)); };
+      const H = document.documentElement, w = [...document.querySelectorAll(WIN)].filter((e) => e.getClientRects().length);
+      const head = document.querySelector('#ncp-head button'); let x = vis(head) ? head : null, how = 'sheet';
+      if (!x) { how = 'own'; for (const e of w) for (const c of e.querySelectorAll('button')) if (!x && (/(^|[\s-])x$/.test(c.className) || /^[×✕]$/.test(c.textContent.trim())) && vis(c)) x = c; }
+      const pv = document.querySelector('#root canvas').getBoundingClientRect(), top = w.length ? Math.min(...w.map((e) => e.getBoundingClientRect().top)) : 0;
+      if (x) x.setAttribute('data-test-x', '1');
+      return { open: H.classList.contains('ncp-s-tool') || w.length > 0, how: x ? how : 'none', full: H.classList.contains('ncp-full'), seesVideo: !w.length || top >= pv.bottom - 2 };
+    }, WIN);
+    ok('closing: ' + name + ' opens with a close button on the screen', st.open && st.how !== 'none', JSON.stringify(st));
+    if (st.how !== 'none') { await p.locator('[data-test-x]').tap(); await p.waitForTimeout(450); await p.evaluate(() => document.querySelectorAll('[data-test-x]').forEach((e) => e.removeAttribute('data-test-x'))); }
+    const left = await p.evaluate((WIN) => [...document.querySelectorAll(WIN)].filter((e) => e.getClientRects().length).map((e) => e.className).join(',') + (document.documentElement.classList.contains('ncp-open') ? ' sheet' : ''), WIN);
+    ok('closing: ' + name + ' closes', left === '', left);
+    if (left) await p.evaluate((WIN) => { document.querySelectorAll(WIN).forEach((e) => e.remove()); window.NC_PHONE.shut(); }, WIN);
+  }
+  ok('closing: no script error', p.errs.length === 0, JSON.stringify(p.errs.slice(0, 2)));
+  await p.context().close();
+};
+
 (async () => {
   const want = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts);
   for (const n of want) { if (!parts[n]) { console.log('no such part', n); bad++; continue; } const r = await rig(); const t0 = Date.now(); try { await parts[n](r); } catch (e) { ok(n + ' ran', false, String(e.stack || e).slice(0, 400)); } await r.b.close(); console.log('     (' + n + ' took ' + ((Date.now() - t0) / 1000).toFixed(0) + ' s)'); }

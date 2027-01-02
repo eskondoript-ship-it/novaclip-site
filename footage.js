@@ -475,6 +475,9 @@
 
       var job = q !== '*' ? search(q) :
         Promise.allSettled(ALL.map(search)).then(function (rs) {
+          /* Every request failing is not "nothing matched". With the network cut this said "Nothing came
+             back. Try one of the buttons above", and the buttons fail the same way. */
+          if (rs.length && rs.every(function (r) { return r.status !== 'fulfilled'; })) throw new Error('offline');
           var lists = rs.map(function (r) { return r.status === 'fulfilled' ? r.value : []; });
           var out = [], seen = {}, i = 0, took = true;
           while (took) {
@@ -579,6 +582,11 @@
              '</b>This library is real video and it comes over the network. ' +
              'The <b style="display:inline">Stickers</b> and <b style="display:inline">Emojis</b> ' +
              'tabs need nothing fetched.');
+        /* and a way to ask again without closing the window */
+        var again = el('button', 'ncfo-again', 'Try again'); again.type = 'button';
+        again.style.cssText = 'display:block;margin:14px auto 0;min-height:44px;padding:0 22px;border-radius:12px;border:0;background:#7C5CFF;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer';
+        again.onclick = function () { run(q, chipEl); };
+        if (grid.firstChild) grid.firstChild.appendChild(again);
       });
     }
 
@@ -605,7 +613,8 @@
       if (q) run(q, null);
     });
 
-    setTimeout(function () { find.focus(); }, 40);
+    /* not on a touch screen: the keyboard came up over half the window before anything was asked */
+    if (!(function () { try { return window.matchMedia('(hover: none), (pointer: coarse)').matches; } catch (e) { return false; } }())) setTimeout(function () { find.focus(); }, 40);
   }
 
   /* ========================================================================

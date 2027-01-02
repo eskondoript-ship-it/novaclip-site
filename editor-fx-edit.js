@@ -865,7 +865,11 @@
       bar.addEventListener('drop', onDrop);
     }
     place();
-    if (!clip) { bar.style.display = 'none'; return; }
+    /* A finger cannot drag a tile out of a window that covers the timeline, so on a touch screen the bar
+       only shows when it has something in it. Measured at 360px: "Drag an effect here" floated at
+       y = 503 over the track buttons whenever a clip was chosen. */
+    var touch = (function () { try { return window.matchMedia('(hover: none), (pointer: coarse)').matches; } catch (e) { return false; } }());
+    if (!clip || (touch && !list.length)) { bar.style.display = 'none'; return; }
     bar.style.display = '';
     bar.textContent = '';
     var hint = document.createElement('i');

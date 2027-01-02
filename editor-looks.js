@@ -885,7 +885,8 @@
     document.body.appendChild(panel);
     fill();
     if (!selected()) say('warn', 'Nothing selected yet — pick a clip on the timeline and the tiles will apply to it.');
-    q.focus();
+    /* not on a touch screen: the keyboard came up over the tiles */
+    if (!(function () { try { return window.matchMedia('(hover: none), (pointer: coarse)').matches; } catch (e) { return false; } }())) q.focus();
   }
 
   function close() {

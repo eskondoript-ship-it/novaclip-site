@@ -607,6 +607,21 @@
     el.style.width = Math.max(10, b.dur * k) + 'px';
   }
 
+  /* On a touch screen nothing can be dragged into these lanes from a window that covers them, so the line in an
+     empty lane says to tap, and the tap opens the window the tiles are in. */
+  var TOUCH = (function () { try { return window.matchMedia('(hover: none), (pointer: coarse)').matches; } catch (e) { return false; } }());
+  function tapOpens(hint, what) {
+    hint.style.pointerEvents = 'auto'; hint.style.cursor = 'pointer';
+    hint.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var b = document.querySelectorAll('#root nav > button'), i, s, n;
+      for (i = 0; i < b.length; i++) {
+        s = b[i].querySelector('[data-en]'); n = s ? s.getAttribute('data-en') : (b[i].textContent || '').trim();
+        if (n === what) { b[i].click(); return; }
+      }
+      if (window.NC_TRANS_UI && window.NC_TRANS_UI.open) window.NC_TRANS_UI.open();
+    });
+  }
   function render() {
     if (!lane) return;
     var old = lane.querySelectorAll('.nc-fxbar');
@@ -616,7 +631,8 @@
       if (!hint) {
         hint = document.createElement('span');
         hint.className = 'nc-fxlane-hint';
-        hint.textContent = 'Drag an effect here to run it for part of the video';
+        hint.textContent = TOUCH ? 'Tap here to add an effect' : 'Drag an effect here to run it for part of the video';
+        if (TOUCH) tapOpens(hint, 'Effects');
         lane.appendChild(hint);
       }
     } else if (hint) { hint.remove(); }
@@ -794,7 +810,8 @@
       if (!hint) {
         hint = document.createElement('span');
         hint.className = 'nc-fxlane-hint';
-        hint.textContent = 'Drag a transition here to put it on the nearest cut';
+        hint.textContent = TOUCH ? 'Tap here to add a transition' : 'Drag a transition here to put it on the nearest cut';
+        if (TOUCH) tapOpens(hint, 'Transitions');
         trLane.appendChild(hint);
       }
     } else if (hint) { hint.remove(); }

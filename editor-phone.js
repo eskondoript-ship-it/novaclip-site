@@ -299,6 +299,122 @@
     '    height: 34px; min-height: 0; padding-top: 0; padding-bottom: 0;',
     '  }',
     '}',
+    /* ONE SCREEN, ONE THUMB (January 2027).
+       Measured at 360 x 640 before this block: the page was 1785px tall. The picture was 183 x 103. The only
+       way to add a file was the Upload button at y = 1532, two and a half screens down, and the tools it sat
+       under were 21 buttons in four rows. Text was at y = 1248. So the first thing a new person saw was an
+       empty black box and no way to fill it.
+       Now: the top row is undo, redo, play and export. The picture is pinned under it at the full width of the
+       screen, and an empty project shows one large button in it. A bar at the bottom has Media, Text, Audio,
+       Effects and More. Each opens its tool in a sheet over the lower part of the screen, under the picture, so
+       what is chosen is seen while it is chosen. The settings of a clip open the same way. Nothing was removed:
+       what left the top row is in More.
+       The picture is pinned with position:fixed and not sticky. Sticky needs html, body and #root to stop
+       clipping, and the note further up says what that did to the page width. */
+    '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
+    '  html { --ncp-bar: 56px; --ncp-safe: env(safe-area-inset-bottom, 0px); }',
+    '  #ncp-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; display: flex; height: calc(var(--ncp-bar) + var(--ncp-safe)); padding-bottom: var(--ncp-safe); background: #10131d; border-top: 1px solid rgba(255,255,255,.1); }',
+    '  #ncp-bar button { flex: 1 1 0; min-width: 44px; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; color: #c9cfdd; font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.1; padding: 0 2px; }',
+    '  #ncp-bar button svg, #ncp-clip button svg, #ncp-more button svg { width: 22px; height: 22px; flex: 0 0 auto; }',
+    '  #ncp-bar button[aria-pressed="true"] { color: #a78bfa; }',
+    '  #ncp-clip { position: fixed; left: 0; right: 0; bottom: calc(var(--ncp-bar) + var(--ncp-safe)); z-index: 69; display: none; height: 48px; background: #1a1f2e; border-top: 1px solid rgba(255,255,255,.12); }',
+    '  html.ncp-sel:not(.ncp-open):not(.ncp-win) #ncp-clip { display: flex; }',
+    '  #ncp-clip button { flex: 1 1 0; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none; color: #e6e9f2; font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.1; padding: 0 2px; }',
+    '  #ncp-clip button:first-child { color: #c4b5fd; }',
+    '  #ncp-head { position: fixed; z-index: 68; display: none; align-items: center; height: 46px; padding: 0 2px 0 14px; background: #171a26; border-top: 1px solid rgba(255,255,255,.14); border-radius: 14px 14px 0 0; color: #f2f4fa; font-size: 15px; font-weight: 700; }',
+    '  html.ncp-open #ncp-head { display: flex; }',
+    '  #ncp-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+    '  #ncp-head button { flex: 0 0 auto; width: 46px; height: 46px; border: 0; background: none; color: inherit; display: flex; align-items: center; justify-content: center; }',
+    '  #ncp-head button svg { width: 22px; height: 22px; }',
+    '  #ncp-more { position: fixed; z-index: 67; display: none; overflow-y: auto; overscroll-behavior: contain; background: #171a26; padding: 4px 8px 14px; }',
+    '  html.ncp-s-more #ncp-more { display: block; }',
+    '  #ncp-more h3 { margin: 10px 4px 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8c94a8; }',
+    '  #ncp-more div { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }',
+    '  #ncp-more button { min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: rgba(255,255,255,.04); color: #e6e9f2; font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.15; padding: 6px 3px; text-align: center; overflow-wrap: anywhere; }',
+    '  #ncp-more button[disabled] { opacity: .4; }',
+    /* the two panels that used to be further down the page are sheets now */
+    '  #root > div > div.flex-1 > div:first-child, #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { position: fixed !important; z-index: 66; order: 0; margin: 0; width: auto !important; max-width: none !important; height: auto !important; min-height: 0 !important; background: #12151f; overflow: hidden; visibility: hidden; pointer-events: none; }',
+    '  html.ncp-s-tool #root > div > div.flex-1 > div:first-child, html.ncp-s-props #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { visibility: visible; pointer-events: auto; }',
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { overflow-y: auto; overscroll-behavior: contain; }',
+    '  #root > div > div.flex-1 > div:first-child > .flex-row { height: 100% !important; }',
+    '  #root > div > div.flex-1 > div:first-child nav { display: none !important; }',
+    '  #root > div > div.flex-1 > div:first-child > .flex-row > :last-child { width: 100%; height: 100% !important; flex: 1 1 auto; }',
+    /* what a finger cannot use, or what has moved into More */
+    /* .nctr-btn is the round FX library button: Effects in the bar opens the same window */
+    '  #nchq-btn, #ncpairtabs, .nctr-btn { display: none !important; }',
+    '  #root > div > header > div:has(> :is(button[title^="Complex mode"],button[data-en-title^="Complex mode"])) { display: none; }',
+    '  #root > div > header > div:not(.ml-auto) > button:is([title^="Save"],[data-en-title^="Save"],[title^="Jump"],[data-en-title^="Jump"]) { display: none; }',
+    '  #root > div > header > .ml-auto > :not(:last-child) { display: none; }',
+    '  #root > div > header { flex-wrap: nowrap; justify-content: flex-end; height: 48px; min-height: 48px; padding: 2px 8px; gap: 4px; row-gap: 0; }',
+    '  #root > div > header > .ml-auto { margin-left: 4px; }',
+    '  #root > div > header button { min-width: 44px; min-height: 44px; }',
+    '  #ncpj-btn { left: 8px !important; right: auto !important; top: calc(var(--nc-bar-h, 52px) + 4px) !important; max-width: calc(100vw - 252px) !important; min-height: 40px; overflow: hidden; white-space: nowrap; z-index: 41; }',
+    '  #ncpj-btn #ncpj-now { overflow: hidden; text-overflow: ellipsis; }',
+    /* the picture: the label row becomes two buttons on the picture itself */
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > :first-child > div > div:first-child:has(button) { position: absolute; top: 4px; right: 6px; z-index: 6; height: auto; min-height: 0; padding: 0; border: 0; background: none; }',
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > :first-child > div > div:first-child:has(button) > span { display: none; }',
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > :first-child > div > div:first-child:has(button) button { background: rgba(8,10,16,.55); border-radius: 10px; min-width: 40px; min-height: 40px; }',
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > :first-child > div > .p-4 { padding: 6px 10px; }',
+    '  #ncAR { top: 6px !important; left: 8px !important; }',
+    '  #ncp-add { position: absolute; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; padding: 12px; }',
+    '  html.ncp-empty #ncp-add { display: flex; }',
+    '  #ncp-add button { min-height: 56px; max-width: 100%; padding: 12px 20px; border: 0; border-radius: 16px; background: linear-gradient(135deg, #8b5cf6, #6d28d9); color: #fff; font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.2; display: flex; align-items: center; gap: 10px; box-shadow: 0 8px 24px rgba(109,40,217,.45); }',
+    '  #ncp-add button svg { width: 26px; height: 26px; flex: 0 0 auto; }',
+    '  html.ncp-empty #ncAR { display: none !important; }',
+    '  #nc-tl-bar + div, #root .flex.items-center.gap-2.border-b { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }',
+    '  #nc-tl-bar + div > *, #root .flex.items-center.gap-2.border-b > * { flex-shrink: 0; }',
+    '  #nc-tl-bar + div::-webkit-scrollbar, #root .flex.items-center.gap-2.border-b::-webkit-scrollbar { display: none; }',
+    '  #nctrialbar { bottom: calc(var(--ncp-bar) + var(--ncp-safe) + 8px) !important; }',
+    '  .nccap-btn, .ncbeat-btn, .ncrf-btn { bottom: calc(var(--ncp-bar) + var(--ncp-safe) + 8px) !important; }',
+    '  html[data-theme="light"] #ncp-bar, html[data-theme="light"] #ncp-head, html[data-theme="light"] #ncp-more, html[data-theme="light"] #ncp-clip { background: #fff; color: #1b2033; border-color: rgba(16,24,44,.14); }',
+    '  html[data-theme="light"] #ncp-bar button, html[data-theme="light"] #ncp-clip button, html[data-theme="light"] #ncp-more button { color: #2a3148; }',
+    '  html[data-theme="light"] #ncp-bar button[aria-pressed="true"], html[data-theme="light"] #ncp-clip button:first-child { color: #6d28d9; }',
+    '  html[data-theme="light"] #ncp-more button { border-color: rgba(16,24,44,.12); background: rgba(16,24,44,.03); }',
+    '  html[data-theme="light"] #ncp-more h3 { color: #59617a; }',
+    '  html[data-theme="light"] #root > div > div.flex-1 > div:first-child, html[data-theme="light"] #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { background: #f6f7fb; }',
+    '}',
+    '@media (max-width: 900px) and (min-height: 521px) {',
+    '  html { --ncp-pv: clamp(190px, 31dvh, 270px); --ncp-top: calc(var(--nc-bar-h, 52px) + 48px + var(--ncp-pv)); }',
+    '  html.ncp-tall:not(.ncp-open):not(.ncp-win) { --ncp-pv: clamp(230px, 42dvh, 380px); }',
+    '  body { padding-top: var(--nc-bar-h, 52px) !important; }',
+    '  #root > div > header { position: fixed; top: var(--nc-bar-h, 52px); left: 0; right: 0; z-index: 40; background: #0e1119; }',
+    '  html[data-theme="light"] #root > div > header { background: #fff; }',
+    '  #root > div > div.flex-1 > .flex-col > .flex-1 > :first-child { position: fixed; top: calc(var(--nc-bar-h, 52px) + 48px); left: 0; z-index: 39; height: var(--ncp-pv) !important; min-height: 0 !important; max-height: none; background: #07090e; }',
+    '  #root > div > div.flex-1 > .flex-col > .shrink-0 { margin-top: calc(48px + var(--ncp-pv)); padding-bottom: calc(var(--ncp-bar) + var(--ncp-safe) + 56px); }',
+    '  #ncp-head { left: 0; right: 0; top: var(--ncp-top); }',
+    '  #ncp-more, #root > div > div.flex-1 > div:first-child, #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { left: 0; right: 0; top: calc(var(--ncp-top) + 46px); bottom: calc(var(--ncp-bar) + var(--ncp-safe)); }',
+    '}',
+    '@media (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
+    '  html { --ncp-bar: 48px; }',
+    '  :root { --ncland-h: calc(100dvh - var(--nc-bar-h, 52px) - 49px - var(--ncp-bar) - var(--ncp-safe)); }',
+    '  #ncp-bar button { flex-direction: row; gap: 6px; }',
+    '  #ncp-head { left: 44%; right: 0; top: calc(var(--nc-bar-h, 52px) + 49px); border-radius: 0; }',
+    '  #ncp-more, #root > div > div.flex-1 > div:first-child, #root > div > div.flex-1 > .flex-col > .flex-1 > .shrink-0 { left: 44%; right: 0; top: calc(var(--nc-bar-h, 52px) + 49px + 46px); bottom: calc(var(--ncp-bar) + var(--ncp-safe)); }',
+    '}',
+    /* THE TOOL WINDOWS. Ten of the tools open a window of their own (effects, looks, captions and so on).
+       Measured at 360 x 640 they were centred cards over the picture: Effects covered y = 70 to 544, so an
+       effect was chosen without seeing the video it was for, and two of them (Looks, Mini window) had no
+       close button at all. On a phone each is laid out as the same sheet under the picture, under the same
+       title row with the same close button. */
+    '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
+    '  .nctr, .nctool-p, .nced, .nc3d, .ncmv, .nccn, .ncf-menu, .nclk, .nccap, .ncdir { position: fixed !important; left: 0 !important; right: 0 !important; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; min-height: 0 !important; transform: none !important; margin: 0 !important; border-radius: 0 !important; box-sizing: border-box; overflow-y: auto !important; overscroll-behavior: contain; }',
+    '  html.ncp-win #ncp-head { display: flex; z-index: 2147483002; }',
+    '  html.ncp-full #ncp-head { display: none; }',
+    '  html.ncp-open, html.ncp-win { --ncp-pv: clamp(150px, 26dvh, 270px); }',
+    '  .nctr { display: block !important; }',
+    '  .nctr .hd h4, .nctr .hd .sub, .nctr .ft .x { display: none !important; }',
+    '  .nctr .grid { overflow: visible !important; max-height: none !important; }',
+    '  .nctr .ft { position: sticky; bottom: 0; background: #171a26; padding: 6px 12px; min-height: 0; }',
+    '  html[data-theme="light"] .nctr .ft { background: #fff; }',
+    '  .nced .nced-x { display: none; }',
+    '  .nckit-x, .ncph-x, .ncfo-x { min-width: 44px; min-height: 44px; }',
+    '}',
+    '@media (max-width: 900px) and (min-height: 521px) {',
+    '  .nctr, .nctool-p, .nced, .nc3d, .ncmv, .nccn, .ncf-menu, .nclk, .nccap, .ncdir { top: calc(var(--ncp-top) + 46px) !important; bottom: calc(var(--ncp-bar) + var(--ncp-safe)) !important; }',
+    '}',
+    '@media (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
+    '  .nctr, .nctool-p, .nced, .nc3d, .ncmv, .nccn, .ncf-menu, .nclk, .nccap, .ncdir { left: 44% !important; top: calc(var(--nc-bar-h, 52px) + 49px + 46px) !important; bottom: calc(var(--ncp-bar) + var(--ncp-safe)) !important; }',
+    '}',
     /* THE EXPORT WINDOW ON A PHONE. Measured at 360 x 640: the window was 744px tall, centred, so it began at
        y = -52 with its title and its close button above the screen, and nothing scrolled. Sideways the two
        buttons at the bottom were below the screen as well. Now the sheet scrolls as a whole, its title row and
@@ -358,6 +474,195 @@
      tidying that reads as a fault. Measured: site bar 52 + header 132 +
      preview 253. */
   void phone;
+
+  /* ---- one screen, one thumb: the bar, the sheets, the big button ------------------------------------------
+     The rules are in the CSS above; this is the part that needs to know what is going on. It never moves or
+     rewrites anything the editor draws. Its own elements sit next to the editor's, and what they do is press
+     the editor's own buttons (hidden ones can still be pressed from here) or call the editor's own store. */
+  var H = document.documentElement;
+  function svg(d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
+  var ICON = {
+    media: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/>',
+    text: '<path d="M5 6h14M12 6v13M9 19h6"/>',
+    audio: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+    fx: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    edit: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    split: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 8l12 10M8 16L20 6"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+    dot: '<circle cx="12" cy="12" r="3"/>'
+  };
+  function store() { try { return window.__ncStore && window.__ncStore.getState(); } catch (e) { return null; } }
+  function q(sel) { try { return document.querySelector(sel); } catch (e) { return null; } }
+  function en(b) {                                   /* a button's English name, whatever language is showing */
+    if (!b) return '';
+    var t = b.getAttribute('data-en-title') || '', s = b.querySelector('[data-en]');
+    var own = s ? s.getAttribute('data-en') : (b.getAttribute('data-en') || (b.textContent || '').trim());
+    return (own || t || b.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+  }
+  function shown(b) { var s = b && b.querySelector('[data-en]'); return ((s ? s.textContent : (b && b.textContent)) || '').replace(/\s+/g, ' ').trim(); }
+  function rail() { return [].slice.call(document.querySelectorAll('#root > div > div.flex-1 > div:first-child nav > button')); }
+  function railBtn(name) { var r = rail(), i; for (i = 0; i < r.length; i++) if (en(r[i]) === name) return r[i]; return null; }
+  function headBtn(start) {
+    var b = document.querySelectorAll('#root > div > header button'), i, t;
+    for (i = 0; i < b.length; i++) { t = b[i].getAttribute('data-en-title') || b[i].getAttribute('title') || ''; if (t.indexOf(start) === 0) return b[i]; }
+    /* Quick edit is the one button whose English name is not kept when the language changes */
+    if (start === 'Quick edit') { var c = headBtn('Complex mode'); return c ? c.previousElementSibling : null; }
+    return null;
+  }
+  function press(b) { if (b) { try { b.click(); } catch (e) {} } }
+  function mk(tag, id, html) { var e = document.createElement(tag); if (id) e.id = id; if (html) e.innerHTML = html; return e; }
+  function btn(icon, label, fn) {
+    var b = document.createElement('button'); b.type = 'button'; b.innerHTML = svg(ICON[icon] || ICON.dot);
+    var s = document.createElement('span'); s.textContent = label; b.appendChild(s); b.onclick = fn; return b;
+  }
+
+  /* the editor's floating tool windows; on a phone they are laid out as sheets as well */
+  var WIN = '.nctr,.nckit-veil,.ncph-veil,.ncfo-veil,.ncvc,#ncvc,.ncss,#ncss,.nctool-p,.nced,.nc3d,.ncmv,.nccn,.ncf-menu,.nclk,.nccap,.ncdir';
+  function wins() { return [].slice.call(document.querySelectorAll(WIN)).filter(function (e) { return e.getClientRects().length > 0; }); }
+  var SHEET_WIN = { nctr: 'Effects', 'nctool-p': 'All tools', nced: 'Edits', nc3d: '3D', ncmv: 'Moves', nccn: 'Cinema', 'ncf-menu': 'Mini window', nclk: 'Looks', nccap: 'Captions', ncdir: 'Director' };
+  function sheetName(w) { var k; for (k in SHEET_WIN) if (w.classList.contains(k)) return SHEET_WIN[k]; return ''; }
+  function closeWins() {
+    wins().forEach(function (w) {
+      /* each window was written with its own way out: a cross, a Done button, or only Escape */
+      var b = [].slice.call(w.querySelectorAll('button')), x = null, i, t;
+      for (i = 0; i < b.length && !x; i++) {
+        t = (b[i].getAttribute('data-en') || b[i].textContent || '').trim();
+        if (/(^|[\s-])x$/.test(b[i].className) || /^[×✕]$/.test(t) || /^close$/i.test(b[i].getAttribute('aria-label') || '') || /^close$/i.test(b[i].getAttribute('data-en-aria-label') || '')) x = b[i];
+      }
+      for (i = 0; i < b.length && !x; i++) { t = (b[i].getAttribute('data-en') || b[i].textContent || '').trim(); if (t === 'Done') x = b[i]; }
+      if (x) press(x);
+      else { try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); } catch (e) {} }
+    });
+  }
+
+  var bar = mk('div', 'ncp-bar'), clipRow = mk('div', 'ncp-clip'), head = mk('div', 'ncp-head'), more = mk('div', 'ncp-more');
+  bar.setAttribute('role', 'toolbar');
+  var title = document.createElement('span'), hx = document.createElement('button');
+  hx.type = 'button'; hx.innerHTML = svg(ICON.x); hx.setAttribute('aria-label', 'Close'); hx.onclick = function () { if (winOpen) closeWins(); shut(); };
+  head.appendChild(title); head.appendChild(hx);
+  var winOpen = false;
+  var sheet = '';                                    /* '', 'tool', 'props' or 'more' */
+  var which = '';                                    /* the bar button the open sheet belongs to */
+  function mark() {
+    [].forEach.call(bar.children, function (b) { b.setAttribute('aria-pressed', String(!!which && b.getAttribute('data-k') === which)); });
+  }
+  function show(kind, name, key) {
+    sheet = kind; which = key || '';
+    H.classList.toggle('ncp-s-tool', kind === 'tool'); H.classList.toggle('ncp-s-props', kind === 'props'); H.classList.toggle('ncp-s-more', kind === 'more');
+    H.classList.toggle('ncp-open', !!kind);
+    title.textContent = name || ''; title.removeAttribute('data-for'); mark();
+    if (kind === 'more') fillMore();
+  }
+  function shut() { show('', '', ''); }
+  function tool(panel, name, key) {                  /* a tool that lives in the editor's own left panel */
+    closeWins();
+    if (sheet === 'tool' && which === key) { shut(); return; }
+    var b = railBtn(name); if (b) press(b); else { var S = store(); if (S && S.setActivePanel) S.setActivePanel(panel); }
+    show('tool', name, key);
+  }
+  var winName = '';
+  function win(name) {                               /* a tool that opens its own window */
+    var was = wins().filter(function (w) { return sheetName(w) === name || (name === 'Transitions' && w.classList.contains('nctr')); }).length > 0 && winName === name;
+    shut(); closeWins();
+    if (was) return;                                 /* pressing its button again closes it */
+    winName = name;
+    setTimeout(function () { press(railBtn(name)); }, 40);
+  }
+  var IN_PANEL = { 'Media': 'media', 'Text': 'text', 'Emojis': 'emojis', 'Audio': 'audio', 'Memes': 'memes', 'SFX': 'sounds' };
+  function fillMore() {
+    more.textContent = '';
+    var h = document.createElement('h3'); h.textContent = 'Tools'; more.appendChild(h);
+    var g = document.createElement('div'); more.appendChild(g);
+    rail().forEach(function (r) {
+      var name = en(r); if (!name) return;
+      var b = document.createElement('button'); b.type = 'button';
+      var ic = r.querySelector('svg'); if (ic) b.appendChild(ic.cloneNode(true)); else b.innerHTML = svg(ICON.dot);
+      var s = document.createElement('span'); s.textContent = name; b.appendChild(s);
+      b.onclick = function () { if (IN_PANEL[name]) { press(r); show('tool', name, ''); } else win(name); };
+      g.appendChild(b);
+    });
+    var h2 = document.createElement('h3'); h2.textContent = 'Project'; more.appendChild(h2);
+    var g2 = document.createElement('div'); more.appendChild(g2);
+    [['Save', 'Save', 'Save'], ['Project settings', 'Project settings', 'Project settings'], ['Jump to start', 'Jump to start', 'Jump to start'],
+     ['Jump to end', 'Jump to end', 'Jump to end'], ['Quick edit', 'Quick edit', 'Quick edit'], ['Complex', 'Complex mode', 'All the tools']].forEach(function (x) {
+      var o = headBtn(x[1]); if (!o) return;
+      var b = document.createElement('button'); b.type = 'button';
+      var ic = o.querySelector('svg'); if (ic) b.appendChild(ic.cloneNode(true)); else b.innerHTML = svg(ICON.dot);
+      var s = document.createElement('span'); s.textContent = x[2]; b.appendChild(s);
+      b.onclick = function () { press(o); shut(); };
+      g2.appendChild(b);
+    });
+    var ph = q('#ncpairtabs a[href*="photo"], #ncpairtabs [data-go*="photo"], #ncpairtabs button:nth-child(2), #ncpairtabs a:nth-child(2)');
+    if (ph) g2.appendChild(btn('media', 'Photo editor', function () { press(ph); }));
+    var hp = q('#nchq-btn');
+    if (hp) g2.appendChild(btn('dot', 'Help', function () { shut(); press(hp); }));
+  }
+  [['media', 'Media', function () { tool('media', 'Media', 'media'); }],
+   ['text', 'Text', function () { tool('text', 'Text', 'text'); }],
+   ['audio', 'Audio', function () { tool('audio', 'Audio', 'audio'); }],
+   ['fx', 'Effects', function () { win('Effects'); }],
+   ['more', 'More', function () { closeWins(); if (sheet === 'more') shut(); else show('more', 'More', 'more'); }]
+  ].forEach(function (x) { var b = btn(x[0], x[1], x[2]); b.setAttribute('data-k', x[0]); bar.appendChild(b); });
+  clipRow.appendChild(btn('edit', 'Edit clip', function () { closeWins(); show('props', 'Edit clip', ''); }));
+  clipRow.appendChild(btn('split', 'Split', function () { press(headBtn('Split')); }));
+  clipRow.appendChild(btn('copy', 'Duplicate', function () { press(headBtn('Duplicate')); }));
+  clipRow.appendChild(btn('bin', 'Delete', function () { press(headBtn('Delete')); }));
+
+  /* the big button in an empty picture */
+  var add = mk('div', 'ncp-add');
+  add.appendChild(btn('plus', 'Add a video or photo', function () {
+    var f = q('#root input[type=file][multiple]:not([webkitdirectory])') || q('#root input[type=file]');
+    if (f) { try { f.click(); } catch (e) {} } else tool('media', 'Media', 'media');
+  }));
+  function place() {
+    var box = q('#root > div > div.flex-1 > .flex-col > .flex-1 > :first-child > div');
+    if (box && add.parentNode !== box) box.appendChild(add);
+    if (!bar.parentNode) { document.body.appendChild(bar); document.body.appendChild(clipRow); document.body.appendChild(head); document.body.appendChild(more); }
+  }
+
+  /* what the store says: is the project empty, is a clip chosen, is the video taller than wide, and the first
+     file somebody adds goes on the timeline, because on a phone the list it used to wait in is out of sight */
+  var hadAssets = -1;
+  function sync() {
+    var S = store(); if (!S) return;
+    var clips = S.clips || [], assets = S.assets || [];
+    H.classList.toggle('ncp-empty', clips.length === 0);
+    H.classList.toggle('ncp-sel', !!S.selectedClipId);
+    var st = S.settings || {}; H.classList.toggle('ncp-tall', st.height > st.width);
+    if (!S.selectedClipId && sheet === 'props') shut();
+    if (hadAssets >= 0 && assets.length > hadAssets && clips.length === 0 && isPhone()) {
+      var a = assets[assets.length - (assets.length - hadAssets)], want = a.kind === 'audio' ? 'audio' : 'video', t = null, i;
+      for (i = 0; i < (S.tracks || []).length; i++) if (S.tracks[i].kind === want && !S.tracks[i].locked) { t = S.tracks[i]; break; }
+      hadAssets = assets.length;
+      if (t && S.addClipFromAsset) { try { S.addClipFromAsset(a.id, t.id, 0); } catch (e) {} }
+      if (sheet === 'tool' && which === 'media') shut();
+    }
+    hadAssets = assets.length;
+  }
+  function isPhone() { try { return window.matchMedia('(max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape)').matches; } catch (e) { return false; } }
+  function watch() {
+    place();
+    var ws = wins(), w = ws.length > 0, nm = w ? sheetName(ws[ws.length - 1]) : '';
+    if (w && sheet) shut();
+    if (w !== winOpen || (w && !sheet && title.getAttribute('data-for') !== nm + winName)) {
+      winOpen = w; H.classList.toggle('ncp-win', w); H.classList.toggle('ncp-full', w && !nm);
+      if (w) { title.textContent = (nm === 'Effects' && winName === 'Transitions') ? 'Transitions' : nm; title.setAttribute('data-for', nm + winName); }
+      else { winName = ''; title.removeAttribute('data-for'); }
+      which = w && nm === 'Effects' ? 'fx' : (sheet ? which : ''); mark();
+    }
+  }
+  (function wait() {
+    if (!window.__ncStore || !q('#root > div > header')) { setTimeout(wait, 150); return; }
+    place(); sync();
+    try { window.__ncStore.subscribe(sync); } catch (e) {}
+    try { new MutationObserver(watch).observe(document.body, { childList: true }); } catch (e) {}
+    setInterval(watch, 500);
+  }());
+  window.NC_PHONE = { show: show, shut: shut, closeAll: function () { closeWins(); shut(); }, sheet: function () { return sheet; } };
 
   /* ---- the export window: "Advanced settings", and a clear ending ------------------------------------------
      The window belongs to the editor's own code, which draws it again whenever something changes. So nothing of

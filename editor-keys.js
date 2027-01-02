@@ -789,7 +789,8 @@
     try {
       if (!localStorage.getItem('nc_keys_seen')) {
         localStorage.setItem('nc_keys_seen', '1');
-        setTimeout(function () { say('Press ? for keyboard shortcuts'); }, 2500);
+        /* not where there is no keyboard: measured on a phone it sat over the top row for two seconds */
+        if (!(function () { try { return window.matchMedia('(hover: none), (pointer: coarse)').matches; } catch (e) { return false; } }())) setTimeout(function () { say('Press ? for keyboard shortcuts'); }, 2500);
       }
     } catch (e) {}
     window.ncEditorKeys = { sheet: cheatSheet, map: KEYS };
