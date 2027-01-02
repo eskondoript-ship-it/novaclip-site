@@ -244,7 +244,9 @@
         'background:var(--nc-card,rgba(0,0,0,.30));color:var(--nc-text,#EAF2FF);',
         'border:1px solid var(--nc-line,rgba(255,255,255,.16))}',
       '.nca input:focus{outline:none;border-color:var(--nc-cyan,#00E5FF)}',
-      '.nca button.go{flex:0 0 auto;padding:11px 15px;border-radius:12px;border:0;cursor:pointer;',
+      /* width, margin and min-height are named because profile.html has its own .go{width:100%;margin-top:18px;
+         min-height:48px}: the button came out 296px wide and left the text box 28px */
+      '.nca button.go{flex:0 0 auto;width:auto;margin:0;min-height:0;padding:11px 15px;border-radius:12px;border:0;cursor:pointer;',
         'font:inherit;font-size:13px;font-weight:700;color:#04121a;',
         'background:linear-gradient(110deg,var(--nc-violet,#7C5CFF),var(--nc-cyan,#00E5FF) 55%,var(--nc-pink,#FF2E97))}',
       '.nca button.go[disabled]{opacity:.55;cursor:default}',
@@ -644,6 +646,10 @@
   function boot() {
     if (SKIP.test(window.ncPagePath ? window.ncPagePath() : location.pathname)) return;
     if (seen()) return;
+    /* Never by itself on a phone. Measured at 360 x 640 the card ran from y = 66 to about 330, so it sat on the
+       headline of the home page, the sign-up tabs on Profile and the toolbar of the photo editor, three seconds
+       after somebody arrived, and again in every new tab. The menu has "Ask Nova" for whoever wants it. */
+    try { if (window.matchMedia('(max-width: 760px), (hover: none) and (pointer: coarse) and (max-width: 900px)').matches) return; } catch (e) {}
     /* Waits rather than gives up. Somebody who opened the menu in the first
        three seconds is the reader this card is most for — they are looking
        for something and have not found it. It asks once they have closed the

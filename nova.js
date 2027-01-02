@@ -3676,7 +3676,9 @@ ncMotionStyle.textContent =
 /* nc-rv, not nc-reveal: that name is the trends page's own, and most of its
    sections were hidden by this rule for good. */
 ".nc-rv{opacity:0;transform:translate3d(0,16px,0)}" +
-".nc-rv.nc-in{animation:nc-rise .42s cubic-bezier(.22,.7,.3,1) both}" +
+/* the end state is written out, not left to the animation: the home page switches every animation off on phones,
+   and twelve blocks stayed at opacity 0 there for good */
+".nc-rv.nc-in{opacity:1;transform:none;animation:nc-rise .42s cubic-bezier(.22,.7,.3,1) both}" +
 
 /* ---- hover ----
    Cards lift a little and the shadow deepens with them, which is what makes it

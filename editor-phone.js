@@ -298,6 +298,37 @@
     '  #root > div > div.flex-1 > .flex-col > .flex-1 > :first-child > div:first-child > div:first-child:has(button) {',
     '    height: 34px; min-height: 0; padding-top: 0; padding-bottom: 0;',
     '  }',
+    '}',
+    /* THE EXPORT WINDOW ON A PHONE. Measured at 360 x 640: the window was 744px tall, centred, so it began at
+       y = -52 with its title and its close button above the screen, and nothing scrolled. Sideways the two
+       buttons at the bottom were below the screen as well. Now the sheet scrolls as a whole, its title row and
+       its button row stay in sight, the first screen asks two things (shape and quality) and the rest is behind
+       one button, and the progress is the first thing in the window instead of the last. */
+    '@media (max-width: 900px), (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {',
+    '  #root .fixed.inset-0.z-50 { align-items: flex-start; overflow-y: auto; padding: 8px 0; overscroll-behavior: contain; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong { max-width: 96vw; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > div:first-child { position: sticky; top: -8px; z-index: 3; padding: 10px 14px; background: #171a26; border-radius: 16px 16px 0 0; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > div:first-child .btn-icon { min-width: 44px; min-height: 44px; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > .overflow-y-auto { max-height: none; overflow: visible; padding: 14px; display: flex; flex-direction: column; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > .overflow-y-auto > .mb-5:has(> .space-y-2) { order: -2; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > .overflow-y-auto > .mb-5 > .space-y-2 .h-1\\.5 { height: 16px; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > .overflow-y-auto > .mb-5 > .space-y-2 .font-mono { font-size: 20px; font-weight: 700; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > .overflow-y-auto > .mb-5 > .space-y-2 button { min-width: 44px; min-height: 44px; }',
+    '  html:not(.ncx-adv) #root .fixed.inset-0.z-50 > .glass-strong > .overflow-y-auto > .grid ~ .grid { display: none; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > div:last-child { position: sticky; bottom: -8px; z-index: 3; flex-wrap: wrap; gap: 8px; padding: 10px 14px; background: #171a26; border-radius: 0 0 16px 16px; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > div:last-child > div:first-child { order: 2; width: 100%; display: flex; align-items: center; gap: 8px; font-size: 11px; }',
+    '  html:not(.ncx-adv) #root .fixed.inset-0.z-50 > .glass-strong > div:last-child > div:first-child { display: none; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > div:last-child > div:last-child { order: 1; width: 100%; display: flex; gap: 8px; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > div:last-child > div:last-child > button { min-height: 48px; }',
+    '  #root .fixed.inset-0.z-50 > .glass-strong > div:last-child > div:last-child > button:last-child { flex: 1; justify-content: center; font-size: 16px; }',
+    '  html[data-theme="light"] #root .fixed.inset-0.z-50 > .glass-strong > div:first-child, html[data-theme="light"] #root .fixed.inset-0.z-50 > .glass-strong > div:last-child { background: #fff; }',
+    '  .ncx-more { order: 0; align-self: stretch; min-height: 44px; margin: 0 0 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: inherit; font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1; }',
+    '  html[data-theme="light"] .ncx-more { border-color: rgba(16,24,44,.18); background: rgba(16,24,44,.04); }',
+    '  .ncx-done { order: -3; margin: 0 0 14px; padding: 14px; border-radius: 14px; border: 2px solid #34d399; background: rgba(52,211,153,.12); }',
+    '  .ncx-done b { display: block; font-size: 18px; margin-bottom: 10px; }',
+    '  .ncx-done div { display: flex; gap: 8px; }',
+    '  .ncx-done button { flex: 1; min-height: 48px; border-radius: 10px; border: 0; font-family: inherit; font-weight: 700; font-size: 15px; line-height: 1; background: #34d399; color: #06281c; }',
+    '  .ncx-done button.s { background: transparent; color: inherit; border: 1px solid currentColor; }',
     '}'
   ].join('\n');
 
@@ -327,4 +358,70 @@
      tidying that reads as a fault. Measured: site bar 52 + header 132 +
      preview 253. */
   void phone;
+
+  /* ---- the export window: "Advanced settings", and a clear ending ------------------------------------------
+     The window belongs to the editor's own code, which draws it again whenever something changes. So nothing of
+     its own is moved or rewritten here: one button and one card are added next to what it draws, and put back
+     when a redraw drops them. The words are written in English and the site's phrase layer turns them into the
+     reader's language, the same way it does for the window itself. */
+  var made = null;                                   /* the last finished file: { blob, name } */
+  try {
+    var realClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      try {
+        var a = this;
+        if (a.download && /^blob:/.test(a.href) && /\.(mp4|webm|mov|gif)$/i.test(a.download)) {
+          var name = a.download;
+          fetch(a.href).then(function (r) { return r.blob(); }).then(function (b) { made = { blob: b, name: name }; tidy(); }).catch(function () {});
+        }
+      } catch (e) {}
+      return realClick.apply(this, arguments);
+    };
+  } catch (e) {}
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+  function save() {
+    if (!made) return;
+    var u = URL.createObjectURL(made.blob), a = el('a'); a.href = u; a.download = made.name;
+    realClick.call(a); setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+  }
+  function share() {
+    if (!made) return;
+    try {
+      var f = new File([made.blob], made.name, { type: made.blob.type || 'video/mp4' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f] }).catch(function () {}); return; }
+    } catch (e) {}
+    save();
+  }
+  var busy = false;
+  function tidy() {
+    if (busy) return; busy = true;
+    setTimeout(function () {
+      busy = false;
+      var body = document.querySelector('#root .fixed.inset-0.z-50 > .glass-strong > .overflow-y-auto');
+      if (!body) { document.documentElement.classList.remove('ncx-adv'); return; }
+      var grid = body.querySelector(':scope > .grid');
+      if (grid && !body.querySelector(':scope > .ncx-more')) {
+        var b = el('button', 'ncx-more', 'Advanced settings'); b.type = 'button';
+        b.onclick = function () {
+          var on = document.documentElement.classList.toggle('ncx-adv');
+          b.textContent = on ? 'Fewer settings' : 'Advanced settings';
+        };
+        if (document.documentElement.classList.contains('ncx-adv')) b.textContent = 'Fewer settings';
+        grid.after(b);
+      }
+      var running = !!body.querySelector('.space-y-2 .font-mono');
+      var done = !!body.querySelector('.space-y-2 .text-emerald-400');
+      var card = body.querySelector(':scope > .ncx-done');
+      if (running) made = null;
+      if (done && !running && made && !card) {
+        card = el('div', 'ncx-done'); card.setAttribute('role', 'status');
+        card.appendChild(el('b', '', 'Your video is ready'));
+        var row = el('div'), s1 = el('button', '', 'Save to this device'), s2 = el('button', 's', 'Share video');
+        s1.type = s2.type = 'button'; s1.onclick = save; s2.onclick = share; row.appendChild(s1); row.appendChild(s2); card.appendChild(row);
+        body.insertBefore(card, body.firstChild);
+        try { body.closest('.fixed').scrollTop = 0; } catch (e) {}
+      } else if (card && (running || !made)) card.remove();
+    }, 120);
+  }
+  try { new MutationObserver(tidy).observe(document.getElementById('root') || document.body, { childList: true, subtree: true }); } catch (e) {}
 }());
